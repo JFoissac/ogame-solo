@@ -11,6 +11,8 @@ interface CliOptions {
   out: string;
   quiet: boolean;
   player: number | null;
+  aiPerception: 'estimated' | 'full';
+  aiDirector: boolean;
 }
 
 function parseNumber(name: string, raw: string | undefined, fallback: number, min: number, max: number): number {
@@ -30,6 +32,8 @@ function parseCli(): CliOptions {
       empires: { type: 'string', short: 'e' },
       out: { type: 'string', short: 'o' },
       player: { type: 'string', short: 'p' },
+      'ai-perception': { type: 'string' },
+      'no-director': { type: 'boolean', default: false },
       quiet: { type: 'boolean', short: 'q', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -40,14 +44,27 @@ function parseCli(): CliOptions {
     process.exit(0);
   }
   const seed = parseNumber('seed', values.seed, 42, 0, 2_147_483_647);
-  const days = parseNumber('days', values.days, 365, 1, 3_650);
+  const days = parseNumber('days', values.days, 365, 1, 3650);
   const empires = parseNumber('empires', values.empires, 10, 1, 10);
   let player: number | null = null;
   if (values.player !== undefined) {
     player = parseNumber('player', values.player, 0, 0, empires - 1);
   }
+  const perceptionRaw = values['ai-perception'] ?? 'estimated';
+  if (perceptionRaw !== 'estimated' && perceptionRaw !== 'full') {
+    throw new Error('--ai-perception doit valoir estimated ou full');
+  }
   const out = values.out ?? `out/run-${seed}.json`;
-  return { seed, days, empires, out, quiet: values.quiet === true, player };
+  return {
+    seed,
+    days,
+    empires,
+    out,
+    quiet: values.quiet === true,
+    player,
+    aiPerception: perceptionRaw,
+    aiDirector: values['no-director'] !== true,
+  };
 }
 
 function printHelp(): void {
@@ -59,6 +76,8 @@ function printHelp(): void {
       '  --days     jours simulés (défaut 365)',
       '  --empires  nombre d’empires IA, 1 à 10 (défaut 10)',
       '  --player   id de l’empire joueur, 0 à empires-1 (défaut aucun)',
+      '  --ai-perception estimated|full  perception IA (full = debug A/B)',
+      '  --no-director  désactive le directeur anti-stagnation',
       '  --out      fichier JSON de sortie (défaut out/run-<seed>.json)',
       '  --quiet    n’affiche pas le rapport, écrit seulement le fichier',
       '',
@@ -74,6 +93,8 @@ async function main(): Promise<void> {
     days: options.days,
     empires: options.empires,
     humanEmpireId: options.player,
+    aiPerception: options.aiPerception,
+    aiDirector: options.aiDirector,
   });
   const simulated = performance.now();
   const report = buildReport(run.world, catalog, run.series, {
@@ -91,6 +112,7 @@ async function main(): Promise<void> {
     planetsChangedHands: report.planetsChangedHands,
     empires: report.empires,
     series: run.series,
+    yearly: report.yearly,
     wars: report.wars,
     colonies: report.colonies,
     milestones: report.milestones,

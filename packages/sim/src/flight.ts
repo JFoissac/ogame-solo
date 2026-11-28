@@ -4,7 +4,9 @@ import {
   accruePlanet,
   computePlanetEconomy,
   planetCapacity,
+  planetPowerMilli,
   subtractResources,
+  totalResourceValue,
   zeroResources,
 } from './economy.ts';
 import { schedule } from './events.ts';
@@ -14,6 +16,8 @@ import { log, milestone } from './journal.ts';
 import { deriveRng, mix32, nextRange } from './rng.ts';
 import { canColonize, activeFleetCount, fleetSlots } from './rules.ts';
 import { nextId, planetById, zeroBuildings, zeroDefenses, zeroShips } from './state.ts';
+import { addMemory, observePlanet } from './ai/perception.ts';
+import { fleetPowerMilli } from './ai/power.ts';
 import type {
   CombatRecord,
   Fleet,
@@ -243,6 +247,8 @@ export function launchFleet(
     remaining[id] -= value;
   }
   origin.ships = remaining;
+  empire.lastFleetAt = world.nowMs;
+  if (mission === 'transport') empire.lastTransportAt = world.nowMs;
 
   const fleet: Fleet = {
     id: nextId(world),
@@ -370,6 +376,7 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
     empire.stats.coloniesFounded += 1;
     world.stats.coloniesFounded += 1;
     fleet.ships.colonyShip -= 1;
+    empire.lastColonyAt = world.nowMs;
     log(world, world.nowMs, 'colony', `${empire.name} fonde une colonie en ${coordLabel(planet.coord)}.`, {
       empireId: empire.id,
       planetId: planet.id,
@@ -419,6 +426,14 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   }
 
   if (fleet.mission === 'espionage') {
+    accruePlanet(cat, targetPlanet, targetOwner.research, world.nowMs);
+    observePlanet(
+      empire,
+      targetPlanet,
+      planetPowerMilli(cat, targetPlanet, targetOwner.research),
+      totalResourceValue(targetPlanet.resources),
+      world.nowMs,
+    );
     log(
       world,
       world.nowMs,
@@ -432,6 +447,17 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
 
   // Attaque
   accruePlanet(cat, targetPlanet, targetOwner.research, world.nowMs);
+  const observedPower = planetPowerMilli(cat, targetPlanet, targetOwner.research);
+  const observedResources = totalResourceValue(targetPlanet.resources);
+  observePlanet(empire, targetPlanet, observedPower, observedResources, world.nowMs);
+  const attackerPower = fleetPowerMilli(cat, fleet.ships, empire.research);
+  addMemory(targetOwner, {
+    at: world.nowMs,
+    kind: 'attackedBy',
+    otherId: empire.id,
+    planetId: targetPlanet.id,
+    magnitude: attackerPower,
+  });
   const combatSeed = mix32(world.seed, 1_000, world.nextCombatId);
   const combatRng = { s: combatSeed };
   const combatId = world.nextCombatId;
@@ -467,16 +493,89 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   targetOwner.lastAttackerId = empire.id;
 
   const attackerRelation = empire.relations[String(targetOwner.id)];
+  const defenderRelation = targetOwner.relations[String(empire.id)];
+  const wasPeace =
+    attackerRelation?.state === 'peace' || defenderRelation?.state === 'peace';
   if (attackerRelation !== undefined) {
     attackerRelation.grudge = Math.min(100, attackerRelation.grudge + 15);
     attackerRelation.score = Math.max(-100, attackerRelation.score - 20);
     if (attackerRelation.state !== 'war') attackerRelation.state = 'hostile';
   }
-  const defenderRelation = targetOwner.relations[String(empire.id)];
   if (defenderRelation !== undefined) {
     defenderRelation.grudge = Math.min(100, defenderRelation.grudge + 25);
     defenderRelation.score = Math.max(-100, defenderRelation.score - 25);
     if (defenderRelation.state !== 'war') defenderRelation.state = 'hostile';
+  }
+  if (wasPeace) {
+    const now = world.nowMs;
+    if (attackerRelation !== undefined) attackerRelation.lastBetrayalAt = now;
+    if (defenderRelation !== undefined) defenderRelation.lastBetrayalAt = now;
+    addMemory(targetOwner, {
+      at: now,
+      kind: 'betrayal',
+      otherId: empire.id,
+      planetId: targetPlanet.id,
+      magnitude: 1,
+    });
+  }
+  empire.lastCombatAt = world.nowMs;
+  targetOwner.lastCombatAt = world.nowMs;
+
+  // Appel aux armes : les alliés de la cible réagissent immédiatement.
+  for (const ally of world.empires) {
+    if (!ally.alive || ally.id === empire.id || ally.id === targetOwner.id) continue;
+    if (targetOwner.relations[String(ally.id)]?.state !== 'alliance') continue;
+    if (ally.relations[String(targetOwner.id)]?.state !== 'alliance') continue;
+    const allyRelation = ally.relations[String(empire.id)];
+    const attackerRelationToAlly = empire.relations[String(ally.id)];
+    if (allyRelation === undefined || attackerRelationToAlly === undefined) continue;
+    if (allyRelation.state === 'war' || attackerRelationToAlly.state === 'war') continue;
+    if (ally.lastPower >= empire.lastPower * 0.5) {
+      allyRelation.state = 'war';
+      allyRelation.score = Math.max(-100, allyRelation.score - 40);
+      allyRelation.lastChangeAt = world.nowMs;
+      attackerRelationToAlly.state = 'war';
+      attackerRelationToAlly.score = Math.max(-100, attackerRelationToAlly.score - 40);
+      attackerRelationToAlly.lastChangeAt = world.nowMs;
+      ally.stats.declaredWars += 1;
+      world.stats.warsDeclared += 1;
+      addMemory(ally, {
+        at: world.nowMs,
+        kind: 'war',
+        otherId: empire.id,
+        planetId: null,
+        magnitude: allyRelation.grudge,
+      });
+      log(
+        world,
+        world.nowMs,
+        'war',
+        `${ally.name} déclare la guerre à ${empire.name} pour défendre ${targetOwner.name}.`,
+        { empireId: ally.id, otherId: empire.id },
+      );
+    } else {
+      const targetAllyRelation = targetOwner.relations[String(ally.id)];
+      const allyTargetRelation = ally.relations[String(targetOwner.id)];
+      if (targetAllyRelation === undefined || allyTargetRelation === undefined) continue;
+      targetAllyRelation.state = 'neutral';
+      allyTargetRelation.state = 'neutral';
+      targetAllyRelation.lastBetrayalAt = world.nowMs;
+      allyTargetRelation.lastBetrayalAt = world.nowMs;
+      addMemory(targetOwner, {
+        at: world.nowMs,
+        kind: 'betrayal',
+        otherId: ally.id,
+        planetId: null,
+        magnitude: 1,
+      });
+      log(
+        world,
+        world.nowMs,
+        'alliance',
+        `${ally.name} rompt son alliance avec ${targetOwner.name}, trop faible pour l’appel aux armes.`,
+        { empireId: ally.id, otherId: targetOwner.id },
+      );
+    }
   }
 
   world.stats.combats += 1;
@@ -502,6 +601,30 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       targetOwner.id,
     );
   }
+
+  if (targetOwner.id !== world.humanEmpireId) {
+    observePlanet(
+      empire,
+      targetPlanet,
+      planetPowerMilli(cat, targetPlanet, targetOwner.research),
+      totalResourceValue(targetPlanet.resources),
+      world.nowMs,
+    );
+  }
+  addMemory(empire, {
+    at: world.nowMs,
+    kind: result.winner === 'attacker' ? 'raidWon' : 'raidLost',
+    otherId: targetOwner.id,
+    planetId: targetPlanet.id,
+    magnitude: attackerDestroyed,
+  });
+  addMemory(targetOwner, {
+    at: world.nowMs,
+    kind: result.winner === 'attacker' ? 'raidLost' : 'raidWon',
+    otherId: empire.id,
+    planetId: targetPlanet.id,
+    magnitude: defenderShipsDestroyed,
+  });
 
   const record: CombatRecord = {
     id: combatId,

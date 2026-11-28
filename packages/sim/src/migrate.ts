@@ -1,9 +1,4 @@
-import type {
-  Empire,
-  EmpireIntel,
-  Relation,
-  World,
-} from './types.ts';
+import type { EmpireIntel, World } from './types.ts';
 
 export interface MigrationResult {
   world: World;
@@ -56,7 +51,7 @@ export function migrateWorld(raw: unknown): MigrationResult {
         };
         empire.intel[String(other.id)] = intel;
       }
-      for (const relation of Object.values(empire.relations) as Relation[]) {
+      for (const relation of Object.values(empire.relations)) {
         relation.lastBetrayalAt = relation.lastBetrayalAt ?? null;
       }
     }
@@ -83,13 +78,13 @@ export function migrateWorld(raw: unknown): MigrationResult {
       if (empire.lastCombatAt === undefined) empire.lastCombatAt = null;
       if (empire.lastColonyAt === undefined) empire.lastColonyAt = null;
       if (empire.lastTransportAt === undefined) empire.lastTransportAt = null;
-      for (const relation of Object.values(empire.relations) as Relation[]) {
+      for (const relation of Object.values(empire.relations)) {
         if (relation.lastBetrayalAt === undefined) relation.lastBetrayalAt = null;
       }
     }
   }
 
-  for (const empire of world.empires as Empire[]) {
+  for (const empire of world.empires) {
     if (empire.alive === undefined) empire.alive = true;
   }
   return { world, warnings };

@@ -1,7 +1,8 @@
 import { catalog, type Catalog } from '@ogame/data';
 import { Simulation } from './engine.ts';
-import { planetPowerMilli, totalResourceValue } from './economy.ts';
+import { computePlanetEconomy, planetCapacity, planetPowerMilli, totalResourceValue } from './economy.ts';
 import { fleetPowerMilli } from './ai/power.ts';
+import { availableFields } from './rules.ts';
 import { createWorld, DEFAULT_CONFIG, empirePlanets } from './state.ts';
 import type { GameMs, SimConfig, World } from './types.ts';
 
@@ -16,6 +17,16 @@ export interface EmpireSnapshot {
   ships: number;
   wars: number;
   colonies: number;
+  alive: boolean;
+  fieldsAvailable: number;
+  nanite: number;
+  lastFleetAt: GameMs | null;
+  energyDeficit: boolean;
+  energyDeficitPlanets: number;
+  storageFull: boolean;
+  negativeResources: boolean;
+  shipsBuilt: number;
+  shipsLost: number;
 }
 
 export interface DaySnapshot {
@@ -23,6 +34,13 @@ export interface DaySnapshot {
   at: GameMs;
   combats: number;
   warsDeclared: number;
+  peacesSigned: number;
+  coloniesFounded: number;
+  shipsBuilt: number;
+  shipsLost: number;
+  resourcesLooted: number;
+  storageFullEvents: number;
+  energyCrises: number;
   empires: EmpireSnapshot[];
 }
 
@@ -46,17 +64,43 @@ export interface SimulateOptions {
 
 export function snapshotDay(world: World, cat: Catalog, day: number): DaySnapshot {
   const empires: EmpireSnapshot[] = [];
+  let storageFullEvents = 0;
   for (const empire of world.empires) {
     const planets = empirePlanets(world, empire.id);
     let resources = 0;
     let ships = 0;
     let power = 0;
     let colonies = 0;
+    let energyDeficit = false;
+    let energyDeficitPlanets = 0;
+    let storageFull = false;
+    let negativeResources = false;
     for (const planet of planets) {
       resources += totalResourceValue(planet.resources);
+      if (
+        planet.resources.metal < 0 ||
+        planet.resources.crystal < 0 ||
+        planet.resources.deuterium < 0
+      ) {
+        negativeResources = true;
+      }
       for (const count of Object.values(planet.ships)) ships += count;
       power += Math.floor(planetPowerMilli(cat, planet, empire.research) / 1000);
       if (planet.colonizedAt > 0) colonies += 1;
+      const economy = computePlanetEconomy(cat, planet, empire.research);
+      if (economy.energyRatioNum < economy.energyRatioDen) {
+        energyDeficit = true;
+        energyDeficitPlanets += 1;
+      }
+      const caps = planetCapacity(cat, planet);
+      if (
+        planet.resources.metal >= caps.metal ||
+        planet.resources.crystal >= caps.crystal ||
+        planet.resources.deuterium >= caps.deuterium
+      ) {
+        storageFull = true;
+        storageFullEvents += 1;
+      }
     }
     for (const fleet of world.fleets) {
       if (fleet.ownerId !== empire.id) continue;
@@ -67,6 +111,7 @@ export function snapshotDay(world: World, cat: Catalog, day: number): DaySnapsho
     for (const relation of Object.entries(empire.relations)) {
       if (relation[1].state === 'war') wars += 1;
     }
+    const capital = planets[0];
     empires.push({
       empireId: empire.id,
       name: empire.name,
@@ -76,6 +121,16 @@ export function snapshotDay(world: World, cat: Catalog, day: number): DaySnapsho
       ships,
       wars,
       colonies,
+      alive: empire.alive,
+      fieldsAvailable: capital === undefined ? 0 : availableFields(capital),
+      nanite: capital?.buildings.naniteFactory ?? 0,
+      lastFleetAt: empire.lastFleetAt,
+      energyDeficit,
+      energyDeficitPlanets,
+      storageFull,
+      negativeResources,
+      shipsBuilt: empire.stats.shipsBuilt,
+      shipsLost: empire.stats.shipsLost,
     });
   }
   return {
@@ -83,6 +138,13 @@ export function snapshotDay(world: World, cat: Catalog, day: number): DaySnapsho
     at: world.nowMs,
     combats: world.stats.combats,
     warsDeclared: world.stats.warsDeclared,
+    peacesSigned: world.stats.peacesSigned,
+    coloniesFounded: world.stats.coloniesFounded,
+    shipsBuilt: world.empires.reduce((total, empire) => total + empire.stats.shipsBuilt, 0),
+    shipsLost: world.empires.reduce((total, empire) => total + empire.stats.shipsLost, 0),
+    resourcesLooted: world.stats.resourcesLooted,
+    storageFullEvents,
+    energyCrises: world.stats.energyCrises,
     empires,
   };
 }

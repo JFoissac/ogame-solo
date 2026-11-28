@@ -23,6 +23,13 @@ import * as rulesModule from '../rules.ts';
 import { empirePlanets } from '../state.ts';
 import type { Empire, Personality, Planet, ResourcesMilli, World } from '../types.ts';
 import { personalityOf } from './personalities.ts';
+import {
+  estimateLoot,
+  estimatePlanetPower,
+  isStartingProtected,
+  planetIntelOf,
+  raidRange,
+} from './perception.ts';
 import { fleetPowerMilli } from './power.ts';
 
 const BUILD_CANDIDATES: readonly BuildingId[] = [
@@ -30,6 +37,7 @@ const BUILD_CANDIDATES: readonly BuildingId[] = [
   'crystalMine',
   'deuteriumSynthesizer',
   'solarPlant',
+  'fusionReactor',
   'metalStorage',
   'crystalStorage',
   'deuteriumTank',
@@ -73,10 +81,14 @@ const RESEARCH_PLANS: Readonly<Record<string, readonly ResearchGoal[]>> = {
   miner: [
     { id: 'energyTechnology', target: 6 },
     { id: 'combustionDrive', target: 6 },
+    { id: 'impulseDrive', target: 3 },
+    { id: 'astrophysics', target: 4 },
+    { id: 'computerTechnology', target: 6 },
+    { id: 'computerTechnology', target: 10 },
+    { id: 'energyTechnology', target: 12 },
     { id: 'laserTechnology', target: 6 },
     { id: 'armourTechnology', target: 6 },
     { id: 'espionageTechnology', target: 4 },
-    { id: 'computerTechnology', target: 6 },
     { id: 'impulseDrive', target: 3 },
     { id: 'astrophysics', target: 4 },
     { id: 'shieldingTechnology', target: 4 },
@@ -86,11 +98,15 @@ const RESEARCH_PLANS: Readonly<Record<string, readonly ResearchGoal[]>> = {
   ],
   raider: [
     { id: 'combustionDrive', target: 6 },
+    { id: 'impulseDrive', target: 3 },
+    { id: 'astrophysics', target: 3 },
+    { id: 'computerTechnology', target: 6 },
+    { id: 'computerTechnology', target: 10 },
+    { id: 'energyTechnology', target: 12 },
     { id: 'weaponsTechnology', target: 6 },
     { id: 'laserTechnology', target: 6 },
     { id: 'impulseDrive', target: 4 },
     { id: 'ionTechnology', target: 4 },
-    { id: 'computerTechnology', target: 6 },
     { id: 'espionageTechnology', target: 4 },
     { id: 'hyperspaceDrive', target: 5 },
     { id: 'hyperspaceTechnology', target: 5 },
@@ -99,11 +115,13 @@ const RESEARCH_PLANS: Readonly<Record<string, readonly ResearchGoal[]>> = {
     { id: 'armourTechnology', target: 6 },
   ],
   explorer: [
+    { id: 'combustionDrive', target: 6 },
     { id: 'espionageTechnology', target: 4 },
     { id: 'impulseDrive', target: 3 },
     { id: 'astrophysics', target: 5 },
-    { id: 'combustionDrive', target: 6 },
     { id: 'computerTechnology', target: 7 },
+    { id: 'computerTechnology', target: 10 },
+    { id: 'energyTechnology', target: 12 },
     { id: 'hyperspaceTechnology', target: 5 },
     { id: 'hyperspaceDrive', target: 5 },
     { id: 'shieldingTechnology', target: 4 },
@@ -111,20 +129,28 @@ const RESEARCH_PLANS: Readonly<Record<string, readonly ResearchGoal[]>> = {
     { id: 'laserTechnology', target: 6 },
   ],
   builder: [
-    { id: 'armourTechnology', target: 6 },
     { id: 'energyTechnology', target: 6 },
+    { id: 'combustionDrive', target: 6 },
+    { id: 'impulseDrive', target: 3 },
+    { id: 'astrophysics', target: 4 },
+    { id: 'armourTechnology', target: 6 },
+    { id: 'computerTechnology', target: 6 },
+    { id: 'computerTechnology', target: 10 },
+    { id: 'energyTechnology', target: 12 },
     { id: 'shieldingTechnology', target: 5 },
     { id: 'laserTechnology', target: 6 },
-    { id: 'computerTechnology', target: 6 },
     { id: 'espionageTechnology', target: 4 },
     { id: 'impulseDrive', target: 3 },
     { id: 'astrophysics', target: 4 },
     { id: 'ionTechnology', target: 4 },
-    { id: 'combustionDrive', target: 6 },
   ],
   opportunist: [
     { id: 'combustionDrive', target: 6 },
+    { id: 'impulseDrive', target: 3 },
+    { id: 'astrophysics', target: 4 },
     { id: 'computerTechnology', target: 6 },
+    { id: 'computerTechnology', target: 10 },
+    { id: 'energyTechnology', target: 12 },
     { id: 'weaponsTechnology', target: 6 },
     { id: 'impulseDrive', target: 3 },
     { id: 'espionageTechnology', target: 4 },
@@ -177,7 +203,17 @@ function scoreBuilding(
   const ratio = economy.energyConsumed > 0 ? economy.energyProduced / economy.energyConsumed : 1;
   const caps = planetCapacity(cat, planet);
   const fields = availableFields(planet);
+  const queuedFields = planet.buildingQueue.length;
+  const freeAfterQueue = fields - queuedFields;
+  const fieldReserve = planet.buildings.naniteFactory < 1 ? 3 : planet.buildings.terraformer < 1 ? 1 : 0;
+  const chainBuilding = (id: BuildingId): boolean =>
+    id === 'roboticsFactory' || id === 'naniteFactory' || id === 'terraformer';
   const isCapital = capitalPlanet(world, empire.id).id === planet.id;
+  const naniteReady =
+    planet.buildings.naniteFactory < 1 &&
+    empire.research.computerTechnology >= 10 &&
+    planet.buildings.roboticsFactory >= 10;
+  const naniteCost = naniteReady ? buildingCost(cat, 'naniteFactory', 1) : null;
   let best: BuildingChoice | null = null;
 
   const consider = (id: BuildingId, score: number): void => {
@@ -189,9 +225,13 @@ function scoreBuilding(
     const isStorage = id === 'metalStorage' || id === 'crystalStorage' || id === 'deuteriumTank';
     const reserveMetal = isStorage ? 0 : reserve.metal;
     const reserveCrystal = isStorage ? 0 : reserve.crystal;
+    const naniteMetal =
+      naniteReady && id !== 'naniteFactory' && !isStorage ? (naniteCost?.metal ?? 0) * 1000 : 0;
+    const naniteCrystal =
+      naniteReady && id !== 'naniteFactory' && !isStorage ? (naniteCost?.crystal ?? 0) * 1000 : 0;
     return (
-      planet.resources.metal >= cost.metal * 1000 + reserveMetal &&
-      planet.resources.crystal >= cost.crystal * 1000 + reserveCrystal &&
+      planet.resources.metal >= cost.metal * 1000 + reserveMetal + naniteMetal &&
+      planet.resources.crystal >= cost.crystal * 1000 + reserveCrystal + naniteCrystal &&
       planet.resources.deuterium >= cost.deuterium * 1000
     );
   };
@@ -201,19 +241,47 @@ function scoreBuilding(
     if (!meetsRequirements(cat, empire, planet, def.prerequisites)) continue;
     if (id === 'researchLab' && !isCapital) continue;
     const isStorage = id === 'metalStorage' || id === 'crystalStorage' || id === 'deuteriumTank';
-    // En déficit d'énergie, seule la centrale solaire (et le stockage, et le
-    // terraformeur quand les champs manquent) compte : on économise pour elle
-    // au lieu de construire des mines qui ralentissent.
-    if (ratio < 1 && id !== 'solarPlant' && id !== 'terraformer' && !isStorage) continue;
+    if (id !== 'terraformer' && freeAfterQueue < 1) continue;
+    // Réserve de champs : les bâtiments de la chaîne Nanite/Terraformeur
+    // peuvent consommer la réserve ; les autres non. C'est une règle d'IA,
+    // pas une règle du moteur : le joueur peut saturer sa planète.
+    const reserveStorage =
+      isStorage && planet.buildings.naniteFactory >= 1; // le Terraformeur peut encore passer à 0 champ
+    if (!chainBuilding(id) && !reserveStorage && freeAfterQueue <= fieldReserve) continue;
+    if (
+      ratio < 1 &&
+      id !== 'solarPlant' &&
+      id !== 'fusionReactor' &&
+      id !== 'terraformer' &&
+      !chainBuilding(id) &&
+      !isStorage
+    ) {
+      continue;
+    }
     const extraField = id === 'terraformer' ? 4 : 0;
     if (fields < 1 && extraField === 0) continue;
     const level = planet.buildings[id];
-    if (level >= 30) continue;
+    const productionBuilding =
+      id === 'metalMine' || id === 'crystalMine' || id === 'deuteriumSynthesizer';
+    if (level >= (productionBuilding ? 22 : 30)) continue;
     const cost = buildingCost(cat, id, level + 1);
     if (!pays(id, cost)) continue;
     const costSum = Math.max(1, sumCost(cost));
     const eco = personality.economy;
     const mil = personality.military;
+    const fieldsGoal = empire.plan?.goal === 'fields' || fields <= 30;
+
+    // Chaîne de prérequis : un score très élevé, mais uniquement quand elle
+    // est réellement utile (champs bas ou plan dédié).
+    if (id === 'roboticsFactory' && level < 10) {
+      consider(id, fieldsGoal ? 9_000 - level * 100 : 70 / (1 + level));
+    }
+    if (id === 'naniteFactory' && level < 1) {
+      consider(id, fieldsGoal ? 9_500 : 25);
+    }
+    if (id === 'terraformer' && fields <= 12) {
+      consider(id, 9_200);
+    }
 
     switch (id) {
       case 'metalMine': {
@@ -243,26 +311,32 @@ function scoreBuilding(
         else consider(id, 15 + 20 * eco);
         break;
       }
+      case 'fusionReactor': {
+        if (planet.buildings.deuteriumSynthesizer < 5) break;
+        if (ratio < 1.1) consider(id, 2_000);
+        else if (ratio < 1.25) consider(id, 240);
+        break;
+      }
       case 'metalStorage': {
         const fill = planet.resources.metal / caps.metal;
-        if (fill > 0.85) consider(id, 320);
-        else if (fill > 0.65) consider(id, 25);
+        if (fill > 0.8) consider(id, 1_200);
+        else if (fill > 0.6) consider(id, 200);
         break;
       }
       case 'crystalStorage': {
         const fill = planet.resources.crystal / caps.crystal;
-        if (fill > 0.85) consider(id, 300);
-        else if (fill > 0.65) consider(id, 22);
+        if (fill > 0.8) consider(id, 1_000);
+        else if (fill > 0.6) consider(id, 180);
         break;
       }
       case 'deuteriumTank': {
         const fill = planet.resources.deuterium / caps.deuterium;
-        if (fill > 0.85) consider(id, 280);
-        else if (fill > 0.65) consider(id, 18);
+        if (fill > 0.8) consider(id, 1_000);
+        else if (fill > 0.6) consider(id, 180);
         break;
       }
       case 'roboticsFactory': {
-        if (level < 5) consider(id, 70 / (1 + level));
+        if (level < 10) consider(id, 70 / (1 + level));
         break;
       }
       case 'shipyard': {
@@ -332,16 +406,57 @@ function selectResearch(world: World, cat: Catalog, empire: Empire): ResearchSel
     ...empirePlanets(world, empire.id).map((planet) => planet.buildings.researchLab),
     0,
   );
-  for (const goal of plan) {
+  const deficit = empirePlanets(world, empire.id).some((planet) => {
+    const economy = computePlanetEconomy(cat, planet, empire.research);
+    return economy.energyRatioNum < economy.energyRatioDen;
+  });
+  const ordered = deficit
+    ? [
+        { id: 'energyTechnology' as ResearchId, target: 12 },
+        ...plan,
+      ]
+    : [...plan];
+  for (const goal of ordered) {
     if (empire.research[goal.id] >= goal.target) continue;
     const id = unmetResearchPrerequisite(cat, empire, goal.id) ?? goal.id;
     const def = cat.research[id];
     if (!meetsRequirements(cat, empire, capital, def.prerequisites)) continue;
     if (lab < def.laboratory) continue;
     const cost = researchCost(cat, id, empire.research[id] + 1);
+    if (!canPay(capital.resources, cost)) continue;
     return { id, cost };
   }
-  return null;
+
+  // Fallback : les objectifs de personnalité atteints, l'IA continue à
+  // progresser sur une technologie répétable, un niveau tous les deux ans.
+  const repeatable: readonly ResearchId[] = [
+    'energyTechnology',
+    'weaponsTechnology',
+    'armourTechnology',
+    'shieldingTechnology',
+    'combustionDrive',
+    'impulseDrive',
+    'hyperspaceDrive',
+  ];
+  const year = Math.floor(world.nowMs / (365 * 86_400_000));
+  const target = Math.min(20, 8 + Math.floor(year / 2));
+  let best: ResearchId | null = null;
+  let bestLevel = Number.POSITIVE_INFINITY;
+  for (const id of repeatable) {
+    const level = empire.research[id];
+    if (level >= target) continue;
+    const def = cat.research[id];
+    if (lab < def.laboratory) continue;
+    if (!meetsRequirements(cat, empire, capital, def.prerequisites)) continue;
+    if (level < bestLevel) {
+      const cost = researchCost(cat, id, level + 1);
+      if (!canPay(capital.resources, cost)) continue;
+      best = id;
+      bestLevel = level;
+    }
+  }
+  if (best === null) return null;
+  return { id: best, cost: researchCost(cat, best, empire.research[best] + 1) };
 }
 
 function chooseResearch(world: World, cat: Catalog, empire: Empire): ResearchId | null {
@@ -392,7 +507,7 @@ function chooseUnit(
     0,
   );
   if (
-    smallCargoCount < 4 &&
+    smallCargoCount < 8 &&
     meetsRequirements(cat, empire, planet, cat.ships.smallCargo.prerequisites) &&
     planet.buildings.shipyard >= cat.ships.smallCargo.shipyard
   ) {
@@ -430,8 +545,27 @@ function chooseUnit(
 }
 
 export function maybeMilitary(world: World, cat: Catalog, empire: Empire): void {
+  const personality = personalityOf(empire.personality);
+  // Après la fenêtre de démarrage, les empires financent d'abord la chaîne
+  // Nanite/Énergie : sans ce gel temporaire, le cristal part en vaisseaux et
+  // Ordinateur 10 n'est jamais atteint (diagnostic long game).
+  if (empire.research.computerTechnology < 10 && world.nowMs > 30 * 86_400_000) return;
+  let combatShips = 0;
+  for (const planet of empirePlanets(world, empire.id)) {
+    for (const id of COMBAT_SHIPS) combatShips += planet.ships[id];
+  }
+  // Plafond de flotte : sans lui, l'IA consacre tout le cristal aux vaisseaux
+  // et n'atteint jamais les prérequis Nanite (diagnostic long game).
+  const fleetCap = 600 + Math.floor(personality.military * 1_800);
   for (const planet of empirePlanets(world, empire.id)) {
     if (planet.shipyardQueue.length > 0) continue;
+    if (combatShips >= fleetCap && planet.ships.smallCargo >= 8) continue;
+    const savingForNanite =
+      planet.buildings.naniteFactory < 1 &&
+      empire.research.computerTechnology >= 10 &&
+      planet.buildings.roboticsFactory >= 10 &&
+      (planet.resources.metal < 1_000_000_000 || planet.resources.crystal < 500_000_000);
+    if (savingForNanite) continue;
     accruePlanet(cat, planet, empire.research, world.nowMs);
     // Réserve : ne pas acheter d'unité si le prochain bâtiment économique
     // n'est pas encore payable (sinon la file de bâtiment se vide pour
@@ -491,24 +625,72 @@ function findColonyTarget(
 
 interface RaidEvaluation {
   target: Planet;
+  /** Puissance estimée (milli) ou réelle en mode full. */
   power: number;
+  /** Butin espéré en milli-unités. */
+  lootMilli: number;
   distance: number;
+}
+
+export type RaidReason =
+  | 'ok'
+  | 'no-origin'
+  | 'no-target'
+  | 'no-war-risk'
+  | 'too-strong'
+  | 'fuel'
+  | 'loot'
+  | 'cooldown'
+  | 'slots'
+  | 'ally'
+  | 'protection';
+
+export interface RaidDecision {
+  reason: RaidReason;
+  origin?: Planet;
+  target?: Planet;
+  ships?: Partial<Record<ShipId, number>>;
+  score?: number;
 }
 
 function evaluateTargets(world: World, cat: Catalog, empire: Empire, origin: Planet): RaidEvaluation[] {
   const results: RaidEvaluation[] = [];
+  const full = world.ai.perception === 'full';
+  const range = full ? 6_000 : raidRange(empire.research.computerTechnology);
+  const cargoUnits = cargoCapacity(cat, shipsForRaid(cat, origin, personalityOf(empire.personality).raidCommitment, empire.research).ships);
   for (const target of world.planets) {
     if (target.ownerId === empire.id) continue;
     const dist = distance(origin.coord, target.coord);
-    if (dist > 6_000) continue;
+    if (dist > range) continue;
     const owner = world.empires[target.ownerId];
     if (owner === undefined) continue;
-    // Les ressources lues par l'IA doivent être à l'instant de la décision,
-    // pas celles du dernier événement de la planète : sinon le résultat dépend
-    // du découpage des appels (divergence rattrapage).
-    accruePlanet(cat, target, owner.research, world.nowMs);
-    const power = planetPowerMilli(cat, target, owner.research);
-    results.push({ target, power, distance: dist });
+    if (full) {
+      accruePlanet(cat, target, owner.research, world.nowMs);
+      results.push({
+        target,
+        power: planetPowerMilli(cat, target, owner.research),
+        lootMilli: Math.min(
+          cargoUnits * 1000,
+          Math.max(5_000, Math.floor(totalResourceValue(target.resources) * 0.5)) * 1000,
+        ),
+        distance: dist,
+      });
+      continue;
+    }
+    const empireIntel = empire.intel[String(owner.id)] ?? {
+      empireId: owner.id,
+      power: owner.lastPower,
+      planets: 1,
+      updatedAt: 0,
+      planetsIntel: {},
+    };
+    const intel = planetIntelOf(empire, target);
+    results.push({
+      target,
+      power: estimatePlanetPower(intel, empireIntel, world.nowMs),
+      lootMilli: estimateLoot(intel, cargoUnits),
+      distance: dist,
+    });
   }
   return results;
 }
@@ -529,89 +711,169 @@ function shipsForRaid(
   }
   const cargoShips = Math.min(origin.ships.smallCargo, 4);
   if (cargoShips > 0) ships.smallCargo = cargoShips;
+  const largeCargoShips = Math.min(origin.ships.largeCargo, 2);
+  if (largeCargoShips > 0) ships.largeCargo = largeCargoShips;
   const power = fleetPowerMilli(cat, ships, research);
   return { ships, power };
 }
 
-export function maybeRaid(world: World, cat: Catalog, empire: Empire): void {
+function scaleShips(
+  ships: Partial<Record<ShipId, number>>,
+  scale: number,
+): Partial<Record<ShipId, number>> {
+  const result: Partial<Record<ShipId, number>> = {};
+  for (const [id, count] of Object.entries(ships) as [ShipId, number][]) {
+    if (count <= 0) continue;
+    if (id === 'smallCargo' || id === 'largeCargo') {
+      result[id] = count;
+    } else {
+      result[id] = Math.max(1, Math.floor(count * scale));
+    }
+  }
+  return result;
+}
+
+export function evaluateRaid(world: World, cat: Catalog, empire: Empire): RaidDecision {
   const personality = personalityOf(empire.personality);
-  if (empire.lastRaidAt !== null && world.nowMs - empire.lastRaidAt < 6 * 3_600_000) return;
+  if (!empire.alive) return { reason: 'no-origin' };
+  // Cadence de raid : 7 jours. La valeur Sprint 0 (6 h) produisait ~29 000
+  // combats sur 10 ans et dépassait le budget de simulation ; la porte exige
+  // au moins 20 combats par an, pas une guerre permanente.
+  if (empire.lastRaidAt !== null && world.nowMs - empire.lastRaidAt < 7 * 86_400_000) {
+    return { reason: 'cooldown' };
+  }
   const slots = 1 + empire.research.computerTechnology;
   const active = world.fleets.filter((fleet) => fleet.ownerId === empire.id).length;
-  if (active >= slots) return;
+  if (active >= slots) return { reason: 'slots' };
   const activeRaids = world.fleets.filter(
     (fleet) => fleet.ownerId === empire.id && fleet.mission === 'attack',
   ).length;
-  if (activeRaids >= 1) return;
+  if (activeRaids >= 1) return { reason: 'slots' };
 
   let origin: Planet | null = null;
-  let bestPower = 0;
+  let bestOriginScore = 0;
   for (const planet of empirePlanets(world, empire.id)) {
     const power = fleetPowerMilli(cat, planet.ships, empire.research);
-    if (power > bestPower) {
-      bestPower = power;
+    const capacity = cargoCapacity(cat, planet.ships);
+    // Un empire peut avoir 170 000 vaisseaux de combat et un seul petit
+    // transporteur : maximiser la puissance seule choisit une origine sans
+    // soute, dont le raid n'est jamais rentable (diagnostic C0). On maximise
+    // puissance × capacité pour privilégier une origine capable de piller.
+    const score = power * capacity;
+    if (score > bestOriginScore) {
+      bestOriginScore = score;
       origin = planet;
     }
   }
-  if (origin === null || bestPower === 0) return;
+  if (origin === null || bestOriginScore === 0) return { reason: 'no-origin' };
 
   accruePlanet(cat, origin, empire.research, world.nowMs);
   const { ships } = shipsForRaid(cat, origin, personality.raidCommitment, empire.research);
   const raidPower = fleetPowerMilli(cat, ships, empire.research);
-  if (raidPower === 0) return;
+  if (raidPower === 0) return { reason: 'no-origin', origin };
 
-  let best: { entry: RaidEvaluation; score: number } | null = null;
+  let best: { entry: RaidEvaluation; score: number; ships: Partial<Record<ShipId, number>> } | null = null;
+  let reason: RaidReason = 'no-target';
   for (const entry of evaluateTargets(world, cat, empire, origin)) {
     const targetOwner = world.empires[entry.target.ownerId];
     if (targetOwner === undefined || !targetOwner.alive) continue;
+    if (
+      world.nowMs > 365 * 86_400_000 &&
+      targetOwner.lastPower > 0 &&
+      targetOwner.lastPower * 20 < Math.max(1, empire.lastPower)
+    ) {
+      // Protection des empires écrasés : sans elle, les premiers raids
+      // empêchent toute reconstruction (nanite impossible en 10 ans).
+      reason = 'too-strong';
+      continue;
+    }
+    const relation = empire.relations[String(targetOwner.id)];
+    if (relation?.state === 'alliance') {
+      reason = 'ally';
+      continue;
+    }
+    if (
+      world.ai.perception !== 'full' &&
+      isStartingProtected(world.nowMs, targetOwner.foundedAt)
+    ) {
+      reason = 'protection';
+      continue;
+    }
     if (
       empire.lastRaidTargetId === entry.target.id &&
       empire.lastRaidTargetAt !== null &&
       world.nowMs - empire.lastRaidTargetAt < 3 * 86_400_000
     ) {
+      reason = 'cooldown';
       continue;
     }
-    const relation = empire.relations[String(targetOwner.id)];
     const atWar = relation?.state === 'war' || relation?.state === 'hostile';
-    // Un raider peut piller sans déclaration (raid limité, doc diplomatie).
     const canRaid = atWar || personality.risk >= 0.5;
-    if (!canRaid) continue;
+    if (!canRaid) {
+      reason = 'no-war-risk';
+      continue;
+    }
 
-    const capacity = cargoCapacity(cat, ships);
-    const lootValue = Math.min(
-      Math.floor(totalResourceValue(entry.target.resources) * 0.5),
-      capacity,
-    );
-    if (lootValue < 5_000) continue;
-
+    const minLoot = world.nowMs < 180 * 86_400_000 ? 5_000_000 : 50_000_000;
+    if (entry.lootMilli < minLoot) {
+      reason = 'loot';
+      continue;
+    }
     const fog =
-      100 +
-      (mix32(world.seed, empire.id * 1_000 + entry.target.id, Math.floor(world.nowMs / 3_600_000)) %
-        13);
+      world.ai.perception === 'full'
+        ? 100 +
+          (mix32(world.seed, empire.id * 1_000 + entry.target.id, Math.floor(world.nowMs / 3_600_000)) %
+            13)
+        : 100;
     const estimate = (entry.power * fog) / 100;
     const needed = estimate * (0.55 - personality.risk * 0.2);
-    if (raidPower < needed) continue;
-
-    const fuelMilli = estimateFuel(cat, empire, origin, entry.target, ships);
-    if (origin.resources.deuterium < fuelMilli) continue;
-    if (lootValue * 1000 < fuelMilli * (1 + personality.raidProfitThreshold)) continue;
-
-    const score = lootValue / (1 + estimate / 1_000_000) / (1 + entry.distance / 2_000);
-    if (best === null || score > best.score) best = { entry, score };
+    if (raidPower < needed) {
+      reason = 'too-strong';
+      continue;
+    }
+    // Ne pas envoyer 70 % d'une armada de 170 000 vaisseaux pour piller une
+    // colonie faible : le carburant dépasse le butin et le raid est refusé.
+    const scale = needed > 0 ? Math.min(1, (needed * 1.5) / raidPower) : 0.01;
+    const committed = scale < 1 ? scaleShips(ships, scale) : ships;
+    const fuelMilli = estimateFuel(cat, empire, origin, entry.target, committed);
+    if (origin.resources.deuterium < fuelMilli) {
+      reason = 'fuel';
+      continue;
+    }
+    if (entry.lootMilli < fuelMilli * (1 + personality.raidProfitThreshold)) {
+      reason = 'loot';
+      continue;
+    }
+    const score =
+      entry.lootMilli / 1000 / (1 + estimate / 1_000_000) / (1 + entry.distance / 2_000);
+    if (best === null || score > best.score) best = { entry, score, ships: committed };
   }
-  if (best === null) return;
+  if (best === null) return { reason, origin, ships };
+  return {
+    reason: 'ok',
+    origin,
+    target: best.entry.target,
+    ships: best.ships,
+    score: best.score,
+  };
+}
 
-  const target = best.entry.target;
+export function maybeRaid(world: World, cat: Catalog, empire: Empire): void {
+  const decision = evaluateRaid(world, cat, empire);
+  if (decision.reason !== 'ok' || decision.target === undefined || decision.origin === undefined) {
+    return;
+  }
+  const target = decision.target;
   const targetOwner = world.empires[target.ownerId];
   try {
     launchFleet(
       world,
       cat,
       empire.id,
-      origin.id,
+      decision.origin.id,
       { planetId: target.id, coord: target.coord },
       'attack',
-      ships,
+      decision.ships ?? {},
     );
     empire.lastRaidAt = world.nowMs;
     empire.lastRaidTargetId = target.id;
@@ -648,6 +910,126 @@ function estimateFuel(
   return fuelCostMilli(list, slowest, dist, 100);
 }
 
+function fillRatio(planet: Planet, cat: Catalog): number {
+  const caps = planetCapacity(cat, planet);
+  return Math.max(
+    caps.metal > 0 ? planet.resources.metal / caps.metal : 0,
+    caps.crystal > 0 ? planet.resources.crystal / caps.crystal : 0,
+    caps.deuterium > 0 ? planet.resources.deuterium / caps.deuterium : 0,
+  );
+}
+
+/** Logistique interne : une seule flotte de transport par empire, cooldown 6 h. */
+export function maybeLogistics(world: World, cat: Catalog, empire: Empire): void {
+  if (empire.lastTransportAt !== null && world.nowMs - empire.lastTransportAt < 6 * 3_600_000) {
+    return;
+  }
+  if (world.fleets.some((fleet) => fleet.ownerId === empire.id && fleet.mission === 'transport')) {
+    return;
+  }
+  const planets = empirePlanets(world, empire.id);
+  if (planets.length < 2) return;
+  const origin = [...planets].sort((a, b) => fillRatio(b, cat) - fillRatio(a, cat))[0];
+  if (origin === undefined || fillRatio(origin, cat) <= 0.8) return;
+  const capital = capitalPlanet(world, empire.id);
+  let destination: Planet | undefined;
+  if (
+    capital.id !== origin.id &&
+    fillRatio(capital, cat) < 0.8 &&
+    (capital.buildingQueue.length > 0 || empire.researchOrder !== null)
+  ) {
+    destination = capital;
+  } else {
+    destination = [...planets]
+      .filter((planet) => planet.id !== origin.id && fillRatio(planet, cat) < 0.6)
+      .sort((a, b) => fillRatio(a, cat) - fillRatio(b, cat))[0];
+  }
+  if (destination === undefined) return;
+
+  const cargoShips: Partial<Record<ShipId, number>> = {};
+  if (origin.ships.largeCargo > 0) cargoShips.largeCargo = origin.ships.largeCargo;
+  if (origin.ships.smallCargo > 0) cargoShips.smallCargo = origin.ships.smallCargo;
+  const capacityMilli = cargoCapacity(cat, cargoShips) * 1000;
+  if (capacityMilli < 1) return;
+
+  const caps = planetCapacity(cat, origin);
+  const surplus = {
+    metal: Math.max(0, origin.resources.metal - Math.floor(caps.metal * 0.6)),
+    crystal: Math.max(0, origin.resources.crystal - Math.floor(caps.crystal * 0.6)),
+    deuterium: Math.max(0, origin.resources.deuterium - Math.floor(caps.deuterium * 0.6)),
+  };
+  const total = surplus.metal + surplus.crystal + surplus.deuterium;
+  const maxCargo = Math.min(Math.floor(capacityMilli * 0.8), total);
+  if (maxCargo <= 0) return;
+  const ratio = maxCargo / total;
+  const cargo = {
+    metal: Math.floor(surplus.metal * ratio),
+    crystal: Math.floor(surplus.crystal * ratio),
+    deuterium: Math.floor(surplus.deuterium * ratio),
+  };
+  const remaining = maxCargo - (cargo.metal + cargo.crystal + cargo.deuterium);
+  if (remaining > 0) cargo.metal += remaining;
+
+  try {
+    launchFleet(
+      world,
+      cat,
+      empire.id,
+      origin.id,
+      { planetId: destination.id, coord: destination.coord },
+      'transport',
+      cargoShips,
+      cargo,
+    );
+  } catch (error) {
+    world.stats.aiDecisionErrors += 1;
+    world.aiLastError = error instanceof Error ? error.message : String(error);
+  }
+}
+
+function maybeScout(world: World, cat: Catalog, empire: Empire): void {
+  if (empire.lastFleetAt !== null && world.nowMs - empire.lastFleetAt < 30 * 86_400_000) {
+    return;
+  }
+  if (empire.research.combustionDrive < 3) return;
+  if (world.fleets.some((fleet) => fleet.ownerId === empire.id && fleet.mission === 'espionage')) {
+    return;
+  }
+  const planets = empirePlanets(world, empire.id);
+  const source = planets.find((planet) => planet.ships.espionageProbe > 0);
+  if (source === undefined) {
+    for (const planet of planets) {
+      if (planet.buildings.shipyard < 3 || planet.shipyardQueue.length > 0) continue;
+      accruePlanet(cat, planet, empire.research, world.nowMs);
+      try {
+        if (rulesModule.checkUnit(world, cat, planet, 'espionageProbe', 1).ok) {
+          rulesModule.enqueueUnit(world, cat, planet, 'espionageProbe', 1);
+          return;
+        }
+      } catch {
+        // prochaine décision
+      }
+    }
+    return;
+  }
+  const target = world.planets.find((planet) => planet.ownerId !== empire.id && planet.ownerId >= 0);
+  if (target === undefined) return;
+  try {
+    launchFleet(
+      world,
+      cat,
+      empire.id,
+      source.id,
+      { planetId: target.id, coord: target.coord },
+      'espionage',
+      { espionageProbe: 1 },
+    );
+  } catch (error) {
+    world.stats.aiDecisionErrors += 1;
+    world.aiLastError = error instanceof Error ? error.message : String(error);
+  }
+}
+
 function maybeBuildColonyShip(world: World, cat: Catalog, empire: Empire): void {
   if (empire.research.astrophysics < 1 || !canColonize(world, empire)) return;
   if (empirePlanets(world, empire.id).some((planet) => planet.ships.colonyShip > 0)) return;
@@ -679,13 +1061,19 @@ export function runOps(world: World, cat: Catalog, empire: Empire): void {
     const economy = computePlanetEconomy(cat, planet, empire.research);
     if (economy.energyRatioNum < economy.energyRatioDen) energyDeficit = true;
   }
-  if (energyDeficit) {
-    // Crise énergétique : on construit la centrale solaire, rien d'autre.
-    maybeBuild(world, cat, empire);
-    return;
-  }
+
+  // Le déficit est traité par planète dans maybeBuild ; il ne gèle plus la
+  // recherche, la colonisation ni les raids de tout l'empire (B2).
   maybeResearch(world, cat, empire);
   maybeBuildColonyShip(world, cat, empire);
+  maybeScout(world, cat, empire);
+  maybeLogistics(world, cat, empire);
+  if (energyDeficit) {
+    maybeBuild(world, cat, empire);
+    maybeColonize(world, cat, empire);
+    maybeRaid(world, cat, empire);
+    return;
+  }
   const personality = personalityOf(empire.personality);
   let militaryTurn: boolean;
   if (empire.posture === 'defend' || empire.posture === 'raid') {
@@ -696,10 +1084,12 @@ export function runOps(world: World, cat: Catalog, empire: Empire): void {
     const hour = Math.floor(world.nowMs / 3_600_000);
     militaryTurn = hour % 2 === 0 === (personality.risk >= 0.5);
   }
+  // La file de bâtiment ne doit jamais être affamée par la guerre : les
+  // empires en `defend` construisaient uniquement des vaisseaux et restaient
+  // bloqués à leurs stockages de départ (diagnostic long game).
+  maybeBuild(world, cat, empire);
   if (militaryTurn) {
     maybeMilitary(world, cat, empire);
-  } else {
-    maybeBuild(world, cat, empire);
   }
   maybeColonize(world, cat, empire);
   maybeRaid(world, cat, empire);

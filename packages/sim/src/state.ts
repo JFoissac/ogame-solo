@@ -301,6 +301,10 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
     }
   }
 
+  if (world.ai.director) {
+    schedule(world, { kind: 'director' }, 7 * 86_400_000);
+  }
+
   // Intel initiale : uniquement les informations publiques minimales.
   for (const a of world.empires) {
     for (const b of world.empires) {

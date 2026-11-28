@@ -1,10 +1,11 @@
 import type { Catalog } from '@ogame/data';
-import { planetPowerMilli } from '../economy.ts';
+import { computePlanetEconomy, planetPowerMilli } from '../economy.ts';
 import { mix32 } from '../rng.ts';
-import { canColonize } from '../rules.ts';
+import { availableFields, canColonize, capitalPlanet, usedFields } from '../rules.ts';
 import { empirePlanets } from '../state.ts';
-import type { Empire, World } from '../types.ts';
+import type { Empire, PlanGoal, World } from '../types.ts';
 import { runDiplomacy } from './diplomacy.ts';
+import { refreshPublicIntel } from './perception.ts';
 import { runOps } from './ops.ts';
 import { fleetPowerMilli } from './power.ts';
 
@@ -15,14 +16,37 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 const OPS_BASE: Readonly<Record<string, number>> = {
-  miner: 60 * MINUTE,
-  raider: 30 * MINUTE,
-  explorer: 45 * MINUTE,
-  builder: 60 * MINUTE,
-  opportunist: 40 * MINUTE,
+  // Cadence de décision opérationnelle : 2 à 3 h. Les files ne se terminent
+  // pas plus vite, mais le coût du long game baisse (porte 10 ans <= 90 s).
+  miner: 180 * MINUTE,
+  raider: 120 * MINUTE,
+  explorer: 150 * MINUTE,
+  builder: 180 * MINUTE,
+  opportunist: 120 * MINUTE,
 };
 
 const OPS_JITTER = 15 * MINUTE;
+const PLAN_HOLD_MS = 24 * HOUR;
+
+function choosePlan(world: World, cat: Catalog, empire: Empire): PlanGoal {
+  const current = empire.plan;
+  if (current !== null && world.nowMs - current.since < PLAN_HOLD_MS) {
+    return current.goal;
+  }
+  const capital = capitalPlanet(world, empire.id);
+  const fields = availableFields(capital);
+  const usedRatio = capital.fields > 0 ? usedFields(capital) / capital.fields : 0;
+  if (fields <= 12 || usedRatio >= 0.85) return 'fields';
+  let deficit = false;
+  for (const planet of empirePlanets(world, empire.id)) {
+    const economy = computePlanetEconomy(cat, planet, empire.research);
+    if (economy.energyRatioNum < economy.energyRatioDen) deficit = true;
+  }
+  if (deficit) return 'energy';
+  if (empire.posture === 'raid' || empire.posture === 'defend') return 'military';
+  if (canColonize(world, empire)) return 'expand';
+  return 'economy';
+}
 
 export function nextOpsDelay(world: World, empire: Empire): number {
   const base = OPS_BASE[empire.personality] ?? 45 * MINUTE;
@@ -60,6 +84,13 @@ export function runStrategy(world: World, cat: Catalog, empire: Empire): void {
   empire.lastPower = power;
   if (power > empire.stats.peakPower) empire.stats.peakPower = power;
 
+  // Score public seulement : les défenses, vaisseaux et ressources des
+  // planètes étrangères ne sont jamais lus ici.
+  for (const other of world.empires) {
+    if (other.id === empire.id) continue;
+    refreshPublicIntel(empire, other, empirePlanets(world, other.id).length, world.nowMs);
+  }
+
   let wars = 0;
   let enemyPower = 0;
   for (const relation of Object.values(empire.relations)) {
@@ -78,4 +109,7 @@ export function runStrategy(world: World, cat: Catalog, empire: Empire): void {
   } else {
     empire.posture = 'consolidate';
   }
+
+  const goal = choosePlan(world, cat, empire);
+  empire.plan = { goal, since: empire.plan?.goal === goal ? (empire.plan?.since ?? world.nowMs) : world.nowMs };
 }

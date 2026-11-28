@@ -151,6 +151,27 @@ export function accruePlanet(
     if (guard > 64) throw new Error('accruePlanet: trop de segments (fusion instable)');
     const economy = computePlanetEconomy(cat, planet, research);
     let segmentEnd = toMs;
+    // Couper au moment exact où une ressource atteint son plafond : sans cela,
+    // un saut de 90 jours et 90 accruals quotidiens ne jettent pas les mêmes
+    // fractions au plafond (divergence de rattrapage).
+    for (const key of RESOURCE_KEYS) {
+      const rate = economy.ratesMilli[key];
+      if (rate <= 0) continue;
+      const cap = caps[key];
+      const missing = cap - planet.resources[key];
+      if (missing <= 0) continue;
+      const msToCap = Math.ceil(
+        Math.max(0, missing * 3_600_000 - planet.accrualRemainder[key]) / rate,
+      );
+      if (msToCap <= 0) {
+        planet.resources[key] = cap;
+        planet.accrualRemainder[key] = 0;
+        continue;
+      }
+      if (msToCap < segmentEnd - planet.lastAccrualMs) {
+        segmentEnd = planet.lastAccrualMs + msToCap;
+      }
+    }
     const deutRate = economy.ratesMilli.deuterium;
     if (economy.fusionActive && deutRate < 0 && planet.resources.deuterium > 0) {
       const msToEmpty = Math.floor((planet.resources.deuterium * 3_600_000) / -deutRate);

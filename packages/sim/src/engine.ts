@@ -1,5 +1,6 @@
 import { catalog, type Catalog } from '@ogame/data';
 import { runDiplomacy, runOps, runStrategy, nextDiplomacyDelay, nextOpsDelay, nextStrategyDelay } from './ai/index.ts';
+import { runDirector } from './ai/director.ts';
 import { empirePowerMilli } from './ai/power.ts';
 import { accruePlanet } from './economy.ts';
 import { peekEvent, popEvent, schedule } from './events.ts';
@@ -119,6 +120,13 @@ export class Simulation {
             { kind: 'aiDiplomacy', empireId: empire.id },
             world.nowMs + nextDiplomacyDelay(world, empire),
           );
+        }
+        break;
+      }
+      case 'director': {
+        runDirector(world);
+        if (world.ai.director) {
+          schedule(world, { kind: 'director' }, world.nowMs + 7 * 86_400_000);
         }
         break;
       }
