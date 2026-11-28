@@ -194,6 +194,9 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   if (config.galaxySystems < config.empireCount * 3) {
     throw new Error('createWorld: galaxie trop petite pour les empires');
   }
+  if (config.galaxySystems < 64) {
+    throw new Error('createWorld: la disposition des capitales exige au moins 64 systèmes (D46)');
+  }
   const humanEmpireId = config.humanEmpireId ?? null;
   if (
     humanEmpireId !== null &&
@@ -244,15 +247,15 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
     director: { lastRunAt: 0, lastIncidentAt: null, incidents: 0 },
   };
 
-  const usedSystems = new Set<number>();
   for (let i = 0; i < config.empireCount; i += 1) {
     const empire = createEmpire(i, cat);
     world.empires.push(empire);
 
     const rng = deriveRng(config.seed, 1, i);
-    let system = 1 + ((i * 23 + nextInt(rng, 7)) % (config.galaxySystems - 10));
-    while (usedSystems.has(system)) system += 1;
-    usedSystems.add(system);
+    // D46 : les dix capitales vivent dans les systèmes 1..64, espacées de 7.
+    // Toutes les paires restent <= 8 685 (portée Ordinateur 10 = 9 000), et
+    // chaque capitale atteint au moins trois rivales à portée Ordinateur 0 (6 000).
+    const system = 1 + i * 7;
     const position = nextRange(rng, 4, 12);
     const planetId = world.nextEntityId;
     world.nextEntityId += 1;
