@@ -9,7 +9,7 @@ import type {
   UnitId,
 } from '@ogame/data';
 import type { ResourcesMilli } from './types.ts';
-import { accruePlanet, planetCapacity, resourcesAtLeast, subtractResources, addResources } from './economy.ts';
+import { accruePlanet, computePlanetEconomy, planetCapacity, resourcesAtLeast, subtractResources, addResources } from './economy.ts';
 import {
   buildingCost,
   buildingTimeMs,
@@ -216,6 +216,12 @@ export function checkResearch(world: World, cat: Catalog, empire: Empire, id: Re
   const cost = researchCost(cat, id, target);
   const capital = capitalPlanet(world, empire.id);
   accruePlanet(cat, capital, empire.research, world.nowMs);
+  if (id === 'gravitonTechnology') {
+    const energy = computePlanetEconomy(cat, capital, empire.research).energyProduced;
+    if (energy < 300_000) {
+      return { ok: false, reason: '300 000 énergie produite requise' };
+    }
+  }
   if (!resourcesAtLeast(capital.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }

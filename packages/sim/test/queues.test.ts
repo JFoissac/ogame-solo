@@ -73,6 +73,17 @@ describe('files de construction, recherche et chantier', () => {
     expect(empire.researchOrder).toBeNull();
   });
 
+  it('graviton exige 300 000 énergie produite', () => {
+    const world = testWorld(1);
+    const empire = world.empires[0]!;
+    const planet = home(world);
+    clearBuildings(planet);
+    planet.buildings.researchLab = 12;
+    setResources(planet, 1_000_000_000, 1_000_000_000, 1_000_000_000);
+    planet.lastAccrualMs = 0;
+    expect(() => enqueueResearch(world, catalog, empire, 'gravitonTechnology')).toThrow(/énergie/);
+  });
+
   it('annulation de recherche : remboursement', () => {
     const world = testWorld(1);
     const empire = world.empires[0]!;
