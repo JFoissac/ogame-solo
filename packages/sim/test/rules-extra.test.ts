@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
 import {
   canColonize,
+  computePlanetEconomy,
   DAY_MS,
   enqueueBuilding,
   enqueueResearch,
@@ -11,7 +12,9 @@ import {
   replayCombatRecord,
   Simulation,
   cancelBuilding,
+  availableFields,
 } from '../src/index.ts';
+import { runOps } from '../src/ai/index.ts';
 import { clearBuildings, home, setResources, sim, testWorld } from './helpers.ts';
 
 describe('règles dures du moteur', () => {
@@ -242,6 +245,25 @@ describe('règles dures du moteur', () => {
     setResources(planet, 1_000_000_000, 1_000_000_000, 1_000_000_000);
     planet.lastAccrualMs = 0;
     expect(() => enqueueResearch(world, catalog, empire, 'gravitonTechnology')).toThrow(/énergie/);
+  });
+
+  it('déficit énergétique + champs pleins : le terraformeur débloque la file', () => {
+    const world = testWorld(1);
+    const empire = world.empires[0]!;
+    const planet = home(world);
+    clearBuildings(planet);
+    planet.fields = 11;
+    planet.buildings.metalMine = 10;
+    planet.buildings.naniteFactory = 1;
+    planet.buildings.solarPlant = 0;
+    empire.research.energyTechnology = 12;
+    setResources(planet, 10_000_000_000, 10_000_000_000, 10_000_000_000);
+    planet.lastAccrualMs = 0;
+    const economy = computePlanetEconomy(catalog, planet, empire.research);
+    expect(economy.energyRatioNum).toBeLessThan(economy.energyRatioDen);
+    expect(availableFields(planet)).toBeLessThan(1);
+    runOps(world, catalog, empire);
+    expect(planet.buildingQueue[0]?.buildingId).toBe('terraformer');
   });
 
   it('refuse une colonie au-delà de la limite de l’astrophysique', () => {

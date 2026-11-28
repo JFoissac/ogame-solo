@@ -22,10 +22,10 @@
 
 ### B2 — Équilibrage long terme et stagnation
 
-- **État** : à 10 ans (graine 7), 1 814 combats au total, 1 800 au jour 730, 1 814 au jour 1 095, puis zéro. 27/32 planètes en déficit énergétique final, capitales des empires bloqués à 163/163 champs, `overflowLost` métal 12,67 billions, 22 colonies. 9 des 10 empires sont dans le deadlock C3 ; le 10e (Cercle de Taygeta, 145 548 vaisseaux, 0 déficit) ne lance aucune flotte : passivité distincte de l'empire dominant.
-- **Cause connue** : le deadlock C3 pour 9 des 10 empires ; la passivité du 10e (145 548 vaisseaux, aucune flotte lancée) est une seconde cause à instruire. Après correction, remesurer avant de conclure à un problème d'équilibrage.
+- **État (après C3, 10 ans graine 7)** : 1 814 combats, dernier combat au jour 855, 22 colonies, 27/32 planètes en déficit énergétique final, 9 capitales à 163/163 champs, `overflowLost` ~18,9 milliards d'unités, 810 guerres. C3 autorise le terraformeur en déficit, mais **les prérequis manquent** : les capitales bloquées ont Nanites 0 et Énergie 4 à 8 (< 12) ; la recherche est en pause dans la branche déficit et la Nanite exige un champ libre, donc le terraformeur reste inconstructible. Le 10e empire (Cercle de Taygeta, 169 k vaisseaux, 0 déficit) ne lance toujours aucune flotte : passivité distincte.
+- **Cause connue** : C3 lève le blocage de scoring mais pas la boucle prérequis (nanite ↔ champ libre ↔ terraformeur) ; la passivité du dominant est une seconde cause. Aucun seuil d'équilibrage n'a été touché en C3.
 - **Impact** : une campagne de plusieurs mois peut devenir statique après 2 à 3 ans de jeu.
-- **Cible** : sprint « IA v1 + long game », avant la 3D. Contrats : terraformeur dans la stratégie, plafonds de stockage, cibles de raid quand les ressources saturent, courbes de guerre sur 10 ans, métriques par année.
+- **Cible** : sprint « IA v1 + long game », avant la 3D. Contrats : construire nanite/énergie avant saturation des champs (planification), terraformeur dans la stratégie, plafonds de stockage, cibles de raid quand les ressources saturent, courbes de guerre sur 10 ans, métriques par année, traitement de la passivité du dominant.
 - **Preuve** : 10 ans simulés, combats après l'année 3, colonies après l'année 1, aucun empire figé.
 
 ### B3 — Rapport d'espionnage

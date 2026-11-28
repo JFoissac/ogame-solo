@@ -201,9 +201,10 @@ function scoreBuilding(
     if (!meetsRequirements(cat, empire, planet, def.prerequisites)) continue;
     if (id === 'researchLab' && !isCapital) continue;
     const isStorage = id === 'metalStorage' || id === 'crystalStorage' || id === 'deuteriumTank';
-    // En déficit d'énergie, seule la centrale solaire (et le stockage) compte :
-    // on économise pour elle au lieu de construire des mines qui ralentissent.
-    if (ratio < 1 && id !== 'solarPlant' && !isStorage) continue;
+    // En déficit d'énergie, seule la centrale solaire (et le stockage, et le
+    // terraformeur quand les champs manquent) compte : on économise pour elle
+    // au lieu de construire des mines qui ralentissent.
+    if (ratio < 1 && id !== 'solarPlant' && id !== 'terraformer' && !isStorage) continue;
     const extraField = id === 'terraformer' ? 4 : 0;
     if (fields < 1 && extraField === 0) continue;
     const level = planet.buildings[id];
