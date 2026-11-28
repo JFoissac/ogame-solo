@@ -1,0 +1,139 @@
+import type { Catalog } from '@ogame/data';
+import { log, milestone } from '../journal.ts';
+import { mix32 } from '../rng.ts';
+import { capitalPlanet } from '../rules.ts';
+import { empirePlanets } from '../state.ts';
+import { distance } from '../math.ts';
+import type { Empire, Relation, World } from '../types.ts';
+import { personalityOf } from './personalities.ts';
+
+const DAY = 86_400_000;
+
+function relationOf(empire: Empire, otherId: number): Relation {
+  const relation = empire.relations[String(otherId)];
+  if (relation === undefined) throw new Error(`relation absente ${empire.id}->${otherId}`);
+  return relation;
+}
+
+function minDistanceBetween(world: World, a: Empire, b: Empire): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (const planetA of empirePlanets(world, a.id)) {
+    for (const planetB of empirePlanets(world, b.id)) {
+      const dist = distance(planetA.coord, planetB.coord);
+      if (dist < best) best = dist;
+    }
+  }
+  return best;
+}
+
+function setState(
+  world: World,
+  a: Empire,
+  b: Empire,
+  state: Relation['state'],
+  scoreDelta: number,
+): void {
+  const forward = relationOf(a, b.id);
+  const backward = relationOf(b, a.id);
+  forward.state = state;
+  backward.state = state;
+  forward.score = Math.max(-100, Math.min(100, forward.score + scoreDelta));
+  backward.score = Math.max(-100, Math.min(100, backward.score + scoreDelta));
+  forward.lastChangeAt = world.nowMs;
+  backward.lastChangeAt = world.nowMs;
+}
+
+function countWars(empire: Empire): number {
+  let count = 0;
+  for (const relation of Object.values(empire.relations)) {
+    if (relation.state === 'war') count += 1;
+  }
+  return count;
+}
+
+/**
+ * Diplomatie simple : guerre, paix, hostilité. Pas d'alliance au Sprint 0
+ * (DECISIONS D17). Les décisions sont déterministes et journalisées.
+ */
+export function runDiplomacy(world: World, cat: Catalog, empire: Empire): void {
+  void cat;
+  if (!empire.alive) return;
+  const personality = personalityOf(empire.personality);
+  const capital = capitalPlanet(world, empire.id);
+  let wars = countWars(empire);
+
+  for (const other of world.empires) {
+    if (other.id === empire.id || !other.alive) continue;
+    const relation = relationOf(empire, other.id);
+    const otherRelation = relationOf(other, empire.id);
+    const dist = minDistanceBetween(world, empire, other);
+    if (dist > 12_000) continue;
+
+    // Décroissance lente de la rancune.
+    if (relation.grudge > 0) relation.grudge = Math.max(0, relation.grudge - 1);
+
+    const powerRatio = empire.lastPower / Math.max(1, other.lastPower);
+    const age = world.nowMs;
+
+    if (relation.state === 'war') {
+      const warAge = world.nowMs - relation.lastChangeAt;
+      const losing = powerRatio < 0.25;
+      const exhausted = warAge > 30 * DAY && powerRatio < 0.9;
+      if ((losing && warAge > 10 * DAY) || exhausted) {
+        setState(world, empire, other, 'peace', -10);
+        empire.stats.attacksLost += 0;
+        world.stats.peacesSigned += 1;
+        log(
+          world,
+          world.nowMs,
+          'peace',
+          `${empire.name} et ${other.name} signent la paix après ${Math.floor(warAge / DAY)} jours de guerre.`,
+          { empireId: empire.id, otherId: other.id },
+        );
+        wars -= 1;
+      }
+      continue;
+    }
+
+    if (relation.state === 'hostile' && relation.score > -15) {
+      setState(world, empire, other, 'neutral', 5);
+      continue;
+    }
+
+    // Déclaration de guerre : rancune forte, ou appétit de puissance.
+    if (relation.state === 'neutral' || relation.state === 'peace') {
+      if (relation.state === 'peace' && age - relation.lastChangeAt < 10 * DAY) continue;
+      if (wars >= 1 && relation.grudge < 60) continue;
+      if (age < 2 * DAY) continue;
+      const roll = mix32(world.seed, empire.id * 97 + other.id, Math.floor(world.nowMs / DAY)) % 100;
+      const aggressive = personality.risk >= 0.45 || relation.grudge >= 35;
+      const stronger = powerRatio > 1.35;
+      const muchStronger = powerRatio > 1.9;
+      const canDeclare = relation.grudge >= 20 || personality.risk >= 0.5;
+      const chance = aggressive
+        ? 30 + relation.grudge + (muchStronger ? 30 : stronger ? 15 : 0)
+        : 5 + relation.grudge / 2;
+      if (canDeclare && stronger && roll < chance) {
+        setState(world, empire, other, 'war', -50);
+        relation.warsDeclared += 1;
+        otherRelation.warsDeclared += 1;
+        world.stats.warsDeclared += 1;
+        wars += 1;
+        log(
+          world,
+          world.nowMs,
+          'war',
+          `${empire.name} déclare la guerre à ${other.name} (${capital.name}).`,
+          { empireId: empire.id, otherId: other.id },
+        );
+        milestone(
+          world,
+          `war:${empire.id}:${other.id}`,
+          world.nowMs,
+          `Première guerre entre ${empire.name} et ${other.name}.`,
+          empire.id,
+        );
+      }
+    }
+  }
+}

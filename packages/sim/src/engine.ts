@@ -1,0 +1,229 @@
+import { catalog, type Catalog } from '@ogame/data';
+import { runDiplomacy, runOps, runStrategy, nextDiplomacyDelay, nextOpsDelay, nextStrategyDelay } from './ai/index.ts';
+import { accruePlanet } from './economy.ts';
+import { peekEvent, popEvent, schedule } from './events.ts';
+import { empirePlanets, findFleet } from './state.ts';
+import { handleFleetArrival, handleFleetReturn } from './flight.ts';
+import { hashWorld } from './hash.ts';
+import { log, milestone } from './journal.ts';
+import type { BuildingOrder, GameMs, SimEvent, World } from './types.ts';
+
+/**
+ * Moteur de simulation : avance le monde d'événement en événement, sans tick
+ * global et sans lire l'horloge système.
+ */
+export class Simulation {
+  readonly world: World;
+  readonly cat: Catalog;
+
+  constructor(world: World, cat: Catalog = catalog) {
+    this.world = world;
+    this.cat = cat;
+  }
+
+  /** Avance jusqu'à `targetMs` inclus. Appels répétés = même résultat qu'un seul saut. */
+  advanceTo(targetMs: GameMs): void {
+    if (!Number.isInteger(targetMs)) throw new Error(`advanceTo: instant non entier ${targetMs}`);
+    const world = this.world;
+    if (targetMs < world.nowMs) {
+      throw new Error(`advanceTo: recul du temps (${targetMs} < ${world.nowMs})`);
+    }
+    for (;;) {
+      const next = peekEvent(world);
+      if (next === undefined || next.at > targetMs) break;
+      popEvent(world);
+      world.nowMs = next.at;
+      this.dispatch(next);
+    }
+    world.nowMs = targetMs;
+    this.settle(targetMs);
+  }
+
+  runFor(durationMs: GameMs): void {
+    if (!Number.isInteger(durationMs) || durationMs < 0) {
+      throw new Error(`runFor: durée invalide ${durationMs}`);
+    }
+    this.advanceTo(this.world.nowMs + durationMs);
+  }
+
+  hash(): string {
+    return hashWorld(this.world);
+  }
+
+  private settle(targetMs: GameMs): void {
+    const world = this.world;
+    for (const planet of world.planets) {
+      const owner = world.empires[planet.ownerId];
+      if (owner === undefined) continue;
+      accruePlanet(this.cat, planet, owner.research, targetMs);
+    }
+  }
+
+  private dispatch(event: SimEvent & { at: GameMs; seq: number }): void {
+    const world = this.world;
+    switch (event.kind) {
+      case 'buildingDone':
+        this.finishBuilding(event.planetId, event.orderId, event.finishAt);
+        break;
+      case 'researchDone':
+        this.finishResearch(event.empireId, event.orderId, event.finishAt);
+        break;
+      case 'shipyardDone':
+        this.finishShipyard(event.planetId, event.orderId, event.finishAt);
+        break;
+      case 'fleetArrive': {
+        const fleet = findFleet(world, event.fleetId);
+        if (fleet !== undefined) handleFleetArrival(world, this.cat, fleet);
+        break;
+      }
+      case 'fleetReturn': {
+        const fleet = findFleet(world, event.fleetId);
+        if (fleet !== undefined) handleFleetReturn(world, this.cat, fleet);
+        break;
+      }
+      case 'aiOps': {
+        const empire = world.empires[event.empireId];
+        if (empire !== undefined && empire.alive) {
+          runOps(world, this.cat, empire);
+          schedule(world, { kind: 'aiOps', empireId: empire.id }, world.nowMs + nextOpsDelay(world, empire));
+        }
+        break;
+      }
+      case 'aiStrategy': {
+        const empire = world.empires[event.empireId];
+        if (empire !== undefined && empire.alive) {
+          runStrategy(world, this.cat, empire);
+          schedule(
+            world,
+            { kind: 'aiStrategy', empireId: empire.id },
+            world.nowMs + nextStrategyDelay(world, empire),
+          );
+        }
+        break;
+      }
+      case 'aiDiplomacy': {
+        const empire = world.empires[event.empireId];
+        if (empire !== undefined && empire.alive) {
+          runDiplomacy(world, this.cat, empire);
+          schedule(
+            world,
+            { kind: 'aiDiplomacy', empireId: empire.id },
+            world.nowMs + nextDiplomacyDelay(world, empire),
+          );
+        }
+        break;
+      }
+    }
+  }
+
+  private finishBuilding(planetId: number, orderId: number, finishAt: GameMs): void {
+    const world = this.world;
+    const planet = world.planets.find((item) => item.id === planetId);
+    if (planet === undefined) return;
+    const index = planet.buildingQueue.findIndex((order) => order.id === orderId);
+    if (index < 0) return;
+    const order = planet.buildingQueue[index];
+    if (order === undefined || order.finishAt !== finishAt) return;
+    if (index !== 0) {
+      // Un ordre non tête de file ne peut pas se terminer avant le précédent.
+      return;
+    }
+    const empire = world.empires[planet.ownerId];
+    if (empire !== undefined) {
+      // Les taux de production changent maintenant : régler l'accumulation
+      // avant d'appliquer le nouveau niveau, sinon le passé serait recalculé
+      // avec le nouveau taux (divergence jour par jour / un seul saut).
+      accruePlanet(this.cat, planet, empire.research, world.nowMs);
+    }
+    planet.buildingQueue.shift();
+    planet.buildings[order.buildingId] = order.targetLevel;
+    if (empire !== undefined) {
+      const level = order.targetLevel;
+      if (level === 10 || level === 15 || level === 20 || level === 25) {
+        log(
+          world,
+          world.nowMs,
+          'construction',
+          `${empire.name} porte ${this.cat.buildings[order.buildingId].name} au niveau ${level} sur ${planet.name}.`,
+          { empireId: empire.id, planetId: planet.id },
+        );
+      }
+      if (order.buildingId === 'shipyard' && level === 4) {
+        milestone(world, `shipyard4:${empire.id}`, world.nowMs, `${empire.name} ouvre un chantier niveau 4.`, empire.id);
+      }
+    }
+  }
+
+  private finishResearch(empireId: number, orderId: number, finishAt: GameMs): void {
+    const world = this.world;
+    const empire = world.empires[empireId];
+    if (empire === undefined) return;
+    const order = empire.researchOrder;
+    if (order === null || order.id !== orderId || order.finishAt !== finishAt) return;
+    // La technologie Plasma change la production de toutes les planètes :
+    // régler chaque planète avec l'ancien taux avant d'appliquer le niveau.
+    for (const planet of empirePlanets(world, empire.id)) {
+      accruePlanet(this.cat, planet, empire.research, world.nowMs);
+    }
+    empire.researchOrder = null;
+    empire.research[order.researchId] = order.targetLevel;
+    log(
+      world,
+      world.nowMs,
+      'research',
+      `${empire.name} termine ${this.cat.research[order.researchId].name} niveau ${order.targetLevel}.`,
+      { empireId: empire.id },
+    );
+    if (order.researchId === 'astrophysics' && order.targetLevel === 1) {
+      milestone(world, `astro:${empire.id}`, world.nowMs, `${empire.name} découvre l’astrophysique.`, empire.id);
+    }
+  }
+
+  private finishShipyard(planetId: number, orderId: number, finishAt: GameMs): void {
+    const world = this.world;
+    const planet = world.planets.find((item) => item.id === planetId);
+    if (planet === undefined) return;
+    const index = planet.shipyardQueue.findIndex((order) => order.id === orderId);
+    if (index < 0) return;
+    const order = planet.shipyardQueue[index];
+    if (order === undefined || order.finishAt !== finishAt) return;
+    if (index !== 0) return;
+    const empire = world.empires[planet.ownerId];
+    if (empire !== undefined) {
+      accruePlanet(this.cat, planet, empire.research, world.nowMs);
+    }
+    planet.shipyardQueue.shift();
+    const shipDef = this.cat.ships[order.unitId as keyof typeof this.cat.ships];
+    if (shipDef !== undefined) {
+      planet.ships[shipDef.id] += order.count;
+      if (empire !== undefined) {
+        empire.stats.shipsBuilt += order.count;
+        if (shipDef.id === 'cruiser') {
+          milestone(world, `cruiser:${empire.id}`, world.nowMs, `${empire.name} aligne son premier croiseur.`, empire.id);
+        }
+        if (shipDef.id === 'battleship') {
+          milestone(world, `battleship:${empire.id}`, world.nowMs, `${empire.name} lance son premier cuirassé.`, empire.id);
+        }
+        if (shipDef.id === 'deathstar') {
+          milestone(world, `deathstar:${empire.id}`, world.nowMs, `${empire.name} achève une étoile de la mort.`, empire.id);
+        }
+      }
+      return;
+    }
+    const defenseDef = this.cat.defenses[order.unitId as keyof typeof this.cat.defenses];
+    if (defenseDef !== undefined) {
+      planet.defenses[defenseDef.id] += order.count;
+      if (empire !== undefined) empire.stats.defensesBuilt += order.count;
+    }
+  }
+}
+
+/** Hash de l'état, utilitaire pour les tests et le CLI. */
+export function hashWorldState(world: World): string {
+  return hashWorld(world);
+}
+
+/** Vérifie qu'un ordre de bâtiment est bien en tête de file (export de test). */
+export function isHeadOrder(planet: { buildingQueue: BuildingOrder[] }, orderId: number): boolean {
+  return planet.buildingQueue[0]?.id === orderId;
+}

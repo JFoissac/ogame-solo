@@ -1,0 +1,94 @@
+# Héritage Stellaire
+
+Jeu de gestion spatiale solo inspiré d'OGame : simulation persistante lente, menuing, IA qui vivent hors ligne, carte et combats en 3D.
+
+Nom de travail. Projet local dans `C:\Bureau\Dev\ogame-solo`.
+
+État : **Sprint 0 livré** — moteur headless déterministe, 10 empires IA, 365 jours simulés, rattrapage hors ligne. Pas encore d'interface ni de 3D (phases suivantes du DEV-PLAN).
+
+## Démarrage
+
+Prérequis : Node ≥ 22.18, pnpm 10.
+
+```bash
+pnpm install
+pnpm typecheck      # TypeScript strict, zéro any implicite
+pnpm test           # 131 tests : formules, économie, files, vol, combat, déterminisme
+pnpm lint
+pnpm sim --seed 42 --days 365 --empires 10 --out out/run-42.json
+```
+
+Le CLI affiche un rapport lisible et écrit un JSON complet (état final, séries journalières, guerres, colonies, journal, métriques).
+
+## Structure
+
+```
+packages/data       catalogue : bâtiments, recherches, vaisseaux, défenses, objets
+                    + validation (ids, prérequis, cycles) + tables de capacité
+packages/sim        moteur pur, sans DOM, sans I/O, sans dépendance runtime
+  src/math.ts       arithmétique exacte (rationnels BigInt, racine entière, temps de vol)
+  src/formulas.ts   coûts, production, énergie, temps de construction/recherche
+  src/economy.ts    production par heure, énergie, stockage, accumulation analytique
+  src/rules.ts      prérequis, files, annulations, colonisation
+  src/flight.ts     distances, carburant, missions, arrivées, retours
+  src/combat.ts     combat 6 rounds, boucliers, explosion, tirs rapides, débris
+  src/events.ts     file de priorité (temps, séquence)
+  src/engine.ts     avance par saut d'événement + règle d'accumulation
+  src/ai/           personnalités, économie, militaire, diplomatie
+  src/sim.ts        harnais : séries journalières, hash
+  src/report.ts     rapport lisible et métriques
+apps/cli            harnais de simulation (seule couche qui lit l'horloge réelle)
+```
+
+## Garanties du moteur
+
+- Horloge en **millisecondes entières**, époque 0. Aucune lecture d'horloge système dans `packages/sim` (test dédié).
+- Ressources en **milli-unités entières** ; accumulation analytique avec reste, additive : découper un intervalle ne change pas l'état.
+- Coûts, production, énergie, temps de vol en **arithmétique exacte** (`BigInt`, racine entière). Pas de `Math.pow`/`Math.sqrt`/`Math.exp` décisifs dans le moteur.
+- Monde **événementiel** : un rattrapage coûte le nombre d'événements, pas la durée.
+- Même graine = même hash, au bit près ; 30 jours jour par jour = 30 jours en un saut = hash identique (vérifié aussi sur 90 et 365 jours).
+- Combat déterministe, graine dérivée par combat, rejouable.
+
+## Vérifier le déterminisme
+
+```bash
+pnpm sim --seed 42 --days 365 --empires 10 --out out/a.json --quiet
+pnpm sim --seed 42 --days 365 --empires 10 --out out/b.json --quiet
+cmp out/a.json out/b.json && echo identique
+npx tsx out/verify-catchup.ts   # si le script de vérification est présent
+```
+
+## Conception
+
+- [Mécaniques OGame et formules](docs/MECANIQUES-OGAME.md)
+- [Game design](docs/GAME-DESIGN.md)
+- [Données : bâtiments, recherches, vaisseaux, défenses, objets](docs/DATA-ITEMS.md)
+- [Interface et schémas](docs/UI.md)
+- [IA et simulation persistante](docs/IA-ET-SIMULATION-PERSISTANTE.md)
+- [Plan de développement long](docs/DEV-PLAN.md)
+- [Assets : SVG, images générées, 3D, spritesheets](docs/ASSETS.md)
+- [Références visuelles et fonds](docs/REFERENCES.md)
+
+## Direction
+
+- Temps réel ×1, partie de plusieurs mois, quelques minutes par jour.
+- 10 empires IA, guerres IA-IA, raids hors ligne, rapport de retour.
+- Menus au centre, 3D pour la carte, les flottes et les combats.
+- 1 galaxie de 250 systèmes, 3 à 5 nids pirates.
+- LLM via API (DeepSeek / Gemini Flash) pour la personnalité et la diplomatie, jamais pour les ticks.
+- Rétention façon Dokkan : cadeau quotidien, série, ordres, gel de série, bonus de retour.
+
+## État
+
+- Sprint 0 : moteur, catalogue, IA, combat, CLI, tests, déterminisme et rattrapage vérifiés.
+- Conception écrite et sourcée ; wireframes ASCII dans [docs/UI.md](docs/UI.md).
+- Deux SVG de base : fond étoilé et silhouettes de vaisseaux.
+- Génération raster reportée : les prompts sont prêts dans `docs/ASSETS.md`.
+
+## Prochaine étape
+
+Phase UI du DEV-PLAN : les menus par-dessus ce moteur. Le moteur expose `createSimulation`, `advanceTo`, `snapshotDay` et `buildReport` pour brancher un client ou un serveur sans réécrire la simulation.
+
+## Stack prévue
+
+Vite, TypeScript strict, React, Three.js, Node, SQLite/PostgreSQL, WebSocket, Vitest, Playwright.

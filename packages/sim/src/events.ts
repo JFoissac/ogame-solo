@@ -1,0 +1,72 @@
+import type { GameMs, QueuedEvent, SimEvent, World } from './types.ts';
+
+function before(a: QueuedEvent, b: QueuedEvent): boolean {
+  return a.at < b.at || (a.at === b.at && a.seq < b.seq);
+}
+
+/** Planifie un événement. L'instant doit être >= maintenant. */
+export function schedule(world: World, event: SimEvent, at: GameMs): QueuedEvent {
+  if (!Number.isInteger(at)) throw new Error(`schedule: instant non entier ${at}`);
+  if (at < world.nowMs) {
+    throw new Error(`schedule: événement dans le passé (${at} < ${world.nowMs})`);
+  }
+  const queued: QueuedEvent = { ...event, at, seq: world.nextEventSeq };
+  world.nextEventSeq += 1;
+  heapPush(world.queue, queued);
+  return queued;
+}
+
+export function peekEvent(world: World): QueuedEvent | undefined {
+  return world.queue[0];
+}
+
+export function popEvent(world: World): QueuedEvent | undefined {
+  const heap = world.queue;
+  const top = heap[0];
+  if (top === undefined) return undefined;
+  const last = heap.pop();
+  if (heap.length > 0 && last !== undefined) {
+    heap[0] = last;
+    siftDown(heap, 0);
+  }
+  return top;
+}
+
+export function queueSize(world: World): number {
+  return world.queue.length;
+}
+
+function heapPush(heap: QueuedEvent[], value: QueuedEvent): void {
+  heap.push(value);
+  let index = heap.length - 1;
+  while (index > 0) {
+    const parent = (index - 1) >> 1;
+    const parentValue = heap[parent];
+    if (parentValue === undefined || !before(value, parentValue)) break;
+    heap[index] = parentValue;
+    index = parent;
+  }
+  heap[index] = value;
+}
+
+function siftDown(heap: QueuedEvent[], start: number): void {
+  let index = start;
+  const length = heap.length;
+  for (;;) {
+    const left = index * 2 + 1;
+    if (left >= length) break;
+    const right = left + 1;
+    let best = left;
+    const leftValue = heap[left];
+    const rightValue = right < length ? heap[right] : undefined;
+    if (rightValue !== undefined && leftValue !== undefined && before(rightValue, leftValue)) {
+      best = right;
+    }
+    const bestValue = heap[best];
+    const current = heap[index];
+    if (bestValue === undefined || current === undefined || !before(bestValue, current)) break;
+    heap[index] = bestValue;
+    heap[best] = current;
+    index = best;
+  }
+}

@@ -1,0 +1,240 @@
+import type { Catalog, DefenseId, ShipId } from '@ogame/data';
+import { accrue } from './math.ts';
+import {
+  fusionDeuteriumUsePerHour,
+  fusionEnergyPerHour,
+  mineEnergyUsePerHour,
+  mineRatePerHour,
+  satelliteEnergy,
+  solarEnergyPerHour,
+  storageCapacity,
+} from './formulas.ts';
+import type {
+  Planet,
+  ResearchLevels,
+  ResourceKey,
+  ResourcesMilli,
+  ShipCounts,
+  DefenseCounts,
+} from './types.ts';
+import { RESOURCE_KEYS } from './types.ts';
+
+export interface PlanetEconomy {
+  energyProduced: number;
+  energyConsumed: number;
+  /** Rendement énergétique appliqué, sous forme de fraction entière. */
+  energyRatioNum: number;
+  energyRatioDen: number;
+  /** Production nette par heure, en milli-unités (peut être négative en deut). */
+  ratesMilli: ResourcesMilli;
+  crawlerActive: number;
+  fusionActive: boolean;
+  storageFull: boolean;
+}
+
+const CRAWLER_ENERGY = 50;
+const CRAWLER_BONUS_BP_PER_UNIT = 2; // 0,02 % = 2 points de base
+const CRAWLER_BONUS_BP_MAX = 5_000; // +50 %
+
+function mulFloor(value: number, num: number, den: number): number {
+  const product = value * num;
+  if (Number.isSafeInteger(product) && Number.isSafeInteger(product / den)) {
+    return Math.floor(product / den);
+  }
+  return Number((BigInt(value) * BigInt(num)) / BigInt(den));
+}
+
+export function crawlerActive(planet: Planet): number {
+  const mineLevels =
+    planet.buildings.metalMine + planet.buildings.crystalMine + planet.buildings.deuteriumSynthesizer;
+  const cap = mineLevels * 8;
+  return Math.min(planet.ships.crawler, cap);
+}
+
+/** Production et consommation d'énergie, production nette par ressource. */
+export function computePlanetEconomy(
+  cat: Catalog,
+  planet: Planet,
+  research: ResearchLevels,
+): PlanetEconomy {
+  const b = planet.buildings;
+  const fusionLevel = b.fusionReactor;
+  const fusionActive = fusionLevel > 0 && planet.resources.deuterium > 0;
+
+  let energyProduced = solarEnergyPerHour(cat, b.solarPlant);
+  if (fusionActive) energyProduced += fusionEnergyPerHour(cat, fusionLevel, research.energyTechnology);
+  energyProduced += planet.ships.solarSatellite * satelliteEnergy(planet.maxTemp);
+
+  const active = crawlerActive(planet);
+  const energyConsumed =
+    mineEnergyUsePerHour(cat, 'metalMine', b.metalMine) +
+    mineEnergyUsePerHour(cat, 'crystalMine', b.crystalMine) +
+    mineEnergyUsePerHour(cat, 'deuteriumSynthesizer', b.deuteriumSynthesizer) +
+    active * CRAWLER_ENERGY;
+
+  const ratioNum = energyConsumed > energyProduced ? energyProduced : 1;
+  const ratioDen = energyConsumed > energyProduced ? energyConsumed : 1;
+
+  const plasma = research.plasmaTechnology;
+  const bonusBp = Math.min(CRAWLER_BONUS_BP_MAX, active * CRAWLER_BONUS_BP_PER_UNIT);
+
+  const mine = (id: 'metalMine' | 'crystalMine' | 'deuteriumSynthesizer', plasmaBp: number): number => {
+    let value = mineRatePerHour(cat, id, b[id], planet.maxTemp);
+    value = mulFloor(value, 100 + plasma, 100); // plasma métal : +1 %/niveau
+    if (id !== 'metalMine') value = mulFloor(value, 10_000 + plasmaBp * plasma, 10_000);
+    value = mulFloor(value, 10_000 + bonusBp, 10_000);
+    value = mulFloor(value, ratioNum, ratioDen);
+    return value;
+  };
+
+  let metal = mine('metalMine', 66);
+  let crystal = mine('crystalMine', 66);
+  let deuterium = mine('deuteriumSynthesizer', 33);
+  metal += cat.baseProductionPerHour.metal;
+  crystal += cat.baseProductionPerHour.crystal;
+
+  if (fusionActive) {
+    deuterium -= fusionDeuteriumUsePerHour(cat, fusionLevel);
+  }
+
+  const capacities = planetCapacity(cat, planet);
+  const storageFull =
+    planet.resources.metal >= capacities.metal ||
+    planet.resources.crystal >= capacities.crystal ||
+    planet.resources.deuterium >= capacities.deuterium;
+
+  return {
+    energyProduced,
+    energyConsumed,
+    energyRatioNum: ratioNum,
+    energyRatioDen: ratioDen,
+    ratesMilli: {
+      metal: metal * 1000,
+      crystal: crystal * 1000,
+      deuterium: deuterium * 1000,
+    },
+    crawlerActive: active,
+    fusionActive,
+    storageFull,
+  };
+}
+
+export function planetCapacity(cat: Catalog, planet: Planet): ResourcesMilli {
+  return {
+    metal: storageCapacity(cat, planet.buildings.metalStorage) * 1000,
+    crystal: storageCapacity(cat, planet.buildings.crystalStorage) * 1000,
+    deuterium: storageCapacity(cat, planet.buildings.deuteriumTank) * 1000,
+  };
+}
+
+/**
+ * Avance les ressources d'une planète jusqu'à `toMs`. Clamp à la capacité et à
+ * zéro ; le reste d'accumulation est remis à zéro si le clamp mord, ce qui
+ * garde l'opération additive.
+ */
+export function accruePlanet(
+  cat: Catalog,
+  planet: Planet,
+  research: ResearchLevels,
+  toMs: number,
+): void {
+  if (toMs < planet.lastAccrualMs) {
+    throw new Error(`accruePlanet: recul du temps (${toMs} < ${planet.lastAccrualMs})`);
+  }
+  const elapsed = toMs - planet.lastAccrualMs;
+  if (elapsed === 0) return;
+  const economy = computePlanetEconomy(cat, planet, research);
+  const caps = planetCapacity(cat, planet);
+  for (const key of RESOURCE_KEYS) {
+    const rate = economy.ratesMilli[key];
+    if (rate === 0) continue;
+    const { gain, remainder } = accrue(rate, elapsed, planet.accrualRemainder[key]);
+    const cap = caps[key];
+    const next = planet.resources[key] + gain;
+    if (next >= cap) {
+      planet.resources[key] = cap;
+      planet.accrualRemainder[key] = 0;
+    } else if (next <= 0) {
+      planet.resources[key] = 0;
+      planet.accrualRemainder[key] = 0;
+    } else {
+      planet.resources[key] = next;
+      planet.accrualRemainder[key] = remainder;
+    }
+  }
+  planet.lastAccrualMs = toMs;
+}
+
+export function zeroResources(): ResourcesMilli {
+  return { metal: 0, crystal: 0, deuterium: 0 };
+}
+
+export function addResources(target: ResourcesMilli, delta: ResourcesMilli): void {
+  target.metal += delta.metal;
+  target.crystal += delta.crystal;
+  target.deuterium += delta.deuterium;
+}
+
+export function resourcesAtLeast(have: ResourcesMilli, cost: ResourcesMilli): boolean {
+  return have.metal >= cost.metal && have.crystal >= cost.crystal && have.deuterium >= cost.deuterium;
+}
+
+export function subtractResources(target: ResourcesMilli, cost: ResourcesMilli): void {
+  if (!resourcesAtLeast(target, cost)) throw new Error('subtractResources: ressources insuffisantes');
+  target.metal -= cost.metal;
+  target.crystal -= cost.crystal;
+  target.deuterium -= cost.deuterium;
+}
+
+export function totalResourceValue(res: ResourcesMilli): number {
+  // Pondération : 1 métal = 1, cristal = 2, deutérium = 4 (valeur d'échange OGame usuelle).
+  const milli = res.metal + 2 * res.crystal + 4 * res.deuterium;
+  return Math.floor(milli / 1000);
+}
+
+export function shipsEmpty(ships: ShipCounts): boolean {
+  for (const count of Object.values(ships)) if (count > 0) return false;
+  return true;
+}
+
+export function defensesEmpty(defenses: DefenseCounts): boolean {
+  for (const count of Object.values(defenses)) if (count > 0) return false;
+  return true;
+}
+
+/**
+ * Puissance militaire d'une planète, en milli-unités entières :
+ * `attaque + 0,6 × bouclier + 0,4 × coque` (DATA-ITEMS §7.2).
+ */
+export function planetPowerMilli(
+  cat: Catalog,
+  planet: Planet,
+  research: ResearchLevels,
+): number {
+  const weapons = research.weaponsTechnology;
+  const shielding = research.shieldingTechnology;
+  const armour = research.armourTechnology;
+  let total = 0n;
+  const add = (attack: number, shield: number, structure: number, count: number): void => {
+    if (count <= 0) return;
+    const attackMilli = BigInt(Math.round(attack * 100)) * BigInt(10 + weapons);
+    const shieldMilli = BigInt(Math.round(shield * 100)) * BigInt(10 + shielding);
+    const hullMilli = BigInt(structure) * BigInt(10 + armour) * 10n;
+    const unit = attackMilli + (6n * shieldMilli) / 10n + (4n * hullMilli) / 10n;
+    total += unit * BigInt(count);
+  };
+  for (const [id, count] of Object.entries(planet.ships) as [ShipId, number][]) {
+    const def = cat.ships[id];
+    add(def.attack, def.shield, def.structure, count);
+  }
+  for (const [id, count] of Object.entries(planet.defenses) as [DefenseId, number][]) {
+    const def = cat.defenses[id];
+    add(def.attack, def.shield, def.structure, count);
+  }
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('planetPowerMilli: dépassement');
+  return Number(total);
+}
+
+export function resourceList(): readonly ResourceKey[] {
+  return RESOURCE_KEYS;
+}

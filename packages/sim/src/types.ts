@@ -1,0 +1,280 @@
+import type {
+  BuildingId,
+  DefenseId,
+  ResearchId,
+  ShipId,
+  UnitId,
+} from '@ogame/data';
+import type { Coord } from './math.ts';
+import type { RngState } from './rng.ts';
+
+export type { Coord };
+
+/** Millisecondes de jeu depuis l'époque 0. Toujours entier. */
+export type GameMs = number;
+
+export type EmpireId = number;
+export type PlanetId = number;
+export type FleetId = number;
+
+/**
+ * Ressources en milli-unités (×1000). Un coût de 60 métal vaut 60 000 ici.
+ * Entiers uniquement.
+ */
+export interface ResourcesMilli {
+  metal: number;
+  crystal: number;
+  deuterium: number;
+}
+
+export type ResourceKey = 'metal' | 'crystal' | 'deuterium';
+
+export const RESOURCE_KEYS: readonly ResourceKey[] = ['metal', 'crystal', 'deuterium'];
+
+export type BuildingLevels = Record<BuildingId, number>;
+export type ResearchLevels = Record<ResearchId, number>;
+export type ShipCounts = Record<ShipId, number>;
+export type DefenseCounts = Record<DefenseId, number>;
+
+export type PersonalityId =
+  | 'miner'
+  | 'raider'
+  | 'explorer'
+  | 'builder'
+  | 'opportunist';
+
+export interface Personality {
+  readonly id: PersonalityId;
+  readonly label: string;
+  /** Poids économie / militaire / expansion, somme = 1. */
+  readonly economy: number;
+  readonly military: number;
+  readonly expansion: number;
+  /** Appétit de risque, 0 à 1. */
+  readonly risk: number;
+  /** Seuil de rentabilité d'un raid, en fraction du butin estimé. */
+  readonly raidProfitThreshold: number;
+  /** Part de la flotte maximale engagée sur un raid. */
+  readonly raidCommitment: number;
+}
+
+export type RelationState = 'neutral' | 'hostile' | 'war' | 'peace' | 'alliance';
+
+export interface Relation {
+  state: RelationState;
+  /** −100 à +100. */
+  score: number;
+  /** Rancune cumulée, 0 à 100. */
+  grudge: number;
+  lastChangeAt: GameMs;
+  warsDeclared: number;
+  peaceOffers: number;
+}
+
+export interface EmpireStats {
+  shipsBuilt: number;
+  shipsLost: number;
+  defensesBuilt: number;
+  defensesLost: number;
+  attacksLaunched: number;
+  attacksWon: number;
+  attacksLost: number;
+  raidsSurvived: number;
+  coloniesFounded: number;
+  resourcesLooted: number;
+  resourcesLost: number;
+  peakPower: number;
+}
+
+export interface Empire {
+  id: EmpireId;
+  name: string;
+  personality: PersonalityId;
+  /** Posture courante, recalculée par la couche stratégie. */
+  posture: 'expand' | 'consolidate' | 'raid' | 'defend';
+  research: ResearchLevels;
+  researchOrder: ResearchOrder | null;
+  /** Clé = id d'empire, sérialisée en texte. */
+  relations: Record<string, Relation>;
+  stats: EmpireStats;
+  /** Score de puissance mis à jour aux décisions ; sert à l'IA et aux rapports. */
+  lastPower: number;
+  /** Mémoire courte : dernière attaque subie, dernier attaquant. */
+  lastAttackedAt: GameMs | null;
+  lastAttackerId: EmpireId | null;
+  /** Dernier raid lancé, pour limiter la frénésie. */
+  lastRaidAt: GameMs | null;
+  alive: boolean;
+}
+
+export interface BuildingOrder {
+  id: number;
+  buildingId: BuildingId;
+  targetLevel: number;
+  startedAt: GameMs;
+  finishAt: GameMs;
+  durationMs: number;
+  costPaid: ResourcesMilli;
+}
+
+export interface ShipyardOrder {
+  id: number;
+  unitId: UnitId;
+  count: number;
+  startedAt: GameMs;
+  finishAt: GameMs;
+  perUnitMs: number;
+  durationMs: number;
+  costPaid: ResourcesMilli;
+}
+
+export interface ResearchOrder {
+  id: number;
+  researchId: ResearchId;
+  targetLevel: number;
+  startedAt: GameMs;
+  finishAt: GameMs;
+  durationMs: number;
+  costPaid: ResourcesMilli;
+}
+
+export interface Planet {
+  id: PlanetId;
+  ownerId: EmpireId;
+  name: string;
+  coord: Coord;
+  isMoon: boolean;
+  fields: number;
+  maxTemp: number;
+  minTemp: number;
+  buildings: BuildingLevels;
+  defenses: DefenseCounts;
+  ships: ShipCounts;
+  resources: ResourcesMilli;
+  /** Restes d'accumulation, dans [0, 3 600 000). */
+  accrualRemainder: ResourcesMilli;
+  lastAccrualMs: GameMs;
+  buildingQueue: BuildingOrder[];
+  shipyardQueue: ShipyardOrder[];
+  colonizedAt: GameMs;
+}
+
+export type Mission = 'attack' | 'transport' | 'colonize' | 'espionage';
+
+export type FleetStatus = 'outbound' | 'returning';
+
+export interface Fleet {
+  id: FleetId;
+  ownerId: EmpireId;
+  originPlanetId: PlanetId;
+  /** Planète cible si elle existe au départ ; null pour une colonisation. */
+  targetPlanetId: PlanetId | null;
+  targetCoord: Coord;
+  mission: Mission;
+  ships: ShipCounts;
+  /** Butin ou cargaison transportée, en milli-unités. */
+  cargo: ResourcesMilli;
+  departAt: GameMs;
+  arriveAt: GameMs;
+  returnAt: GameMs | null;
+  status: FleetStatus;
+  fuelMilli: number;
+}
+
+export type SimEventKind =
+  | 'buildingDone'
+  | 'researchDone'
+  | 'shipyardDone'
+  | 'fleetArrive'
+  | 'fleetReturn'
+  | 'aiOps'
+  | 'aiStrategy'
+  | 'aiDiplomacy';
+
+export type SimEvent =
+  | { kind: 'buildingDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
+  | { kind: 'researchDone'; empireId: EmpireId; orderId: number; finishAt: GameMs }
+  | { kind: 'shipyardDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
+  | { kind: 'fleetArrive'; fleetId: FleetId }
+  | { kind: 'fleetReturn'; fleetId: FleetId }
+  | { kind: 'aiOps'; empireId: EmpireId }
+  | { kind: 'aiStrategy'; empireId: EmpireId }
+  | { kind: 'aiDiplomacy'; empireId: EmpireId };
+
+export type QueuedEvent = SimEvent & { at: GameMs; seq: number };
+
+export type JournalKind =
+  | 'war'
+  | 'peace'
+  | 'combat'
+  | 'raid'
+  | 'colony'
+  | 'construction'
+  | 'research'
+  | 'shortage'
+  | 'elimination'
+  | 'milestone';
+
+export interface JournalEntry {
+  at: GameMs;
+  kind: JournalKind;
+  text: string;
+  empireId?: EmpireId;
+  otherId?: EmpireId;
+  planetId?: PlanetId;
+}
+
+export interface GlobalMetrics {
+  combats: number;
+  shipsDestroyed: number;
+  debrisMetal: number;
+  debrisCrystal: number;
+  resourcesLooted: number;
+  coloniesFounded: number;
+  warsDeclared: number;
+  peacesSigned: number;
+  storageFullEvents: number;
+  energyCrises: number;
+  aiDecisionErrors: number;
+}
+
+export interface World {
+  seed: number;
+  nowMs: GameMs;
+  /** Durée simulée totale demandée ; sert au rapport, pas aux calculs. */
+  plannedEndMs: GameMs;
+  nextEntityId: number;
+  nextOrderId: number;
+  nextEventSeq: number;
+  nextCombatId: number;
+  empires: Empire[];
+  planets: Planet[];
+  fleets: Fleet[];
+  queue: QueuedEvent[];
+  /** Flux du monde (init, événements mineurs). */
+  rng: RngState;
+  stats: GlobalMetrics;
+  journal: JournalEntry[];
+  /** Jalons atteints, pour le rapport. */
+  milestones: string[];
+  /** Dernière erreur d'une décision IA, pour le diagnostic. */
+  aiLastError: string | null;
+}
+
+/** Valeurs de départ d'une planète, TODO(source) — voir DECISIONS D15. */
+export interface StartConditions {
+  metal: number;
+  crystal: number;
+  deuterium: number;
+  buildings: Partial<BuildingLevels>;
+}
+
+export interface SimConfig {
+  seed: number;
+  empireCount: number;
+  galaxySystems: number;
+  positions: number;
+  start: StartConditions;
+  /** Graine du monde pour les positions ; dérivée de `seed`. */
+  journalLimit: number;
+}

@@ -1,0 +1,298 @@
+import type { Catalog } from '@ogame/data';
+import {
+  computePlanetEconomy,
+  planetCapacity,
+  planetPowerMilli,
+  totalResourceValue,
+} from './economy.ts';
+import { fleetPowerMilli } from './ai/power.ts';
+import { empirePlanets } from './state.ts';
+import type { Empire, World } from './types.ts';
+import type { DaySnapshot } from './sim.ts';
+
+export interface EmpireReport {
+  id: number;
+  name: string;
+  personality: string;
+  planets: number;
+  colonies: number;
+  power: number;
+  peakPower: number;
+  resources: number;
+  resourcesStart: number;
+  powerStart: number;
+  ships: number;
+  buildings: number;
+  researchLevels: number;
+  attacksLaunched: number;
+  attacksWon: number;
+  attacksLost: number;
+  shipsBuilt: number;
+  shipsLost: number;
+  defensesLost: number;
+  looted: number;
+  lost: number;
+  warsDeclared: number;
+  energyDeficits: number;
+  storageFull: number;
+}
+
+export interface ReportSignals {
+  expansions: number;
+  wars: number;
+  battles: number;
+  shipsDestroyed: number;
+  shortages: number;
+  healthy: boolean;
+}
+
+export interface SimulationReport {
+  meta: {
+    seed: number;
+    days: number;
+    empires: number;
+    hash: string;
+    catalogVersion: string;
+    nowMs: number;
+  };
+  totals: {
+    planets: number;
+    colonies: number;
+    shipsAlive: number;
+    resources: number;
+    power: number;
+    combats: number;
+    shipsDestroyed: number;
+    resourcesLooted: number;
+    debrisMetal: number;
+    debrisCrystal: number;
+    warsDeclared: number;
+    peacesSigned: number;
+    energyCrises: number;
+    aiDecisionErrors: number;
+  };
+  empires: EmpireReport[];
+  wars: { at: number; text: string }[];
+  colonies: { at: number; text: string }[];
+  milestones: string[];
+  signals: ReportSignals;
+  text: string;
+}
+
+function sumShips(empire: Empire, world: World): number {
+  let total = 0;
+  for (const planet of empirePlanets(world, empire.id)) {
+    for (const count of Object.values(planet.ships)) total += count;
+  }
+  for (const fleet of world.fleets) {
+    if (fleet.ownerId !== empire.id) continue;
+    for (const count of Object.values(fleet.ships)) total += count;
+  }
+  return total;
+}
+
+function empireReport(
+  world: World,
+  cat: Catalog,
+  empire: Empire,
+  first: DaySnapshot | undefined,
+): EmpireReport {
+  const planets = empirePlanets(world, empire.id);
+  let resources = 0;
+  let power = 0;
+  let ships = 0;
+  let buildings = 0;
+  let researchLevels = 0;
+  let energyDeficits = 0;
+  let storageFull = 0;
+  for (const planet of planets) {
+    resources += totalResourceValue(planet.resources);
+    power += Math.floor(planetPowerMilli(cat, planet, empire.research) / 1000);
+    for (const count of Object.values(planet.ships)) ships += count;
+    for (const level of Object.values(planet.buildings)) buildings += level;
+    const economy = computePlanetEconomy(cat, planet, empire.research);
+    if (economy.energyRatioNum < economy.energyRatioDen) energyDeficits += 1;
+    const caps = planetCapacity(cat, planet);
+    if (
+      planet.resources.metal >= caps.metal ||
+      planet.resources.crystal >= caps.crystal ||
+      planet.resources.deuterium >= caps.deuterium
+    ) {
+      storageFull += 1;
+    }
+  }
+  for (const level of Object.values(empire.research)) researchLevels += level;
+  for (const fleet of world.fleets) {
+    if (fleet.ownerId !== empire.id) continue;
+    power += Math.floor(fleetPowerMilli(cat, fleet.ships, empire.research) / 1000);
+  }
+  const start = first?.empires.find((entry) => entry.empireId === empire.id);
+  let warsDeclared = 0;
+  for (const relation of Object.values(empire.relations)) warsDeclared += relation.warsDeclared;
+
+  return {
+    id: empire.id,
+    name: empire.name,
+    personality: empire.personality,
+    planets: planets.length,
+    colonies: planets.filter((planet) => planet.colonizedAt > 0).length,
+    power,
+    peakPower: empire.stats.peakPower,
+    resources,
+    resourcesStart: start?.resources ?? 0,
+    powerStart: start?.power ?? 0,
+    ships,
+    buildings,
+    researchLevels,
+    attacksLaunched: empire.stats.attacksLaunched,
+    attacksWon: empire.stats.attacksWon,
+    attacksLost: empire.stats.attacksLost,
+    shipsBuilt: empire.stats.shipsBuilt,
+    shipsLost: empire.stats.shipsLost,
+    defensesLost: empire.stats.defensesLost,
+    looted: empire.stats.resourcesLooted,
+    lost: empire.stats.resourcesLost,
+    warsDeclared: warsDeclared / 2,
+    energyDeficits,
+    storageFull,
+  };
+}
+
+function formatNumber(value: number): string {
+  return value.toLocaleString('fr-FR').replace(/\u202f/g, ' ');
+}
+
+export function buildReport(
+  world: World,
+  cat: Catalog,
+  series: readonly DaySnapshot[],
+  meta: { seed: number; days: number; hash: string },
+): SimulationReport {
+  const first = series[0];
+  const empires = world.empires.map((empire) => empireReport(world, cat, empire, first));
+  empires.sort((a, b) => b.power - a.power);
+
+  const totals = {
+    planets: world.planets.length,
+    colonies: world.planets.filter((planet) => planet.colonizedAt > 0).length,
+    shipsAlive: world.empires.reduce((total, empire) => total + sumShips(empire, world), 0),
+    resources: empires.reduce((total, empire) => total + empire.resources, 0),
+    power: empires.reduce((total, empire) => total + empire.power, 0),
+    combats: world.stats.combats,
+    shipsDestroyed: world.stats.shipsDestroyed,
+    resourcesLooted: world.stats.resourcesLooted,
+    debrisMetal: world.stats.debrisMetal,
+    debrisCrystal: world.stats.debrisCrystal,
+    warsDeclared: world.stats.warsDeclared,
+    peacesSigned: world.stats.peacesSigned,
+    energyCrises: world.stats.energyCrises,
+    aiDecisionErrors: world.stats.aiDecisionErrors,
+  };
+
+  const wars = world.journal
+    .filter((entry) => entry.kind === 'war' || entry.kind === 'peace')
+    .map((entry) => ({ at: entry.at, text: entry.text }));
+  const colonies = world.journal
+    .filter((entry) => entry.kind === 'colony')
+    .map((entry) => ({ at: entry.at, text: entry.text }));
+
+  const shortages =
+    empires.reduce((total, empire) => total + empire.energyDeficits, 0) +
+    empires.filter((empire) => empire.storageFull > 0).length;
+
+  const signals: ReportSignals = {
+    expansions: totals.colonies,
+    wars: totals.warsDeclared,
+    battles: totals.combats,
+    shipsDestroyed: totals.shipsDestroyed,
+    shortages,
+    healthy:
+      totals.colonies > 0 &&
+      totals.warsDeclared > 0 &&
+      totals.combats > 0 &&
+      totals.shipsDestroyed > 0 &&
+      shortages > 0,
+  };
+
+  const lines: string[] = [];
+  lines.push('=== Simulation OGame Solo ===');
+  lines.push(
+    `Graine ${meta.seed} · ${meta.days} jours · ${world.empires.length} empires · hash ${meta.hash}`,
+  );
+  lines.push('');
+  lines.push('Empire                    Type          Planètes  Puissance  Ressources  Vaisseaux  Pertes  Razzié');
+  for (const empire of empires) {
+    lines.push(
+      [
+        empire.name.padEnd(26),
+        empire.personality.padEnd(12),
+        String(empire.planets).padStart(8),
+        formatNumber(empire.power).padStart(10),
+        formatNumber(empire.resources).padStart(10),
+        formatNumber(empire.ships).padStart(10),
+        formatNumber(empire.shipsLost).padStart(7),
+        formatNumber(empire.looted).padStart(8),
+      ].join(' '),
+    );
+  }
+  lines.push('');
+  lines.push(
+    `Bilan : ${totals.combats} combats, ${formatNumber(totals.shipsDestroyed)} vaisseaux détruits, ` +
+      `${formatNumber(totals.resourcesLooted)} ressources pillées, ${totals.colonies} colonies, ` +
+      `${totals.warsDeclared} guerres (${totals.peacesSigned} paix).`,
+  );
+  lines.push(
+    `Économie : ${formatNumber(totals.resources)} ressources stockées, ${formatNumber(totals.shipsAlive)} vaisseaux vivants. ` +
+      `Pénuries/plafonds : ${shortages}. Erreurs IA : ${totals.aiDecisionErrors}.`,
+  );
+  if (wars.length > 0) {
+    lines.push('');
+    lines.push('Chronologie des guerres :');
+    for (const war of wars.slice(0, 20)) {
+      lines.push(`  J+${(war.at / 86_400_000).toFixed(1)} ${war.text}`);
+    }
+  }
+  if (colonies.length > 0) {
+    lines.push('');
+    lines.push('Colonisations :');
+    for (const colony of colonies.slice(0, 15)) {
+      lines.push(`  J+${(colony.at / 86_400_000).toFixed(1)} ${colony.text}`);
+    }
+  }
+  const growth = empires
+    .map((empire) => ({
+      name: empire.name,
+      ratio: empire.powerStart > 0 ? empire.power / empire.powerStart : 0,
+      power: empire.power,
+    }))
+    .sort((a, b) => b.ratio - a.ratio);
+  lines.push('');
+  lines.push('Croissance (puissance finale / initiale) :');
+  for (const entry of growth.slice(0, 5)) {
+    lines.push(`  ${entry.name} : ×${entry.ratio.toFixed(1)} (${formatNumber(entry.power)})`);
+  }
+  lines.push('');
+  lines.push(
+    signals.healthy
+      ? 'Verdict : monde vivant (expansions, guerres, pertes, tensions économiques).'
+      : 'Verdict : monde plat, à corriger (expansion, guerre, pertes ou pénurie manquante).',
+  );
+
+  return {
+    meta: {
+      seed: meta.seed,
+      days: meta.days,
+      empires: world.empires.length,
+      hash: meta.hash,
+      catalogVersion: cat.version,
+      nowMs: world.nowMs,
+    },
+    totals,
+    empires,
+    wars,
+    colonies,
+    milestones: world.milestones,
+    signals,
+    text: lines.join('\n'),
+  };
+}

@@ -1,0 +1,371 @@
+# Interface — schémas et composants
+
+Version 1 — 28/11/2026. Maquette textuelle de l'interface, écrans, composants et règles d'interaction.
+
+---
+
+## 1. Principes
+
+- **Menu-first** : la 3D est un onglet ou un fond, jamais un obstacle aux menus.
+- **Une action principale par écran** : construire, rechercher, lancer, réclamer.
+- **Densité contrôlée** : les chiffres importants en gros, le reste en détail.
+- **Tout est cliquable** : une ressource ouvre sa production, une flotte ouvre son rapport.
+- **Pas de modale inutile** : les confirmations ne servent qu'aux actions destructrices.
+- **Clavier** : `1-9` pour la navigation, `Échap` pour fermer, `Espace` pour pause en 3D.
+- **Responsive** : desktop 1440×900 en priorité, tablette 1024, mobile pour le rituel quotidien et les rapports.
+
+---
+
+## 2. Layout global
+
+```text
+┌────────────────────────────────────────────────────────────────────────────┐
+│ M 1 245 300   C 803 200   D 121 400   E 452/600   │ 03:45:12 │ 3 ⚑ │ ⚙ │
+├──────────────┬─────────────────────────────────────────────┬───────────────┤
+│ NAV          │ MAIN                                        │ CONTEXTE      │
+│              │                                             │               │
+│ Aujourd'hui  │  Titre de l'écran                           │ File          │
+│ Empire       │  Sous-titre / filtres                       │ ─────────     │
+│ Ressources   │                                             │ Messages      │
+│ Bâtiments    │  Contenu principal                          │ ─────────     │
+│ Recherche    │                                             │ Sélection     │
+│ Chantier     │                                             │               │
+│ Défenses     │                                             │               │
+│ Flotte       │                                             │               │
+│ Galaxie      │                                             │               │
+│ Diplomatie   │                                             │               │
+│ Rapports     │                                             │               │
+│ Réglages     │                                             │               │
+├──────────────┴─────────────────────────────────────────────┴───────────────┤
+│ Ticker : événement, ETA, alerte, récompense                                 │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 2.1 Barre haute
+
+- Métal, cristal, deutérium, énergie.
+- Heure serveur.
+- Badge d'alertes.
+- Bouton réglages.
+- Au clic sur une ressource : panneau de production et de stockage.
+
+### 2.2 Navigation
+
+- `Aujourd'hui` : cadeau, série, ordres, rapport.
+- `Empire` : planètes, lunes, vues d'ensemble.
+- `Ressources` : mines, énergie, stockage.
+- `Bâtiments` : usines, chantier, labo, nanites, terraformer.
+- `Recherche` : arbre et files.
+- `Chantier` : vaisseaux.
+- `Défenses` : tourelles et dômes.
+- `Flotte` : composer, envoyer, suivre.
+- `Galaxie` : carte 3D et liste des systèmes.
+- `Diplomatie` : empires, relations, messages.
+- `Rapports` : combats, espionnage, expéditions, retour.
+- `Réglages`.
+
+### 2.3 Panneau de contexte
+
+- File de construction/recherche en cours.
+- Messages non lus.
+- Sélection courante (planète, flotte, rapport).
+- Actions rapides.
+
+### 2.4 Ticker
+
+- Défilement lent des événements.
+- Une alerte rouge clignote si une attaque arrive.
+- Clic : ouvre le rapport.
+
+---
+
+## 3. Écran Aujourd'hui
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ AUJOURD'HUI                                    Série : 12 jours  [Détail] │
+│                                                                          │
+│ ┌────────────────┐ ┌────────────────┐ ┌────────────────────────────────┐ │
+│ │ CADEAU DU JOUR │ │ DÉCRET DU JOUR │ │ RAPPORT DE LA NUIT             │ │
+│ │ 30 min prod.   │ │ ○ Production   │ │ 2 raids subis, 1 expédition    │ │
+│ │ + 1 fragment   │ │ ○ Recherche    │ │ 1 colonie fondée               │ │
+│ │ [Réclamer]     │ │ ○ Carburant    │ │ [Tout réclamer]  [Voir]        │ │
+│ └────────────────┘ └────────────────┘ └────────────────────────────────┘ │
+│                                                                          │
+│ ORDRES DU JOUR                                                           │
+│ [ ] Construire ou améliorer un bâtiment           + 2 000 M   [Aller]    │
+│ [ ] Espionner une planète                         + 1 fragment [Aller]    │
+│ [ ] Lancer une expédition                         + 1 relique  [Aller]    │
+│                                                                          │
+│ SECTEUR DU JOUR : 3:45:8   +20 % de butin d'expédition   [Y aller]       │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+Règles :
+
+- Le cadeau est réclamable une fois par jour, à partir de 04:00.
+- La série se voit mais ne bloque rien.
+- Les ordres sont réalisables en 2 à 5 minutes.
+- Le rapport de la nuit est résumé ; le détail est dans `Rapports`.
+
+---
+
+## 4. Ressources
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ RESSOURCES                                    Énergie : 452 / 600  [+20] │
+│ ┌──────────────────────────────┐ ┌──────────────────────────────┐        │
+│ │ MINE DE MÉTAL          Niv. 24│ │ MINE DE CRISTAL       Niv. 22│        │
+│ │ 4 820 / h            +12,4 % │ │ 2 910 / h            +12,4 % │        │
+│ │ Énergie : 1 240              │ │ Énergie : 980                │        │
+│ │ Coût : 1,2 M M / 300 k C     │ │ Coût : 980 k M / 420 k C     │        │
+│ │ Temps : 2 h 14               │ │ Temps : 1 h 48               │        │
+│ │ [Améliorer]                  │ │ [Améliorer]                  │        │
+│ └──────────────────────────────┘ └──────────────────────────────┘        │
+│ ┌──────────────────────────────┐ ┌──────────────────────────────┐        │
+│ │ SYNTHÉ DEUTÉRIUM      Niv. 20│ │ CENTRALE SOLAIRE      Niv. 21│        │
+│ │ 1 240 / h            +12,4 % │ │ 2 100 énergie                │        │
+│ │ ...                          │ │ ...                          │        │
+│ └──────────────────────────────┘ └──────────────────────────────┘        │
+│                                                                          │
+│ FILE : Mine de métal 25  ██████████░░░░  1 h 42 restantes   [Annuler]    │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+Chaque carte montre : niveau, production, bonus, consommation, coût, temps, bouton. Le détail s'ouvre au clic.
+
+---
+
+## 5. Recherche
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ RECHERCHE                                      Labo 8 · File : 1/1       │
+│ [Arbre] [Liste]                                      Filtre : [Tout]     │
+│                                                                          │
+│ ÉCONOMIE                    COMBAT                     EXPANSION          │
+│ ┌──────────────┐            ┌──────────────┐           ┌──────────────┐  │
+│ │ Énergie  8   │            │ Armes    6   │           │ Astroph. 4   │  │
+│ │ +8 % fusion  │            │ +60 % attaque│           │ 2 colonies   │  │
+│ │ [Niv. 9]     │            │ [Niv. 7]     │           │ [Niv. 5]     │  │
+│ └──────────────┘            └──────────────┘           └──────────────┘  │
+│ ┌──────────────┐            ┌──────────────┐           ┌──────────────┐  │
+│ │ Plasma   5   │            │ Bouclier 5   │           │ Hyperesp. 5  │  │
+│ │ +5 % métal   │            │ +50 % boucl. │           │ +25 % soute  │  │
+│ │ [Niv. 6]     │            │ [Niv. 6]     │           │ [Niv. 6]     │  │
+│ └──────────────┘            └──────────────┘           └──────────────┘  │
+│                                                                          │
+│ DÉTAIL : Plasma 6 · 64 k M / 128 k C / 32 k D · 8 h 12 · [Rechercher]    │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- Une technologie verrouillée affiche ses prérequis.
+- Le clic ouvre un panneau de détail avec l'effet exact.
+- La file de recherche est unique par empire.
+
+---
+
+## 6. Chantier
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ CHANTIER SPATIAL 8                              File : 0/1  [Vaisseaux]  │
+│ [Vaisseaux] [Défenses]                         Filtre : [Combat]         │
+│                                                                          │
+│ ┌────────────────────────────┐ ┌────────────────────────────┐            │
+│ │ CHASSEUR LÉGER             │ │ CROISEUR                   │            │
+│ │ 3 000 M · 1 000 C          │ │ 20 000 M · 7 000 C · 2 000 D│           │
+│ │ 4 000 PV · 10 boucl. · 50  │ │ 27 000 PV · 50 · 400        │           │
+│ │ 48 min                     │ │ 1 h 48                      │           │
+│ │ [−] [ 10 ] [+]  [Construire]│ │ [−] [ 5 ] [+]  [Construire] │           │
+│ └────────────────────────────┘ └────────────────────────────┘            │
+│                                                                          │
+│ DÉTAIL : Croiseur · anti-écran · RF 6 vs chasseur léger · RF 10 vs roquette│
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- Le détail affiche les statistiques, les tirs rapides et le rôle.
+- Le coût et le temps se mettent à jour avec la quantité.
+- Les vaisseaux verrouillés affichent le prérequis exact.
+
+---
+
+## 7. Flotte
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ FLOTTE                                                    Slots : 4 / 8  │
+│ ┌────────────────────────────┐ ┌──────────────────────────────────────┐ │
+│ │ VOS VAISSEAUX              │ │ MISSION                              │ │
+│ │ Petit transporteur   120   │ │ [Attaque] [Transport] [Stationner]   │ │
+│ │ Grand transporteur    40   │ │ [Espionner] [Coloniser] [Recycler]   │ │
+│ │ Chasseur léger       300   │ │ [Expédition]                         │ │
+│ │ Croiseur              60   │ │                                      │ │
+│ │ Recycleur             20   │ │ Cible : 3:45:8                       │ │
+│ │                            │ │ Vitesse : [====|====] 100 %          │ │
+│ │ [Tout] [Combat] [Civil]    │ │ Carburant : 12 400 D                 │ │
+│ │                            │ │ Distance : 2 795                     │ │
+│ │                            │ │ Temps : 1 h 12 · Retour : 2 h 24     │ │
+│ │                            │ │ Soute : 1,2 M · [Envoyer]            │ │
+│ └────────────────────────────┘ └──────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- Le composeur affiche en permanence le carburant, l'ETA et la soute.
+- Un avertissement s'affiche si la cible est une lune, si la flotte est trop lente ou si la soute est insuffisante.
+- Les flottes en vol apparaissent dans le panneau de contexte.
+
+---
+
+## 8. Galaxie et système
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ GALAXIE 1 · SYSTÈME 45                                    [2D] [3D]      │
+│                                                                          │
+│              ✦        ✦           ✦                                     │
+│         ✦        ┌──────────────┐        ✦                              │
+│                  │  3D CANVAS   │                                       │
+│         ✦        │  systèmes    │           ✦                           │
+│                  │  flottes     │                                       │
+│                  └──────────────┘                                       │
+│                                                                          │
+│ LÉGENDE : ● vous  ● allié  ● hostile  ● inconnu  → flotte               │
+│ FILTRES : [Militaire] [Économie] [Relations] [Activité]                 │
+│                                                                          │
+│ SÉLECTION : 3:45:8 · Planète tellurique · Joueur X · Puissance 12,4 k    │
+│ [Espionner] [Attaquer] [Voir le système]                                 │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- La carte 3D est interactive : molette pour zoomer, clic pour sélectionner.
+- Une vue 2D de secours est toujours disponible.
+- Les flottes en mouvement ont une queue de trajectoire et une ETA.
+- Le brouillard de guerre masque ce que le joueur n'a pas scanné.
+
+---
+
+## 9. Combat
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ RAPPORT DE COMBAT · 3:45:8                              [Rejouer en 3D]  │
+│                                                                          │
+│ ┌──────────────────────────────────────────────┐ ┌─────────────────────┐ │
+│ │             3D COMBAT VIEWER                 │ │ FORCE               │ │
+│ │   escadrons · lasers · boucliers · explosions│ │ Vous   ███████ 62 % │ │
+│ │                                              │ │ Ennemi █████   38 % │ │
+│ │                                              │ │ Round 3 / 6         │ │
+│ └──────────────────────────────────────────────┘ └─────────────────────┘ │
+│ [◀] [▶] [⏸] [Round −] [Round +] [Vitesse 1× 2× 4×]                     │
+│                                                                          │
+│ PERTES : 12 croiseurs, 40 chasseurs · BUTIN : 120 k M, 80 k C           │
+│ DÉBRIS : 240 k M, 120 k C · LUNE : non                                  │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- Le viewer est synchronisé sur le journal de combat.
+- Les barres de force évoluent round par round.
+- Le mode analyse permet de sélectionner une unité et de voir ses tirs.
+
+---
+
+## 10. Diplomatie
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ DIPLOMATIE                                                               │
+│ ┌──────────────────────────────────────────────────────────────────────┐ │
+│ │ Empire        Relation   Puissance   Distance   Dernière action      │ │
+│ │ Xenar         Hostile    18 400      4 systèmes  Raid il y a 2 h     │ │
+│ │ Maison Kori   Neutre      9 800      9 systèmes  Message il y a 1 j  │ │
+│ │ Essaim        Guerre     31 200      12 systèmes Attaque il y a 3 h  │ │
+│ └──────────────────────────────────────────────────────────────────────┘ │
+│ [Proposer la paix] [Pacte de non-agression] [Message]                    │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- Les relations vont de −100 à +100.
+- Les traités ont une durée et des conditions.
+- Les messages sont générés par le LLM et validés par le serveur.
+
+---
+
+## 11. Rapports
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ RAPPORTS                                                    [Tout lu]    │
+│ [Combat] [Espionnage] [Expédition] [Retour] [Système]                    │
+│                                                                          │
+│ ● Combat 3:45:8      victoire      + 120 k M / 80 k C      il y a 2 h   │
+│ ● Espionnage 4:12:3  rapport       défense 12 tourelles     il y a 4 h   │
+│ ● Expédition         réussie       + 1 relique              il y a 6 h   │
+│ ● Retour             rapport       2 raids, 1 colonie       cette nuit  │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 12. Composants
+
+- `ResourceBar` : ressources, énergie, alertes.
+- `NavItem` : icône SVG, label, badge.
+- `Panel` : carte avec titre, contenu, action.
+- `Stat` : libellé, valeur, variation.
+- `ProgressBar` : file, énergie, bouclier.
+- `QueueItem` : action, temps restant, annuler.
+- `DataTable` : tri, filtre, pagination.
+- `Modal` : confirmation, détail.
+- `Tabs` : sections.
+- `Slider` : vitesse de flotte.
+- `Toggle` : options.
+- `Toast` : succès, erreur.
+- `Ticker` : événements.
+- `Viewport3D` : canvas, contrôles, overlay.
+
+---
+
+## 13. Tokens visuels
+
+```css
+--bg-950: #050a14;
+--bg-900: #08111f;
+--bg-800: #0d1a2e;
+--panel: rgba(13, 26, 46, 0.82);
+--line: rgba(120, 220, 255, 0.18);
+--text: #e6f1ff;
+--muted: #8ba3bf;
+--cyan: #4fd8ff;
+--amber: #ffb547;
+--red: #ff5d6c;
+--green: #5dffa8;
+--radius: 10px;
+--space-1: 4px;
+--space-2: 8px;
+--space-3: 12px;
+--space-4: 16px;
+--space-5: 24px;
+```
+
+Typographie : sans-serif condensée pour les chiffres, sans-serif lisible pour le texte. Les chiffres utilisent `font-variant-numeric: tabular-nums`.
+
+---
+
+## 14. Responsive
+
+- **Desktop** : layout complet, 3D grande.
+- **Tablette** : navigation en icônes, panneau de contexte repliable.
+- **Mobile** : écran `Aujourd'hui`, rapports, files et flotte simplifiée. La carte 3D passe en 2D ou en basse qualité. Le composeur de flotte reste utilisable en trois étapes.
+
+---
+
+## 15. Accessibilité
+
+- Contraste minimum 4,5:1.
+- Focus visible.
+- Navigation clavier complète.
+- `prefers-reduced-motion` : pas de secousse, transitions courtes.
+- Alternatives textuelles aux icônes.
+- Les couleurs ne sont jamais le seul indicateur.

@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { catalog } from '@ogame/data';
+import {
+  cancelBuilding,
+  cancelResearch,
+  cancelUnit,
+  enqueueBuilding,
+  enqueueResearch,
+  enqueueUnit,
+  checkBuilding,
+} from '../src/index.ts';
+import { clearBuildings, home, setResources, sim, testWorld } from './helpers.ts';
+
+describe('files de construction, recherche et chantier', () => {
+  it('bâtiment : coût débité, niveau appliqué, événement planifié', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    clearBuildings(planet);
+    setResources(planet, 1_000_000, 1_000_000, 0);
+    planet.lastAccrualMs = 0;
+    const order = enqueueBuilding(world, catalog, planet, 'metalMine');
+    expect(order.targetLevel).toBe(1);
+    expect(order.durationMs).toBe(108_000);
+    expect(planet.resources.metal).toBe(1_000_000 - 60_000);
+    expect(planet.buildingQueue).toHaveLength(1);
+    sim(world).advanceTo(order.finishAt);
+    expect(planet.buildings.metalMine).toBe(1);
+    expect(planet.buildingQueue).toHaveLength(0);
+  });
+
+  it('annulation : remboursement intégral et file vidée', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    clearBuildings(planet);
+    setResources(planet, 1_000_000, 1_000_000, 0);
+    planet.lastAccrualMs = 0;
+    const before = { ...planet.resources };
+    const order = enqueueBuilding(world, catalog, planet, 'crystalMine');
+    expect(planet.resources.metal).toBeLessThan(before.metal);
+    cancelBuilding(world, catalog, planet, order.id);
+    expect(planet.resources).toEqual(before);
+    expect(planet.buildingQueue).toHaveLength(0);
+  });
+
+  it('refuse un bâtiment sans ressources ou sans champs', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    clearBuildings(planet);
+    setResources(planet, 0, 0, 0);
+    planet.lastAccrualMs = 0;
+    expect(checkBuilding(world, catalog, planet, 'metalMine').ok).toBe(false);
+    planet.fields = 1;
+    setResources(planet, 1_000_000, 1_000_000, 0);
+    enqueueBuilding(world, catalog, planet, 'metalMine');
+    expect(() => enqueueBuilding(world, catalog, planet, 'crystalMine')).toThrow(/champs/);
+  });
+
+  it('recherche : laboratoire requis, une seule à la fois', () => {
+    const world = testWorld(1);
+    const empire = world.empires[0]!;
+    const planet = home(world);
+    clearBuildings(planet);
+    setResources(planet, 1_000_000, 1_000_000, 1_000_000);
+    planet.lastAccrualMs = 0;
+    expect(() => enqueueResearch(world, catalog, empire, 'energyTechnology')).toThrow(/laboratoire/);
+    planet.buildings.researchLab = 1;
+    const order = enqueueResearch(world, catalog, empire, 'energyTechnology');
+    expect(order.targetLevel).toBe(1);
+    expect(planet.resources.crystal).toBe(1_000_000 - 800_000);
+    expect(() => enqueueResearch(world, catalog, empire, 'computerTechnology')).toThrow(/déjà/);
+    sim(world).advanceTo(order.finishAt);
+    expect(empire.research.energyTechnology).toBe(1);
+    expect(empire.researchOrder).toBeNull();
+  });
+
+  it('annulation de recherche : remboursement', () => {
+    const world = testWorld(1);
+    const empire = world.empires[0]!;
+    const planet = home(world);
+    clearBuildings(planet);
+    planet.buildings.researchLab = 1;
+    setResources(planet, 1_000_000, 1_000_000, 1_000_000);
+    planet.lastAccrualMs = 0;
+    enqueueResearch(world, catalog, empire, 'energyTechnology');
+    const afterPay = { ...planet.resources };
+    cancelResearch(world, catalog, empire);
+    expect(planet.resources.crystal).toBeGreaterThan(afterPay.crystal);
+    expect(empire.researchOrder).toBeNull();
+  });
+
+  it('chantier : vaisseaux crédités à la fin du lot', () => {
+    const world = testWorld(1);
+    const empire = world.empires[0]!;
+    const planet = home(world);
+    clearBuildings(planet);
+    planet.buildings.shipyard = 1;
+    empire.research.combustionDrive = 1;
+    setResources(planet, 10_000_000, 10_000_000, 1_000_000);
+    planet.lastAccrualMs = 0;
+    const order = enqueueUnit(world, catalog, planet, 'lightFighter', 3);
+    expect(order.count).toBe(3);
+    expect(order.finishAt - order.startedAt).toBe(3 * 2_880_000);
+    expect(planet.ships.lightFighter).toBe(0);
+    sim(world).advanceTo(order.finishAt);
+    expect(planet.ships.lightFighter).toBe(3);
+    expect(empire.stats.shipsBuilt).toBe(3);
+  });
+
+  it('annulation de chantier : remboursement du lot non construit', () => {
+    const world = testWorld(1);
+    const empire = world.empires[0]!;
+    const planet = home(world);
+    clearBuildings(planet);
+    planet.buildings.shipyard = 1;
+    empire.research.combustionDrive = 1;
+    setResources(planet, 10_000_000, 10_000_000, 0);
+    planet.lastAccrualMs = 0;
+    const order = enqueueUnit(world, catalog, planet, 'lightFighter', 2);
+    const afterPay = { ...planet.resources };
+    cancelUnit(world, catalog, planet, order.id);
+    expect(planet.resources.metal).toBe(afterPay.metal + 2 * 3000 * 1000);
+    expect(planet.shipyardQueue).toHaveLength(0);
+  });
+});

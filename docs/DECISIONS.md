@@ -1,0 +1,176 @@
+# Décisions d'architecture et de simulation
+
+Journal des choix. Une décision = un fait daté, l'alternative écartée, l'impact.
+Les contradictions de spec sont dans [QUESTIONS.md](QUESTIONS.md) ; ici on tranche.
+
+Version 0.1 — Sprint 0 (simulation headless).
+
+---
+
+## 1. Les cinq choix structurants
+
+### D1 — Horloge : millisecondes entières, époque 0, aucune horloge système dans le moteur
+
+- Unité de temps du moteur : `GameMs`, entier de millisecondes depuis l'époque 0 du monde (début de partie).
+- `Date.now()`, `performance.now()` et `new Date()` sont interdits dans `packages/sim` et `packages/data`. Seul le CLI lit l'horloge réelle (pour horodater un run), jamais pour avancer le monde.
+- Toute date cible vient de l'appelant : `advanceTo(endMs)`, `runFor(durationMs)`.
+
+Alternative écartée : secondes entières (docs `IA-ET-SIMULATION-PERSISTANTE.md` §2.1 « Tout est daté en secondes de jeu »).
+Raison : le sprint impose les ms ; les journaux de combat et le futur replay 3D ont besoin d'une granularité inférieure à la seconde, et l'arrondi des temps de vol se fait déjà en secondes entières côté OGame — le stocker en ms ne perd rien.
+Impact : tous les événements, files et flottes sont datés en ms ; l'affichage convertit. Aucun calcul ne mélange secondes et ms.
+
+### D2 — Ressources : milli-unités entières, accumulation analytique avec reste
+
+- `Resources = { metal, crystal, deuterium }` en **milli-unités** (×1000). Un coût de 60 métal se paie 60 000 milli-unités.
+- Les taux de production sont des **milli-unités par heure**, entiers.
+- Accumulation entre deux instants, par planète et par ressource :
+  `gain = floor((rateMilli × elapsedMs + reste) / 3_600_000)`, puis `reste = (rateMilli × elapsedMs + reste) mod 3_600_000`.
+  Le reste est stocké dans l'état (`accrualRemainder`), ce qui rend l'accumulation **additive** : découper un intervalle en morceaux donne exactement le même total.
+- Aucun flottant n'entre dans l'état ni dans le calcul des ressources.
+
+Alternatives écartées :
+- Flottants : dérive, non-additivité, hash instable.
+- Entiers d'unités avec `floor` à chaque événement : `floor(a)+floor(b) ≠ floor(a+b)` ; le rattrapage jour par jour divergerait du rattrapage en un saut. C'est précisément le critère d'acceptation du sprint.
+
+Impact : les coûts du catalogue sont en unités entières et convertis en milli-unités au paiement ; tous les affichages divisent par 1000 et tronquent.
+
+### D3 — Événements : file de priorité `(temps, séquence)`, avance par saut
+
+- File binaire min-heap d'événements sérialisables `{ at, seq, kind, payload }`, ordonnés par `at` puis `seq` (compteur strictement croissant à la planification). Deux événements au même instant s'exécutent dans l'ordre où ils ont été planifiés. Aucune décision ne dépend de l'itération d'un `Map`/`Set`.
+- `advanceTo(t)` : dépile et applique tous les événements `at <= t`, puis « règle » l'accumulation de toutes les planètes à `t`. Pas de tick global.
+- Les événements planifiés à l'avance : fin de bâtiment, fin de recherche, fin de chantier, arrivée de flotte, retour de flotte, décision IA (ops, stratégie, diplomatie).
+
+Alternative écartée : boucle à pas fixe (1 s), mentionnée dans `MECANIQUES-OGAME.md` §12.3 pour le serveur en ligne. 30 jours = 2,6 M d'itérations, contraire à l'exigence « un rattrapage coûte le nombre d'événements ».
+Impact : le coût d'un rattrapage est proportionnel au nombre d'événements, pas à la durée. La « règle » finale (settle) garantit un état identique quel que soit le découpage des appels.
+
+### D4 — Arithmétique : rationnels exacts, racine entière, arrondis fixés
+
+- Les facteurs de coût sont des rationnels `[num, den]` (`1,5 = 3/2`, `1,6 = 8/5`, `1,8 = 9/5`, `2 = 2/1`, `1,75 = 7/4`, `3 = 3/1`).
+- `coût(L) = floor(base × num^(L−1) / den^(L−1))` calculé en `BigInt` : exact, indépendant du moteur JS.
+- Production et énergie : `floor(base × L × 11^L / 10^L)` (idem `1,1^L`), `BigInt`. Fusion : `floor(30 × L × (105 + Énergie)^L / 100^L)`.
+- Temps de vol : `T_ms = round_half_up((10 000 + (3 500 000 × isqrt(D×10×S²/V) / (p × S)) / vitesse)` avec `S = 10^6` et `p` en pourcentage entier (10 à 100). `isqrt` = racine carrée entière exacte (Newton sur `BigInt`), pas `Math.sqrt`.
+- Carburant : formule du doc en rationnels exacts, `floor(...) + 1`.
+- Stockage : table d'entiers précalculée niveaux 0 à 40 à partir de `floor(2,5 × e^(20L/33)) × 5000`, figée dans le catalogue et vérifiée par tests. Aucun `Math.exp` à l'exécution.
+- Arrondis : `floor` pour coûts, production, énergie, capacité, butin, débris ; `round_half_up` uniquement pour les temps de vol ; les temps de construction/recherche sont des divisions entières tronquées (ms).
+
+Alternatives écartées : `Math.pow`, `Math.sqrt`, `Math.exp` dans le moteur. Les ULP peuvent différer entre moteurs JS et faire basculer un `floor` d'une unité ; le déterminisme « au hash près » ne le tolère pas. Coût : quelques `BigInt` par calcul, négligeable.
+Impact : les formules sont plus verbeuses, mais reproductibles sur toute plateforme. Les valeurs dorées du catalogue figent le résultat.
+
+### D5 — Files : un bâtiment par planète, une recherche par empire, chantier FIFO, remboursement total
+
+- Bâtiments : **une** commande active par planète. La commande suivante démarre à la fin de la précédente (coût payé à l'enfilage).
+- Recherche : **une** commande active par empire (le labo est impérial).
+- Chantier : file FIFO par planète ; une commande = un lot `(type, id, quantité)`. Le lot est crédité **entier à la fin** (voir D8).
+- Défenses : même file que les vaisseaux (chantier), une défense par lot.
+- Annulation : rembourse **100 %** du coût payé pour la partie non terminée. Le pourcentage n'est pas documenté dans les docs du projet → `TODO(source)` dans QUESTIONS.md ; 100 % est la règle OGame usuelle et la plus simple.
+- Ordre des opérations à un instant donné : événements triés par `(at, seq)` ; à l'intérieur d'un événement, les opérations sont explicites (paiement → application → replanification), jamais dépendantes de l'ordre d'un objet.
+
+Impact : pas de course entre files, pas d'oscillation. Un joueur (ou une IA) peut annuler sans perte autre que le temps.
+
+---
+
+## 2. Décisions complémentaires
+
+### D6 — Structure du dépôt
+
+```
+packages/data   catalogue et types de données (aucune logique de temps)
+packages/sim    moteur pur, sans DOM, sans I/O, sans dépendance runtime
+apps/cli        harnais de simulation (I/O fichier uniquement ici)
+```
+
+`apps/web` n'existe pas encore : la phase 6 du DEV-PLAN l'introduira. Un monorepo pnpm est déjà en place pour l'accueillir.
+
+### D7 — Dépendances
+
+Aucune dépendance runtime. Le CLI s'exécute avec `tsx` (dev) ; le moteur est du TypeScript pur.
+
+| Paquet | Rôle | Justification |
+|---|---|---|
+| typescript | compilation/vérification | exigence TS strict |
+| vitest | tests | rapide, TS natif, snapshots |
+| tsx | exécution du CLI en TS | évite une étape de build pour un harnais |
+| eslint + typescript-eslint + @eslint/js | lint | exigence du sprint |
+| prettier | format | cohérence des diffs |
+| @types/node | types Node | CLI uniquement |
+
+Aucun `zod` : la validation du catalogue est écrite à la main (ids uniques, prérequis existants, coûts positifs, cycles). Une dépendance de validation pour 60 entrées n'est pas justifiée.
+
+### D8 — Chantier : lot crédité à la fin
+
+OGame crédite chaque vaisseau à sa fin individuelle. Ici, un lot de N vaisseaux est crédité en une fois à `finishAt`. Raison : diviser le nombre d'événements par N (les IA commandent des lots), sans effet mesurable sur une simulation où les décisions sont espacées de 30 à 60 minutes.
+Conséquence assumée : une flotte ne peut pas partir avec un lot partiel. Documenté comme écart mineur.
+
+### D9 — Stockage plein : clamp analytique, pas d'événement de saturation
+
+Quand l'accumulation dépasse la capacité, la ressource est plafonnée et le reste de production est perdu (la mine s'arrête). Aucun événement « stockage plein » n'est planifié : le clamp est une fonction pure du temps écoulé, donc identique quel que soit le découpage. Les IA détectent la saturation à leurs décisions (indicateur `storageFull`).
+Écart assumé vs `IA-ET-SIMULATION-PERSISTANTE.md` §2.2 qui liste « stockage plein » parmi les événements. Le résultat est identique, le coût est inférieur.
+
+### D10 — RNG
+
+`mulberry32` (32 bits) pour toutes les décisions. Flux séparés, dérivés par `(seed, streamId, counter)` via un mélange entier déterministe : monde, chaque empire, chaque combat. Aucun `Math.random()`. L'état des flux est dans l'état sauvegardé et dans le hash.
+Les combats utilisent une graine dérivée de `(seed, combatCounter)` : rejouer un combat isolé donne le même journal.
+
+### D11 — Hash d'état
+
+Sérialisation canonique (clés d'objet triées, entités triées par id, tableaux dans l'ordre) puis FNV-1a 64 bits sur les unités de code UTF-16, rendu en hexadécimal. Les caches dérivés (production, énergie, score) sont exclus : ils sont recalculés. Deux états identiques ont le même hash ; deux états différents ont un hash différent avec une probabilité d'erreur négligeable pour des tests (64 bits).
+
+### D12 — Combat en milli-unités
+
+Attaque, bouclier et coque sont convertis en milli-unités entières avant le combat (`structure/10` puis blindage, boucliers à 0,01). Les dégâts, ricochets et explosions sont des comparaisons entières. Le journal de combat est sérialisable et rejouable. 6 rounds maximum, ciblage aléatoire pondéré par les effectifs, tirs rapides selon la table du doc.
+
+### D13 — Pas de capture de planète
+
+OGame ne permet pas de conquérir une planète par combat : on pille, on détruit, on colonise. Le sprint demande « quelles planètes changées de main » ; le rapport expose donc les **colonisations** et la propriété dans le temps, et signale explicitement qu'aucun transfert par combat n'existe. Toute règle de conquête serait une invention de mécanique, hors spec. Voir QUESTIONS.md.
+
+### D14 — Source de vérité des données
+
+En cas de divergence entre `DATA-ITEMS.md` et `MECANIQUES-OGAME.md` : `DATA-ITEMS.md` fait foi pour les **coûts et statistiques**, `MECANIQUES-OGAME.md` pour les **prérequis et la table de tirs rapides**. Les variantes signalées (Pathfinder, Reaper, Bombardier) prennent la valeur de `DATA-ITEMS.md`. Contradictions détaillées dans QUESTIONS.md.
+
+### D15 — Démarrage d'une partie
+
+Les docs ne fixent pas l'état initial (ressources, niveaux de départ). Valeur retenue, marquée `TODO(source)` :
+planète mère 163 champs, mines métal 3 / cristal 2 / deutérium 0, centrale solaire 3, usine robotique 0, labo 0, chantier 0 ; ressources 2 000 métal / 1 000 cristal / 500 deutérium ; toutes recherches à 0 ; aucune flotte, aucune défense.
+Justification : permet la première construction immédiate (mine de métal niveau 4 ≈ 202 métal) et une énergie positive (production 79, consommation 63). Aucune source ne donne ces valeurs.
+
+### D16 — Mondes et positions
+
+1 galaxie, 250 systèmes, 15 positions (`IA-ET-SIMULATION-PERSISTANTE.md` §4.1). Les empires reçoivent des positions déterministes tirées du RNG du monde. Champs et températures par position : ancrages documentés (position 1 : 96–172 champs, 220–260 °C ; 8 : 156–252, 30–70 °C ; 15 : 90–164, −130 à −90 °C), interpolation linéaire entre ancrages, tirage dans l'intervalle. L'interpolation est une hypothèse, marquée `TODO(source)`.
+
+### D17 — Portée du Sprint 0
+
+Inclus : économie, files, stockage, flottes (attaque, transport, colonisation, espionnage), combat, IA à 10 empires / 5 personnalités, diplomatie simple (guerre/paix), journal, métriques, CLI, déterminisme.
+Exclus : 3D, UI, serveur, LLM, lunes, expéditions, objets, rétention, nids pirates. Ils arrivent aux phases suivantes du DEV-PLAN.
+
+---
+
+## 3. Invariants appris en construction (à ne pas casser)
+
+### D18 — Un changement de taux règle l'accumulation avant de s'appliquer
+
+Tout événement qui modifie la production d'une planète (fin de bâtiment, fin de chantier avec satellites/crawlers, fin de recherche Plasma pour tout l'empire) **accrue d'abord** les planètes concernées à l'instant de l'événement, puis applique le changement. Toute lecture par l'IA des ressources d'une **autre** planète (ciblage de raid) l'accrue d'abord à l'instant de la décision.
+
+Sans ces règles, un rattrapage en un saut applique rétroactivement un taux futur au passé, et le hash diverge du rattrapage jour par jour. C'est le défaut le plus coûteux à diagnostiquer : il n'apparaît qu'au bout de plusieurs mois simulés, dans les champs `accrualRemainder` puis dans les décisions IA. Les tests de `determinism.test.ts` (30, 90, 365 jours, découpages irréguliers) verrouillent cet invariant.
+
+### D19 — Paramètres d'IA : hypothèses de simulation, pas des règles OGame
+
+Les poids des personnalités viennent de `IA-ET-SIMULATION-PERSISTANTE.md` §3.7. Les seuils suivants sont des **hypothèses**, marquées `TODO(source)`, réglées pour produire un monde vivant en un an :
+
+- cadence ops : 30 min (raider) à 60 min (mineur/bâtisseur), jitter 0–15 min ; stratégie et diplomatie toutes les 6–12 h ;
+- ciblage : butin minimum 5 000 unités, portée 6 000 (systèmes voisins), sur-estimation de la défense ennemie de 0 à 12 % ;
+- attaque acceptée si la puissance du raid dépasse `estimate × (0,55 − 0,2 × risque)` ; un raider peut piller sans déclaration de guerre ;
+- un raid actif maximum par empire, un raid toutes les 6 h ;
+- diplomatie : guerre si puissance > 1,35×, rancune ≥ 20 ou risque ≥ 0,5 ; paix si puissance < 0,25× après 10 jours ou guerre > 30 jours ; cooldown de 10 jours après une paix ;
+- économie : une seule file de bâtiment, une recherche, un lot de chantier ; alternance bâtiment/militaire selon l'heure et la personnalité ; recherche prioritaire ;
+- cibles de recherche par personnalité (voir `ai/ops.ts`), bornées pour éviter la recherche infinie d'une seule technologie.
+
+Ces valeurs seront à recalibrer en phase UI avec un joueur réel. Elles ne prétendent pas reproduire l'équilibrage OGame.
+
+### D20 — Caches de calcul
+
+`powRatFloorScaled`, `buildingCost`, `researchCost`, `mineRatePerHour`, `mineEnergyUsage` et les productions d'énergie sont mémoïsées. Les clés incluent toutes les entrées (base, facteur, niveau, température). Les caches sont hors état, ne changent aucun résultat et ne sont pas hashés. Gain mesuré : 365 jours de 5,4 s à ~3 s ; sans cache, `powRatFloorScaled` représentait 49 % du temps CPU.
+
+### D21 — Rapport : unités et propriété
+
+La puissance est affichée en unités (milli-unités divisées par 1000). Les « planètes changées de main » se limitent aux **colonies fondées** : OGame ne permet pas la conquête par combat (D13). Le rapport expose donc les colonisations, la propriété finale et le dit explicitement plutôt que d'inventer une mécanique de capture.
+

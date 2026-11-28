@@ -1,0 +1,310 @@
+import { catalog, type BuildingId, type Catalog, type Cost, type ResearchId, type ShipId, type ShipDef, type UnitId } from '@ogame/data';
+import { powRatFloor, powRatFloorScaled } from './math.ts';
+import type { ResearchLevels, ResourcesMilli } from './types.ts';
+
+const MS_PER_HOUR = 3_600_000n;
+
+export const GRAVITON_MIN_MS = 1_000;
+
+export function emptyCost(): Cost {
+  return { metal: 0, crystal: 0, deuterium: 0 };
+}
+
+export function costSum(cost: Cost): number {
+  return cost.metal + cost.crystal + cost.deuterium;
+}
+
+export function toMilli(cost: Cost): ResourcesMilli {
+  return { metal: cost.metal * 1000, crystal: cost.crystal * 1000, deuterium: cost.deuterium * 1000 };
+}
+
+export function fromMilli(res: ResourcesMilli): Cost {
+  return {
+    metal: Math.floor(res.metal / 1000),
+    crystal: Math.floor(res.crystal / 1000),
+    deuterium: Math.floor(res.deuterium / 1000),
+  };
+}
+
+function assertLevel(level: number, what: string): void {
+  if (!Number.isInteger(level) || level < 1) {
+    throw new Error(`${what}: niveau cible invalide ${level}`);
+  }
+}
+
+const costCache = new Map<string, Cost>();
+const rateCache = new Map<string, number>();
+
+/** Coût d'un bâtiment au niveau cible (niveau 1 = coût de base). */
+export function buildingCost(cat: Catalog, id: BuildingId, targetLevel: number): Cost {
+  assertLevel(targetLevel, `buildingCost(${id})`);
+  const def = cat.buildings[id];
+  const key = `${def.cost.metal}|${def.cost.crystal}|${def.cost.deuterium}|${def.factor[0]}|${def.factor[1]}|${targetLevel}`;
+  const cached = costCache.get(key);
+  if (cached !== undefined) return cached;
+  const exp = targetLevel - 1;
+  const cost: Cost = {
+    metal: powRatFloor(def.cost.metal, def.factor[0], def.factor[1], exp),
+    crystal: powRatFloor(def.cost.crystal, def.factor[0], def.factor[1], exp),
+    deuterium: powRatFloor(def.cost.deuterium, def.factor[0], def.factor[1], exp),
+  };
+  costCache.set(key, cost);
+  return cost;
+}
+
+/** Coût d'une recherche au niveau cible, avec arrondi éventuel (astrophysique). */
+export function researchCost(cat: Catalog, id: ResearchId, targetLevel: number): Cost {
+  assertLevel(targetLevel, `researchCost(${id})`);
+  const def = cat.research[id];
+  const key = `r|${def.cost.metal}|${def.cost.crystal}|${def.cost.deuterium}|${def.factor[0]}|${def.factor[1]}|${targetLevel}|${def.roundCostTo ?? 1}`;
+  const cached = costCache.get(key);
+  if (cached !== undefined) return cached;
+  const exp = targetLevel - 1;
+  const round = def.roundCostTo ?? 1;
+  const adjust = (base: number): number => {
+    const raw = powRatFloor(base, def.factor[0], def.factor[1], exp);
+    if (round <= 1) return raw;
+    return Math.floor((raw + round / 2) / round) * round;
+  };
+  const cost: Cost = {
+    metal: adjust(def.cost.metal),
+    crystal: adjust(def.cost.crystal),
+    deuterium: adjust(def.cost.deuterium),
+  };
+  costCache.set(key, cost);
+  return cost;
+}
+
+export function unitCost(cat: Catalog, id: UnitId): Cost {
+  const def = cat.ships[id as ShipId] ?? cat.defenses[id as keyof typeof cat.defenses];
+  return def.cost;
+}
+
+export function unitCostMilli(cat: Catalog, id: UnitId): ResourcesMilli {
+  return toMilli(unitCost(cat, id));
+}
+
+/** Temps de construction d'un bâtiment, en ms, vitesse univers ×1. */
+export function buildingTimeMs(
+  cat: Catalog,
+  id: BuildingId,
+  targetLevel: number,
+  roboticsLevel: number,
+  naniteLevel: number,
+): number {
+  const cost = buildingCost(cat, id, targetLevel);
+  return timeFromCostMs(cost, 2_500n, roboticsLevel, naniteLevel);
+}
+
+/** Temps de recherche, en ms, avec le niveau de laboratoire effectif. */
+export function researchTimeMs(
+  cat: Catalog,
+  id: ResearchId,
+  targetLevel: number,
+  laboratoryLevel: number,
+): number {
+  if (id === 'gravitonTechnology') return GRAVITON_MIN_MS; // TODO(source) Q3
+  const cost = researchCost(cat, id, targetLevel);
+  const num = BigInt(cost.metal + cost.crystal) * MS_PER_HOUR;
+  const den = 1_000n * BigInt(1 + laboratoryLevel);
+  return Number(num / den);
+}
+
+/** Temps de production d'une unité de chantier, en ms. */
+export function unitTimeMs(
+  cat: Catalog,
+  id: UnitId,
+  shipyardLevel: number,
+  naniteLevel: number,
+): number {
+  const def = cat.ships[id as ShipId] ?? cat.defenses[id as keyof typeof cat.defenses];
+  const num = BigInt(def.structure) * MS_PER_HOUR;
+  const den = 2_500n * BigInt(1 + shipyardLevel) * (1n << BigInt(naniteLevel));
+  const ms = Number(num / den);
+  return Math.max(1, ms);
+}
+
+function timeFromCostMs(cost: Cost, divisor: bigint, level: number, naniteLevel: number): number {
+  const num = BigInt(cost.metal + cost.crystal) * MS_PER_HOUR;
+  const den = divisor * BigInt(1 + level) * (1n << BigInt(naniteLevel));
+  const ms = Number(num / den);
+  return Math.max(1, ms);
+}
+
+/**
+ * Débit brut d'une mine en unités/heure, avant bonus et rationnement.
+ * `base × niveau × 1,1^niveau`, × facteur température pour le deutérium.
+ */
+export function mineRatePerHour(
+  cat: Catalog,
+  id: BuildingId,
+  level: number,
+  maxTemp: number,
+): number {
+  if (level <= 0) return 0;
+  const rule = cat.buildings[id].production;
+  if (rule === undefined) throw new Error(`mineRatePerHour: ${id} ne produit rien`);
+  const tempNum = rule.tempFactor ? 1_440 - 4 * maxTemp : 1_000;
+  if (tempNum <= 0) return 0;
+  const key = `m|${rule.base}|${level}|${tempNum}`;
+  const cached = rateCache.get(key);
+  if (cached !== undefined) return cached;
+  const value = powRatFloorScaled(rule.base * level, 11, 10, level, tempNum, 1_000);
+  rateCache.set(key, value);
+  return value;
+}
+
+/** Consommation d'énergie d'une mine, en unités/heure. */
+export function mineEnergyUsePerHour(cat: Catalog, id: BuildingId, level: number): number {
+  if (level <= 0) return 0;
+  const rule = cat.buildings[id].energyUse;
+  if (rule === undefined) return 0;
+  const key = `e|${rule.base}|${level}`;
+  const cached = rateCache.get(key);
+  if (cached !== undefined) return cached;
+  const value = powRatFloorScaled(rule.base * level, 11, 10, level, 1, 1);
+  rateCache.set(key, value);
+  return value;
+}
+
+/** Production d'énergie de la centrale solaire, en unités/heure. */
+export function solarEnergyPerHour(cat: Catalog, level: number): number {
+  if (level <= 0) return 0;
+  const rule = cat.buildings.solarPlant.energyProduction;
+  if (rule === undefined || rule.kind !== 'solar') throw new Error('solarPlant: règles absentes');
+  const key = `s|${rule.base}|${level}`;
+  const cached = rateCache.get(key);
+  if (cached !== undefined) return cached;
+  const value = powRatFloorScaled(rule.base * level, 11, 10, level, 1, 1);
+  rateCache.set(key, value);
+  return value;
+}
+
+/** Production d'énergie du réacteur à fusion, selon la techno Énergie. */
+export function fusionEnergyPerHour(cat: Catalog, level: number, energyTech: number): number {
+  if (level <= 0) return 0;
+  const rule = cat.buildings.fusionReactor.energyProduction;
+  if (rule === undefined || rule.kind !== 'fusion') throw new Error('fusionReactor: règles absentes');
+  const key = `f|${rule.base}|${level}|${energyTech}`;
+  const cached = rateCache.get(key);
+  if (cached !== undefined) return cached;
+  const value = powRatFloorScaled(rule.base * level, 105 + energyTech, 100, level, 1, 1);
+  rateCache.set(key, value);
+  return value;
+}
+
+/** Consommation de deutérium du réacteur à fusion, en unités/heure. */
+export function fusionDeuteriumUsePerHour(cat: Catalog, level: number): number {
+  if (level <= 0) return 0;
+  const rule = cat.buildings.fusionReactor.deuteriumUse;
+  if (rule === undefined) return 0;
+  return powRatFloorScaled(rule.base * level, 11, 10, level, 1, 1);
+}
+
+/** Énergie produite par un satellite solaire, selon la température. */
+export function satelliteEnergy(maxTemp: number): number {
+  return Math.max(0, Math.floor((maxTemp + 140) / 6));
+}
+
+/** Capacité de stockage pour un niveau de bâtiment de stockage. */
+export function storageCapacity(cat: Catalog, level: number): number {
+  if (level < 0) throw new Error(`storageCapacity: niveau négatif ${level}`);
+  const value = cat.storageCapacity[level];
+  if (value === undefined) throw new Error(`storageCapacity: niveau hors table ${level}`);
+  return value;
+}
+
+/** Recherche requise pour coloniser une position (MECANIQUES §9.1). */
+export function astrophysicsForPosition(position: number): number {
+  if (position >= 4 && position <= 12) return 1;
+  if (position === 3 || position === 13) return 4;
+  if (position === 2 || position === 14) return 6;
+  if (position === 1 || position === 15) return 8;
+  throw new Error(`astrophysicsForPosition: position invalide ${position}`);
+}
+
+export function maxColonies(astrophysicsLevel: number): number {
+  return Math.floor((astrophysicsLevel + 1) / 2);
+}
+
+export function maxExpeditionSlots(astrophysicsLevel: number): number {
+  return Math.floor(astrophysicsLevel / 3) + 1;
+}
+
+/** Niveau de moteur effectif d'un vaisseau, selon sa technologie de propulsion. */
+export function driveLevel(research: ResearchLevels, drive: ShipDef['drive']): number {
+  switch (drive) {
+    case 'combustion':
+      return research.combustionDrive;
+    case 'impulse':
+      return research.impulseDrive;
+    case 'hyperspace':
+      return research.hyperspaceDrive;
+  }
+}
+
+/** Vitesse et carburant effectifs d'un vaisseau, variantes de moteur incluses. */
+export function shipEffectiveStats(
+  cat: Catalog,
+  id: ShipId,
+  research: ResearchLevels,
+): { speed: number; fuel: number } {
+  const def = cat.ships[id];
+  let speed = def.speed;
+  let fuel = def.fuel;
+  let drive = def.drive;
+  if (def.upgrades !== undefined) {
+    for (const upgrade of def.upgrades) {
+      if (research[upgradeDriveToResearch(upgrade.drive)] >= upgrade.minLevel) {
+        speed = upgrade.speed;
+        fuel = upgrade.fuel ?? fuel;
+        drive = upgrade.drive;
+      }
+    }
+  }
+  const level = driveLevel(research, drive);
+  if (drive === 'combustion') speed = Math.floor(speed * (1 + 0.1 * level));
+  if (drive === 'impulse') speed = Math.floor(speed * (1 + 0.2 * level));
+  if (drive === 'hyperspace') speed = Math.floor(speed * (1 + 0.3 * level));
+  return { speed, fuel };
+}
+
+function upgradeDriveToResearch(drive: ShipDef['drive']): ResearchId {
+  switch (drive) {
+    case 'combustion':
+      return 'combustionDrive';
+    case 'impulse':
+      return 'impulseDrive';
+    case 'hyperspace':
+      return 'hyperspaceDrive';
+  }
+}
+
+/** Vitesse du vaisseau le plus lent d'une flotte (0 si la flotte est vide). */
+export function fleetSlowestSpeed(
+  cat: Catalog,
+  ships: Partial<Record<ShipId, number>>,
+  research: ResearchLevels,
+): number {
+  let slowest = Number.POSITIVE_INFINITY;
+  for (const [id, count] of Object.entries(ships) as [ShipId, number][]) {
+    if (count <= 0) continue;
+    const stats = shipEffectiveStats(cat, id, research);
+    if (stats.speed < slowest) slowest = stats.speed;
+  }
+  return Number.isFinite(slowest) ? slowest : 0;
+}
+
+/** Total des unités d'une flotte. */
+export function totalShips(ships: Partial<Record<ShipId, number>>): number {
+  let total = 0;
+  for (const count of Object.values(ships)) total += count ?? 0;
+  return total;
+}
+
+export function isEmptyShips(ships: Partial<Record<ShipId, number>>): boolean {
+  return totalShips(ships) === 0;
+}
+
+/** Lecture du catalogue par défaut, pour les modules qui n'ont pas besoin d'un autre. */
+export const defaultCatalog: Catalog = catalog;
