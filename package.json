@@ -11,9 +11,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:catchup": "tsx scripts/verify-catchup.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "build": "tsc --noEmit",
+    "bench": "tsx scripts/bench.ts",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test",
+    "verify:long": "pnpm test:catchup",
     "sim": "tsx apps/cli/src/main.ts"
   },
   "devDependencies": {

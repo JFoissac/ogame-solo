@@ -15,10 +15,15 @@ pnpm install
 pnpm typecheck      # TypeScript strict, zéro any implicite
 pnpm test           # 149 tests : formules, économie, files, vol, combat, règles, IA, déterminisme
 pnpm lint
+pnpm run verify     # porte locale : typecheck + lint + tests
+pnpm bench           # 3 mesures 365 j + médiane, échec si > 6 s ou hash instable
+pnpm verify:long     # rattrapage 18/18 (3 graines × 6/10 empires × 3 découpages)
 pnpm sim --seed 42 --days 365 --empires 10 --out out/run-42.json
 ```
 
 Le CLI affiche un rapport lisible et écrit un JSON complet (état final, séries journalières, guerres, colonies, journal, métriques).
+
+La CI hébergée n'existe pas : le dépôt est local, sans remote. `pnpm verify` est la porte locale, `pnpm bench` la porte de performance (à lancer seul, jamais en parallèle de typecheck/lint). Le rattrapage long se prouve avec `pnpm verify:long`, reproductible depuis un clone (`scripts/verify-catchup.ts`).
 
 ## Structure
 
