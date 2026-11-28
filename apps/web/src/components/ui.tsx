@@ -115,9 +115,22 @@ export function BuildCard({
       </header>
       <p className="card__effect">{option.effect}</p>
       <CostLine cost={option.cost} />
-      <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
+      <div className="card__meta">
+        Temps : {formatDuration(option.durationMs)}
+        {option.id === 'metalMine'
+          ? ' · dont +30/h de base'
+          : option.id === 'crystalMine'
+            ? ' · dont +15/h de base'
+            : ''}
+      </div>
       {blocked ? <p className="card__blocked">{option.blockers.join(' · ')}</p> : null}
-      <button type="button" className="btn" onClick={onBuild} disabled={blocked}>
+      <button
+        type="button"
+        className="btn"
+        onClick={onBuild}
+        disabled={blocked}
+        aria-label={`${actionLabel} ${option.name}, niveau ${option.level}`}
+      >
         {actionLabel}
       </button>
     </article>
@@ -141,10 +154,18 @@ export function TechCard({
       <p className="card__effect">{option.effect}</p>
       <CostLine cost={option.cost} />
       <div className="card__meta">
-        Temps : {formatDuration(option.durationMs)} · Labo {option.laboratory}
+        {option.labOk
+          ? `Temps : ${formatDuration(option.durationMs)} · Labo ${option.laboratory}`
+          : `Temps : — (labo ${option.laboratory} requis)`}
       </div>
       {blocked ? <p className="card__blocked">{option.blockers.join(' · ')}</p> : null}
-      <button type="button" className="btn" onClick={onResearch} disabled={blocked}>
+      <button
+        type="button"
+        className="btn"
+        onClick={onResearch}
+        disabled={blocked}
+        aria-label={`Rechercher ${option.name}`}
+      >
         Rechercher
       </button>
     </article>

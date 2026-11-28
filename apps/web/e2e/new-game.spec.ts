@@ -10,7 +10,7 @@ test('nouvelle partie, construction, reload : la file survit', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Ressources' })).toBeVisible();
 
   const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
-  await card.getByRole('button', { name: 'Améliorer' }).click();
+  await card.getByRole('button', { name: /Améliorer Mine de métal/ }).click();
   await expect(page.locator('.queue-line').filter({ hasText: 'Mine de métal' }).first()).toBeVisible();
 
   await page.waitForTimeout(2500);

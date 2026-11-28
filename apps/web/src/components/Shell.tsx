@@ -103,7 +103,13 @@ export function Shell({
                 >
                   <Icon name={item.icon} />
                   <span>{item.label}</span>
-                  <kbd>{item.key}</kbd>
+                  <kbd
+                    className="nav__shortcut"
+                    title={`Raccourci ${item.key}`}
+                    aria-label={`Raccourci ${item.key}`}
+                  >
+                    {item.key}
+                  </kbd>
                 </button>
               </li>
             ))}
@@ -190,12 +196,14 @@ export function Shell({
           </section>
         </aside>
       </div>
-      <footer className="ticker" aria-label="Ticker">
+      <footer className="ticker" aria-label="Fil d’actualité">
         <span className="ticker__date">{formatGameDate(view.world.nowMs)}</span>
-        <div className="ticker__items">
-          {view.world.journal.slice(-3).map((entry, index) => (
-            <span key={`${entry.at}-${index}`}>{entry.text}</span>
-          ))}
+        <div className="ticker__viewport">
+          <div className="ticker__items">
+            {view.world.journal.slice(-3).map((entry, index) => (
+              <span key={`${entry.at}-${index}`}>{entry.text}</span>
+            ))}
+          </div>
         </div>
       </footer>
       <Modal open={helpOpen} title="Raccourcis clavier" onClose={() => setHelpOpen(false)}>

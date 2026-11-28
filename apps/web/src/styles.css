@@ -249,13 +249,17 @@ a {
 .nav__item span {
   flex: 1;
 }
-.nav__item kbd {
+.nav__item kbd,
+.nav__shortcut {
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
   color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  opacity: 0.55;
 }
 .nav__item:hover {
   color: var(--text);
@@ -373,11 +377,21 @@ a {
   overflow: hidden;
 }
 .ticker__date {
+  flex: 0 0 auto;
   font-family: var(--font-num);
   color: var(--cyan);
 }
+.ticker__viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  border-left: 1px solid var(--line);
+  padding-left: var(--space-2);
+}
 .ticker__items {
   display: flex;
+  width: max-content;
   gap: var(--space-5);
   white-space: nowrap;
   animation: ticker 60s linear infinite;

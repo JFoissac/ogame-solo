@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { SessionContext } from '../src/gameContext.ts';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
-import { BuildCard, UnitCard } from '../src/components/ui.tsx';
+import { BuildCard, TechCard, UnitCard } from '../src/components/ui.tsx';
 import { ResourceBar } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
 import { Resources } from '../src/screens/Resources.tsx';
 import { Reports } from '../src/screens/Reports.tsx';
-import type { BuildOption, UnitOption } from '../src/session/types.ts';
+import type { BuildOption, TechOption, UnitOption } from '../src/session/types.ts';
 
 const WALL = 1_700_000_000_000;
 
@@ -24,6 +24,24 @@ function buildOption(overrides: Partial<BuildOption> = {}): BuildOption {
     requirementsMet: true,
     fieldsOk: true,
     blockers: [],
+    ...overrides,
+  };
+}
+
+function techOption(overrides: Partial<TechOption> = {}): TechOption {
+  return {
+    id: 'energyTechnology',
+    name: 'Technologie Énergie',
+    effect: '+2 % production',
+    level: 1,
+    cost: { metal: 0, crystal: 800_000, deuterium: 400_000 },
+    durationMs: 2_880_000,
+    affordable: true,
+    requirementsMet: true,
+    labOk: true,
+    laboratory: 1,
+    laboratoryLevel: 0,
+    blockers: ['Laboratoire 1 requis'],
     ...overrides,
   };
 }
@@ -61,15 +79,27 @@ describe('cartes de construction', () => {
         onBuild={() => undefined}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Améliorer' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toBeDisabled();
     expect(screen.getByText('Ressources insuffisantes')).toBeInTheDocument();
   });
 
   it('appelle onBuild quand la carte est disponible', () => {
     const onBuild = vi.fn();
     render(<BuildCard option={buildOption()} onBuild={onBuild} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Améliorer' }));
+    fireEvent.click(screen.getByRole('button', { name: /Améliorer Mine de métal/ }));
     expect(onBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it('nomme le bouton par bâtiment et affiche la production de base', () => {
+    render(<BuildCard option={buildOption()} onBuild={() => undefined} />);
+    expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toBeInTheDocument();
+    expect(screen.getByText(/dont \+30\/h de base/)).toBeInTheDocument();
+  });
+
+  it('n’affiche pas un temps de recherche quand le laboratoire manque', () => {
+    render(<TechCard option={techOption({ labOk: false })} onResearch={() => undefined} />);
+    expect(screen.getByText('Temps : — (labo 1 requis)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rechercher Technologie Énergie' })).toBeDisabled();
   });
 });
 
@@ -109,6 +139,22 @@ describe('avertissements et filtres', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/Nanite avant la saturation/);
   });
 
+  it('explique la réduction énergétique quand la consommation dépasse la production', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.buildings.solarPlant = 0;
+    planet.buildings.metalMine = 10;
+    render(
+      <SessionContext.Provider value={session}>
+        <Resources />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByText(/Production réduite à \d+ % tant que/)).toBeInTheDocument();
+  });
+
   it('expose les filtres Incident et Alliance dans Rapports', async () => {
     const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
     await session.newGame({ seed: 42, empireId: 0 });
@@ -121,6 +167,7 @@ describe('avertissements et filtres', () => {
     fireEvent.click(journal);
     expect(screen.getByRole('option', { name: 'Incident' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Alliance' })).toBeInTheDocument();
+    expect(screen.getByText(/0 \/ 2 000 combats · 0 \/ 30 000 entrées de journal/)).toBeInTheDocument();
   });
 });
 

@@ -55,8 +55,8 @@ export function Reports(): JSX.Element {
         <div>
           <h1>Rapports</h1>
           <p>
-            {combats.length} combats du joueur conservés · {view.world.combats.length}/2 000 ·{' '}
-            {view.world.journal.length}/30 000 entrées de journal
+            {combats.length} / 2 000 combats · {view.world.journal.length} / 30 000 entrées de
+            journal
           </p>
         </div>
       </div>

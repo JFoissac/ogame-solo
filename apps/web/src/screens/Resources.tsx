@@ -61,6 +61,11 @@ export function Resources(): JSX.Element {
         <Stat
           label="Rendement énergétique"
           value={`${Math.round(previews.energy.ratio * 100)} %`}
+          sub={
+            previews.energy.ratio < 0.999
+              ? `Production réduite à ${Math.round(previews.energy.ratio * 100)} % tant que la consommation dépasse la production.`
+              : undefined
+          }
           tone={previews.energy.ratio < 0.999 ? 'warn' : 'good'}
         />
       </div>
