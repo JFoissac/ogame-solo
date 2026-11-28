@@ -128,9 +128,12 @@ export function planetCapacity(cat: Catalog, planet: Planet): ResourcesMilli {
 }
 
 /**
- * Avance les ressources d'une planète jusqu'à `toMs`. Clamp à la capacité et à
- * zéro ; le reste d'accumulation est remis à zéro si le clamp mord, ce qui
- * garde l'opération additive.
+ * Avance les ressources d'une planète jusqu'à `toMs`.
+ *
+ * Le taux de deutérium peut être négatif (réacteur à fusion). Comme la fusion
+ * s'arrête quand le deutérium atteint zéro, l'intervalle est découpé à
+ * l'instant exact d'épuisement : un saut de 30 jours donne le même état que
+ * 30 appels quotidiens, même avec une fusion.
  */
 export function accruePlanet(
   cat: Catalog,
@@ -141,28 +144,45 @@ export function accruePlanet(
   if (toMs < planet.lastAccrualMs) {
     throw new Error(`accruePlanet: recul du temps (${toMs} < ${planet.lastAccrualMs})`);
   }
-  const elapsed = toMs - planet.lastAccrualMs;
-  if (elapsed === 0) return;
-  const economy = computePlanetEconomy(cat, planet, research);
   const caps = planetCapacity(cat, planet);
-  for (const key of RESOURCE_KEYS) {
-    const rate = economy.ratesMilli[key];
-    if (rate === 0) continue;
-    const { gain, remainder } = accrue(rate, elapsed, planet.accrualRemainder[key]);
-    const cap = caps[key];
-    const next = planet.resources[key] + gain;
-    if (next >= cap) {
-      planet.resources[key] = cap;
-      planet.accrualRemainder[key] = 0;
-    } else if (next <= 0) {
-      planet.resources[key] = 0;
-      planet.accrualRemainder[key] = 0;
-    } else {
-      planet.resources[key] = next;
-      planet.accrualRemainder[key] = remainder;
+  let guard = 0;
+  while (planet.lastAccrualMs < toMs) {
+    guard += 1;
+    if (guard > 64) throw new Error('accruePlanet: trop de segments (fusion instable)');
+    const economy = computePlanetEconomy(cat, planet, research);
+    let segmentEnd = toMs;
+    const deutRate = economy.ratesMilli.deuterium;
+    if (economy.fusionActive && deutRate < 0 && planet.resources.deuterium > 0) {
+      const msToEmpty = Math.floor((planet.resources.deuterium * 3_600_000) / -deutRate);
+      if (msToEmpty <= 0) {
+        planet.resources.deuterium = 0;
+        continue;
+      }
+      if (msToEmpty < toMs - planet.lastAccrualMs) {
+        segmentEnd = planet.lastAccrualMs + msToEmpty;
+      }
     }
+    const elapsed = segmentEnd - planet.lastAccrualMs;
+    for (const key of RESOURCE_KEYS) {
+      const rate = economy.ratesMilli[key];
+      if (rate === 0) continue;
+      const { gain, remainder } = accrue(rate, elapsed, planet.accrualRemainder[key]);
+      const cap = caps[key];
+      const next = planet.resources[key] + gain;
+      if (next >= cap) {
+        if (next > cap) planet.overflowLost[key] += next - cap;
+        planet.resources[key] = cap;
+        planet.accrualRemainder[key] = 0;
+      } else if (next <= 0) {
+        planet.resources[key] = 0;
+        planet.accrualRemainder[key] = 0;
+      } else {
+        planet.resources[key] = next;
+        planet.accrualRemainder[key] = remainder;
+      }
+    }
+    planet.lastAccrualMs = segmentEnd;
   }
-  planet.lastAccrualMs = toMs;
 }
 
 export function zeroResources(): ResourcesMilli {

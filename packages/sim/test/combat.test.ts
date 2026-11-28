@@ -194,7 +194,7 @@ describe('resolveCombat — invariants', () => {
     const gen = createRng(0xc0ffee);
     const problems: string[] = [];
 
-    for (let i = 0; i < 2_000; i += 1) {
+    for (let i = 0; i < 10_000; i += 1) {
       const attacker = randomShips(gen);
       const defenderShips = randomShips(gen);
       const defenderDefenses = randomDefenses(gen);

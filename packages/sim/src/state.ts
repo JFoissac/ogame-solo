@@ -121,11 +121,14 @@ function createEmpire(id: number, cat: Catalog): Empire {
       resourcesLooted: 0,
       resourcesLost: 0,
       peakPower: 0,
+      declaredWars: 0,
     },
     lastPower: 0,
     lastAttackedAt: null,
     lastAttackerId: null,
     lastRaidAt: null,
+    lastRaidTargetId: null,
+    lastRaidTargetAt: null,
     alive: true,
   };
 }
@@ -163,6 +166,7 @@ function createHomeworld(
       deuterium: start.deuterium * 1000,
     },
     accrualRemainder: zeroMilli(),
+    overflowLost: zeroMilli(),
     lastAccrualMs: 0,
     buildingQueue: [],
     shipyardQueue: [],
@@ -182,6 +186,8 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
 
   const world: World = {
     seed: config.seed,
+    catalogVersion: cat.version,
+    saveVersion: 1,
     nowMs: 0,
     plannedEndMs: 0,
     nextEntityId: 1,
@@ -207,6 +213,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
       aiDecisionErrors: 0,
     },
     journal: [],
+    combats: [],
     milestones: [],
     aiLastError: null,
   };

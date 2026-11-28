@@ -75,13 +75,16 @@ async function main(): Promise<void> {
     meta: report.meta,
     signals: report.signals,
     totals: report.totals,
+    notes: report.notes,
+    planetsChangedHands: report.planetsChangedHands,
     empires: report.empires,
     series: run.series,
     wars: report.wars,
     colonies: report.colonies,
     milestones: report.milestones,
     journal: run.world.journal,
-    finalState: run.world,
+    combats: run.world.combats,
+    finalState: { ...run.world, journal: [] },
   };
   const path = resolve(options.out);
   await mkdir(dirname(path), { recursive: true });

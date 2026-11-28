@@ -8,16 +8,14 @@ import {
   zeroResources,
 } from './economy.ts';
 import { schedule } from './events.ts';
-import {
-  fleetSlowestSpeed,
-  shipEffectiveStats,
-  totalShips,
-} from './formulas.ts';
+import { fleetSlowestSpeed, shipEffectiveStats, totalShips, astrophysicsForPosition } from './formulas.ts';
 import { distance, flightTimeMs, fuelCostMilli } from './math.ts';
 import { log, milestone } from './journal.ts';
-import { deriveRng, nextRange } from './rng.ts';
+import { deriveRng, mix32, nextRange } from './rng.ts';
+import { canColonize, activeFleetCount, fleetSlots } from './rules.ts';
 import { nextId, planetById, zeroBuildings, zeroDefenses, zeroShips } from './state.ts';
 import type {
+  CombatRecord,
   Fleet,
   Mission,
   Planet,
@@ -87,6 +85,22 @@ function countDestroyed(before: Record<string, number>, after: Record<string, nu
   return lost;
 }
 
+function lossShips(before: ShipCounts, after: ShipCounts): ShipCounts {
+  const losses = zeroShips();
+  for (const id of Object.keys(before) as ShipId[]) {
+    losses[id] = Math.max(0, before[id] - after[id]);
+  }
+  return losses;
+}
+
+function lossDefenses(before: Planet['defenses'], after: Planet['defenses']): Planet['defenses'] {
+  const losses = zeroDefenses();
+  for (const id of Object.keys(before) as (keyof Planet['defenses'])[]) {
+    losses[id] = Math.max(0, before[id] - after[id]);
+  }
+  return losses;
+}
+
 export function launchFleet(
   world: World,
   cat: Catalog,
@@ -116,6 +130,18 @@ export function launchFleet(
     count += value;
   }
   if (count === 0) throw new Error('launchFleet: flotte vide');
+  if (activeFleetCount(world, empireId) >= fleetSlots(empire)) {
+    throw new Error('launchFleet: aucun slot de flotte libre');
+  }
+  for (const key of ['metal', 'crystal', 'deuterium'] as const) {
+    const value = cargo[key];
+    if (!Number.isInteger(value) || value < 0) {
+      throw new Error(`launchFleet: cargaison invalide ${key}=${value}`);
+    }
+  }
+  if (mission !== 'transport' && (cargo.metal > 0 || cargo.crystal > 0 || cargo.deuterium > 0)) {
+    throw new Error('launchFleet: cargaison uniquement pour un transport');
+  }
 
   if (mission === 'colonize') {
     if ((ships.colonyShip ?? 0) < 1) throw new Error('launchFleet: vaisseau colon requis');
@@ -123,6 +149,11 @@ export function launchFleet(
     if (!isFreeCoordinate(world, target.coord)) {
       throw new Error('launchFleet: coordonnée déjà habitée');
     }
+    const required = astrophysicsForPosition(target.coord.position);
+    if (empire.research.astrophysics < required) {
+      throw new Error(`launchFleet: astrophysique ${required} requise pour la position ${target.coord.position}`);
+    }
+    if (!canColonize(world, empire)) throw new Error('launchFleet: limite de colonies atteinte');
   } else {
     if (target.planetId === null) throw new Error('launchFleet: cible sans planète');
     const targetPlanet = planetById(world, target.planetId);
@@ -182,6 +213,9 @@ export function launchFleet(
     returnAt: null,
     status: 'outbound',
     fuelMilli: fuel,
+    speedPercent,
+    slowestSpeed: slowest,
+    combatId: null,
   };
   world.fleets.push(fleet);
   schedule(world, { kind: 'fleetArrive', fleetId: fleet.id }, fleet.arriveAt);
@@ -229,8 +263,8 @@ function startReturn(world: World, cat: Catalog, fleet: Fleet): void {
     return;
   }
   const origin = planetById(world, fleet.originPlanetId);
-  const slowest = fleetSlowestSpeed(cat, fleet.ships, empire.research);
-  const travelMs = flightTimeMs(distance(origin.coord, fleet.targetCoord), slowest, 100);
+  const slowest = fleet.slowestSpeed > 0 ? fleet.slowestSpeed : fleetSlowestSpeed(cat, fleet.ships, empire.research);
+  const travelMs = flightTimeMs(distance(origin.coord, fleet.targetCoord), slowest, fleet.speedPercent);
   fleet.status = 'returning';
   const returnAt = world.nowMs + travelMs;
   fleet.returnAt = returnAt;
@@ -254,6 +288,14 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       return;
     }
     const position = fleet.targetCoord.position;
+    const required = astrophysicsForPosition(position);
+    if (empire.research.astrophysics < required || !canColonize(world, empire)) {
+      log(world, world.nowMs, 'colony', 'Colonisation refusée : astrophysique ou limite de colonies.', {
+        empireId: empire.id,
+      });
+      startReturn(world, cat, fleet);
+      return;
+    }
     const fields = cat.planetFieldsByPosition[position];
     const temp = cat.planetTempByPosition[position];
     if (fields === undefined || temp === undefined) throw new Error('colonize: position hors table');
@@ -273,6 +315,7 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       ships: zeroShips(),
       resources: zeroResources(),
       accrualRemainder: zeroResources(),
+      overflowLost: zeroResources(),
       lastAccrualMs: world.nowMs,
       buildingQueue: [],
       shipyardQueue: [],
@@ -308,18 +351,23 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   if (fleet.mission === 'transport') {
     accruePlanet(cat, targetPlanet, targetOwner.research, world.nowMs);
     const caps = planetCapacity(cat, targetPlanet);
-    targetPlanet.resources.metal = Math.min(
-      caps.metal,
-      targetPlanet.resources.metal + fleet.cargo.metal,
-    );
-    targetPlanet.resources.crystal = Math.min(
-      caps.crystal,
-      targetPlanet.resources.crystal + fleet.cargo.crystal,
-    );
-    targetPlanet.resources.deuterium = Math.min(
-      caps.deuterium,
-      targetPlanet.resources.deuterium + fleet.cargo.deuterium,
-    );
+    const delivered = {
+      metal: Math.max(0, Math.min(caps.metal - targetPlanet.resources.metal, fleet.cargo.metal)),
+      crystal: Math.max(
+        0,
+        Math.min(caps.crystal - targetPlanet.resources.crystal, fleet.cargo.crystal),
+      ),
+      deuterium: Math.max(
+        0,
+        Math.min(caps.deuterium - targetPlanet.resources.deuterium, fleet.cargo.deuterium),
+      ),
+    };
+    targetPlanet.resources.metal += delivered.metal;
+    targetPlanet.resources.crystal += delivered.crystal;
+    targetPlanet.resources.deuterium += delivered.deuterium;
+    targetPlanet.overflowLost.metal += fleet.cargo.metal - delivered.metal;
+    targetPlanet.overflowLost.crystal += fleet.cargo.crystal - delivered.crystal;
+    targetPlanet.overflowLost.deuterium += fleet.cargo.deuterium - delivered.deuterium;
     fleet.cargo = zeroResources();
     startReturn(world, cat, fleet);
     return;
@@ -339,7 +387,9 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
 
   // Attaque
   accruePlanet(cat, targetPlanet, targetOwner.research, world.nowMs);
-  const combatRng = deriveRng(world.seed, 1_000, world.nextCombatId);
+  const combatSeed = mix32(world.seed, 1_000, world.nextCombatId);
+  const combatRng = { s: combatSeed };
+  const combatId = world.nextCombatId;
   world.nextCombatId += 1;
   const result = resolveCombat(
     cat,
@@ -359,6 +409,9 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   const attackerDestroyed = countDestroyed(attackerBefore, fleet.ships);
   const defenderShipsDestroyed = countDestroyed(defenderShipsBefore, targetPlanet.ships);
   const defenderDefensesDestroyed = countDestroyed(defenderDefensesBefore, targetPlanet.defenses);
+  const attackerShipLosses = lossShips(attackerBefore, fleet.ships);
+  const defenderShipLosses = lossShips(defenderShipsBefore, targetPlanet.ships);
+  const defenderDefenseLosses = lossDefenses(defenderDefensesBefore, targetPlanet.defenses);
 
   empire.stats.shipsLost += attackerDestroyed;
   empire.stats.attacksLaunched += 1;
@@ -372,12 +425,13 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   if (attackerRelation !== undefined) {
     attackerRelation.grudge = Math.min(100, attackerRelation.grudge + 15);
     attackerRelation.score = Math.max(-100, attackerRelation.score - 20);
+    if (attackerRelation.state !== 'war') attackerRelation.state = 'hostile';
   }
   const defenderRelation = targetOwner.relations[String(empire.id)];
   if (defenderRelation !== undefined) {
     defenderRelation.grudge = Math.min(100, defenderRelation.grudge + 25);
     defenderRelation.score = Math.max(-100, defenderRelation.score - 25);
-    defenderRelation.state = 'hostile';
+    if (defenderRelation.state !== 'war') defenderRelation.state = 'hostile';
   }
 
   world.stats.combats += 1;
@@ -390,10 +444,9 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
     loot = lootPlanet(targetPlanet, cargoCapacity(cat, fleet.ships) * 1000);
     fleet.cargo = { ...loot };
     empire.stats.attacksWon += 1;
+    /* Le butin n'est compté qu'au retour, après le clamp de stockage. */
     const amount = Math.floor((loot.metal + loot.crystal + loot.deuterium) / 1000);
-    empire.stats.resourcesLooted += amount;
     targetOwner.stats.resourcesLost += amount;
-    world.stats.resourcesLooted += amount;
   } else if (result.winner === 'defender') {
     empire.stats.attacksLost += 1;
     milestone(
@@ -405,12 +458,39 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
     );
   }
 
+  const record: CombatRecord = {
+    id: combatId,
+    at: world.nowMs,
+    seed: combatSeed,
+    attackerId: empire.id,
+    defenderId: targetOwner.id,
+    planetId: targetPlanet.id,
+    winner: result.winner,
+    rounds: result.rounds,
+    attackerShipsBefore: { ...attackerBefore },
+    defenderShipsBefore: { ...defenderShipsBefore },
+    defenderDefensesBefore: { ...defenderDefensesBefore },
+    attackerResearch: { ...empire.research },
+    defenderResearch: { ...targetOwner.research },
+    attackerShipLosses,
+    defenderShipLosses,
+    defenderDefenseLosses,
+    debris: { ...result.debris },
+    loot: { ...loot },
+    lootCredited: zeroResources(),
+  };
+  world.combats.push(record);
+  if (world.combats.length > 2_000) world.combats.splice(0, 500);
+  fleet.combatId = combatId;
+
   log(
     world,
     world.nowMs,
     'combat',
     `${empire.name} attaque ${coordLabel(targetPlanet.coord)} (${targetOwner.name}) : ` +
-      `${result.winner}, ${result.rounds} rounds, pertes ${result.lossValue.attacker}/${result.lossValue.defender}, ` +
+      `${result.winner}, ${result.rounds} rounds, ` +
+      `vaisseaux perdus ${attackerDestroyed}/${defenderShipsDestroyed}, ` +
+      `défenses détruites ${defenderDefensesDestroyed}, ` +
       `butin ${Math.floor((loot.metal + loot.crystal + loot.deuterium) / 1000)}.`,
     { empireId: empire.id, otherId: targetOwner.id, planetId: targetPlanet.id },
   );
@@ -427,27 +507,59 @@ export function handleFleetReturn(world: World, cat: Catalog, fleet: Fleet): voi
   for (const id of Object.keys(fleet.ships) as ShipId[]) {
     origin.ships[id] += fleet.ships[id];
   }
-  origin.resources.metal = Math.min(caps.metal, origin.resources.metal + fleet.cargo.metal);
-  origin.resources.crystal = Math.min(caps.crystal, origin.resources.crystal + fleet.cargo.crystal);
-  origin.resources.deuterium = Math.min(
-    caps.deuterium,
-    origin.resources.deuterium + fleet.cargo.deuterium,
-  );
-  const looted = fleet.cargo.metal + fleet.cargo.crystal + fleet.cargo.deuterium;
-  if (looted > 0) {
+  const credited = {
+    metal: Math.max(0, Math.min(caps.metal - origin.resources.metal, fleet.cargo.metal)),
+    crystal: Math.max(0, Math.min(caps.crystal - origin.resources.crystal, fleet.cargo.crystal)),
+    deuterium: Math.max(
+      0,
+      Math.min(caps.deuterium - origin.resources.deuterium, fleet.cargo.deuterium),
+    ),
+  };
+  origin.resources.metal += credited.metal;
+  origin.resources.crystal += credited.crystal;
+  origin.resources.deuterium += credited.deuterium;
+  origin.overflowLost.metal += fleet.cargo.metal - credited.metal;
+  origin.overflowLost.crystal += fleet.cargo.crystal - credited.crystal;
+  origin.overflowLost.deuterium += fleet.cargo.deuterium - credited.deuterium;
+
+  const amount = Math.floor((credited.metal + credited.crystal + credited.deuterium) / 1000);
+  if (amount > 0) {
+    empire.stats.resourcesLooted += amount;
+    world.stats.resourcesLooted += amount;
     log(
       world,
       world.nowMs,
       'raid',
-      `Retour de flotte de ${empire.name} : ${Math.floor(looted / 1000)} ressources rapportées.`,
+      `Retour de flotte de ${empire.name} : ${amount} ressources créditées.`,
       { empireId: empire.id, planetId: origin.id },
     );
+  }
+  if (fleet.combatId !== null) {
+    const record = world.combats.find((entry) => entry.id === fleet.combatId);
+    if (record !== undefined) record.lootCredited = credited;
   }
   world.fleets = world.fleets.filter((item) => item.id !== fleet.id);
 }
 
 export function coordLabel(coord: { galaxy: number; system: number; position: number }): string {
   return `${coord.galaxy}:${coord.system}:${coord.position}`;
+}
+
+/** Rejoue un combat enregistré : mêmes entrées, même graine, même résultat. */
+export function replayCombatRecord(
+  cat: Catalog,
+  record: CombatRecord,
+): ReturnType<typeof resolveCombat> {
+  return resolveCombat(
+    cat,
+    { ships: record.attackerShipsBefore, research: record.attackerResearch },
+    {
+      ships: record.defenderShipsBefore,
+      defenses: record.defenderDefensesBefore,
+      research: record.defenderResearch,
+    },
+    { s: record.seed },
+  );
 }
 
 /** Énergie courante d'une planète, pour les rapports. */

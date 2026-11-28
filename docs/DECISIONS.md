@@ -158,10 +158,10 @@ Les poids des personnalités viennent de `IA-ET-SIMULATION-PERSISTANTE.md` §3.7
 
 - cadence ops : 30 min (raider) à 60 min (mineur/bâtisseur), jitter 0–15 min ; stratégie et diplomatie toutes les 6–12 h ;
 - ciblage : butin minimum 5 000 unités, portée 6 000 (systèmes voisins), sur-estimation de la défense ennemie de 0 à 12 % ;
-- attaque acceptée si la puissance du raid dépasse `estimate × (0,55 − 0,2 × risque)` ; un raider peut piller sans déclaration de guerre ;
-- un raid actif maximum par empire, un raid toutes les 6 h ;
-- diplomatie : guerre si puissance > 1,35×, rancune ≥ 20 ou risque ≥ 0,5 ; paix si puissance < 0,25× après 10 jours ou guerre > 30 jours ; cooldown de 10 jours après une paix ;
-- économie : une seule file de bâtiment, une recherche, un lot de chantier ; alternance bâtiment/militaire selon l'heure et la personnalité ; recherche prioritaire ;
+- attaque acceptée si la puissance du raid dépasse `estimate × (0,55 − 0,2 × risque)` ; un raider peut piller sans déclaration de guerre, au plus un raid toutes les 6 h et pas deux fois la même planète en 3 jours ;
+- priorité énergie : en déficit, l'IA ne construit que la centrale solaire et met la recherche/militaire en pause ; réserve de métal pour le prochain bâtiment avant tout achat d'unité ;
+- diplomatie : guerre si puissance > 1,35×, rancune ≥ 20 ou risque ≥ 0,5 ; paix après 14 jours si puissance < 0,3×, ou après 30–45 jours si les forces s'équilibrent ; cooldown de 10 jours après une paix ;
+- économie : une seule file de bâtiment, une recherche, un lot de chantier ; posture stratégie (`expand`/`defend`/`raid`/`consolidate`) utilisée pour choisir le tour bâtiment ou militaire ; recherche prioritaire hors crise ;
 - cibles de recherche par personnalité (voir `ai/ops.ts`), bornées pour éviter la recherche infinie d'une seule technologie.
 
 Ces valeurs seront à recalibrer en phase UI avec un joueur réel. Elles ne prétendent pas reproduire l'équilibrage OGame.
@@ -173,4 +173,26 @@ Ces valeurs seront à recalibrer en phase UI avec un joueur réel. Elles ne pré
 ### D21 — Rapport : unités et propriété
 
 La puissance est affichée en unités (milli-unités divisées par 1000). Les « planètes changées de main » se limitent aux **colonies fondées** : OGame ne permet pas la conquête par combat (D13). Le rapport expose donc les colonisations, la propriété finale et le dit explicitement plutôt que d'inventer une mécanique de capture.
+
+### D22 — Fusion et débordement : découpage analytique, compteur hors hash
+
+Le taux de deutérium peut être négatif (réacteur à fusion). `accruePlanet` découpe l'intervalle à l'instant exact où le deutérium atteint zéro, puis recalcule l'économie : un saut de N jours reste additif, fusion comprise. Test dédié (10 jours fusion, saut vs journalier).
+
+`overflowLost` (production jetée au plafond) est un compteur de diagnostic : il ne influence pas le futur et n'entre pas dans le hash, car son découpage dépend des instants d'appel. Le rapport l'expose ; les ressources, files et restes d'accumulation restent, eux, hashés.
+
+### D23 — Règles de bord appliquées par le moteur, pas seulement par l'IA
+
+Corrigé après revue critique : `launchFleet` valide la cargaison (entiers ≥ 0, transport uniquement), l'astrophysique requise par position (§9.1), la limite de colonies, et les slots de flotte (1 + Ordinateur). `checkUnit` applique l'unicité des dômes. L'annulation d'une commande ne rechaîne que les ordres situés après elle. Le retour d'une flotte conserve le pourcentage de vitesse et la vitesse du plus lent figés au départ.
+
+### D24 — Journal de combat structuré et rejouable
+
+Chaque combat produit un `CombatRecord` : graine, instant, camps, effectifs et recherches initiaux, vainqueur, rounds, pertes par type, débris, butin et butin crédité. `replayCombatRecord` rejoue le combat à l'identique. Le butin n'est compté dans les statistiques qu'au retour, après clamp de stockage ; `overflowLost` porte le surplus détruit. Les 2 000 derniers combats sont conservés (purge par blocs de 500).
+
+### D25 — Limites assumées du Sprint 0
+
+- IA **omnisciente** : pas de perception, mémoire ni brouillard (phase 4). Aucune prétention de fog dans le rapport.
+- **Pas d'élimination** ni de capture : un empire à zéro flotte survit ; conséquence directe de D13 et d'une spec sans condition de défaite.
+- **Pas de logistique inter-planétaire** ni de directeur, pas d'expéditions : phases 4/10.
+- **Équilibrage long terme non traité** : à 10 ans, les stockages saturent (le rapport expose les pertes au plafond) et les guerres restent nombreuses. À recalibrer en phase E avec un joueur réel.
+
 

@@ -75,8 +75,12 @@ export function weightedIndex(rng: RngState, weights: readonly number[]): number
   let roll = (nextU32(rng) / 4_294_967_296) * total;
   for (let i = 0; i < weights.length; i += 1) {
     const w = weights[i] ?? 0;
+    if (w === 0) continue;
     roll -= w;
     if (roll < 0) return i;
   }
-  return weights.length - 1;
+  for (let i = weights.length - 1; i >= 0; i -= 1) {
+    if ((weights[i] ?? 0) > 0) return i;
+  }
+  return -1;
 }

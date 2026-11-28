@@ -95,6 +95,7 @@ describe('déterminisme et rattrapage', () => {
     expect(report.signals.healthy).toBe(true);
     expect(report.totals.aiDecisionErrors).toBe(0);
     expect(run.world.planets.length).toBeGreaterThan(10);
+    expect(run.hash).toBe('6767a2edc04d8061');
     expect(elapsed).toBeLessThan(5_000);
   });
 });

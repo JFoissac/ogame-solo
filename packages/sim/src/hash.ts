@@ -30,8 +30,9 @@ export function hashString(text: string): string {
 export function hashWorld(world: World): string {
   const state = {
     seed: world.seed,
+    catalogVersion: world.catalogVersion,
+    saveVersion: world.saveVersion,
     nowMs: world.nowMs,
-    plannedEndMs: world.plannedEndMs,
     nextEntityId: world.nextEntityId,
     nextOrderId: world.nextOrderId,
     nextEventSeq: world.nextEventSeq,
@@ -39,10 +40,18 @@ export function hashWorld(world: World): string {
     rng: world.rng,
     stats: world.stats,
     milestones: world.milestones,
-    aiLastError: world.aiLastError,
-    queue: world.queue,
+    // Le tas est hashé trié : un chargement qui reconstruit le tas dans un
+    // autre ordre interne doit produire le même hash.
+    queue: [...world.queue].sort((a, b) => (a.at === b.at ? a.seq - b.seq : a.at - b.at)),
     empires: world.empires,
-    planets: world.planets,
+    // `overflowLost` est un compteur de diagnostic (production jetée au
+    // plafond). Il ne influence pas le futur et n'est donc pas hashé : son
+    // découpage dépend des instants d'appel, pas de l'état.
+    planets: world.planets.map((planet) => {
+      const rest: Record<string, unknown> = { ...planet };
+      delete rest.overflowLost;
+      return rest;
+    }),
     fleets: world.fleets,
   };
   return hashString(canonical(state));

@@ -112,6 +112,7 @@ export function simulate(options: SimulateOptions): SimulationRun {
   const cat = options.cat ?? catalog;
   const series: DaySnapshot[] = [];
   const wantSnapshots = options.snapshots !== false;
+  if (wantSnapshots) series.push(snapshotDay(world, cat, 0));
   for (let day = 1; day <= options.days; day += 1) {
     sim.advanceTo(day * DAY_MS);
     if (wantSnapshots) series.push(snapshotDay(world, cat, day));

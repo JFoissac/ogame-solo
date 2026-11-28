@@ -34,6 +34,7 @@ export interface EmpireReport {
   lost: number;
   warsDeclared: number;
   energyDeficits: number;
+  energyDeficitsCritical: number;
   storageFull: number;
 }
 
@@ -43,6 +44,8 @@ export interface ReportSignals {
   battles: number;
   shipsDestroyed: number;
   shortages: number;
+  energyDeficits: number;
+  energyDeficitsCritical: number;
   healthy: boolean;
 }
 
@@ -70,7 +73,13 @@ export interface SimulationReport {
     peacesSigned: number;
     energyCrises: number;
     aiDecisionErrors: number;
+    energyDeficitsFinal: number;
+    energyDeficitsCriticalFinal: number;
+    overflowLost: { metal: number; crystal: number; deuterium: number };
   };
+  /** Aucune conquête dans OGame : liste vide, documentée par `notes`. */
+  planetsChangedHands: number[];
+  notes: string[];
   empires: EmpireReport[];
   wars: { at: number; text: string }[];
   colonies: { at: number; text: string }[];
@@ -90,7 +99,6 @@ function sumShips(empire: Empire, world: World): number {
   }
   return total;
 }
-
 function empireReport(
   world: World,
   cat: Catalog,
@@ -100,18 +108,20 @@ function empireReport(
   const planets = empirePlanets(world, empire.id);
   let resources = 0;
   let power = 0;
-  let ships = 0;
   let buildings = 0;
   let researchLevels = 0;
   let energyDeficits = 0;
+  let energyDeficitsCritical = 0;
   let storageFull = 0;
   for (const planet of planets) {
     resources += totalResourceValue(planet.resources);
     power += Math.floor(planetPowerMilli(cat, planet, empire.research) / 1000);
-    for (const count of Object.values(planet.ships)) ships += count;
     for (const level of Object.values(planet.buildings)) buildings += level;
     const economy = computePlanetEconomy(cat, planet, empire.research);
-    if (economy.energyRatioNum < economy.energyRatioDen) energyDeficits += 1;
+    if (economy.energyRatioNum < economy.energyRatioDen) {
+      energyDeficits += 1;
+      if (economy.energyRatioNum * 10 < economy.energyRatioDen * 9) energyDeficitsCritical += 1;
+    }
     const caps = planetCapacity(cat, planet);
     if (
       planet.resources.metal >= caps.metal ||
@@ -121,14 +131,14 @@ function empireReport(
       storageFull += 1;
     }
   }
+  const ships = sumShips(empire, world);
   for (const level of Object.values(empire.research)) researchLevels += level;
   for (const fleet of world.fleets) {
     if (fleet.ownerId !== empire.id) continue;
     power += Math.floor(fleetPowerMilli(cat, fleet.ships, empire.research) / 1000);
   }
   const start = first?.empires.find((entry) => entry.empireId === empire.id);
-  let warsDeclared = 0;
-  for (const relation of Object.values(empire.relations)) warsDeclared += relation.warsDeclared;
+  const warsDeclared = empire.stats.declaredWars;
 
   return {
     id: empire.id,
@@ -152,8 +162,9 @@ function empireReport(
     defensesLost: empire.stats.defensesLost,
     looted: empire.stats.resourcesLooted,
     lost: empire.stats.resourcesLost,
-    warsDeclared: warsDeclared / 2,
+    warsDeclared,
     energyDeficits,
+    energyDeficitsCritical,
     storageFull,
   };
 }
@@ -172,6 +183,17 @@ export function buildReport(
   const empires = world.empires.map((empire) => empireReport(world, cat, empire, first));
   empires.sort((a, b) => b.power - a.power);
 
+  const overflowLost = { metal: 0, crystal: 0, deuterium: 0 };
+  for (const planet of world.planets) {
+    overflowLost.metal += planet.overflowLost.metal;
+    overflowLost.crystal += planet.overflowLost.crystal;
+    overflowLost.deuterium += planet.overflowLost.deuterium;
+  }
+  const energyDeficitsFinal = empires.reduce((total, empire) => total + empire.energyDeficits, 0);
+  const energyDeficitsCriticalFinal = empires.reduce(
+    (total, empire) => total + empire.energyDeficitsCritical,
+    0,
+  );
   const totals = {
     planets: world.planets.length,
     colonies: world.planets.filter((planet) => planet.colonizedAt > 0).length,
@@ -187,6 +209,9 @@ export function buildReport(
     peacesSigned: world.stats.peacesSigned,
     energyCrises: world.stats.energyCrises,
     aiDecisionErrors: world.stats.aiDecisionErrors,
+    energyDeficitsFinal,
+    energyDeficitsCriticalFinal,
+    overflowLost,
   };
 
   const wars = world.journal
@@ -206,13 +231,24 @@ export function buildReport(
     battles: totals.combats,
     shipsDestroyed: totals.shipsDestroyed,
     shortages,
+    energyDeficits: energyDeficitsFinal,
+    energyDeficitsCritical: energyDeficitsCriticalFinal,
     healthy:
+      meta.days >= 30 &&
       totals.colonies > 0 &&
       totals.warsDeclared > 0 &&
       totals.combats > 0 &&
       totals.shipsDestroyed > 0 &&
-      shortages > 0,
+      shortages > 0 &&
+      energyDeficitsCriticalFinal === 0,
   };
+
+  const notes = [
+    'Aucune capture de planète : OGame ne permet pas la conquête par combat (D13) ; les seuls changements de propriété sont les colonies fondées.',
+    'Butin compté après clamp de stockage ; le surplus perdu est exposé dans overflowLost.',
+    'IA du Sprint 0 sans brouillard de guerre ni directeur : perception/mémoire et directeur sont prévus en phase 4 (Q22/Q24).',
+    'Les empires ne peuvent pas être éliminés au Sprint 0 : aucune capture, aucune condition de défaite (Q23).',
+  ];
 
   const lines: string[] = [];
   lines.push('=== Simulation OGame Solo ===');
@@ -220,7 +256,7 @@ export function buildReport(
     `Graine ${meta.seed} · ${meta.days} jours · ${world.empires.length} empires · hash ${meta.hash}`,
   );
   lines.push('');
-  lines.push('Empire                    Type          Planètes  Puissance  Ressources  Vaisseaux  Pertes  Razzié');
+  lines.push('Empire                    Type          Planètes  Puissance  Ressources  Vaisseaux  Pertes  Déf.  Razzié');
   for (const empire of empires) {
     lines.push(
       [
@@ -231,6 +267,7 @@ export function buildReport(
         formatNumber(empire.resources).padStart(10),
         formatNumber(empire.ships).padStart(10),
         formatNumber(empire.shipsLost).padStart(7),
+        formatNumber(empire.defensesLost).padStart(5),
         formatNumber(empire.looted).padStart(8),
       ].join(' '),
     );
@@ -238,12 +275,15 @@ export function buildReport(
   lines.push('');
   lines.push(
     `Bilan : ${totals.combats} combats, ${formatNumber(totals.shipsDestroyed)} vaisseaux détruits, ` +
-      `${formatNumber(totals.resourcesLooted)} ressources pillées, ${totals.colonies} colonies, ` +
+      `${formatNumber(totals.resourcesLooted)} ressources créditées, ${totals.colonies} colonies, ` +
       `${totals.warsDeclared} guerres (${totals.peacesSigned} paix).`,
   );
   lines.push(
     `Économie : ${formatNumber(totals.resources)} ressources stockées, ${formatNumber(totals.shipsAlive)} vaisseaux vivants. ` +
-      `Pénuries/plafonds : ${shortages}. Erreurs IA : ${totals.aiDecisionErrors}.`,
+      `Déficits énergétiques finaux : ${energyDeficitsFinal} (dont ${energyDeficitsCriticalFinal} critiques). ` +
+      `Pertes au plafond : ` +
+      `${formatNumber(Math.floor((overflowLost.metal + overflowLost.crystal + overflowLost.deuterium) / 1000))} unités. ` +
+      `Erreurs IA : ${totals.aiDecisionErrors}.`,
   );
   if (wars.length > 0) {
     lines.push('');
@@ -260,23 +300,47 @@ export function buildReport(
     }
   }
   const growth = empires
-    .map((empire) => ({
-      name: empire.name,
-      ratio: empire.powerStart > 0 ? empire.power / empire.powerStart : 0,
-      power: empire.power,
-    }))
-    .sort((a, b) => b.ratio - a.ratio);
+    .map((empire) => {
+      const ratio =
+        empire.powerStart > 0
+          ? empire.power / empire.powerStart
+          : empire.resourcesStart > 0
+            ? empire.resources / empire.resourcesStart
+            : null;
+      return { name: empire.name, ratio, power: empire.power, resources: empire.resources };
+    })
+    .sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0));
   lines.push('');
-  lines.push('Croissance (puissance finale / initiale) :');
+  lines.push('Croissance (puissance ou ressources finale / initiale) :');
   for (const entry of growth.slice(0, 5)) {
-    lines.push(`  ${entry.name} : ×${entry.ratio.toFixed(1)} (${formatNumber(entry.power)})`);
+    lines.push(
+      `  ${entry.name} : ${entry.ratio === null ? 'n/a' : `×${entry.ratio.toFixed(1)}`} ` +
+        `(${formatNumber(entry.power)} puissance, ${formatNumber(entry.resources)} ressources)`,
+    );
   }
   lines.push('');
-  lines.push(
-    signals.healthy
-      ? 'Verdict : monde vivant (expansions, guerres, pertes, tensions économiques).'
-      : 'Verdict : monde plat, à corriger (expansion, guerre, pertes ou pénurie manquante).',
-  );
+  if (meta.days < 30) {
+    lines.push('Verdict : non jugé (moins de 30 jours simulés).');
+  } else if (signals.healthy) {
+    lines.push(
+      'Verdict : monde vivant (expansions, guerres, pertes, tensions économiques, énergie positive).',
+    );
+  } else {
+    lines.push(
+      'Verdict : monde plat, à corriger — ' +
+        [
+          totals.colonies === 0 ? 'aucune colonie' : null,
+          totals.warsDeclared === 0 ? 'aucune guerre' : null,
+          totals.combats === 0 ? 'aucun combat' : null,
+          totals.shipsDestroyed === 0 ? 'aucune perte' : null,
+          shortages === 0 ? 'aucune tension économique' : null,
+          energyDeficitsFinal > 0 ? `${energyDeficitsFinal} planètes en déficit d'énergie` : null,
+        ]
+          .filter((value): value is string => value !== null)
+          .join(', ') +
+        '.',
+    );
+  }
 
   return {
     meta: {
@@ -288,6 +352,8 @@ export function buildReport(
       nowMs: world.nowMs,
     },
     totals,
+    planetsChangedHands: [],
+    notes,
     empires,
     wars,
     colonies,

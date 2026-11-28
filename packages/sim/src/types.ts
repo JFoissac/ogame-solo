@@ -84,6 +84,7 @@ export interface EmpireStats {
   resourcesLooted: number;
   resourcesLost: number;
   peakPower: number;
+  declaredWars: number;
 }
 
 export interface Empire {
@@ -104,6 +105,9 @@ export interface Empire {
   lastAttackerId: EmpireId | null;
   /** Dernier raid lancé, pour limiter la frénésie. */
   lastRaidAt: GameMs | null;
+  /** Dernière cible raidie, pour éviter le matraquage d'une seule planète. */
+  lastRaidTargetId: PlanetId | null;
+  lastRaidTargetAt: GameMs | null;
   alive: boolean;
 }
 
@@ -153,6 +157,8 @@ export interface Planet {
   resources: ResourcesMilli;
   /** Restes d'accumulation, dans [0, 3 600 000). */
   accrualRemainder: ResourcesMilli;
+  /** Production perdue au-delà de la capacité de stockage. */
+  overflowLost: ResourcesMilli;
   lastAccrualMs: GameMs;
   buildingQueue: BuildingOrder[];
   shipyardQueue: ShipyardOrder[];
@@ -179,6 +185,12 @@ export interface Fleet {
   returnAt: GameMs | null;
   status: FleetStatus;
   fuelMilli: number;
+  /** Pourcentage de vitesse figé au lancement (10 à 100). */
+  speedPercent: number;
+  /** Vitesse du vaisseau le plus lent au lancement (figée pour le retour). */
+  slowestSpeed: number;
+  /** Combat associé à l'arrivée, pour créditer le butin au retour. */
+  combatId: number | null;
 }
 
 export type SimEventKind =
@@ -238,8 +250,35 @@ export interface GlobalMetrics {
   aiDecisionErrors: number;
 }
 
+/** Journal structuré d'un combat, rejouable avec sa graine et ses entrées. */
+export interface CombatRecord {
+  id: number;
+  at: GameMs;
+  seed: number;
+  attackerId: EmpireId;
+  defenderId: EmpireId;
+  planetId: PlanetId;
+  winner: 'attacker' | 'defender' | 'draw';
+  rounds: number;
+  attackerShipsBefore: ShipCounts;
+  defenderShipsBefore: ShipCounts;
+  defenderDefensesBefore: DefenseCounts;
+  attackerResearch: ResearchLevels;
+  defenderResearch: ResearchLevels;
+  attackerShipLosses: ShipCounts;
+  defenderShipLosses: ShipCounts;
+  defenderDefenseLosses: DefenseCounts;
+  debris: { metal: number; crystal: number };
+  loot: ResourcesMilli;
+  lootCredited: ResourcesMilli;
+}
+
 export interface World {
   seed: number;
+  /** Version du catalogue utilisée ; refusée au chargement si elle diffère. */
+  catalogVersion: string;
+  /** Version du format de sauvegarde. */
+  saveVersion: number;
   nowMs: GameMs;
   /** Durée simulée totale demandée ; sert au rapport, pas aux calculs. */
   plannedEndMs: GameMs;
@@ -255,6 +294,8 @@ export interface World {
   rng: RngState;
   stats: GlobalMetrics;
   journal: JournalEntry[];
+  /** Dernier millier de combats, pour le rapport et le futur replay 3D. */
+  combats: CombatRecord[];
   /** Jalons atteints, pour le rapport. */
   milestones: string[];
   /** Dernière erreur d'une décision IA, pour le diagnostic. */

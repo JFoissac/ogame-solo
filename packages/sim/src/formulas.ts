@@ -33,14 +33,21 @@ function assertLevel(level: number, what: string): void {
 }
 
 const costCache = new Map<string, Cost>();
+const costTables = new Map<string, (Cost | undefined)[]>();
 const rateCache = new Map<string, number>();
+const rateTables = new Map<string, (number | undefined)[]>();
 
 /** Coût d'un bâtiment au niveau cible (niveau 1 = coût de base). */
 export function buildingCost(cat: Catalog, id: BuildingId, targetLevel: number): Cost {
   assertLevel(targetLevel, `buildingCost(${id})`);
   const def = cat.buildings[id];
-  const key = `${def.cost.metal}|${def.cost.crystal}|${def.cost.deuterium}|${def.factor[0]}|${def.factor[1]}|${targetLevel}`;
-  const cached = costCache.get(key);
+  const key = `${def.cost.metal}|${def.cost.crystal}|${def.cost.deuterium}|${def.factor[0]}|${def.factor[1]}`;
+  let table = costTables.get(key);
+  if (table === undefined) {
+    table = [];
+    costTables.set(key, table);
+  }
+  const cached = table[targetLevel];
   if (cached !== undefined) return cached;
   const exp = targetLevel - 1;
   const cost: Cost = {
@@ -48,7 +55,7 @@ export function buildingCost(cat: Catalog, id: BuildingId, targetLevel: number):
     crystal: powRatFloor(def.cost.crystal, def.factor[0], def.factor[1], exp),
     deuterium: powRatFloor(def.cost.deuterium, def.factor[0], def.factor[1], exp),
   };
-  costCache.set(key, cost);
+  table[targetLevel] = cost;
   return cost;
 }
 
@@ -146,11 +153,16 @@ export function mineRatePerHour(
   if (rule === undefined) throw new Error(`mineRatePerHour: ${id} ne produit rien`);
   const tempNum = rule.tempFactor ? 1_440 - 4 * maxTemp : 1_000;
   if (tempNum <= 0) return 0;
-  const key = `m|${rule.base}|${level}|${tempNum}`;
-  const cached = rateCache.get(key);
+  const key = `m|${rule.base}|${tempNum}`;
+  let table = rateTables.get(key);
+  if (table === undefined) {
+    table = [];
+    rateTables.set(key, table);
+  }
+  const cached = table[level];
   if (cached !== undefined) return cached;
   const value = powRatFloorScaled(rule.base * level, 11, 10, level, tempNum, 1_000);
-  rateCache.set(key, value);
+  table[level] = value;
   return value;
 }
 
@@ -159,11 +171,16 @@ export function mineEnergyUsePerHour(cat: Catalog, id: BuildingId, level: number
   if (level <= 0) return 0;
   const rule = cat.buildings[id].energyUse;
   if (rule === undefined) return 0;
-  const key = `e|${rule.base}|${level}`;
-  const cached = rateCache.get(key);
+  const key = `e|${rule.base}`;
+  let table = rateTables.get(key);
+  if (table === undefined) {
+    table = [];
+    rateTables.set(key, table);
+  }
+  const cached = table[level];
   if (cached !== undefined) return cached;
   const value = powRatFloorScaled(rule.base * level, 11, 10, level, 1, 1);
-  rateCache.set(key, value);
+  table[level] = value;
   return value;
 }
 

@@ -69,19 +69,22 @@ export function runDiplomacy(world: World, cat: Catalog, empire: Empire): void {
     const dist = minDistanceBetween(world, empire, other);
     if (dist > 12_000) continue;
 
-    // Décroissance lente de la rancune.
+    // Décroissance lente de la rancune et du ressentiment.
     if (relation.grudge > 0) relation.grudge = Math.max(0, relation.grudge - 1);
+    if (relation.score < 0) relation.score = Math.min(0, relation.score + 1);
 
     const powerRatio = empire.lastPower / Math.max(1, other.lastPower);
     const age = world.nowMs;
 
     if (relation.state === 'war') {
       const warAge = world.nowMs - relation.lastChangeAt;
-      const losing = powerRatio < 0.25;
-      const exhausted = warAge > 30 * DAY && powerRatio < 0.9;
-      if ((losing && warAge > 10 * DAY) || exhausted) {
+      const roll = mix32(world.seed, empire.id * 131 + other.id, Math.floor(world.nowMs / DAY)) % 15;
+      const warLimit = (30 + roll) * DAY;
+      const losing = powerRatio < 0.3;
+      const exhausted = warAge > warLimit && powerRatio < 1.05;
+      const mutual = Math.abs(empire.lastPower - other.lastPower) < 0.2 * Math.max(1, other.lastPower);
+      if ((losing && warAge > 14 * DAY) || (exhausted && (mutual || warAge > 45 * DAY))) {
         setState(world, empire, other, 'peace', -10);
-        empire.stats.attacksLost += 0;
         world.stats.peacesSigned += 1;
         log(
           world,
@@ -117,6 +120,7 @@ export function runDiplomacy(world: World, cat: Catalog, empire: Empire): void {
         setState(world, empire, other, 'war', -50);
         relation.warsDeclared += 1;
         otherRelation.warsDeclared += 1;
+        empire.stats.declaredWars += 1;
         world.stats.warsDeclared += 1;
         wars += 1;
         log(

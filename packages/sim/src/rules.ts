@@ -191,12 +191,17 @@ export function cancelBuilding(world: World, cat: Catalog, planet: Planet, order
   accruePlanet(cat, planet, empire.research, world.nowMs);
   planet.buildingQueue.splice(index, 1);
   refund(planet, order.costPaid, cat);
-  rechainBuildings(world, planet);
+  rechainBuildings(world, planet, index);
 }
 
-function rechainBuildings(world: World, planet: Planet): void {
-  let t = world.nowMs;
-  for (const order of planet.buildingQueue) {
+function rechainBuildings(world: World, planet: Planet, fromIndex: number): void {
+  let t =
+    fromIndex === 0
+      ? world.nowMs
+      : (planet.buildingQueue[fromIndex - 1]?.finishAt ?? world.nowMs);
+  for (let i = fromIndex; i < planet.buildingQueue.length; i += 1) {
+    const order = planet.buildingQueue[i];
+    if (order === undefined) continue;
     order.startedAt = t;
     order.finishAt = t + order.durationMs;
     t = order.finishAt;
@@ -281,6 +286,15 @@ export function checkUnit(
   if (planet.buildings.shipyard < def.shipyard) {
     return { ok: false, reason: `chantier niveau ${def.shipyard} requis` };
   }
+  if (id === 'smallShieldDome' || id === 'largeShieldDome') {
+    if (count > 1) return { ok: false, reason: 'un seul dôme de ce type par planète' };
+    const queued = planet.shipyardQueue
+      .filter((order) => order.unitId === id)
+      .reduce((total, order) => total + order.count, 0);
+    if (planet.defenses[id] + queued > 0) {
+      return { ok: false, reason: 'un seul dôme de ce type par planète' };
+    }
+  }
   const unit = unitCost(cat, id);
   const cost: Cost = {
     metal: unit.metal * count,
@@ -334,8 +348,13 @@ export function cancelUnit(world: World, cat: Catalog, planet: Planet, orderId: 
   accruePlanet(cat, planet, empire.research, world.nowMs);
   planet.shipyardQueue.splice(index, 1);
   refund(planet, order.costPaid, cat);
-  let t = world.nowMs;
-  for (const remaining of planet.shipyardQueue) {
+  let t =
+    index === 0
+      ? world.nowMs
+      : (planet.shipyardQueue[index - 1]?.finishAt ?? world.nowMs);
+  for (let i = index; i < planet.shipyardQueue.length; i += 1) {
+    const remaining = planet.shipyardQueue[i];
+    if (remaining === undefined) continue;
     remaining.startedAt = t;
     remaining.finishAt = t + remaining.durationMs;
     t = remaining.finishAt;
@@ -346,6 +365,17 @@ export function cancelUnit(world: World, cat: Catalog, planet: Planet, orderId: 
 /** Nombre de colonies autorisées par l'astrophysique (MECANIQUES §9.1). */
 export function colonyLimit(empire: Empire): number {
   return Math.floor((empire.research.astrophysics + 1) / 2);
+}
+
+/** Slots de flotte : 1 + Ordinateur (MECANIQUES §8.4). */
+export function fleetSlots(empire: Empire): number {
+  return 1 + empire.research.computerTechnology;
+}
+
+export function activeFleetCount(world: World, empireId: number): number {
+  let count = 0;
+  for (const fleet of world.fleets) if (fleet.ownerId === empireId) count += 1;
+  return count;
 }
 
 export function planetCount(world: World, empireId: number): number {

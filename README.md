@@ -13,7 +13,7 @@ Prérequis : Node ≥ 22.18, pnpm 10.
 ```bash
 pnpm install
 pnpm typecheck      # TypeScript strict, zéro any implicite
-pnpm test           # 131 tests : formules, économie, files, vol, combat, déterminisme
+pnpm test           # 149 tests : formules, économie, files, vol, combat, règles, IA, déterminisme
 pnpm lint
 pnpm sim --seed 42 --days 365 --empires 10 --out out/run-42.json
 ```
