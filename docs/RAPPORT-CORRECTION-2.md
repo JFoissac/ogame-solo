@@ -7,7 +7,7 @@ Les dix findings ont été reproduits. **Neuf sont confirmés et corrigés** ; *
 Portes :
 - `pnpm verify` : 225 tests, 24 fichiers, 0 échec ; typecheck et lint à zéro.
 - `pnpm bench` : 3 812 ms de médiane, hash `858e6eedfc40d4e1`.
-- `pnpm verify:long` : à relancer après les corrections (voir §Preuves).
+- `pnpm verify:long` : 18/18 rattrapages identiques après les corrections.
 - `pnpm verify:decade` : PASS graines 7 et 42, environ 55 s par graine.
 - `pnpm build` : 118,45 Ko gzip.
 - `pnpm test:e2e` : 5/5 (3 specs existantes + 2 tests ticker), axe 0 critical/serious sur 6 écrans.
@@ -103,7 +103,7 @@ Les `kbd` de navigation portent `title="Raccourci N"` et `aria-label="Raccourci 
 | 30 j / 90 j | `c3a8e0036cfe44ff` / `baaa1b3ba1555b1f` |
 | 7 j UI | `28c61f491d0d1efd` |
 
-`pnpm verify:long` doit être relancé après la correction ; le résultat est consigné dans le commit final. Les captures sont dans `out/preuves-correction-2/` (non versionné).
+`pnpm verify:long` : 18/18 identiques (6 combinaisons × 3 découpages). Les captures sont dans `out/preuves-correction-2/` (non versionné).
 
 ## Risques résiduels
 
