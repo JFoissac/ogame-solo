@@ -49,6 +49,24 @@ export interface ReportSignals {
   healthy: boolean;
 }
 
+export interface YearMetrics {
+  year: number;
+  combats: number;
+  warsDeclared: number;
+  peacesSigned: number;
+  coloniesFounded: number;
+  planets: number;
+  empiresAlive: number;
+  shipsBuilt: number;
+  shipsLost: number;
+  resourcesLooted: number;
+  storageFullEvents: number;
+  energyCrises: number;
+  energyDeficitsFinal: number;
+  frozenEmpires: number;
+  averagePower: number;
+}
+
 export interface SimulationReport {
   meta: {
     seed: number;
@@ -85,6 +103,7 @@ export interface SimulationReport {
   colonies: { at: number; text: string }[];
   milestones: string[];
   signals: ReportSignals;
+  yearly: YearMetrics[];
   text: string;
 }
 
@@ -173,6 +192,47 @@ function formatNumber(value: number): string {
   return value.toLocaleString('fr-FR').replace(/\u202f/g, ' ');
 }
 
+function buildYearly(series: readonly DaySnapshot[], days: number): YearMetrics[] {
+  if (series.length === 0 || days <= 0) return [];
+  const years = Math.ceil(days / 365);
+  const result: YearMetrics[] = [];
+  for (let year = 1; year <= years; year += 1) {
+    const end = year * 365;
+    const previousEnd = (year - 1) * 365;
+    const last = [...series].reverse().find((snapshot) => snapshot.day <= end);
+    if (last === undefined) break;
+    const previous =
+      [...series].reverse().find((snapshot) => snapshot.day <= previousEnd) ?? series[0];
+    if (previous === undefined) break;
+    const empires = last.empires;
+    const averagePower =
+      empires.length === 0
+        ? 0
+        : Math.floor(empires.reduce((total, empire) => total + empire.power, 0) / empires.length);
+    result.push({
+      year,
+      combats: last.combats - previous.combats,
+      warsDeclared: last.warsDeclared - previous.warsDeclared,
+      peacesSigned: last.peacesSigned - previous.peacesSigned,
+      coloniesFounded: last.coloniesFounded - previous.coloniesFounded,
+      planets: empires.reduce((total, empire) => total + empire.planets, 0),
+      empiresAlive: empires.filter((empire) => empire.alive).length,
+      shipsBuilt: last.shipsBuilt - previous.shipsBuilt,
+      shipsLost: last.shipsLost - previous.shipsLost,
+      resourcesLooted: last.resourcesLooted - previous.resourcesLooted,
+      storageFullEvents: last.storageFullEvents,
+      energyCrises: last.energyCrises - previous.energyCrises,
+      energyDeficitsFinal: empires.reduce((total, empire) => total + empire.energyDeficitPlanets, 0),
+      frozenEmpires: empires.filter(
+        (empire) =>
+          empire.lastFleetAt === null || last.at - empire.lastFleetAt > 180 * 86_400_000,
+      ).length,
+      averagePower,
+    });
+  }
+  return result;
+}
+
 export function buildReport(
   world: World,
   cat: Catalog,
@@ -246,9 +306,10 @@ export function buildReport(
   const notes = [
     'Aucune capture de planète : OGame ne permet pas la conquête par combat (D13) ; les seuls changements de propriété sont les colonies fondées.',
     'Butin compté après clamp de stockage ; le surplus perdu est exposé dans overflowLost.',
-    'IA du Sprint 0 sans brouillard de guerre ni directeur : perception/mémoire et directeur sont prévus en phase 4 (Q22/Q24).',
-    'Les empires ne peuvent pas être éliminés au Sprint 0 : aucune capture, aucune condition de défaite (Q23).',
+    'IA v1 : perception estimée, mémoire bornée, directeur et logistique (phase 4) ; le mode full est un debug A/B.',
+    'Les empires ne peuvent pas être éliminés : aucune capture, aucune condition de défaite (Q23/B9).',
   ];
+  const yearly = buildYearly(series, meta.days);
 
   const lines: string[] = [];
   lines.push('=== Simulation OGame Solo ===');
@@ -359,6 +420,7 @@ export function buildReport(
     colonies,
     milestones: world.milestones,
     signals,
+    yearly,
     text: lines.join('\n'),
   };
 }

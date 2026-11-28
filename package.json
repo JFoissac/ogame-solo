@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:catchup": "tsx scripts/verify-catchup.ts",
+    "verify:decade": "tsx scripts/verify-decade.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "build": "pnpm typecheck && pnpm --filter @ogame/web build",
