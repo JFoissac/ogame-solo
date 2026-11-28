@@ -2,6 +2,8 @@
 
 Ce fichier n'est pas un prompt à coller. C'est la méthode et les briefs qui serviront à rédiger, le moment venu, un prompt par phase.
 
+Le prompt du sprint 1 (interface de gestion, mode local) est écrit sur l'état réel du dépôt : [PROMPT-SPRINT-1.md](PROMPT-SPRINT-1.md). Les briefs ci-dessous restent la référence pour les phases suivantes.
+
 ## 1. Règle de rédaction
 
 Un prompt de phase ne se rédige pas à l'avance. Il se construit à partir de trois entrées réelles :
