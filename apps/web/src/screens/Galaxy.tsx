@@ -48,8 +48,8 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         <div>
           <h1>Galaxie</h1>
           <p>
-            Galaxie 1 · {inhabited.length} planètes habitées · vision complète, brouillard prévu en
-            phase 4
+            Galaxie 1 · {inhabited.length} planètes habitées · vision joueur complète ; les IA
+            estiment leurs rivaux
           </p>
         </div>
       </div>

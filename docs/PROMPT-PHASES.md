@@ -2,7 +2,7 @@
 
 Ce fichier n'est pas un prompt à coller. C'est la méthode et les briefs qui serviront à rédiger, le moment venu, un prompt par phase.
 
-Le prompt du sprint 1 (interface de gestion, mode local) est écrit sur l'état réel du dépôt : [PROMPT-SPRINT-1.md](PROMPT-SPRINT-1.md). Les briefs ci-dessous restent la référence pour les phases suivantes.
+Le prompt du sprint 1 (interface de gestion, mode local) est écrit sur l'état réel du dépôt : [PROMPT-SPRINT-1.md](PROMPT-SPRINT-1.md). Le prompt du sprint 2 (IA v1 et long game, phase 4) est écrit sur l'état réel du dépôt : [PROMPT-SPRINT-2.md](PROMPT-SPRINT-2.md). **Phase 4 franchie** : `docs/RAPPORT-SPRINT-2.md` et `docs/LONG-GAME.md` font foi ; le prochain prompt est la phase 5 (serveur), à rédiger depuis ce rapport. Les briefs ci-dessous restent la référence pour les phases suivantes.
 
 ## 1. Règle de rédaction
 
@@ -118,6 +118,7 @@ prouvé ; le critique n'est jamais l'auteur ; 0 bloquant à la porte.
 ## 6. Ce qui ne change jamais
 
 - Un prompt par phase, rédigé sur l'état réel du code, pas sur le plan seul.
+- Un prompt commence directement par la mission : pas de titre ni de blockquote « à coller tel quel » dans le fichier. Le nom du fichier et l'index suffisent.
 - Une seule phase par prompt, avec une porte d'arrêt explicite.
 - Le même niveau d'exigence : déterminisme prouvé, perf mesurée, critique externe, tests qui échouent quand on casse le code.
 - Aucune phase ne commence tant que la précédente n'est pas franchie et que ses findings majeurs ne sont pas fermés.

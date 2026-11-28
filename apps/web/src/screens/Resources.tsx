@@ -42,10 +42,18 @@ export function Resources(): JSX.Element {
         <div>
           <h1>Ressources</h1>
           <p>
-            {planet.name} · énergie {previews.energy.produced}/{previews.energy.consumed}
+            {planet.name} · énergie {previews.energy.produced}/{previews.energy.consumed} ·{' '}
+            {previews.availableFields} champ(s) libre(s)
           </p>
         </div>
       </div>
+      {planet.buildings.naniteFactory === 0 && previews.availableFields <= 3 ? (
+        <p className="banner" role="status">
+          {previews.availableFields < 1
+            ? 'Partie bloquée : plus aucun champ libre et Nanite absente. Exportez la sauvegarde ou importez une partie antérieure.'
+            : `Il reste ${previews.availableFields} champ(s) : construisez la Nanite avant la saturation, sinon le Terraformeur sera bloqué.`}
+        </p>
+      ) : null}
       <div className="stats-row">
         <Stat label="Métal" value={formatResource(planet.resources.metal)} sub={formatRate(previews.production.metal)} />
         <Stat label="Cristal" value={formatResource(planet.resources.crystal)} sub={formatRate(previews.production.crystal)} />

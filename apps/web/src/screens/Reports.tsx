@@ -5,7 +5,7 @@ import { formatGameDate, formatResource } from '../format.ts';
 import { unitName, winnerLabel } from '../labels.ts';
 
 type Tab = 'journal' | 'combats';
-type JournalFilter = 'mine' | 'all' | 'combat' | 'colony' | 'construction' | 'research' | 'raid' | 'shortage' | 'milestone';
+type JournalFilter = 'mine' | 'all' | 'combat' | 'colony' | 'construction' | 'research' | 'raid' | 'shortage' | 'incident' | 'alliance' | 'milestone';
 
 export function Reports(): JSX.Element {
   const { view } = useGame();
@@ -80,6 +80,8 @@ export function Reports(): JSX.Element {
               <option value="colony">Colonies</option>
               <option value="construction">Construction</option>
               <option value="research">Recherche</option>
+              <option value="incident">Incident</option>
+              <option value="alliance">Alliance</option>
               <option value="shortage">Pénurie</option>
               <option value="milestone">Jalon</option>
             </select>

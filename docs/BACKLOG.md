@@ -15,18 +15,15 @@
 
 ### B1 — IA v1 : perception, mémoire, brouillard, directeur, logistique
 
-- **État** : le Sprint 0 a une IA omnisciente, sans mémoire bornée, sans brouillard, sans directeur ni logistique (DECISIONS D25, QUESTIONS Q22-Q24). Les 5 personnalités et les guerres existent. La diplomatie attend 2 jours avant une déclaration de guerre, mais les raids n'ont pas de grâce (`maybeRaid`) ; la design prévoit une protection de début, à trancher en IA v1.
-- **Impact** : le joueur est espionné parfaitement, les IA connaissent sa flotte et ses ressources ; les retournements diplomatiques reposent sur des seuils, pas sur une mémoire longue. La phase 4 du DEV-PLAN n'est pas complète.
-- **Cible** : sprint « IA v1 », après le sprint UI, avant la 3D et le LLM. Contrats : perception filtrée, mémoire bornée (5 événements, rancunes, traités), directeur anti-stagnation, logistique inter-planétaire, élimination.
-- **Preuve à produire** : 10 empires, 1 an, aucun empire ne voit l'état complet ; un empire éliminé ne reçoit plus d'ordres ; la simulation reste sous le budget de perf.
+- **État** : **fait pour l'IA** au Sprint 2. Perception estimée (intel bornée à 12 planètes, mémoire à 5), raids non omniscients, protection de début 7 jours, directeur déterministe, alliances, logistique inter-planétaire. Le mode `--ai-perception full` reste un debug A/B.
+- **Reste ouvert** : brouillard **joueur** (B15), espionnage joueur (B3), paix/alliance joueur (B4), élimination (B9).
+- **Preuve** : 213 tests, `verify:long` 18/18, `verify:decade` PASS graines 7/42, A/B `estimated` 176 combats vs `full` 270 sur 365 j. Détail `docs/RAPPORT-SPRINT-2.md`.
 
 ### B2 — Équilibrage long terme et stagnation
 
-- **État (après C3, 10 ans graine 7)** : 1 814 combats, dernier combat au jour 855, 22 colonies, 27/32 planètes en déficit énergétique final, 9 capitales à 163/163 champs, `overflowLost` ~18,9 milliards d'unités, 810 guerres. C3 autorise le terraformeur en déficit, mais **les prérequis manquent** : les capitales bloquées ont Nanites 0 et Énergie 4 à 8 (< 12) ; la recherche est en pause dans la branche déficit et la Nanite exige un champ libre, donc le terraformeur reste inconstructible. Le 10e empire (Cercle de Taygeta, 169 k vaisseaux, 0 déficit) ne lance toujours aucune flotte : passivité distincte.
-- **Cause connue** : C3 lève le blocage de scoring mais pas la boucle prérequis (nanite ↔ champ libre ↔ terraformeur) ; la passivité du dominant est une seconde cause. Aucun seuil d'équilibrage n'a été touché en C3.
-- **Impact** : une campagne de plusieurs mois peut devenir statique après 2 à 3 ans de jeu.
-- **Cible** : sprint « IA v1 + long game », avant la 3D. Contrats : construire nanite/énergie avant saturation des champs (planification), terraformeur dans la stratégie, plafonds de stockage, cibles de raid quand les ressources saturent, courbes de guerre sur 10 ans, métriques par année, traitement de la passivité du dominant.
-- **Preuve** : 10 ans simulés, combats après l'année 3, colonies après l'année 1, aucun empire figé.
+- **État** : **fait pour la stagnation structurelle** au Sprint 2. Cause racine trouvée : `runOps` gelait tout l'empire dès une planète en déficit ; les plans n'atteignaient jamais Ordinateur 10 / Énergie 12. Correction : traitement par planète, plan `fields`, réserve de 3 champs, chaîne Robotique 10 → Ordinateur 10 → Énergie 12 → Nanite → Terraformeur, fusion, fallback de recherche.
+- **Preuve** : 10 ans graines 7/42 : 2 034 / 1 056 combats, combats après l'année 3, 0 déficit final, 0 capitale bloquée sans Nanite, `overflowLost` −78,9 % / −82,8 %. Le dominant passif reste un point d'équilibrage à surveiller, non bloquant.
+- **Cible restante** : équilibrage fin (rythme des guerres, valeur des personnalités) après le serveur.
 
 ### B3 — Rapport d'espionnage
 
@@ -72,6 +69,8 @@
 
 ### B9 — Élimination et condition de défaite
 
+- **Sprint 2** : toujours ouvert, volontairement. Aucune capture (D13), aucune fausse élimination. Décision D44 ; il faut une règle de propriété/reddition avant tout écran de fin.
+
 - **État** : `alive` n'est jamais mis à faux ; aucune capture de planète (D13) ; aucun écran de fin.
 - **Impact** : un empire à zéro flotte continue ; le joueur ne peut pas perdre, ce qui affaiblit la tension.
 - **Cible** : sprint IA v1. Contrat : condition de défaite explicite (plus de planète, ou reddition), écran de fin, relance.
@@ -84,6 +83,8 @@
 - **Cible** : quand un remote existe. D'ici là, `pnpm verify` est la porte locale ; ne pas créer un faux workflow qui ne tournera jamais.
 
 ### B11 — Migration de sauvegarde
+
+- **Sprint 2** : migration v2 → v3 faite (`migrateWorld`), enveloppe UI v2 acceptée et migrée, v1/99 refusées. La migration publique (v1 → v2) reste hors périmètre.
 
 - **État** : `saveVersion = 1` (le sprint 1 passe à 2), `catalogVersion = ruleset-1` ; aucun migrateur.
 - **Impact** : une sauvegarde de plusieurs mois cassera à la première évolution incompatible.
@@ -114,3 +115,9 @@
 - Un item fermé passe en « fait » avec la preuve (test, commande, hash) et la date.
 - Un item qui change de périmètre est réécrit, pas supprimé.
 - Aucun item ne se règle « au passage » dans un sprint qui ne le cite pas dans son prompt.
+
+### B15 — Brouillard joueur
+
+- **État** : le joueur voit encore toute la galaxie. Le Sprint 2 n'a filtré que la perception des IA ; c'est explicite dans `LONG-GAME.md` et `QUESTIONS.md`.
+- **Cible** : sprint UI/diplomatie, après le serveur. Contrat : rapports d'observation datés, vision partielle, espionnage joueur (B3), pas de révélation des défenses sans sonde. Ne pas réutiliser l'intel des IA comme brouillard joueur sans test.
+- **Preuve à produire** : une planète non observée n'affiche ni flotte ni défenses ; une sonde met à jour un rapport daté.

@@ -245,4 +245,63 @@ Si `navigator.locks` existe, un verrou exclusif `heritage-stellaire-ecriture` es
 
 ### D35 — Périmètre UI : ce qui n'est pas affiché
 
-Pas de cadeau, série, ordres, décret, secteur, objets, reliques, blueprints, titres, nids pirates. Pas de lune, expédition, recyclage, stationnement, rappel, capture, élimination, paix joueur, espionnage avec rapport. Ces fonctions sont dans `BACKLOG.md` (B3, B4, B5, B8, B9, B13) ; aucun bouton mort n'est rendu. La galaxie est en vision complète (brouillard phase 4), le combat est agrégé (pas de tir par tir, B6) et le rapport de retour est calculé depuis le journal (pas de rejeu 3D).
+Pas de cadeau, série, ordres, décret, secteur, objets, reliques, blueprints, titres, nids pirates. Pas de lune, expédition, recyclage, stationnement, rappel, capture, élimination, paix joueur, espionnage avec rapport. Ces fonctions sont dans `BACKLOG.md` (B3, B4, B5, B8, B9, B13) ; aucun bouton mort n'est rendu. La galaxie est en vision joueur complète ; les IA estiment leurs rivaux (D37), le brouillard joueur reste B15, le combat est agrégé (pas de tir par tir, B6) et le rapport de retour est calculé depuis le journal (pas de rejeu 3D).
+
+
+### D36 — Schéma v3 et migration v2 → v3
+
+`World.saveVersion` passe à 3. Le monde gagne `ai.perception` (`estimated` par défaut, `full` en debug), `ai.director`, `director` (dernier run, dernier incident, compteur), et chaque empire gagne `intel`, `memory`, `plan`, `foundedAt`, `lastFleetAt`, `lastCombatAt`, `lastColonyAt`, `lastTransportAt`. Chaque relation gagne `lastBetrayalAt`. Tous ces champs sont hashés et sérialisés.
+
+La migration `migrateWorld` est pure, sans I/O, dans `packages/sim/src/migrate.ts`. Une v2 reçoit les valeurs par défaut : intel vide, mémoire vide, plan nul, `foundedAt = 0`, timestamps nuls, `lastBetrayalAt = null`. Les planètes, files, flottes, recherches, relations et le journal sont conservés ; la mémoire IA commence vide parce qu'elle n'existait pas. Une v2 migrée passe en perception `estimated` : changement de comportement voulu, documenté. Une version 1 ou 99 est refusée. L'enveloppe UI reste `schemaVersion: 1`.
+
+### D37 — Perception, intel et estimation
+
+Une IA lit toujours ses propres planètes et flottes, les coordonnées, le propriétaire, le nombre de planètes et `lastPower` public. Elle ne lit plus les défenses, vaisseaux ou ressources d'une planète étrangère dans une décision : `maybeRaid` utilise `estimatePlanetPower` et `estimateLoot`, et le mode `full` est réservé au debug A/B.
+
+L'intel d'une planète est enregistrée **uniquement sur arrivée de flotte** (attaque ou espionnage), avec `observedAt`. Une sonde d'espionnage doit accroître sa cible avant de l'observer : sans cet accrual, 90 accruals quotidiens et un saut unique ne lisaient pas les mêmes ressources et le hash divergeait. C'était un bug de déterminisme, pas un choix de game design.
+
+Bornes : 12 planètes par rival, éviction du plus ancien `observedAt` (égalité par `planetId`). Les ressources observées sont arrondies à 1 000 unités pour ne pas dépendre des fractions perdues au plafond entre deux découpages. Coefficients : intel < 2 j ×1,15 ; 2–7 j ×(1,15 + 0,05 × jours) ; plus vieux ×1,5 ; sans intel `power / max(1, planètes) × 1,2`. Butin estimé : `min(capacité × 1000, max(5 000, ressources × 0,5))` avec intel, sinon 25 % de la capacité. Ce sont des hypothèses de simulation (D19), pas des règles OGame.
+
+Protection de début : aucune attaque IA contre un empire dont `foundedAt` a moins de 7 jours, joueur compris. Portée de raid : `6 000 + 300 × computerTechnology`, plafond 12 000.
+
+### D38 — Mémoire bornée
+
+Chaque empire garde 5 souvenirs `{ at, kind, otherId, planetId, magnitude }`, sans texte libre. `betrayal` bloque la paix 30 jours et la ré-alliance 60 jours (la règle des 60 jours lit `Relation.lastBetrayalAt`, durable, pas la mémoire bornée). `raidLost` de moins de 14 jours écarte une cible si `powerRatio < 1,5`. `attackedBy` de moins de 7 jours augmente les représailles. La mémoire explique la rancune ; elle ne la remplace pas.
+
+### D39 — Plan économique, réserves de champs et énergie
+
+`runOps` ne retourne plus globalement sur un déficit : une planète en déficit ne gèle plus la recherche, la colonisation et les raids de tout l'empire. `runStrategy` tient un plan persistant (`fields`, `energy`, `economy`, `military`, `expand`) qui change au plus une fois par jour sauf urgence.
+
+Réserve : 3 champs libres tant que Nanite 0 (Robotique 10 + Nanite + Terraformeur), 1 champ après Nanite avant Terraformeur. La chaîne de prérequis et la centrale solaire sont toujours autorisées, même sous la réserve ; les autres bâtiments consommateurs de champs sont bloqués. Ordinateur 10 et Énergie 12 sont dans les plans de toutes les personnalités.
+
+Le réacteur à fusion est candidat et prioritaire si ratio < 1,1, Énergie ≥ 3 et deutérium suffisant ; sinon centrale solaire. Après les objectifs de personnalité, la recherche choisit une technologie répétable de plus bas niveau, cible `8 + floor(année / 2)` plafonnée à 20. Stockage à 80 %, pas 85 %.
+
+### D40 — Directeur anti-stagnation
+
+Événement `director` à J7 puis tous les 7 jours. Il détecte : aucun combat depuis 14 jours, au moins 3 empires sans flotte depuis 30 jours, ou une capitale pleine sans Nanite. Il crée au plus un incident par 14 jours entre les deux IA stagnantes les plus proches et non alliées (relation −25, rancune +20, journal `incident`), applique une coalition si le joueur dépasse 2× le deuxième, une mercy s'il est sous 0,5× la médiane. Il ne donne **jamais** de ressources, vaisseaux, bâtiments ou technologies, et ne choisit jamais l'empire joueur pour un incident. Le journal ne dit jamais « le directeur ».
+
+Mesure A/B décennale : delta 0 combat entre avec et sans directeur sur les années 4–10 de la graine 7. Le directeur est livré pour les retournements et les incidents, pas comme accélérateur d'action ; l'absence d'effet mesurable est documentée, pas maquillée.
+
+### D41 — Alliances (supersède D17 sur ce point)
+
+Une alliance se forme entre deux empires en `peace`/`neutral`, score ≥ 50 des deux côtés, `lastBetrayalAt` nul ou > 60 jours, distance ≤ 12 000, pas de guerre, et une seule alliance par empire. Le joueur ne peut pas être allié : la formation l'exclut (B4). Une IA alliée à une autre peut entrer en guerre contre le joueur si celui-ci attaque son allié.
+
+Effets : pas de raid ni de guerre entre alliés ; appel aux armes si un allié est attaqué (guerre si puissance ≥ 0,5× l'attaquant, sinon rupture) ; rupture si score < 0 ou rancune > 50, avec `lastBetrayalAt` et mémoire `betrayal`. Aucun partage de ressources, de vision ou de cibles. Les scores montent en `neutral`/`peace` sans rancune (+1, +2 si ennemi commun), plafond 100.
+
+### D42 — Logistique inter-planétaire
+
+Une seule flotte de transport interne par empire, cooldown 6 h par origine. Origine > 80 %, destination < 60 % ou capitale avec file < 80 % ; cargaison = `min(capacité × 0,8 × 1000, surplus au-dessus de 60 %)` en milli-unités, réserve 20 %. Si aucune destination n'existe, rien n'est envoyé. Aucun transfert entre empires, même alliés. `chooseUnit` peut construire jusqu'à 8 smallCargo si la logistique est bloquée.
+
+### D43 — Critères de la porte décennale
+
+`pnpm verify:decade` lance les graines 7 et 42 sur 3 650 jours et vérifie : ≥ 20 combats par an de l'année 4 à 10, aucune fenêtre de 180 jours sans combat après J365, chaque empire lance une flotte par an après l'année 1, aucune capitale `availableFields < 1 && nanite === 0` aux snapshots annuels, ≥ 5/10 empires avec Nanite ou Terraformeur à l'année 5 et 7/10 à l'année 10, déficits finaux < 20 % et 0 critique, `overflowLost` ≤ 50 % du baseline, aucune ressource négative, `aiDecisionErrors = 0`, ≤ 90 s par graine, une alliance durable (≥ 30 jours) dans une graine, ≥ 1 guerre et 1 paix par an en moyenne, et hash identique sur deux runs de la graine 7.
+
+Résultats : PASS sur les deux graines, 40 228 ms et 39 578 ms, gaspillage −78,9 % et −82,8 % vs baseline. Détail dans `docs/LONG-GAME.md`.
+
+### D44 — B9 (élimination) différé
+
+Aucune capture de planète (D13). Une « élimination » sans transfert de propriété créerait des planètes fantômes farmables ; ce sprint ne code pas une fausse élimination. B9 reste ouvert : il faut une règle de propriété ou de reddition, puis un écran de fin. Aucun `alive = false` sans design.
+
+### D45 — Flags debug `full` et `no-director`
+
+`--ai-perception estimated|full` (défaut `estimated`) et `--no-director` existent au CLI uniquement pour l'A/B et le diagnostic. `full` restaure la lecture omnisciente (y compris l'accrual des cibles) et ne doit jamais être exposé dans l'UI. `--no-director` désactive l'événement directeur. Les valeurs par défaut du jeu sont `estimated` et directeur actif. Aucun flag n'est ajouté à `SimConfig` pour l'UI : l'UI utilise les défauts.

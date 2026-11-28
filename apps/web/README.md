@@ -65,7 +65,7 @@ IndexedDB : base `heritage-stellaire`, magasin `saves`, clés `autosave` et `man
 {
   schemaVersion: 1,
   savedAtWallMs, gameEpochWallMs,
-  world,                    // world.saveVersion = 2
+  world,                    // world.saveVersion = 3
   humanEmpireId, lastSeenAtGameMs, selectedPlanetId,
   timeScale, commandLog
 }

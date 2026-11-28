@@ -4,7 +4,7 @@ Jeu de gestion spatiale solo inspiré d'OGame : simulation persistante lente, me
 
 Nom de travail. Projet local dans `C:\Bureau\Dev\ogame-solo`.
 
-État : **Sprint 1 livré** — moteur headless déterministe (10 empires IA, 365 jours, rattrapage hors ligne) et interface de gestion locale jouable (React/Vite, sauvegarde IndexedDB, exports/imports). Pas encore de serveur, de 3D ni de LLM (phases suivantes du DEV-PLAN).
+État : **Sprint 2 livré** — IA v1 (perception estimée, mémoire bornée, directeur, alliances, logistique) et long game prouvé sur 10 ans, interface de gestion locale conservée (React/Vite, sauvegarde IndexedDB, exports/imports). Pas encore de serveur, de 3D ni de LLM (phases suivantes du DEV-PLAN).
 
 ## Démarrage
 
@@ -19,10 +19,13 @@ pnpm lint
 pnpm verify         # porte locale : typecheck + lint + tests
 pnpm bench          # 3 mesures 365 j + médiane, échec si > 6 s ou hash instable
 pnpm verify:long    # rattrapage 18/18 (3 graines × 6/10 empires × 3 découpages)
+pnpm verify:decade  # graines 7 et 42 sur 10 ans, porte B, ~40 s par graine
 pnpm test:e2e       # Playwright : nouvelle partie, flotte/rapport, axe
 pnpm build          # typecheck + build Vite dans apps/web/dist
 pnpm sim --seed 42 --days 365 --empires 10 --out out/run-42.json
 pnpm sim --player 0 --seed 42 --days 30 --empires 10   # empire joueur sans IA
+pnpm sim --ai-perception full --seed 42 --days 365 --empires 10  # A/B debug, jamais UI
+pnpm sim --no-director --seed 7 --days 365 --empires 10           # A/B directeur
 ```
 
 Le CLI affiche un rapport lisible et écrit un JSON complet (état final, séries journalières, guerres, colonies, journal, métriques). L'interface se crée une partie (graine + empire), construit, recherche, produit des vaisseaux/défenses, envoie des flottes, lit les rapports et rattrape le temps hors ligne. Elle ne dépend d'aucun serveur.
@@ -79,10 +82,11 @@ npx tsx scripts/verify-catchup.ts   # 18/18 depuis le dépôt
 
 - Sauvegarde **locale uniquement** (IndexedDB) ; vider les données du site la supprime. Export/import JSON disponible. Pas de serveur, pas de synchronisation.
 - Pas de 3D, pas de LLM, pas de rétention (cadeau, série, ordres). Le backlog détaille les sprints cibles.
-- IA encore **omnisciente** : pas de brouillard, pas de rapport d'espionnage (B1/B3). Combat **agrégé**, pas de tir par tir (B6).
+- IA **estimée** : les rivales lisent le public et leurs observations, pas les défenses/ressources exactes ; `full` est un mode debug. Pas de rapport d'espionnage joueur (B3), combat **agrégé** (B6).
+- Sauvegarde **v3** : les v2 sont migrées ; mémoire et intel commencent vides.
 - Joueur : pas de rappel de flotte, de stationnement, de recyclage, d'expédition, de lune, de paix joueur ni de capture (B4/B5/B9).
-- La galaxie est en vision complète (brouillard phase 4) ; les 250 systèmes sont listés, mais seules les positions habitées et libres proches sont détaillées.
-- Équilibrage long terme non traité : à 10 ans, les combats s'arrêtent vers J855 (cause documentée B2) malgré les colonies et la croissance.
+- La galaxie est en **vision joueur complète** ; les IA estiment leurs rivaux, le brouillard joueur reste B15. Les 250 systèmes sont listés, seules les positions habitées et libres proches sont détaillées.
+- Long game : combats après l'année 3, 0 déficit final, 0 capitale bloquée sans Nanite sur les graines 7 et 42 (`docs/LONG-GAME.md`). Le directeur n'a pas d'effet mesurable sur le rythme des combats (delta 0).
 
 ## Conception
 

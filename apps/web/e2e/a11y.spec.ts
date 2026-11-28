@@ -8,9 +8,10 @@ const ROUTES = [
   ['fleet', 'Flotte'],
   ['reports', 'Rapports'],
   ['settings', 'Réglages'],
+  ['galaxy', 'Galaxie'],
 ] as const;
 
-test('accessibilité : aucune violation critical/serious sur 5 écrans', async ({ page }) => {
+test('accessibilité : aucune violation critical/serious sur 6 écrans', async ({ page }) => {
   await newGame(page);
   await grantResourcesAndInfrastructure(page);
   for (const [route, heading] of ROUTES) {

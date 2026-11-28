@@ -45,6 +45,8 @@ function eventForPlayer(event: QueuedEvent, world: World, playerId: number): boo
     case 'aiStrategy':
     case 'aiDiplomacy':
       return false;
+    case 'director':
+      return false; // événement monde, pas un événement de planète du joueur
     case 'buildingDone':
     case 'shipyardDone': {
       const planet = world.planets.find((item) => item.id === event.planetId);

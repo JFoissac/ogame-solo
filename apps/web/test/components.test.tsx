@@ -6,6 +6,8 @@ import { MemorySaveStore } from '../src/session/save.ts';
 import { BuildCard, UnitCard } from '../src/components/ui.tsx';
 import { ResourceBar } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
+import { Resources } from '../src/screens/Resources.tsx';
+import { Reports } from '../src/screens/Reports.tsx';
 import type { BuildOption, UnitOption } from '../src/session/types.ts';
 
 const WALL = 1_700_000_000_000;
@@ -84,6 +86,41 @@ describe('barre de ressources', () => {
     expect(screen.getByText('+149/h')).toBeInTheDocument();
     expect(screen.getByText('79/63')).toBeInTheDocument();
     expect(screen.getByText('prod/cons')).toBeInTheDocument();
+  });
+});
+
+describe('avertissements et filtres', () => {
+  it('avertit quand les champs sont presque saturés sans Nanite', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.fields = 63;
+    planet.buildings.metalMine = 50;
+    planet.buildings.solarPlant = 8;
+    planet.buildings.naniteFactory = 0;
+    await session.command({ type: 'selectPlanet', planetId: planet.id });
+    render(
+      <SessionContext.Provider value={session}>
+        <Resources />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(/Nanite avant la saturation/);
+  });
+
+  it('expose les filtres Incident et Alliance dans Rapports', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Reports />
+      </SessionContext.Provider>,
+    );
+    const journal = screen.getByRole('tab', { name: 'Journal' });
+    fireEvent.click(journal);
+    expect(screen.getByRole('option', { name: 'Incident' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Alliance' })).toBeInTheDocument();
   });
 });
 
