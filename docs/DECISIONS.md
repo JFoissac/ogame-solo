@@ -278,9 +278,9 @@ Le réacteur à fusion est candidat et prioritaire si ratio < 1,1, Énergie ≥ 
 
 ### D40 — Directeur anti-stagnation
 
-Événement `director` à J7 puis tous les 7 jours. Il détecte : aucun combat depuis 14 jours, au moins 3 empires sans flotte depuis 30 jours, ou une capitale pleine sans Nanite. Il crée au plus un incident par 14 jours entre les deux IA stagnantes les plus proches et non alliées (relation −25, rancune +20, journal `incident`), applique une coalition si le joueur dépasse 2× le deuxième, une mercy s'il est sous 0,5× la médiane. Il ne donne **jamais** de ressources, vaisseaux, bâtiments ou technologies, et ne choisit jamais l'empire joueur pour un incident. Le journal ne dit jamais « le directeur ».
+Événement `director` à J7 puis tous les 7 jours. Il détecte : aucun combat depuis 14 jours, au moins 3 empires sans flotte depuis 30 jours, ou une capitale pleine sans Nanite. Il crée au plus un incident par 14 jours entre les deux IA stagnantes les plus proches et non alliées (relation −25, rancune fixée à 60 des deux côtés, journal `incident`), applique une coalition si le joueur dépasse 2× le deuxième, une mercy s'il est sous 0,5× la médiane. Il ne donne **jamais** de ressources, vaisseaux, bâtiments ou technologies, et ne choisit jamais l'empire joueur pour un incident. Le journal ne dit jamais « le directeur ».
 
-Mesure A/B décennale : delta 0 combat entre avec et sans directeur sur les années 4–10 de la graine 7. Le directeur est livré pour les retournements et les incidents, pas comme accélérateur d'action ; l'absence d'effet mesurable est documentée, pas maquillée.
+Mesure A/B décennale : graine 7 delta −276 combats, graine 42 delta +160 sur les années 4–10. Le directeur n'est pas un accélérateur fiable ; il est conservé parce qu'un incident peut produire une guerre réelle dans les 30 jours (test synthétique), pas pour un effet moyen positif. Voir D47 et le rapport de correction.
 
 ### D41 — Alliances (supersède D17 sur ce point)
 
@@ -305,3 +305,22 @@ Aucune capture de planète (D13). Une « élimination » sans transfert de propr
 ### D45 — Flags debug `full` et `no-director`
 
 `--ai-perception estimated|full` (défaut `estimated`) et `--no-director` existent au CLI uniquement pour l'A/B et le diagnostic. `full` restaure la lecture omnisciente (y compris l'accrual des cibles) et ne doit jamais être exposé dans l'UI. `--no-director` désactive l'événement directeur. Les valeurs par défaut du jeu sont `estimated` et directeur actif. Aucun flag n'est ajouté à `SimConfig` pour l'UI : l'UI utilise les défauts.
+
+
+### D46 — Disposition des capitales dans 1..64 (correction F1)
+
+Les dix capitales sont placées aux systèmes `1 + 7 × i`, soit 1, 8, 15, …, 64. Cette disposition remplace `1 + ((i × 23 + bruit) % (galaxie − 10))`, qui éparpillait cinq capitales au-delà de 12 000 de la capitale joueuse. Aucune formule de `distance()` ni aucune portée D37/D41 n'est modifiée.
+
+Pourquoi 7 et non 10 : à Ordinateur 10, la portée réelle est `6 000 + 300 × 10 = 9 000`, pas 12 000. Un espacement de 10 donnait 11 250 pour la paire extrême et laissait cinq rivaux inatteignables au niveau 10. Avec 7, la paire la plus éloignée vaut 8 685, toutes les paires sont ≤ 9 000, et chaque capitale atteint quatre rivales à Ordinateur 0 (6 000). Les systèmes 65 à 250 restent libres pour l'expansion.
+
+Cette disposition ne s'applique qu'aux nouvelles parties. Les sauvegardes v3 existantes conservent leurs coordonnées sérialisées et se chargent sans migration ; aucun bump de `saveVersion` n'est nécessaire. Tests `galaxy.test.ts` sur les graines 1, 7, 42 et 123 (45 paires, portées 6 000 et 9 000). Le monde reste vivant : 166 combats sur 365 jours, 2 570 / 2 414 combats décennaux.
+
+### D47 — Incident du directeur : rancune au seuil de guerre (correction F3)
+
+Un incident du directeur fixe désormais `grudge = 60` des deux côtés (au lieu de `+20`), en plus de `score −25`. La déclaration de guerre reste celle de `runDiplomacy` : le directeur ne crée jamais une guerre de journal, n'offre ni ressource, ni vaisseau, ni bâtiment, ni technologie. Un test synthétique prouve qu'un incident dans un monde stagnant peut produire une guerre réelle dans les 30 jours.
+
+L'A/B décennal reste mitigé : années 4–10, graine 7 = 1 908 combats avec directeur contre 2 184 sans (delta −276), graine 42 = 1 813 contre 1 653 (delta +160). Le directeur n'est donc pas un accélérateur fiable de combats ; il est conservé parce que l'escalade d'incident est réelle et testée, pas parce qu'il aurait un effet positif moyen. Cette limite est dans le rapport de correction.
+
+### D48 — Retouches UI ciblées (corrections F5-F10)
+
+Le ticker place la date dans un élément non rétrécissable et les entrées dans un viewport `overflow: hidden` séparé ; la date et les entrées ne peuvent plus se recouvrir, à 1440 px comme à 390 px. Le libellé est francisé (« Fil d’actualité »). Les cartes de bâtiment et de recherche exposent un nom accessible contextualisé (`Améliorer Mine de métal, niveau 4`, `Rechercher Technologie Énergie`) sans changer le libellé visible. Les compteurs de rapports sont libellés (`N / 2 000 combats`, `N / 30 000 entrées de journal`), la production de base des mines est affichée, un temps de recherche n'est plus affiché quand le laboratoire manque, la réduction énergétique est expliquée, et les raccourcis de navigation portent `title`/`aria-label` et un style de touche, pas de badge.

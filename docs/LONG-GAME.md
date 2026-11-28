@@ -6,35 +6,35 @@ Ce document ne raconte pas le sprint : il donne les commandes, les chiffres et l
 
 ```bash
 pnpm install
-pnpm verify                 # typecheck + lint + 213 tests
+pnpm verify                 # typecheck + lint + 225 tests
 pnpm bench                  # 365 jours, 3 mesures, médiane
 pnpm sim --seed 42 --days 365 --empires 10 --out out/final-365.json
 pnpm verify:decade          # graines 7 et 42, 3 650 jours, critères de la porte B
-pnpm test:e2e               # 3 specs Playwright + axe
+pnpm test:e2e               # 5 tests Playwright + axe
 ```
 
-`verify:decade` n'est pas dans `pnpm test` : une décennie prend ~40 s par graine. Il écrit `out/decade-7.json` et `out/decade-42.json`, puis échoue avec un code non nul si un critère casse.
+`verify:decade` n'est pas dans `pnpm test` : une décennie prend ~55 s par graine. Il écrit `out/decade-7.json` et `out/decade-42.json`, puis échoue avec un code non nul si un critère casse.
 
 ## 2. Résultats de la porte B
 
 | Critère | Graine 7 | Graine 42 |
 |---|---:|---:|
-| Durée | 40 228 ms | 39 578 ms |
-| Hash | `96452686c2ab6daa` | `e253cd10b5cc381c` |
-| Combats totaux | 2 034 | 1 056 |
-| Combats années 4–10 | 203 / 201 / 201 / 197 / 204 / 194 / 193 | 113 / 112 / 94 / 56 / 56 / 58 / 56 |
+| Durée | 54 726 ms | 54 816 ms |
+| Hash | `3e4e9c14dc73eb18` | `66f7c9224afb6106` |
+| Combats totaux | 2 570 | 2 414 |
+| Combats années 4–10 | 260 / 260 / 257 / 294 / 290 / 275 / 272 | 259 / 259 / 260 / 259 / 258 / 260 / 258 |
 | Planètes finales | 32 | 32 |
 | Déficits énergétiques finaux | 0 | 0 |
 | Déficits critiques | 0 | 0 |
 | Erreurs de décision IA | 0 | 0 |
 | Alliances durables (≥ 30 j) | oui (la plus longue : J10 → J3650) | oui (la plus longue : J10 → J3650) |
-| `overflowLost` (unités) | 3 999 893 173 | 3 937 863 227 |
+| `overflowLost` (unités) | 3 511 517 120 | 4 717 629 411 |
 | Baseline Sprint 1 (unités) | 18 943 996 271 | 22 846 180 417 |
-| Réduction du gaspillage | −78,9 % | −82,8 % |
+| Réduction du gaspillage | −81,5 % | −79,3 % |
 
 Aucune fenêtre de 180 jours sans combat après J365, au moins 20 combats par an de l'année 4 à 10, chaque empire lance une flotte au moins une fois par an, et aucune capitale ne se retrouve `availableFields < 1 && naniteFactory === 0` aux snapshots annuels. Le script vérifie aussi le déterminisme : deux runs de la graine 7 donnent le même hash.
 
-La porte A/B du directeur donne **delta 0** entre avec et sans directeur sur les années 4–10 de la graine 7 (1 393 combats dans les deux cas). Le directeur est donc livré et testé (incidents, coalition, non-triche), mais son effet sur les combats n'est pas mesurable à cette échelle. Ce n'est pas une prétention d'efficacité : c'est un résultat nul documenté.
+La porte A/B du directeur donne, sur les années 4–10, **graine 7 : 1 908 avec / 2 184 sans (delta −276)** et **graine 42 : 1 813 avec / 1 653 sans (delta +160)**. Le directeur n'est donc pas un accélérateur fiable ; il est conservé parce qu'un incident peut produire une guerre réelle dans les 30 jours (test synthétique), pas pour un effet moyen positif. Le détail est dans `RAPPORT-CORRECTION-2.md`.
 
 ## 3. Perception estimée vs omnisciente
 
@@ -42,8 +42,8 @@ A/B sur 365 jours, graine 42 :
 
 | Mode | Combats | Guerres | Colonies |
 |---|---:|---:|---:|
-| `estimated` (défaut) | 176 | 37 | 22 |
-| `full` (debug) | 270 | 56 | 22 |
+| `estimated` (défaut) | 166 | 55 | 22 |
+| `full` (debug) | 230 | 60 | 22 |
 
 Les deux histoires sont différentes, et le mode estimé conserve des guerres et des raids. `full` n'est jamais exposé dans l'UI ; il sert uniquement à vérifier qu'on n'a pas supprimé la mécanique en croyant l'estimer.
 
@@ -64,14 +64,14 @@ Les deux histoires sont différentes, et le mode estimé conserve des guerres et
 
 | Run | Temps | Hash |
 |---|---:|---|
-| `pnpm bench` (médiane 365 j) | 3 002 ms | `7ccf0b8ae7060a56` |
-| 30 jours (commande complète) | 1 625 ms | `2738af0e532e3682` |
-| 90 jours (commande complète) | 1 894 ms | `897ec9eae36e21c6` |
-| 365 jours | 5,1 s | `7ccf0b8ae7060a56` |
-| 10 ans graine 7 | 40 228 ms | `96452686c2ab6daa` |
-| 10 ans graine 42 | 39 578 ms | `e253cd10b5cc381c` |
+| `pnpm bench` (médiane 365 j) | 3 812 ms | `858e6eedfc40d4e1` |
+| 30 jours (commande complète) | 1 625 ms | `c3a8e0036cfe44ff` |
+| 90 jours (commande complète) | 1 894 ms | `baaa1b3ba1555b1f` |
+| 365 jours | 4,0 s | `858e6eedfc40d4e1` |
+| 10 ans graine 7 | 54 726 ms | `3e4e9c14dc73eb18` |
+| 10 ans graine 42 | 54 816 ms | `66f7c9224afb6106` |
 
-La porte 365 j est à 3,0 s (cible ≤ 5 s, plafond 6 s) et la porte 10 ans à ~40 s (plafond 90 s). Les snapshots quotidiens sont conservés : ils ne sont pas supprimés pour faire passer la mesure.
+La porte 365 j est à 3,8 s (cible ≤ 5 s, plafond 6 s) et la porte 10 ans à ~55 s (plafond 90 s). Les snapshots quotidiens sont conservés : ils ne sont pas supprimés pour faire passer la mesure.
 
 ## 6. Sauvegarde
 
@@ -82,7 +82,7 @@ Le schéma passe à `saveVersion: 3`. Une sauvegarde v2 est migrée par `migrate
 - Le brouillard **joueur** n'existe pas : le joueur voit toute la galaxie. Ce sprint ne traite que la perception des IA. B15 reste ouvert.
 - Aucune élimination, aucune capture : un empire à zéro flotte survit (B9, D13). Aucun écran de fin n'est affiché.
 - Pas d'espionnage avec rapport joueur (B3), pas de paix joueur (B4), pas de rappel/stationnement/recyclage/expédition/lune (B5), pas de journal tir par tir (B6).
-- Le directeur n'a pas d'effet mesurable sur les combats dans cette configuration ; il est livré pour les retournements diplomatiques et les incidents, pas comme accélérateur d'action.
+- Le directeur n'a pas d'effet positif stable sur les combats : A/B années 4–10, graine 7 delta −276, graine 42 delta +160. Il est conservé pour l'escalade d'incident testée (guerre dans les 30 jours), pas comme accélérateur d'action.
 - Les coefficients d'estimation (`×1,15`, `+0,05/jour`, `×1,5`, butin 50 %) sont des **hypothèses de simulation** (D19/D37), pas des règles OGame.
 - 32 planètes sur 10 ans : la colonisation plafonne à 32 dans cette configuration ; ce n'est pas une preuve que l'univers est entièrement exploité.
 

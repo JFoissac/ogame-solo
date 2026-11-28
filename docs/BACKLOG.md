@@ -121,3 +121,11 @@
 - **État** : le joueur voit encore toute la galaxie. Le Sprint 2 n'a filtré que la perception des IA ; c'est explicite dans `LONG-GAME.md` et `QUESTIONS.md`.
 - **Cible** : sprint UI/diplomatie, après le serveur. Contrat : rapports d'observation datés, vision partielle, espionnage joueur (B3), pas de révélation des défenses sans sonde. Ne pas réutiliser l'intel des IA comme brouillard joueur sans test.
 - **Preuve à produire** : une planète non observée n'affiche ni flotte ni défenses ; une sonde met à jour un rapport daté.
+
+## 4. Correction ciblée du Sprint 2
+
+- **F1 — portées/carte** : fait. Capitales en systèmes 1..64 espacées de 7, 0 paire > 12 000, 4 rivaux atteignables à Ordinateur 0, 9 à Ordinateur 10. `galaxy.test.ts`, D46.
+- **F2 — appel aux armes** : infirmé, code déjà présent ; tests ajoutés (guerre, rupture, transport).
+- **F3 — directeur** : incident porté à `grudge = 60` et test d’escalade ; A/B non positif stable (graine 7 −276, graine 42 +160), documenté D47/Q34.
+- **F4 — logistique** : origine suivante essayée si la plus pleine n’a pas de cargo ; test rouge avant/vert après.
+- **F5-F10 — UI** : ticker clippé, noms accessibles, compteurs libellés, base de production, temps conditionnel, explication énergie, raccourcis discrets. D48, `RAPPORT-CORRECTION-2.md`.

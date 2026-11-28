@@ -2,7 +2,11 @@
 
 Ce fichier n'est pas un prompt à coller. C'est la méthode et les briefs qui serviront à rédiger, le moment venu, un prompt par phase.
 
-Le prompt du sprint 1 (interface de gestion, mode local) est écrit sur l'état réel du dépôt : [PROMPT-SPRINT-1.md](PROMPT-SPRINT-1.md). Le prompt du sprint 2 (IA v1 et long game, phase 4) est écrit sur l'état réel du dépôt : [PROMPT-SPRINT-2.md](PROMPT-SPRINT-2.md). **Phase 4 franchie** : `docs/RAPPORT-SPRINT-2.md` et `docs/LONG-GAME.md` font foi ; le prochain prompt est la phase 5 (serveur), à rédiger depuis ce rapport. Les briefs ci-dessous restent la référence pour les phases suivantes.
+Le prompt du sprint 1 (interface de gestion, mode local) est écrit sur l'état réel du dépôt : [PROMPT-SPRINT-1.md](PROMPT-SPRINT-1.md). Le prompt du sprint 2 (IA v1 et long game, phase 4) est écrit sur l'état réel du dépôt : [PROMPT-SPRINT-2.md](PROMPT-SPRINT-2.md). **Phase 4 franchie** : `docs/RAPPORT-SPRINT-2.md` et `docs/LONG-GAME.md` font foi.
+
+La revue du Sprint 2 a trouvé des défauts réels non couverts par les portes : portées de raid et de diplomatie trop courtes pour la carte (5 rivaux sur 9 inatteignables), appel aux armes documenté en D41 mais absent du code, directeur sans effet mesurable, logistique bloquée par une origine sans cargo, ticker qui se chevauche. Le prompt de correction est [PROMPT-CORRECTION-2.md](PROMPT-CORRECTION-2.md) ; il doit être exécuté avant le serveur.
+
+Le prompt de la phase 5 (serveur, persistance, `RemoteGameSession`) est [PROMPT-SPRINT-3.md](PROMPT-SPRINT-3.md). Il s'arrête au serveur local prouvé : aucun déploiement VPS, aucun accès à MediaHub. Le déploiement réel sera un sprint séparé, avec l'accord de Donwar et l'agent Sentinelle. Les briefs ci-dessous restent la référence pour les phases suivantes.
 
 ## 1. Règle de rédaction
 
