@@ -104,8 +104,12 @@ export function runDirector(world: World): void {
   if (relA === undefined || relB === undefined) return;
   relA.score = Math.max(-100, relA.score - 25);
   relB.score = Math.max(-100, relB.score - 25);
-  relA.grudge = Math.min(100, relA.grudge + 20);
-  relB.grudge = Math.min(100, relB.grudge + 20);
+  // Un incident doit pouvoir produire une escalade réelle : la rancune passe
+  // au seuil qui autorise la déclaration de guerre normale, sans créer de
+  // guerre de journal ni offrir de flottes. Sans ce seuil, l'incident restait
+  // décoratif (A/B décennal delta 0, finding F3).
+  relA.grudge = 60;
+  relB.grudge = 60;
   relA.lastChangeAt = now;
   relB.lastChangeAt = now;
   world.director.lastIncidentAt = now;

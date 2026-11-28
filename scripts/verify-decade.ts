@@ -183,14 +183,19 @@ if (performance.now() - replayStarted > 90_000) {
 
 // A/B directeur : le directeur doit produire plus de combats dans les années 4-10
 // sur au moins une graine, sinon l'effet nul est documenté (pas maquillé).
-const withoutDirector = runSeed(7, false);
-const withCombats = results[0]?.report.yearly
-  .filter((year) => year.year >= 4)
-  .reduce((total, year) => total + year.combats, 0) ?? 0;
-const withoutCombats = withoutDirector.report.yearly
-  .filter((year) => year.year >= 4)
-  .reduce((total, year) => total + year.combats, 0);
-const directorEffect = withCombats - withoutCombats;
+const combatsYears4To10 = (result: SeedResult): number =>
+  result.report.yearly
+    .filter((year) => year.year >= 4)
+    .reduce((total, year) => total + year.combats, 0);
+const without7 = runSeed(7, false);
+const without42 = runSeed(42, false);
+const first = results[0];
+const second = results[1];
+if (first === undefined || second === undefined) throw new Error('résultats décennaux absents');
+const directorEffects = {
+  7: combatsYears4To10(first) - combatsYears4To10(without7),
+  42: combatsYears4To10(second) - combatsYears4To10(without42),
+} as const;
 
 mkdirSync('out', { recursive: true });
 for (const result of results) {
@@ -205,7 +210,7 @@ for (const result of results) {
         alliances: result.alliances.filter((span) => span.endDay - span.startDay >= 30),
         totals: result.report.totals,
         signals: result.report.signals,
-        directorEffect,
+        directorEffect: directorEffects[result.seed as 7 | 42],
       },
       null,
       2,
@@ -222,7 +227,7 @@ process.stdout.write(
         `seed ${result.seed}: ${Math.round(result.ms)} ms, hash ${result.hash}, ` +
         `${result.report.totals.combats} combats, ${result.report.yearly.filter((y) => y.year >= 4).map((y) => y.combats).join('/')} combats années 4-10`,
     ),
-    `A/B directeur (seed 7, années 4-10): ${withCombats} avec, ${withoutCombats} sans, delta ${directorEffect}`,
+    `A/B directeur (années 4-10): seed 7 delta ${directorEffects[7]}, seed 42 delta ${directorEffects[42]}`,
     failures.length === 0 ? 'Décennie : PASS' : `Décennie : FAIL (${failures.length})`,
     ...failures.map((failure) => `  - ${failure}`),
     '',

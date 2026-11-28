@@ -929,61 +929,66 @@ export function maybeLogistics(world: World, cat: Catalog, empire: Empire): void
   }
   const planets = empirePlanets(world, empire.id);
   if (planets.length < 2) return;
-  const origin = [...planets].sort((a, b) => fillRatio(b, cat) - fillRatio(a, cat))[0];
-  if (origin === undefined || fillRatio(origin, cat) <= 0.8) return;
   const capital = capitalPlanet(world, empire.id);
-  let destination: Planet | undefined;
-  if (
-    capital.id !== origin.id &&
-    fillRatio(capital, cat) < 0.8 &&
-    (capital.buildingQueue.length > 0 || empire.researchOrder !== null)
-  ) {
-    destination = capital;
-  } else {
-    destination = [...planets]
-      .filter((planet) => planet.id !== origin.id && fillRatio(planet, cat) < 0.6)
-      .sort((a, b) => fillRatio(a, cat) - fillRatio(b, cat))[0];
-  }
-  if (destination === undefined) return;
+  const candidates = [...planets].sort((a, b) => fillRatio(b, cat) - fillRatio(a, cat));
+  for (const origin of candidates) {
+    if (fillRatio(origin, cat) <= 0.8) break;
+    const cargoShips: Partial<Record<ShipId, number>> = {};
+    if (origin.ships.largeCargo > 0) cargoShips.largeCargo = origin.ships.largeCargo;
+    if (origin.ships.smallCargo > 0) cargoShips.smallCargo = origin.ships.smallCargo;
+    const capacityMilli = cargoCapacity(cat, cargoShips) * 1000;
+    // La planète la plus pleine peut être une colonie sans transporteur :
+    // essayer l'origine suivante au lieu de bloquer toute la logistique.
+    if (capacityMilli < 1) continue;
+    let destination: Planet | undefined;
+    if (
+      capital.id !== origin.id &&
+      fillRatio(capital, cat) < 0.8 &&
+      (capital.buildingQueue.length > 0 || empire.researchOrder !== null)
+    ) {
+      destination = capital;
+    } else {
+      destination = [...planets]
+        .filter((planet) => planet.id !== origin.id && fillRatio(planet, cat) < 0.6)
+        .sort((a, b) => fillRatio(a, cat) - fillRatio(b, cat))[0];
+    }
+    if (destination === undefined) continue;
 
-  const cargoShips: Partial<Record<ShipId, number>> = {};
-  if (origin.ships.largeCargo > 0) cargoShips.largeCargo = origin.ships.largeCargo;
-  if (origin.ships.smallCargo > 0) cargoShips.smallCargo = origin.ships.smallCargo;
-  const capacityMilli = cargoCapacity(cat, cargoShips) * 1000;
-  if (capacityMilli < 1) return;
+    const caps = planetCapacity(cat, origin);
+    const surplus = {
+      metal: Math.max(0, origin.resources.metal - Math.floor(caps.metal * 0.6)),
+      crystal: Math.max(0, origin.resources.crystal - Math.floor(caps.crystal * 0.6)),
+      deuterium: Math.max(0, origin.resources.deuterium - Math.floor(caps.deuterium * 0.6)),
+    };
+    const total = surplus.metal + surplus.crystal + surplus.deuterium;
+    const maxCargo = Math.min(Math.floor(capacityMilli * 0.8), total);
+    if (maxCargo <= 0) continue;
+    const ratio = maxCargo / total;
+    const cargo = {
+      metal: Math.floor(surplus.metal * ratio),
+      crystal: Math.floor(surplus.crystal * ratio),
+      deuterium: Math.floor(surplus.deuterium * ratio),
+    };
+    const remaining = maxCargo - (cargo.metal + cargo.crystal + cargo.deuterium);
+    if (remaining > 0) cargo.metal += remaining;
 
-  const caps = planetCapacity(cat, origin);
-  const surplus = {
-    metal: Math.max(0, origin.resources.metal - Math.floor(caps.metal * 0.6)),
-    crystal: Math.max(0, origin.resources.crystal - Math.floor(caps.crystal * 0.6)),
-    deuterium: Math.max(0, origin.resources.deuterium - Math.floor(caps.deuterium * 0.6)),
-  };
-  const total = surplus.metal + surplus.crystal + surplus.deuterium;
-  const maxCargo = Math.min(Math.floor(capacityMilli * 0.8), total);
-  if (maxCargo <= 0) return;
-  const ratio = maxCargo / total;
-  const cargo = {
-    metal: Math.floor(surplus.metal * ratio),
-    crystal: Math.floor(surplus.crystal * ratio),
-    deuterium: Math.floor(surplus.deuterium * ratio),
-  };
-  const remaining = maxCargo - (cargo.metal + cargo.crystal + cargo.deuterium);
-  if (remaining > 0) cargo.metal += remaining;
-
-  try {
-    launchFleet(
-      world,
-      cat,
-      empire.id,
-      origin.id,
-      { planetId: destination.id, coord: destination.coord },
-      'transport',
-      cargoShips,
-      cargo,
-    );
-  } catch (error) {
-    world.stats.aiDecisionErrors += 1;
-    world.aiLastError = error instanceof Error ? error.message : String(error);
+    try {
+      launchFleet(
+        world,
+        cat,
+        empire.id,
+        origin.id,
+        { planetId: destination.id, coord: destination.coord },
+        'transport',
+        cargoShips,
+        cargo,
+      );
+      return;
+    } catch (error) {
+      world.stats.aiDecisionErrors += 1;
+      world.aiLastError = error instanceof Error ? error.message : String(error);
+      return;
+    }
   }
 }
 
