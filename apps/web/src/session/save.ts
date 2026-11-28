@@ -1,0 +1,158 @@
+import { catalog } from '@ogame/data';
+import type { SaveEnvelopeV1 } from './types.ts';
+
+export const DB_NAME = 'heritage-stellaire';
+export const STORE_NAME = 'saves';
+export const AUTOSAVE_KEY = 'autosave';
+export const MANUAL_KEY = 'manual';
+
+export interface SaveStore {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: SaveEnvelopeV1): Promise<void>;
+  clear(): Promise<void>;
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB indisponible'));
+  });
+}
+
+export class IndexedDbSaveStore implements SaveStore {
+  async get(key: string): Promise<unknown> {
+    const db = await openDatabase();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const request = tx.objectStore(STORE_NAME).get(key);
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error ?? new Error('Lecture IndexedDB échouée'));
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async set(key: string, value: SaveEnvelopeV1): Promise<void> {
+    const db = await openDatabase();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(value, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('Écriture IndexedDB échouée'));
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async clear(): Promise<void> {
+    const db = await openDatabase();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('Effacement IndexedDB échoué'));
+      });
+    } finally {
+      db.close();
+    }
+  }
+}
+
+export class MemorySaveStore implements SaveStore {
+  private readonly values = new Map<string, unknown>();
+
+  get(key: string): Promise<unknown> {
+    return Promise.resolve(this.values.get(key) ?? null);
+  }
+
+  set(key: string, value: SaveEnvelopeV1): Promise<void> {
+    const copy: unknown = JSON.parse(JSON.stringify(value));
+    this.values.set(key, copy);
+    return Promise.resolve();
+  }
+
+  clear(): Promise<void> {
+    this.values.clear();
+    return Promise.resolve();
+  }
+}
+
+export interface ValidationResult {
+  ok: boolean;
+  message?: string;
+  envelope?: SaveEnvelopeV1;
+}
+
+export function validateEnvelope(value: unknown): ValidationResult {
+  if (value === null || typeof value !== 'object') {
+    return { ok: false, message: 'Sauvegarde vide ou illisible.' };
+  }
+  const envelope = value as Partial<SaveEnvelopeV1>;
+  if (envelope.schemaVersion !== 1) {
+    return { ok: false, message: `Schéma de sauvegarde inconnu (${String(envelope.schemaVersion)}).` };
+  }
+  if (envelope.world === undefined || typeof envelope.world !== 'object') {
+    return { ok: false, message: 'Monde absent de la sauvegarde.' };
+  }
+  const world = envelope.world;
+  if (world.saveVersion !== 2) {
+    return { ok: false, message: `Version de monde incompatible (${String(world.saveVersion)}).` };
+  }
+  if (world.catalogVersion !== catalog.version) {
+    return {
+      ok: false,
+      message: `Catalogue incompatible (${String(world.catalogVersion)} ≠ ${catalog.version}).`,
+    };
+  }
+  if (!Number.isInteger(world.nowMs) || world.nowMs < 0) {
+    return { ok: false, message: 'Date de jeu invalide.' };
+  }
+  if (!Array.isArray(world.planets) || !Array.isArray(world.empires)) {
+    return { ok: false, message: 'Monde incomplet (planètes ou empires absents).' };
+  }
+  if (
+    typeof envelope.humanEmpireId !== 'number' ||
+    !Number.isInteger(envelope.humanEmpireId) ||
+    envelope.humanEmpireId < 0 ||
+    envelope.humanEmpireId >= world.empires.length
+  ) {
+    return { ok: false, message: 'Empire joueur hors bornes.' };
+  }
+  if (envelope.humanEmpireId !== world.humanEmpireId) {
+    return { ok: false, message: 'Empire joueur incohérent.' };
+  }
+  const selectedPlanet =
+    Number.isInteger(envelope.selectedPlanetId)
+      ? world.planets.find((planet) => planet.id === envelope.selectedPlanetId)
+      : undefined;
+  if (selectedPlanet === undefined || selectedPlanet.ownerId !== envelope.humanEmpireId) {
+    return { ok: false, message: 'Planète sélectionnée absente ou étrangère.' };
+  }
+  if (
+    typeof envelope.lastSeenAtGameMs !== 'number' ||
+    !Number.isInteger(envelope.lastSeenAtGameMs) ||
+    envelope.lastSeenAtGameMs < 0
+  ) {
+    return { ok: false, message: 'Dernière visite invalide.' };
+  }
+  if (envelope.timeScale !== 1 && envelope.timeScale !== 60 && envelope.timeScale !== 600 && envelope.timeScale !== 3600) {
+    return { ok: false, message: 'Échelle de temps invalide.' };
+  }
+  if (!Array.isArray(envelope.commandLog)) {
+    return { ok: false, message: 'Journal de commandes invalide.' };
+  }
+  if (!Number.isFinite(envelope.savedAtWallMs)) {
+    return { ok: false, message: 'Horodatage de sauvegarde invalide.' };
+  }
+  return { ok: true, envelope: envelope as SaveEnvelopeV1 };
+}

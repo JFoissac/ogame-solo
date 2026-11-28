@@ -1,0 +1,81 @@
+const NBSP = '\u202f';
+
+function group(value: number, digits = 0): string {
+  const fixed = value.toFixed(digits).replace('.', ',');
+  const [integerPart = '0', decimals] = fixed.split(',');
+  const chars = integerPart.split('');
+  let out = '';
+  for (let i = 0; i < chars.length; i += 1) {
+    if (i > 0 && (chars.length - i) % 3 === 0) out += NBSP;
+    out += chars[i];
+  }
+  return decimals === undefined ? out : `${out},${decimals}`;
+}
+
+function scaled(value: number, unit: string): string {
+  const abs = Math.abs(value);
+  const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : 1;
+  return `${group(value, digits)} ${unit}`;
+}
+
+/** Milli-unités → unités lisibles (k, M, Md). */
+export function formatResource(milli: number): string {
+  const units = milli / 1000;
+  const abs = Math.abs(units);
+  if (abs >= 1_000_000_000) return scaled(units / 1_000_000_000, 'Md');
+  if (abs >= 1_000_000) return scaled(units / 1_000_000, 'M');
+  if (abs >= 1_000) return scaled(units / 1_000, 'k');
+  return group(units);
+}
+
+export function formatExactResource(milli: number): string {
+  return group(Math.floor(milli / 1000));
+}
+
+export function formatRate(milliPerHour: number): string {
+  const sign = milliPerHour > 0 ? '+' : '';
+  return `${sign}${formatResource(milliPerHour)}/h`;
+}
+
+export function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '0 min';
+  const totalMinutes = Math.floor(ms / 60_000);
+  if (totalMinutes < 1) return '< 1 min';
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days} j ${hours} h`;
+  if (hours > 0) return `${hours} h ${minutes.toString().padStart(2, '0')}`;
+  return `${minutes} min`;
+}
+
+export function formatGameDate(nowMs: number): string {
+  const day = Math.floor(nowMs / 86_400_000);
+  const minutes = Math.floor((nowMs % 86_400_000) / 60_000);
+  const hh = Math.floor(minutes / 60)
+    .toString()
+    .padStart(2, '0');
+  const mm = (minutes % 60).toString().padStart(2, '0');
+  return `J${day} · ${hh}:${mm}`;
+}
+
+export function formatPercent(value: number): string {
+  return `${Math.round(value * 100)} %`;
+}
+
+export function formatWallDate(ms: number): string {
+  const date = new Date(ms);
+  return date.toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
+}

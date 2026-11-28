@@ -1,0 +1,337 @@
+import type { JSX } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { formatDuration, formatExactResource, formatResource } from '../format.ts';
+import type { BuildOption, TechOption, UnitOption } from '../session/types.ts';
+import { Icon } from './icons.tsx';
+
+export function Panel({
+  title,
+  subtitle,
+  action,
+  children,
+  className = '',
+}: {
+  title?: string;
+  subtitle?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}): JSX.Element {
+  return (
+    <section className={`panel ${className}`}>
+      {title === undefined ? null : (
+        <header className="panel__head">
+          <div>
+            <h2 className="panel__title">{title}</h2>
+            {subtitle === undefined ? null : <p className="panel__subtitle">{subtitle}</p>}
+          </div>
+          {action}
+        </header>
+      )}
+      <div className="panel__body">{children}</div>
+    </section>
+  );
+}
+
+export function Stat({
+  label,
+  value,
+  sub,
+  tone = 'default',
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: 'default' | 'good' | 'warn' | 'bad';
+}): JSX.Element {
+  return (
+    <div className={`stat stat--${tone}`}>
+      <span className="stat__label">{label}</span>
+      <span className="stat__value">{value}</span>
+      {sub === undefined ? null : <span className="stat__sub">{sub}</span>}
+    </div>
+  );
+}
+
+export function ProgressBar({
+  value,
+  tone = 'cyan',
+  label,
+}: {
+  value: number;
+  tone?: 'cyan' | 'amber' | 'red' | 'green';
+  label?: string;
+}): JSX.Element {
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+  return (
+    <div
+      className={`progress progress--${tone}`}
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped * 100)}
+      aria-label={label ?? 'progression'}
+    >
+      <div className="progress__fill" style={{ width: `${clamped * 100}%` }} />
+    </div>
+  );
+}
+
+export function CostLine({
+  cost,
+}: {
+  cost: { metal: number; crystal: number; deuterium: number };
+}): JSX.Element {
+  return (
+    <div className="cost">
+      <span title={`${formatExactResource(cost.metal)} métal`}>
+        <Icon name="metal" /> {formatResource(cost.metal)}
+      </span>
+      <span title={`${formatExactResource(cost.crystal)} cristal`}>
+        <Icon name="crystal" /> {formatResource(cost.crystal)}
+      </span>
+      <span title={`${formatExactResource(cost.deuterium)} deutérium`}>
+        <Icon name="deuterium" /> {formatResource(cost.deuterium)}
+      </span>
+    </div>
+  );
+}
+
+export function BuildCard({
+  option,
+  onBuild,
+  actionLabel = 'Améliorer',
+}: {
+  option: BuildOption;
+  onBuild: () => void;
+  actionLabel?: string;
+}): JSX.Element {
+  const blocked = option.blockers.length > 0;
+  return (
+    <article className="card">
+      <header className="card__head">
+        <h3>{option.name}</h3>
+        <span className="badge">→ Niv. {option.level}</span>
+      </header>
+      <p className="card__effect">{option.effect}</p>
+      <CostLine cost={option.cost} />
+      <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
+      {blocked ? <p className="card__blocked">{option.blockers.join(' · ')}</p> : null}
+      <button type="button" className="btn" onClick={onBuild} disabled={blocked}>
+        {actionLabel}
+      </button>
+    </article>
+  );
+}
+
+export function TechCard({
+  option,
+  onResearch,
+}: {
+  option: TechOption;
+  onResearch: () => void;
+}): JSX.Element {
+  const blocked = option.blockers.length > 0;
+  return (
+    <article className="card">
+      <header className="card__head">
+        <h3>{option.name}</h3>
+        <span className="badge">→ Niv. {option.level}</span>
+      </header>
+      <p className="card__effect">{option.effect}</p>
+      <CostLine cost={option.cost} />
+      <div className="card__meta">
+        Temps : {formatDuration(option.durationMs)} · Labo {option.laboratory}
+      </div>
+      {blocked ? <p className="card__blocked">{option.blockers.join(' · ')}</p> : null}
+      <button type="button" className="btn" onClick={onResearch} disabled={blocked}>
+        Rechercher
+      </button>
+    </article>
+  );
+}
+
+export function UnitCard({
+  option,
+  count,
+  onCount,
+  onBuild,
+  stats,
+}: {
+  option: UnitOption;
+  count: number;
+  onCount: (value: number) => void;
+  onBuild: () => void;
+  stats?: { structure: number; shield: number; attack: number; cargo: number; speed: number; fuel: number };
+}): JSX.Element {
+  const blocked = option.blockers.length > 0;
+  return (
+    <article className="card">
+      <header className="card__head">
+        <h3>{option.name}</h3>
+        <span className="badge">{option.kind === 'ship' ? 'Vaisseau' : 'Défense'}</span>
+      </header>
+      {stats === undefined ? null : (
+        <dl className="stats-grid">
+          <div>
+            <dt>Structure</dt>
+            <dd>{formatExactResource(stats.structure * 1000)}</dd>
+          </div>
+          <div>
+            <dt>Bouclier</dt>
+            <dd>{stats.shield}</dd>
+          </div>
+          <div>
+            <dt>Attaque</dt>
+            <dd>{stats.attack}</dd>
+          </div>
+          <div>
+            <dt>Soute</dt>
+            <dd>{formatExactResource(stats.cargo * 1000)}</dd>
+          </div>
+          <div>
+            <dt>Vitesse</dt>
+            <dd>{formatExactResource(stats.speed * 1000)}</dd>
+          </div>
+          <div>
+            <dt>Carburant</dt>
+            <dd>{stats.fuel}</dd>
+          </div>
+        </dl>
+      )}
+      <div className="qty">
+        <button type="button" className="btn btn--ghost" onClick={() => onCount(Math.max(1, count - 1))} aria-label="Diminuer">
+          −
+        </button>
+        <input
+          aria-label={`Quantité de ${option.name}`}
+          type="number"
+          min={1}
+          value={count}
+          onChange={(event) => onCount(Math.max(1, Math.floor(Number(event.target.value) || 1)))}
+        />
+        <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 1)} aria-label="Augmenter">
+          +
+        </button>
+      </div>
+      <CostLine cost={option.cost} />
+      <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
+      {blocked ? <p className="card__blocked">{option.blockers.join(' · ')}</p> : null}
+      <button type="button" className="btn" onClick={onBuild} disabled={blocked}>
+        Construire
+      </button>
+    </article>
+  );
+}
+
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }): JSX.Element {
+  return (
+    <div className="empty">
+      <h3>{title}</h3>
+      {children === undefined ? null : <p>{children}</p>}
+    </div>
+  );
+}
+
+export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }): JSX.Element {
+  return (
+    <div className="error-state" role="alert">
+      <h3>Erreur</h3>
+      <p>{message}</p>
+      {onRetry === undefined ? null : (
+        <button type="button" className="btn" onClick={onRetry}>
+          Réessayer
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Tabs<T extends string>({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: { id: T; label: string }[];
+  active: T;
+  onChange: (id: T) => void;
+}): JSX.Element {
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={tab.id === active}
+          className={`tab ${tab.id === active ? 'tab--active' : ''}`}
+          onClick={() => onChange(tab.id)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Modal({
+  open,
+  title,
+  children,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+}): JSX.Element | null {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, [open]);
+
+  if (!open) return null;
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <header className="modal__head">
+          <h2>{title}</h2>
+          <button
+            ref={closeRef}
+            type="button"
+            className="btn btn--ghost"
+            onClick={onClose}
+            aria-label="Fermer"
+          >
+            ✕
+          </button>
+        </header>
+        <div className="modal__body">{children}</div>
+      </div>
+    </div>
+  );
+}

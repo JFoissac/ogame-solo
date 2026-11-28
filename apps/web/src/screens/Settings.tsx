@@ -1,0 +1,271 @@
+import { useRef, useState, type JSX } from 'react';
+import { hashWorld } from '@ogame/sim';
+import { useGame } from '../gameContext.ts';
+import { useToast } from '../components/Toast.tsx';
+import { Modal, Panel, Stat } from '../components/ui.tsx';
+import type { Route } from '../components/Shell.tsx';
+import { formatBytes, formatGameDate } from '../format.ts';
+import { personalityLabel } from '../labels.ts';
+import { validateEnvelope } from '../session/save.ts';
+import type { SaveEnvelopeV1, TimeScale } from '../session/types.ts';
+
+const SCALES: TimeScale[] = [1, 60, 600, 3600];
+
+interface ImportSummary {
+  empire: string;
+  seed: number;
+  day: number;
+  catalogVersion: string;
+  bytes: number;
+}
+
+function summarizeEnvelope(envelope: SaveEnvelopeV1, bytes: number): ImportSummary {
+  const empire = envelope.world.empires[envelope.humanEmpireId];
+  return {
+    empire: empire?.name ?? '—',
+    seed: envelope.world.seed,
+    day: Math.floor(envelope.world.nowMs / 86_400_000),
+    catalogVersion: envelope.world.catalogVersion,
+    bytes,
+  };
+}
+
+function saveStatusLabel(status: string): string {
+  switch (status) {
+    case 'saved':
+      return 'sauvegardée';
+    case 'dirty':
+      return 'à sauvegarder';
+    case 'saving':
+      return 'sauvegarde…';
+    case 'error':
+      return 'erreur';
+    default:
+      return status;
+  }
+}
+
+export function Settings({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
+  const { view, session } = useGame();
+  const { notify } = useToast();
+  const [resetOpen, setResetOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importJson, setImportJson] = useState('');
+  const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(
+    () => localStorage.getItem('hs-reduced-motion') === '1',
+  );
+  const [compact, setCompact] = useState(() => localStorage.getItem('hs-compact') === '1');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const player = view.world.empires[view.playerEmpireId];
+
+  const exportSave = async (): Promise<void> => {
+    const json = await session.exportSave();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `heritage-stellaire-${view.world.seed}-j${Math.floor(view.world.nowMs / 86_400_000)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    notify('Sauvegarde exportée.', 'success');
+  };
+
+  const importFile = async (file: File): Promise<void> => {
+    const text = await file.text();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text) as unknown;
+    } catch {
+      notify('Fichier JSON illisible.', 'error');
+      return;
+    }
+    const validation = validateEnvelope(parsed);
+    if (!validation.ok || validation.envelope === undefined) {
+      notify(validation.message ?? 'Sauvegarde invalide.', 'error');
+      return;
+    }
+    setImportJson(text);
+    setImportSummary(summarizeEnvelope(validation.envelope, new Blob([text]).size));
+    setImportOpen(true);
+  };
+
+  const confirmImport = async (): Promise<void> => {
+    try {
+      await session.importSave(importJson);
+      setImportOpen(false);
+      setImportSummary(null);
+      setImportJson('');
+      notify('Sauvegarde importée.', 'success');
+      navigate('today');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'error');
+    }
+  };
+
+  const reset = async (): Promise<void> => {
+    await session.reset();
+    setResetOpen(false);
+    window.location.reload();
+  };
+
+  return (
+    <div>
+      <div className="screen-head">
+        <div>
+          <h1>Réglages</h1>
+          <p>Sauvegarde locale uniquement. Vider les données du site la supprime.</p>
+        </div>
+      </div>
+
+      <Panel title="Partie">
+        <div className="stats-row">
+          <Stat label="Graine" value={view.world.seed} />
+          <Stat label="Jour" value={Math.floor(view.world.nowMs / 86_400_000)} sub={formatGameDate(view.world.nowMs)} />
+          <Stat label="Empire" value={player?.name ?? '—'} sub={personalityLabel(player?.personality ?? '')} />
+          <Stat label="Sauvegarde" value={saveStatusLabel(view.saveStatus)} sub={view.saveError ?? undefined} tone={view.saveStatus === 'error' ? 'bad' : 'default'} />
+        </div>
+        <dl className="kv">
+          <dt>Hash du monde</dt>
+          <dd>{hashWorld(view.world)}</dd>
+          <dt>Version catalogue</dt>
+          <dd>{view.world.catalogVersion}</dd>
+          <dt>Version de sauvegarde</dt>
+          <dd>{view.world.saveVersion}</dd>
+          <dt>Taille de sauvegarde</dt>
+          <dd>{formatBytes(session.getSaveSizeBytes())}</dd>
+          <dt>Commandes journalisées</dt>
+          <dd>{session.getCommandLog().length}</dd>
+        </dl>
+      </Panel>
+
+      <Panel title="Sauvegarde">
+        <div className="chips">
+          <button type="button" className="btn btn--primary" onClick={() => void session.saveNow()}>
+            Sauvegarder maintenant
+          </button>
+          <button type="button" className="btn" onClick={() => void exportSave()}>
+            Exporter le JSON
+          </button>
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+            Importer un JSON
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          aria-label="Importer une sauvegarde JSON"
+          className="sr-only"
+          id="settings-import"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file !== undefined) void importFile(file);
+          }}
+        />
+        <p className="muted small" style={{ marginTop: 'var(--space-2)' }}>
+          La sauvegarde locale vit dans IndexedDB. Aucune donnée n’est envoyée sur le réseau.
+        </p>
+      </Panel>
+
+      <Panel title="Échelle de temps (debug)" subtitle="Hors ligne : toujours ×1. Le badge est visible quand ≠ ×1.">
+        <div className="chips">
+          {SCALES.map((scale) => (
+            <button
+              key={scale}
+              type="button"
+              className={`btn ${view.timeScale === scale ? 'btn--primary' : ''}`}
+              onClick={() => session.setTimeScale(scale)}
+            >
+              ×{scale}
+            </button>
+          ))}
+        </div>
+        <p className="muted small" style={{ marginTop: 'var(--space-2)' }}>
+          L’échelle accélère seulement l’onglet visible ; un onglet caché ou un rechargement
+          rattrape le temps réel ×1.
+        </p>
+      </Panel>
+
+      <Panel title="Affichage">
+        <div className="kv">
+          <label htmlFor="setting-reduced-motion">Réduire les animations</label>
+          <div>
+            <input
+              id="setting-reduced-motion"
+              type="checkbox"
+              checked={reducedMotion}
+              onChange={(event) => {
+                setReducedMotion(event.target.checked);
+                localStorage.setItem('hs-reduced-motion', event.target.checked ? '1' : '0');
+                document.documentElement.dataset.motion = event.target.checked ? 'reduced' : 'full';
+              }}
+            />
+          </div>
+        </div>
+        <div className="kv">
+          <label htmlFor="setting-compact">Densité compacte</label>
+          <div>
+            <input
+              id="setting-compact"
+              type="checkbox"
+              checked={compact}
+              onChange={(event) => {
+                setCompact(event.target.checked);
+                localStorage.setItem('hs-compact', event.target.checked ? '1' : '0');
+                document.documentElement.dataset.density = event.target.checked ? 'compact' : 'normal';
+              }}
+            />
+          </div>
+        </div>
+      </Panel>
+
+      <Panel title="Zone dangereuse" subtitle="Action irréversible, uniquement sur cette machine.">
+        <div className="chips">
+          <button type="button" className="btn btn--danger" onClick={() => setResetOpen(true)}>
+            Réinitialiser la partie
+          </button>
+        </div>
+      </Panel>
+
+      <Modal open={resetOpen} title="Réinitialiser la partie ?" onClose={() => setResetOpen(false)}>
+        <p>
+          La sauvegarde locale sera supprimée. Exportez d’abord si vous voulez la conserver. Cette
+          action est irréversible.
+        </p>
+        <div className="chips">
+          <button type="button" className="btn" onClick={() => void exportSave()}>
+            Exporter d’abord
+          </button>
+          <button type="button" className="btn btn--danger" onClick={() => void reset()}>
+            Réinitialiser
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={importOpen} title="Importer cette sauvegarde ?" onClose={() => setImportOpen(false)}>
+        <p>Le monde actuel sera remplacé. Le fichier a été validé avant remplacement.</p>
+        {importSummary === null ? null : (
+          <dl className="kv">
+            <dt>Empire</dt>
+            <dd>{importSummary.empire}</dd>
+            <dt>Graine · jour</dt>
+            <dd>{importSummary.seed} · J{importSummary.day}</dd>
+            <dt>Catalogue</dt>
+            <dd>{importSummary.catalogVersion}</dd>
+            <dt>Taille</dt>
+            <dd>{formatBytes(importSummary.bytes)}</dd>
+          </dl>
+        )}
+        <div className="chips">
+          <button type="button" className="btn" onClick={() => setImportOpen(false)}>
+            Annuler
+          </button>
+          <button type="button" className="btn btn--primary" onClick={() => void confirmImport()}>
+            Remplacer
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

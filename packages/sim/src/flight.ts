@@ -30,6 +30,57 @@ export interface FleetTarget {
   coord: { galaxy: number; system: number; position: number };
 }
 
+export interface FlightPreview {
+  distance: number;
+  slowestSpeed: number;
+  travelMs: number;
+  returnMs: number;
+  fuelMilli: number;
+  cargoCapacityMilli: number;
+}
+
+/**
+ * Aperçu pur d'un vol, utilisé par `launchFleet` et par l'UI. Aucune mutation.
+ */
+export function previewFlight(
+  cat: Catalog,
+  research: ResearchLevels,
+  origin: { galaxy: number; system: number; position: number },
+  target: { galaxy: number; system: number; position: number },
+  ships: Partial<Record<ShipId, number>>,
+  speedPercent = 100,
+): FlightPreview {
+  if (!Number.isInteger(speedPercent) || speedPercent < 10 || speedPercent > 100) {
+    throw new Error(`previewFlight: vitesse invalide ${speedPercent}`);
+  }
+  let count = 0;
+  for (const [id, value] of Object.entries(ships) as [ShipId, number][]) {
+    if (!Number.isInteger(value) || value < 0) {
+      throw new Error(`previewFlight: effectif invalide ${id}=${value}`);
+    }
+    count += value;
+  }
+  if (count === 0) throw new Error('previewFlight: flotte vide');
+  const slowest = fleetSlowestSpeed(cat, ships, research);
+  if (slowest <= 0) throw new Error('previewFlight: vitesse nulle');
+  const dist = distance(origin, target);
+  const shipList: { count: number; fuel: number; speed: number }[] = [];
+  for (const [id, value] of Object.entries(ships) as [ShipId, number][]) {
+    if (value <= 0) continue;
+    const stats = shipEffectiveStats(cat, id, research);
+    shipList.push({ count: value, fuel: stats.fuel, speed: stats.speed });
+  }
+  const travelMs = flightTimeMs(dist, slowest, speedPercent);
+  return {
+    distance: dist,
+    slowestSpeed: slowest,
+    travelMs,
+    returnMs: travelMs,
+    fuelMilli: fuelCostMilli(shipList, slowest, dist, speedPercent),
+    cargoCapacityMilli: cargoCapacity(cat, ships) * 1000,
+  };
+}
+
 export function findPlanetAt(world: World, coord: FleetTarget['coord']): Planet | undefined {
   return world.planets.find(
     (planet) =>
@@ -164,21 +215,15 @@ export function launchFleet(
 
   const slowest = fleetSlowestSpeed(cat, ships, empire.research);
   if (slowest <= 0) throw new Error('launchFleet: vitesse nulle');
-  const dist = distance(origin.coord, target.coord);
-  const travelMs = flightTimeMs(dist, slowest, speedPercent);
+  const preview = previewFlight(cat, empire.research, origin.coord, target.coord, ships, speedPercent);
+  const travelMs = preview.travelMs;
 
   accruePlanet(cat, origin, empire.research, world.nowMs);
-  const shipList: { count: number; fuel: number; speed: number }[] = [];
-  for (const [id, value] of Object.entries(ships) as [ShipId, number][]) {
-    if (value <= 0) continue;
-    const stats = shipEffectiveStats(cat, id, empire.research);
-    shipList.push({ count: value, fuel: stats.fuel, speed: stats.speed });
-  }
-  const fuel = fuelCostMilli(shipList, slowest, dist, speedPercent);
+  const fuel = preview.fuelMilli;
   if (origin.resources.deuterium < fuel) throw new Error('launchFleet: carburant insuffisant');
 
   if (mission === 'transport') {
-    const capacity = cargoCapacity(cat, ships) * 1000;
+    const capacity = preview.cargoCapacityMilli;
     const total = cargo.metal + cargo.crystal + cargo.deuterium;
     if (total > capacity) throw new Error('launchFleet: cargaison au-delà de la soute');
     if (

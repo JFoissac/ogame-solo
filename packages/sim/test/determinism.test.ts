@@ -75,7 +75,7 @@ describe('déterminisme et rattrapage', () => {
     expect(hashWorld(run.world)).toBe(hashWorld(run.world));
   });
 
-  it('365 jours, 10 empires : monde vivant, sans erreur IA, sous 5 secondes', () => {
+  it('365 jours, 10 empires : monde vivant, sans erreur IA', () => {
     const started = performance.now();
     const run = simulate({ seed: 42, days: 365, empires: 10 });
     const elapsed = performance.now() - started;

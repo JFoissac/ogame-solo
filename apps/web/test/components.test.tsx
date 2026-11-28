@@ -1,0 +1,126 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { SessionContext } from '../src/gameContext.ts';
+import { LocalGameSession } from '../src/session/localSession.ts';
+import { MemorySaveStore } from '../src/session/save.ts';
+import { BuildCard, UnitCard } from '../src/components/ui.tsx';
+import { ResourceBar } from '../src/components/ResourceBar.tsx';
+import { Shell, type Route } from '../src/components/Shell.tsx';
+import type { BuildOption, UnitOption } from '../src/session/types.ts';
+
+const WALL = 1_700_000_000_000;
+
+function buildOption(overrides: Partial<BuildOption> = {}): BuildOption {
+  return {
+    id: 'metalMine',
+    name: 'Mine de métal',
+    effect: '+30·L·1,1^L métal/h',
+    level: 4,
+    cost: { metal: 202_000, crystal: 50_000, deuterium: 0 },
+    durationMs: 108_000,
+    affordable: true,
+    requirementsMet: true,
+    fieldsOk: true,
+    blockers: [],
+    ...overrides,
+  };
+}
+
+function unitOption(overrides: Partial<UnitOption> = {}): UnitOption {
+  return {
+    unitId: 'lightFighter',
+    name: 'Chasseur léger',
+    kind: 'ship',
+    count: 10,
+    cost: { metal: 30_000_000, crystal: 10_000_000, deuterium: 0 },
+    durationMs: 1_800_000,
+    affordable: true,
+    unlocked: true,
+    blockers: [],
+    ...overrides,
+  };
+}
+
+describe('cartes de construction', () => {
+  it('affiche le coût total d’un lot sans le multiplier une seconde fois', () => {
+    const { container } = render(
+      <UnitCard option={unitOption()} count={10} onCount={() => undefined} onBuild={() => undefined} />,
+    );
+    const text = container.textContent ?? '';
+    expect(text).toContain('30,0 k');
+    expect(text).not.toContain('300,0 k');
+    expect(text).toContain('30 min');
+  });
+
+  it('désactive une carte bloquée et expose le motif', () => {
+    render(
+      <BuildCard
+        option={buildOption({ blockers: ['Ressources insuffisantes'] })}
+        onBuild={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Améliorer' })).toBeDisabled();
+    expect(screen.getByText('Ressources insuffisantes')).toBeInTheDocument();
+  });
+
+  it('appelle onBuild quand la carte est disponible', () => {
+    const onBuild = vi.fn();
+    render(<BuildCard option={buildOption()} onBuild={onBuild} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Améliorer' }));
+    expect(onBuild).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('barre de ressources', () => {
+  it('affiche les ressources, le taux et l’énergie de la planète sélectionnée', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <ResourceBar onOpenSettings={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByText('2,0 k')).toBeInTheDocument();
+    expect(screen.getByText('+149/h')).toBeInTheDocument();
+    expect(screen.getByText('79/63')).toBeInTheDocument();
+    expect(screen.getByText('prod/cons')).toBeInTheDocument();
+  });
+});
+
+describe('shell', () => {
+  it('navigue au clavier et ouvre l’aide avec ?', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const navigate = vi.fn<(route: Route) => void>();
+    render(
+      <SessionContext.Provider value={session}>
+        <Shell route="today" navigate={navigate}>
+          <p>Aujourd’hui</p>
+        </Shell>
+      </SessionContext.Provider>,
+    );
+    fireEvent.keyDown(window, { key: '3' });
+    expect(navigate).toHaveBeenCalledWith('resources');
+    fireEvent.keyDown(window, { key: '?' });
+    expect(screen.getByRole('dialog', { name: 'Raccourcis clavier' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Raccourcis clavier' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('ignore les raccourcis dans un champ de saisie', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const navigate = vi.fn<(route: Route) => void>();
+    render(
+      <SessionContext.Provider value={session}>
+        <Shell route="today" navigate={navigate}>
+          <input aria-label="champ" />
+        </Shell>
+      </SessionContext.Provider>,
+    );
+    fireEvent.keyDown(screen.getByLabelText('champ'), { key: '3' });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

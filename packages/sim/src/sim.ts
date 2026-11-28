@@ -38,6 +38,7 @@ export interface SimulateOptions {
   empires: number;
   cat?: Catalog;
   config?: Partial<SimConfig>;
+  humanEmpireId?: number | null;
   snapshots?: boolean;
 }
 
@@ -92,6 +93,7 @@ export function createSimulation(options: SimulateOptions): { sim: Simulation; w
     ...DEFAULT_CONFIG,
     seed: options.seed,
     empireCount: options.empires,
+    humanEmpireId: options.humanEmpireId ?? null,
     ...base,
   };
   const world = createWorld(config, cat);

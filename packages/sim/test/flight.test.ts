@@ -4,6 +4,7 @@ import {
   findPlanetAt,
   isFreeCoordinate,
   launchFleet,
+  previewFlight,
   zeroResources,
 } from '../src/index.ts';
 import { clearBuildings, home, setResources, sim, testWorld } from './helpers.ts';
@@ -109,6 +110,47 @@ describe('flottes', () => {
     const created = findPlanetAt(world, coord);
     expect(created?.ownerId).toBe(empire.id);
     expect(empire.stats.coloniesFounded).toBe(1);
+  });
+
+  it('previewFlight est identique à launchFleet sur 50 cas', () => {
+    const world = testWorld(2);
+    const origin = home(world, 0);
+    const target = home(world, 1);
+    const empire = world.empires[0]!;
+    for (let i = 0; i < 50; i += 1) {
+      world.fleets = [];
+      setResources(origin, 1_000_000_000, 1_000_000_000, 1_000_000_000);
+      origin.lastAccrualMs = 0;
+      origin.ships.lightFighter = 1 + (i % 17);
+      origin.ships.smallCargo = 1 + (i % 5);
+      origin.ships.cruiser = i % 3;
+      empire.research.combustionDrive = i % 8;
+      empire.research.impulseDrive = i % 6;
+      const speed = 10 + (i * 7) % 91;
+      const preview = previewFlight(
+        catalog,
+        empire.research,
+        origin.coord,
+        target.coord,
+        { lightFighter: origin.ships.lightFighter, smallCargo: origin.ships.smallCargo, cruiser: origin.ships.cruiser },
+        speed,
+      );
+      const fleet = launchFleet(
+        world,
+        catalog,
+        0,
+        origin.id,
+        { planetId: target.id, coord: target.coord },
+        'attack',
+        { lightFighter: origin.ships.lightFighter, smallCargo: origin.ships.smallCargo, cruiser: origin.ships.cruiser },
+        zeroResources(),
+        speed,
+      );
+      expect(fleet.arriveAt - fleet.departAt).toBe(preview.travelMs);
+      expect(fleet.fuelMilli).toBe(preview.fuelMilli);
+      expect(fleet.slowestSpeed).toBe(preview.slowestSpeed);
+      expect(fleet.speedPercent).toBe(speed);
+    }
   });
 
   it('refuse les ordres invalides', () => {

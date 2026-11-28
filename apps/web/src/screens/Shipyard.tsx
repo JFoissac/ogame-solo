@@ -1,0 +1,110 @@
+import { useState, type JSX } from 'react';
+import type { UnitId } from '@ogame/data';
+import { useGame } from '../gameContext.ts';
+import { runCommand } from '../actions.ts';
+import { useToast } from '../components/Toast.tsx';
+import { EmptyState, Panel, ProgressBar, Tabs, UnitCard } from '../components/ui.tsx';
+import { formatDuration } from '../format.ts';
+import { unitName } from '../labels.ts';
+import { shipStats } from '../session/previews.ts';
+
+type Kind = 'ships' | 'defenses';
+
+export function Shipyard(): JSX.Element {
+  const { view, previews, session } = useGame();
+  const { notify } = useToast();
+  const [tab, setTab] = useState<Kind>('ships');
+  const [counts, setCounts] = useState<Partial<Record<UnitId, number>>>({});
+  const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+  if (planet === undefined) return <EmptyState title="Planète absente" />;
+  const options = tab === 'ships' ? previews.ships : previews.defenses;
+
+  const build = async (unitId: UnitId): Promise<void> => {
+    const count = counts[unitId] ?? 1;
+    await runCommand(
+      session,
+      { type: 'enqueueUnit', planetId: planet.id, unitId, count },
+      notify,
+    );
+  };
+
+  return (
+    <div>
+      <div className="screen-head">
+        <div>
+          <h1>Chantier</h1>
+          <p>
+            {planet.name} · chantier niveau {planet.buildings.shipyard} ·{' '}
+            {planet.shipyardQueue.length} lot(s) en file
+          </p>
+        </div>
+      </div>
+      <Tabs
+        tabs={[
+          { id: 'ships', label: 'Vaisseaux' },
+          { id: 'defenses', label: 'Défenses' },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
+      <Panel title={tab === 'ships' ? 'Vaisseaux' : 'Défenses'}>
+        <div className="grid grid--wide">
+          {options.map((option) => {
+            const count = counts[option.unitId] ?? 1;
+            const preview = session.previewUnit(planet.id, option.unitId, count);
+            // Les stats affichées sont celles du catalogue, complétées par la recherche.
+            const stats = option.kind === 'ship' ? shipStats(option.unitId as never, view.world, view.playerEmpireId) : undefined;
+            const merged = {
+              ...option,
+              cost: preview.cost,
+              durationMs: preview.durationMs,
+              affordable: preview.affordable,
+              blockers: preview.blockers,
+            };
+            return (
+              <UnitCard
+                key={option.unitId}
+                option={merged}
+                count={count}
+                onCount={(value) => setCounts((current) => ({ ...current, [option.unitId]: value }))}
+                onBuild={() => {
+                  void build(option.unitId);
+                }}
+                stats={stats}
+              />
+            );
+          })}
+        </div>
+      </Panel>
+      {planet.shipyardQueue.length > 0 ? (
+        <Panel title="File de chantier">
+          {planet.shipyardQueue.map((order) => (
+            <div key={order.id} className="queue-line">
+              <span>
+                {unitName(order.unitId)} × {order.count}
+              </span>
+              <small>{formatDuration(Math.max(0, order.finishAt - view.world.nowMs))}</small>
+              <ProgressBar
+                value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
+                label="chantier"
+              />
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => {
+                  void runCommand(
+                    session,
+                    { type: 'cancelUnit', planetId: planet.id, orderId: order.id },
+                    notify,
+                  );
+                }}
+              >
+                Annuler
+              </button>
+            </div>
+          ))}
+        </Panel>
+      ) : null}
+    </div>
+  );
+}

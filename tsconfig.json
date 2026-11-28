@@ -27,5 +27,6 @@
       "@ogame/sim": ["packages/sim/src/index.ts"]
     }
   },
-  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "apps/*/src/**/*.ts", "scripts/**/*.ts", "vitest.config.ts"]
+  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "apps/cli/src/**/*.ts", "scripts/**/*.ts", "playwright.config.ts", "vitest.config.ts"],
+  "exclude": ["apps/web"]
 }

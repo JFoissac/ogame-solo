@@ -6,3 +6,5 @@ coverage/
 .DS_Store
 .vitest/
 .trash/
+test-results/
+playwright-report/

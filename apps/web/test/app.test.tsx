@@ -1,0 +1,39 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { App } from '../src/App.tsx';
+import { LocalGameSession } from '../src/session/localSession.ts';
+import { MemorySaveStore } from '../src/session/save.ts';
+
+const WALL = 1_700_000_000_000;
+
+describe('application', () => {
+  it('fonde un empire puis affiche Aujourd’hui sans erreur', async () => {
+    const session = new LocalGameSession({
+      store: new MemorySaveStore(),
+      now: () => WALL,
+      autosave: false,
+    });
+    render(<App session={session} />);
+    await screen.findByRole('heading', { name: 'HÉRITAGE STELLAIRE' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Fonder l’empire' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Aujourd’hui' })).toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/Dominion Aldébaran/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Aucune partie chargée')).not.toBeInTheDocument();
+  });
+
+  it('affiche un message clair quand la sauvegarde est corrompue', async () => {
+    const store = new MemorySaveStore();
+    await store.set(
+      'autosave',
+      { schemaVersion: 99, monde: 'cassé' } as unknown as Parameters<typeof store.set>[1],
+    );
+    const session = new LocalGameSession({ store, now: () => WALL, autosave: false });
+    render(<App session={session} />);
+    await screen.findByText(/Schéma de sauvegarde inconnu/);
+    expect(screen.getByRole('button', { name: 'Fonder l’empire' })).toBeInTheDocument();
+  });
+});

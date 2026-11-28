@@ -1,0 +1,168 @@
+import { useMemo, useState, type JSX } from 'react';
+import { useGame } from '../gameContext.ts';
+import { EmptyState, Panel } from '../components/ui.tsx';
+import type { Route } from '../components/Shell.tsx';
+import { formatResource } from '../format.ts';
+import { relationLabel } from '../labels.ts';
+
+type Filter = 'all' | 'mine' | 'free';
+
+export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
+  const { view } = useGame();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const player = view.playerEmpireId;
+  const inhabited = view.world.planets;
+  const systems = Array.from({ length: 250 }, (_, index) => index + 1);
+
+  const rows = useMemo(() => {
+    const base = inhabited.filter((planet) => {
+      if (filter === 'mine' && planet.ownerId !== player) return false;
+      if (filter === 'free') return false;
+      const label = `${planet.coord.galaxy}:${planet.coord.system}:${planet.coord.position}`;
+      return query === '' || label.includes(query);
+    });
+    if (filter === 'free') {
+      return systems
+        .flatMap((system) =>
+          Array.from({ length: 9 }, (_, index) => ({ system, position: index + 4 })),
+        )
+        .filter((coord) => {
+          const occupied = inhabited.some(
+            (planet) =>
+              planet.coord.galaxy === 1 &&
+              planet.coord.system === coord.system &&
+              planet.coord.position === coord.position,
+          );
+          return !occupied;
+        })
+        .slice(0, 300)
+        .map((coord) => ({ coord: { galaxy: 1, ...coord }, planet: undefined }));
+    }
+    return base.map((planet) => ({ coord: planet.coord, planet }));
+  }, [filter, query, player, inhabited, systems]);
+
+  return (
+    <div>
+      <div className="screen-head">
+        <div>
+          <h1>Galaxie</h1>
+          <p>
+            Galaxie 1 · {inhabited.length} planètes habitées · vision complète, brouillard prévu en
+            phase 4
+          </p>
+        </div>
+      </div>
+      <Panel title="Systèmes 1 à 250" subtitle="Cliquez un système pour filtrer ses coordonnées. La galaxie 1 est la seule simulée.">
+        <div className="system-grid">
+          {systems.map((system) => {
+            const count = inhabited.filter((planet) => planet.coord.system === system).length;
+            return (
+              <button
+                key={system}
+                type="button"
+                className={`system-cell ${count > 0 ? 'system-cell--inhabited' : ''}`}
+                onClick={() => {
+                  setFilter('all');
+                  setQuery(`1:${system}:`);
+                }}
+              >
+                <span className="sr-only">Système {system}, {count} planète(s) habitée(s)</span>
+                <span>{system}</span>
+                <small>{count}</small>
+              </button>
+            );
+          })}
+        </div>
+      </Panel>
+      <Panel
+        title="Systèmes habités"
+        subtitle="Pas de défenses ni de vaisseaux exacts : aucun rapport d’espionnage n’existe encore."
+      >
+        <div className="form-row">
+          <label htmlFor="galaxy-filter">Filtre</label>
+          <select
+            id="galaxy-filter"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value as Filter)}
+          >
+            <option value="all">Tout</option>
+            <option value="mine">Mes planètes</option>
+            <option value="free">Positions libres proches</option>
+          </select>
+        </div>
+        <div className="form-row">
+          <label htmlFor="galaxy-search">Recherche coordonnée (ex. 1:45)</label>
+          <input
+            id="galaxy-search"
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        {rows.length === 0 ? (
+          <EmptyState title="Aucun résultat">Modifiez le filtre ou la recherche.</EmptyState>
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Coordonnée</th>
+                <th>Propriétaire</th>
+                <th>Relation</th>
+                <th className="num">Temp.</th>
+                <th className="num">Puissance</th>
+                <th className="num">Colonisée</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ coord, planet }) => {
+                const owner = planet === undefined ? undefined : view.world.empires[planet.ownerId];
+                const relation =
+                  owner === undefined
+                    ? undefined
+                    : view.world.empires[player]?.relations[String(owner.id)];
+                return (
+                  <tr key={`${coord.system}-${coord.position}`}>
+                    <td className="mono">
+                      {coord.galaxy}:{coord.system}:{coord.position}
+                    </td>
+                    <td>{owner?.name ?? 'libre'}</td>
+                    <td>{relationLabel(relation?.state)}</td>
+                    <td className="num">{planet === undefined ? '—' : `${planet.maxTemp} °C`}</td>
+                    <td className="num">
+                      {planet === undefined || owner === undefined
+                        ? '—'
+                        : formatResource(owner.lastPower)}
+                    </td>
+                    <td className="num">
+                      {planet === undefined
+                        ? '—'
+                        : planet.colonizedAt > 0
+                          ? `J${Math.floor(planet.colonizedAt / 86_400_000)}`
+                          : 'départ'}
+                    </td>
+                    <td>
+                      {planet !== undefined && planet.ownerId !== player ? (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          onClick={() => {
+                            window.location.hash = `#/fleet?target=${planet.id}`;
+                            navigate('fleet');
+                          }}
+                        >
+                          Cibler
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+    </div>
+  );
+}

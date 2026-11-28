@@ -1,8 +1,10 @@
 import js from '@eslint/js';
+import reactHooks from 'eslint-plugin-react-hooks';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['node_modules/**', 'dist/**', 'out/**', 'coverage/**', 'assets/**', '.trash/**', 'eslint.config.mjs'] },
+  { ignores: ['node_modules/**', 'dist/**', 'apps/web/dist/**', 'out/**', 'coverage/**', 'assets/**', '.trash/**', 'playwright-report/**', 'apps/web/test-results/**', 'eslint.config.mjs'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
@@ -25,9 +27,20 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.test.ts'],
+    files: ['apps/web/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks, 'jsx-a11y': jsxA11y },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      ...jsxA11y.flatConfigs.recommended.rules,
+    },
+  },
+  {
+    files: ['**/*.test.ts', 'apps/web/test/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
+      // Les tests web sont couverts par `tsc -p apps/web` ; le service de projet
+      // ESLint ne résout pas `vitest` depuis apps/web sans duplication de dépendance.
+      '@typescript-eslint/no-unsafe-call': 'off',
     },
   },
 );

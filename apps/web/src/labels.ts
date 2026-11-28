@@ -1,0 +1,113 @@
+import { catalog } from '@ogame/data';
+import type { Planet, QueuedEvent, World } from '@ogame/sim';
+
+export const PERSONALITY_LABELS: Record<string, string> = {
+  miner: 'Mineur',
+  raider: 'Raider',
+  explorer: 'Explorateur',
+  builder: 'Bâtisseur',
+  opportunist: 'Opportuniste',
+};
+
+export function personalityLabel(id: string): string {
+  return PERSONALITY_LABELS[id] ?? id;
+}
+
+const RELATION_LABELS: Record<string, string> = {
+  neutral: 'Neutre',
+  hostile: 'Hostile',
+  war: 'Guerre',
+  peace: 'Paix',
+  alliance: 'Alliance',
+};
+
+export function relationLabel(id: string | undefined): string {
+  if (id === undefined) return '—';
+  return RELATION_LABELS[id] ?? id;
+}
+
+export function winnerLabel(winner: string): string {
+  switch (winner) {
+    case 'attacker':
+      return 'Attaquant';
+    case 'defender':
+      return 'Défenseur';
+    case 'draw':
+      return 'Match nul';
+    default:
+      return winner;
+  }
+}
+
+function eventForPlayer(event: QueuedEvent, world: World, playerId: number): boolean {
+  switch (event.kind) {
+    case 'aiOps':
+    case 'aiStrategy':
+    case 'aiDiplomacy':
+      return false;
+    case 'buildingDone':
+    case 'shipyardDone': {
+      const planet = world.planets.find((item) => item.id === event.planetId);
+      return planet?.ownerId === playerId;
+    }
+    case 'researchDone':
+      return event.empireId === playerId;
+    case 'fleetArrive':
+    case 'fleetReturn': {
+      const fleet = world.fleets.find((item) => item.id === event.fleetId);
+      if (fleet === undefined) return false;
+      if (fleet.ownerId === playerId) return true;
+      if (fleet.targetPlanetId === null) return false;
+      const target = world.planets.find((item) => item.id === fleet.targetPlanetId);
+      return target?.ownerId === playerId;
+    }
+  }
+}
+
+export function playerEvents(world: World, playerId: number, limit: number): QueuedEvent[] {
+  return [...world.queue]
+    .filter((event) => eventForPlayer(event, world, playerId))
+    .sort((a, b) => (a.at === b.at ? a.seq - b.seq : a.at - b.at))
+    .slice(0, limit);
+}
+
+export function eventLabel(event: QueuedEvent, world: World): string {
+  switch (event.kind) {
+    case 'buildingDone': {
+      const planet = world.planets.find((item) => item.id === event.planetId);
+      return `Construction terminée · ${planet?.name ?? 'planète'}`;
+    }
+    case 'researchDone':
+      return 'Recherche terminée';
+    case 'shipyardDone': {
+      const planet = world.planets.find((item) => item.id === event.planetId);
+      return `Chantier · ${planet?.name ?? 'planète'}`;
+    }
+    case 'fleetArrive':
+      return 'Arrivée de flotte';
+    case 'fleetReturn':
+      return 'Retour de flotte';
+    default:
+      return 'Événement';
+  }
+}
+
+export function planetLabel(planet: Planet): string {
+  return `${planet.coord.galaxy}:${planet.coord.system}:${planet.coord.position}`;
+}
+
+export function buildingName(id: string): string {
+  return catalog.buildings[id as keyof typeof catalog.buildings]?.name ?? id;
+}
+
+export function researchName(id: string): string {
+  return catalog.research[id as keyof typeof catalog.research]?.name ?? id;
+}
+
+export function unitName(id: string): string {
+  const ship = catalog.ships[id as keyof typeof catalog.ships];
+  if (ship !== undefined) return ship.name;
+  const defense = catalog.defenses[id as keyof typeof catalog.defenses];
+  if (defense !== undefined) return defense.name;
+  return id;
+}
