@@ -3,7 +3,7 @@
 Journal des choix. Une décision = un fait daté, l'alternative écartée, l'impact.
 Les contradictions de spec sont dans [QUESTIONS.md](QUESTIONS.md) ; ici on tranche.
 
-Version 0.1 — Sprint 0 (simulation headless).
+Version 1.0 — Sprint 1 (interface locale), décisions D1–D35.
 
 ---
 
