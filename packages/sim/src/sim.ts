@@ -39,6 +39,8 @@ export interface SimulateOptions {
   cat?: Catalog;
   config?: Partial<SimConfig>;
   humanEmpireId?: number | null;
+  aiPerception?: 'estimated' | 'full';
+  aiDirector?: boolean;
   snapshots?: boolean;
 }
 
@@ -94,6 +96,8 @@ export function createSimulation(options: SimulateOptions): { sim: Simulation; w
     seed: options.seed,
     empireCount: options.empires,
     humanEmpireId: options.humanEmpireId ?? null,
+    aiPerception: options.aiPerception ?? 'estimated',
+    aiDirector: options.aiDirector ?? true,
     ...base,
   };
   const world = createWorld(config, cat);

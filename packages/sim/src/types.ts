@@ -69,6 +69,63 @@ export interface Relation {
   lastChangeAt: GameMs;
   warsDeclared: number;
   peaceOffers: number;
+  /** Dernière trahison (paix rompue ou alliance rompue), durable. */
+  lastBetrayalAt: GameMs | null;
+}
+
+export type MemoryKind =
+  | 'attacked'
+  | 'attackedBy'
+  | 'war'
+  | 'peace'
+  | 'betrayal'
+  | 'raidWon'
+  | 'raidLost';
+
+export interface MemoryEntry {
+  at: GameMs;
+  kind: MemoryKind;
+  otherId: EmpireId | null;
+  planetId: PlanetId | null;
+  magnitude: number;
+}
+
+export type PlanGoal = 'fields' | 'energy' | 'economy' | 'military' | 'expand';
+
+export interface EmpirePlan {
+  goal: PlanGoal;
+  since: GameMs;
+}
+
+export interface PlanetIntel {
+  planetId: PlanetId;
+  observedAt: GameMs;
+  /** planetPowerMilli au moment de l'observation. */
+  militaryPower: number;
+  /** totalResourceValue au moment de l'observation, en milli-unités. */
+  resources: number;
+}
+
+export interface EmpireIntel {
+  empireId: EmpireId;
+  /** Score militaire public, rafraîchi à la stratégie. */
+  power: number;
+  /** Nombre de planètes public. */
+  planets: number;
+  updatedAt: GameMs;
+  /** Maximum 12 entrées, éviction du plus ancien observedAt. */
+  planetsIntel: Record<string, PlanetIntel>;
+}
+
+export interface DirectorState {
+  lastRunAt: GameMs;
+  lastIncidentAt: GameMs | null;
+  incidents: number;
+}
+
+export interface WorldAi {
+  perception: 'estimated' | 'full';
+  director: boolean;
 }
 
 export interface EmpireStats {
@@ -108,6 +165,18 @@ export interface Empire {
   /** Dernière cible raidie, pour éviter le matraquage d'une seule planète. */
   lastRaidTargetId: PlanetId | null;
   lastRaidTargetAt: GameMs | null;
+  /** Intel des rivaux, clé = id d'empire. Vide au départ. */
+  intel: Record<string, EmpireIntel>;
+  /** Mémoire bornée à 5 entrées. */
+  memory: MemoryEntry[];
+  /** Plan économique persistant. */
+  plan: EmpirePlan | null;
+  /** Date de fondation de l'empire (protection de début). */
+  foundedAt: GameMs;
+  lastFleetAt: GameMs | null;
+  lastCombatAt: GameMs | null;
+  lastColonyAt: GameMs | null;
+  lastTransportAt: GameMs | null;
   alive: boolean;
 }
 
@@ -201,7 +270,8 @@ export type SimEventKind =
   | 'fleetReturn'
   | 'aiOps'
   | 'aiStrategy'
-  | 'aiDiplomacy';
+  | 'aiDiplomacy'
+  | 'director';
 
 export type SimEvent =
   | { kind: 'buildingDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
@@ -211,7 +281,8 @@ export type SimEvent =
   | { kind: 'fleetReturn'; fleetId: FleetId }
   | { kind: 'aiOps'; empireId: EmpireId }
   | { kind: 'aiStrategy'; empireId: EmpireId }
-  | { kind: 'aiDiplomacy'; empireId: EmpireId };
+  | { kind: 'aiDiplomacy'; empireId: EmpireId }
+  | { kind: 'director' };
 
 export type QueuedEvent = SimEvent & { at: GameMs; seq: number };
 
@@ -225,6 +296,8 @@ export type JournalKind =
   | 'research'
   | 'shortage'
   | 'elimination'
+  | 'incident'
+  | 'alliance'
   | 'milestone';
 
 export interface JournalEntry {
@@ -302,6 +375,9 @@ export interface World {
   milestones: string[];
   /** Dernière erreur d'une décision IA, pour le diagnostic. */
   aiLastError: string | null;
+  /** Configuration et état méta de l'IA. */
+  ai: WorldAi;
+  director: DirectorState;
 }
 
 /** Valeurs de départ d'une planète, TODO(source) — voir DECISIONS D15. */
@@ -320,6 +396,10 @@ export interface SimConfig {
   start: StartConditions;
   /** Empire joueur, exclu de l'IA. */
   humanEmpireId?: number | null;
+  /** Perception IA : estimée (défaut) ou complète (debug A/B). */
+  aiPerception?: 'estimated' | 'full';
+  /** Directeur anti-stagnation (défaut true). */
+  aiDirector?: boolean;
   /** Graine du monde pour les positions ; dérivée de `seed`. */
   journalLimit: number;
 }

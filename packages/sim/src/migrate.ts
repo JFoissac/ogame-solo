@@ -1,0 +1,96 @@
+import type {
+  Empire,
+  EmpireIntel,
+  Relation,
+  World,
+} from './types.ts';
+
+export interface MigrationResult {
+  world: World;
+  warnings: string[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Migration pure et déterministe des sauvegardes de monde.
+ * v2 → v3 ajoute l'état IA (intel, mémoire, plan, timestamps, directeur) sans
+ * toucher aux planètes, files, flottes, recherches, relations ni au journal.
+ */
+export function migrateWorld(raw: unknown): MigrationResult {
+  if (!isRecord(raw)) throw new Error('migrateWorld: monde absent ou illisible');
+  const version = raw['saveVersion'];
+  if (version !== 2 && version !== 3) {
+    throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
+  }
+  const world = JSON.parse(JSON.stringify(raw)) as World;
+  if (!Array.isArray(world.empires) || !Array.isArray(world.planets)) {
+    throw new Error('migrateWorld: monde incomplet (empires ou planètes absents)');
+  }
+  const warnings: string[] = [];
+
+  if (version === 2) {
+    world.saveVersion = 3;
+    world.ai = { perception: 'estimated', director: true };
+    world.director = { lastRunAt: 0, lastIncidentAt: null, incidents: 0 };
+    for (const empire of world.empires) {
+      empire.intel = {};
+      empire.memory = [];
+      empire.plan = null;
+      empire.foundedAt = 0;
+      empire.lastFleetAt = null;
+      empire.lastCombatAt = null;
+      empire.lastColonyAt = null;
+      empire.lastTransportAt = null;
+      for (const other of world.empires) {
+        if (other.id === empire.id) continue;
+        const planets = world.planets.filter((planet) => planet.ownerId === other.id).length;
+        const intel: EmpireIntel = {
+          empireId: other.id,
+          power: 0,
+          planets: Math.max(1, planets),
+          updatedAt: 0,
+          planetsIntel: {},
+        };
+        empire.intel[String(other.id)] = intel;
+      }
+      for (const relation of Object.values(empire.relations) as Relation[]) {
+        relation.lastBetrayalAt = relation.lastBetrayalAt ?? null;
+      }
+    }
+    warnings.push(
+      'Sauvegarde v2 migrée en v3 : la mémoire et l’intel IA commencent vides, la perception passe en mode estimé.',
+    );
+  } else {
+    // v3 : tolérer les champs optionnels manquants d'une sauvegarde ancienne
+    // du même schéma, sans inventer de valeur de jeu.
+    if (world.ai === undefined) {
+      world.ai = { perception: 'estimated', director: true };
+      warnings.push('Champ ai absent : valeurs par défaut appliquées.');
+    }
+    if (world.director === undefined) {
+      world.director = { lastRunAt: 0, lastIncidentAt: null, incidents: 0 };
+      warnings.push('Champ director absent : valeurs par défaut appliquées.');
+    }
+    for (const empire of world.empires) {
+      if (!isRecord(empire.intel)) empire.intel = {};
+      if (!Array.isArray(empire.memory)) empire.memory = [];
+      if (empire.plan === undefined) empire.plan = null;
+      if (empire.foundedAt === undefined) empire.foundedAt = 0;
+      if (empire.lastFleetAt === undefined) empire.lastFleetAt = null;
+      if (empire.lastCombatAt === undefined) empire.lastCombatAt = null;
+      if (empire.lastColonyAt === undefined) empire.lastColonyAt = null;
+      if (empire.lastTransportAt === undefined) empire.lastTransportAt = null;
+      for (const relation of Object.values(empire.relations) as Relation[]) {
+        if (relation.lastBetrayalAt === undefined) relation.lastBetrayalAt = null;
+      }
+    }
+  }
+
+  for (const empire of world.empires as Empire[]) {
+    if (empire.alive === undefined) empire.alive = true;
+  }
+  return { world, warnings };
+}

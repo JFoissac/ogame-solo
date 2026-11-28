@@ -1,4 +1,5 @@
 import { catalog } from '@ogame/data';
+import { migrateWorld } from '@ogame/sim';
 import type { SaveEnvelopeV1 } from './types.ts';
 
 export const DB_NAME = 'heritage-stellaire';
@@ -91,6 +92,7 @@ export interface ValidationResult {
   ok: boolean;
   message?: string;
   envelope?: SaveEnvelopeV1;
+  warnings?: string[];
 }
 
 export function validateEnvelope(value: unknown): ValidationResult {
@@ -105,35 +107,50 @@ export function validateEnvelope(value: unknown): ValidationResult {
     return { ok: false, message: 'Monde absent de la sauvegarde.' };
   }
   const world = envelope.world;
-  if (world.saveVersion !== 2) {
+  if (world.saveVersion !== 2 && world.saveVersion !== 3) {
     return { ok: false, message: `Version de monde incompatible (${String(world.saveVersion)}).` };
   }
-  if (world.catalogVersion !== catalog.version) {
+  let migratedWorld = world;
+  let warnings: string[] = [];
+  if (world.saveVersion === 2) {
+    try {
+      const migration = migrateWorld(world);
+      migratedWorld = migration.world;
+      warnings = migration.warnings;
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+  const normalized = { ...envelope, world: migratedWorld };
+  if (migratedWorld.catalogVersion !== catalog.version) {
     return {
       ok: false,
-      message: `Catalogue incompatible (${String(world.catalogVersion)} ≠ ${catalog.version}).`,
+      message: `Catalogue incompatible (${String(migratedWorld.catalogVersion)} ≠ ${catalog.version}).`,
     };
   }
-  if (!Number.isInteger(world.nowMs) || world.nowMs < 0) {
+  if (!Number.isInteger(migratedWorld.nowMs) || migratedWorld.nowMs < 0) {
     return { ok: false, message: 'Date de jeu invalide.' };
   }
-  if (!Array.isArray(world.planets) || !Array.isArray(world.empires)) {
+  if (!Array.isArray(migratedWorld.planets) || !Array.isArray(migratedWorld.empires)) {
     return { ok: false, message: 'Monde incomplet (planètes ou empires absents).' };
   }
   if (
     typeof envelope.humanEmpireId !== 'number' ||
     !Number.isInteger(envelope.humanEmpireId) ||
     envelope.humanEmpireId < 0 ||
-    envelope.humanEmpireId >= world.empires.length
+    envelope.humanEmpireId >= migratedWorld.empires.length
   ) {
     return { ok: false, message: 'Empire joueur hors bornes.' };
   }
-  if (envelope.humanEmpireId !== world.humanEmpireId) {
+  if (envelope.humanEmpireId !== migratedWorld.humanEmpireId) {
     return { ok: false, message: 'Empire joueur incohérent.' };
   }
   const selectedPlanet =
     Number.isInteger(envelope.selectedPlanetId)
-      ? world.planets.find((planet) => planet.id === envelope.selectedPlanetId)
+      ? migratedWorld.planets.find((planet) => planet.id === envelope.selectedPlanetId)
       : undefined;
   if (selectedPlanet === undefined || selectedPlanet.ownerId !== envelope.humanEmpireId) {
     return { ok: false, message: 'Planète sélectionnée absente ou étrangère.' };
@@ -154,5 +171,9 @@ export function validateEnvelope(value: unknown): ValidationResult {
   if (!Number.isFinite(envelope.savedAtWallMs)) {
     return { ok: false, message: 'Horodatage de sauvegarde invalide.' };
   }
-  return { ok: true, envelope: envelope as SaveEnvelopeV1 };
+  return {
+    ok: true,
+    envelope: normalized as SaveEnvelopeV1,
+    warnings,
+  };
 }

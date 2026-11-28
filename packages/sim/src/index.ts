@@ -5,6 +5,7 @@ export type { DaySnapshot, EmpireSnapshot, SimulationRun, SimulateOptions } from
 export { buildReport } from './report.ts';
 export type { EmpireReport, ReportSignals, SimulationReport } from './report.ts';
 export * from './state.ts';
+export * from './migrate.ts';
 export * from './rules.ts';
 export * from './flight.ts';
 export * from './formulas.ts';

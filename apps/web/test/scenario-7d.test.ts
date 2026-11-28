@@ -113,7 +113,7 @@ describe('scénario 7 jours', () => {
 
     // Hash épinglé après vérification manuelle du scénario (à mettre à jour
     // uniquement avec la preuve du diff de comportement).
-    expect(continuous.hash).toBe('8aec328832b0b46c');
+    expect(continuous.hash).toBe('f4030c8d8f308e11');
   });
 
   it('refuse la même attaque sans vaisseaux, sans mutation de file', async () => {

@@ -40,6 +40,8 @@ export function hashWorld(world: World): string {
     rng: world.rng,
     stats: world.stats,
     milestones: world.milestones,
+    ai: world.ai,
+    director: world.director,
     // Le tas est hashé trié : un chargement qui reconstruit le tas dans un
     // autre ordre interne doit produire le même hash.
     queue: [...world.queue].sort((a, b) => (a.at === b.at ? a.seq - b.seq : a.at - b.at)),

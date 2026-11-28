@@ -71,4 +71,31 @@ describe('magasins de sauvegarde', () => {
     const badWorld = { ...value, world: { ...value.world, saveVersion: 1 } };
     expect(validateEnvelope(badWorld).ok).toBe(false);
   });
+
+  it('accepte et migre une enveloppe v2', () => {
+    const value = envelope();
+    const raw = JSON.parse(JSON.stringify(value)) as SaveEnvelopeV1;
+    raw.world.saveVersion = 2;
+    const world = raw.world as Partial<SaveEnvelopeV1['world']>;
+    delete world.ai;
+    delete world.director;
+    for (const empire of world.empires ?? []) {
+      const partial = empire as Partial<typeof empire>;
+      delete partial.intel;
+      delete partial.memory;
+      delete partial.plan;
+      delete partial.foundedAt;
+      delete partial.lastFleetAt;
+      delete partial.lastCombatAt;
+      delete partial.lastColonyAt;
+      delete partial.lastTransportAt;
+      for (const relation of Object.values(empire.relations)) {
+        delete (relation as Partial<typeof relation>).lastBetrayalAt;
+      }
+    }
+    const validated = validateEnvelope(raw);
+    expect(validated.ok).toBe(true);
+    expect(validated.envelope?.world.saveVersion).toBe(3);
+    expect(validated.warnings?.length).toBeGreaterThan(0);
+  });
 });

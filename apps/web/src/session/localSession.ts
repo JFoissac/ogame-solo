@@ -223,7 +223,7 @@ export class LocalGameSession implements GameSession {
     this.savedSizeBytes = new TextEncoder().encode(JSON.stringify(envelope)).length;
     this.dirty = false;
     this.catchup = null;
-    const warnings: string[] = [];
+    const warnings: string[] = [...(validation.warnings ?? [])];
     const wallDelta = this.lastRefreshWallMs - envelope.savedAtWallMs;
     if (wallDelta < 0) {
       warnings.push('Horloge système en arrière : aucun temps hors ligne appliqué.');
@@ -516,6 +516,9 @@ export class LocalGameSession implements GameSession {
     this.savedSizeBytes = new TextEncoder().encode(json).length;
     this.dirty = true;
     this.saveStatus = 'dirty';
+    if (validation.warnings !== undefined && validation.warnings.length > 0) {
+      this.notice = validation.warnings.join(' ');
+    }
     this.notify();
     await this.saveNow();
   }

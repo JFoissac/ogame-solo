@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { catalog } from '@ogame/data';
+import { createWorld, DEFAULT_CONFIG, hashWorld, migrateWorld } from '../src/index.ts';
+import type { World } from '../src/types.ts';
+
+function v2World(): World {
+  const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 10 }, catalog);
+  const clone = JSON.parse(JSON.stringify(world)) as World;
+  clone.saveVersion = 2;
+  delete (clone as Partial<World>).ai;
+  delete (clone as Partial<World>).director;
+  for (const empire of clone.empires) {
+    const raw = empire as Partial<typeof empire>;
+    delete raw.intel;
+    delete raw.memory;
+    delete raw.plan;
+    delete raw.foundedAt;
+    delete raw.lastFleetAt;
+    delete raw.lastCombatAt;
+    delete raw.lastColonyAt;
+    delete raw.lastTransportAt;
+    for (const relation of Object.values(empire.relations)) {
+      delete (relation as Partial<typeof relation>).lastBetrayalAt;
+    }
+  }
+  return clone;
+}
+
+describe('migration v2 → v3', () => {
+  it('ajoute les champs IA sans perdre planètes, files ni flottes', () => {
+    const v2 = v2World();
+    const planetIds = v2.planets.map((planet) => planet.id);
+    const migrated = migrateWorld(v2);
+    expect(migrated.world.saveVersion).toBe(3);
+    expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
+    expect(migrated.world.ai).toEqual({ perception: 'estimated', director: true });
+    expect(migrated.world.director).toEqual({ lastRunAt: 0, lastIncidentAt: null, incidents: 0 });
+    for (const empire of migrated.world.empires) {
+      expect(empire.memory).toEqual([]);
+      expect(empire.plan).toBeNull();
+      expect(empire.foundedAt).toBe(0);
+      expect(empire.lastFleetAt).toBeNull();
+      expect(Object.keys(empire.intel)).toHaveLength(9);
+      for (const relation of Object.values(empire.relations)) {
+        expect(relation.lastBetrayalAt).toBeNull();
+      }
+    }
+    expect(migrated.warnings[0]).toContain('v2 migrée en v3');
+  });
+
+  it('est stable après migration et re-sérialisation', () => {
+    const migrated = migrateWorld(v2World());
+    const first = hashWorld(migrated.world);
+    const second = hashWorld(migrateWorld(JSON.parse(JSON.stringify(migrated.world))).world);
+    expect(second).toBe(first);
+  });
+
+  it('refuse les versions inconnues', () => {
+    expect(() => migrateWorld({ saveVersion: 1, empires: [], planets: [] })).toThrow(/incompatible/);
+    expect(() => migrateWorld({ saveVersion: 99, empires: [], planets: [] })).toThrow(/incompatible/);
+  });
+
+  it('migre aussi une sauvegarde v3 sans champs optionnels', () => {
+    const v3 = JSON.parse(JSON.stringify(v2World())) as World;
+    v3.saveVersion = 3;
+    const migrated = migrateWorld(v3);
+    expect(migrated.world.ai.director).toBe(true);
+    expect(migrated.world.empires[0]?.memory).toEqual([]);
+  });
+});

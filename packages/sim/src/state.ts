@@ -95,6 +95,8 @@ export const DEFAULT_CONFIG: SimConfig = {
     },
   },
   humanEmpireId: null,
+  aiPerception: 'estimated',
+  aiDirector: true,
   journalLimit: 30_000,
 };
 
@@ -130,6 +132,14 @@ function createEmpire(id: number, cat: Catalog): Empire {
     lastRaidAt: null,
     lastRaidTargetId: null,
     lastRaidTargetAt: null,
+    intel: {},
+    memory: [],
+    plan: null,
+    foundedAt: 0,
+    lastFleetAt: null,
+    lastCombatAt: null,
+    lastColonyAt: null,
+    lastTransportAt: null,
     alive: true,
   };
 }
@@ -197,7 +207,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 2,
+    saveVersion: 3,
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,
@@ -227,6 +237,11 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
     combats: [],
     milestones: [],
     aiLastError: null,
+    ai: {
+      perception: config.aiPerception ?? 'estimated',
+      director: config.aiDirector ?? true,
+    },
+    director: { lastRunAt: 0, lastIncidentAt: null, incidents: 0 },
   };
 
   const usedSystems = new Set<number>();
@@ -281,6 +296,21 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
         lastChangeAt: 0,
         warsDeclared: 0,
         peaceOffers: 0,
+        lastBetrayalAt: null,
+      };
+    }
+  }
+
+  // Intel initiale : uniquement les informations publiques minimales.
+  for (const a of world.empires) {
+    for (const b of world.empires) {
+      if (a.id === b.id) continue;
+      a.intel[String(b.id)] = {
+        empireId: b.id,
+        power: 0,
+        planets: 1,
+        updatedAt: 0,
+        planetsIntel: {},
       };
     }
   }
