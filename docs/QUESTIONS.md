@@ -3,7 +3,7 @@
 Chaque entrée : source exacte, contradiction, impact, résolution appliquée.
 Une valeur inventée n'est jamais présentée comme une règle : elle est marquée `TODO(source)`.
 
-Statut : Sprint 0 (moteur headless).
+Statut : Sprint 1 (interface locale) ; Sprint 0 conservé pour l'historique.
 
 | # | Sujet | Sources | Constat | Résolution |
 |---|---|---|---|---|
@@ -31,4 +31,11 @@ Statut : Sprint 0 (moteur headless).
 | Q22 | Brouillard de guerre de l'IA au Sprint 0 | `IA-ET-SIMULATION-PERSISTANTE.md` §2.5, §3.6 ; périmètre Sprint 0 : « IA minimale » | Le doc exige perception, mémoire et brouillard ; le sprint n'exige que des décisions déterministes. L'IA actuelle lit les ressources et défenses réelles. | Assumé : IA omnisciente au Sprint 0, documenté (D19). Perception/mémoire/espionnage en phase 4 ; aucune prétention de fog dans le rapport. |
 | Q23 | Élimination d'un empire | Aucun doc ; `GAME-DESIGN.md` §15 (victoires optionnelles) | Aucune condition de défaite définie ; sans capture (D13), un empire à zéro flotte survit. | Assumé : empires immortels au Sprint 0. `TODO(source)` : condition de défaite ou capture en phase de contenu. |
 | Q24 | Directeur, logistique inter-planétaire, expéditions | `IA-ET-SIMULATION-PERSISTANTE.md` §3.8, `DEV-PLAN` phase 4/10 | Hors périmètre Sprint 0 (D17). | Documenté hors sprint : l'IA ne ravitaille pas ses colonies, pas de directeur, pas d'expéditions. À traiter en phase 4/10. |
+| Q25 | Choix de l'empire joueur | `PROMPT-SPRINT-1.md` §C1 : « l'écran de partie liste les 10 empires ; le joueur en choisit un » | Les docs de game design ne décrivent pas de choix d'empire ni de départ différencié. | Les 10 empires ont le même départ (D15) ; le joueur choisit l'id, les 9 autres restent IA. Aucun bonus de personnalité n'est appliqué au joueur. |
+| Q26 | Plafond de rattrapage | `IA-ET-SIMULATION-PERSISTANTE.md` : le monde continue hors ligne ; aucune durée maximale | Un onglet fermé très longtemps pourrait faire sauter des décennies. | Plafond local de 10 ans (3 650 jours) avec avertissement ; le serveur enlèvera ce plafond (D29). |
+| Q27 | Sens de l'échelle de temps | UI.md mentionne une accélération de debug | Risque de confondre debug et temps réel. | ×1, ×60, ×600, ×3600 uniquement onglet visible ; hors ligne et rechargement toujours ×1 (D29). |
+| Q28 | Réinitialisation et suppression | Aucun doc | Une suppression de sauvegarde est destructive. | Confirmation explicite, export proposé d'abord, suppression du magasin local, retour au menu ; aucune suppression silencieuse (D28). |
+| Q29 | Espionnage, paix, rappel | Le wireframe UI.md montre des actions absentes du moteur | Les boutons seraient morts. | Non rendus ; documentés B3, B4, B5. La galaxie affiche une vision complète et le combat agrégé (D35). |
+| Q30 | Format de sauvegarde | Aucun doc | Il faut un format stable et validable. | `SaveEnvelopeV1` + `world.saveVersion = 2` + `catalogVersion` ; validation stricte au chargement (D28). Aucune migration avant la première version publique (B11). |
+| Q31 | Plusieurs onglets | Aucun doc | Deux onglets peuvent écrire la même sauvegarde. | Verrou `navigator.locks` ; repli localStorage avec heartbeat ; second onglet en lecture seule (D34). |
 

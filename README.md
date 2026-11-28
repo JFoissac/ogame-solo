@@ -4,7 +4,7 @@ Jeu de gestion spatiale solo inspiré d'OGame : simulation persistante lente, me
 
 Nom de travail. Projet local dans `C:\Bureau\Dev\ogame-solo`.
 
-État : **Sprint 0 livré** — moteur headless déterministe, 10 empires IA, 365 jours simulés, rattrapage hors ligne. Pas encore d'interface ni de 3D (phases suivantes du DEV-PLAN).
+État : **Sprint 1 livré** — moteur headless déterministe (10 empires IA, 365 jours, rattrapage hors ligne) et interface de gestion locale jouable (React/Vite, sauvegarde IndexedDB, exports/imports). Pas encore de serveur, de 3D ni de LLM (phases suivantes du DEV-PLAN).
 
 ## Démarrage
 
@@ -12,18 +12,29 @@ Prérequis : Node ≥ 22.18, pnpm 10.
 
 ```bash
 pnpm install
+pnpm dev            # interface locale sur http://127.0.0.1:5173
 pnpm typecheck      # TypeScript strict, zéro any implicite
-pnpm test           # 149 tests : formules, économie, files, vol, combat, règles, IA, déterminisme
+pnpm test           # moteur + interface (node + jsdom)
 pnpm lint
-pnpm run verify     # porte locale : typecheck + lint + tests
-pnpm bench           # 3 mesures 365 j + médiane, échec si > 6 s ou hash instable
-pnpm verify:long     # rattrapage 18/18 (3 graines × 6/10 empires × 3 découpages)
+pnpm verify         # porte locale : typecheck + lint + tests
+pnpm bench          # 3 mesures 365 j + médiane, échec si > 6 s ou hash instable
+pnpm verify:long    # rattrapage 18/18 (3 graines × 6/10 empires × 3 découpages)
+pnpm test:e2e       # Playwright : nouvelle partie, flotte/rapport, axe
+pnpm build          # typecheck + build Vite dans apps/web/dist
 pnpm sim --seed 42 --days 365 --empires 10 --out out/run-42.json
+pnpm sim --player 0 --seed 42 --days 30 --empires 10   # empire joueur sans IA
 ```
 
-Le CLI affiche un rapport lisible et écrit un JSON complet (état final, séries journalières, guerres, colonies, journal, métriques).
+Le CLI affiche un rapport lisible et écrit un JSON complet (état final, séries journalières, guerres, colonies, journal, métriques). L'interface se crée une partie (graine + empire), construit, recherche, produit des vaisseaux/défenses, envoie des flottes, lit les rapports et rattrape le temps hors ligne. Elle ne dépend d'aucun serveur.
 
 La CI hébergée n'existe pas : le dépôt est local, sans remote. `pnpm verify` est la porte locale, `pnpm bench` la porte de performance (à lancer seul, jamais en parallèle de typecheck/lint). Le rattrapage long se prouve avec `pnpm verify:long`, reproductible depuis un clone (`scripts/verify-catchup.ts`).
+
+## Interface locale
+
+`apps/web` : Vite + React 19, routeur par hash maison, aucun kit UI ni librairie d'état. Le port `GameSession` isole les écrans du moteur ; `LocalGameSession` persistée dans IndexedDB est remplaçable par un adaptateur serveur. Sauvegarde : base `heritage-stellaire`, magasin `saves`, clés `autosave` et `manual` ; autosave débouncé, single-flight, `pagehide`, verrou multi-onglets.
+
+Écrans : Aujourd'hui, Empire, Ressources, Bâtiments, Recherche, Chantier, Flotte, Galaxie, Rapports, Diplomatie, Réglages. L'empire joueur n'est jamais piloté par l'IA. Voir `apps/web/README.md` pour l'architecture et les tests.
+
 
 ## Structure
 
@@ -43,6 +54,7 @@ packages/sim        moteur pur, sans DOM, sans I/O, sans dépendance runtime
   src/sim.ts        harnais : séries journalières, hash
   src/report.ts     rapport lisible et métriques
 apps/cli            harnais de simulation (seule couche qui lit l'horloge réelle)
+apps/web            interface React/Vite locale, port GameSession, IndexedDB
 ```
 
 ## Garanties du moteur
@@ -60,8 +72,17 @@ apps/cli            harnais de simulation (seule couche qui lit l'horloge réell
 pnpm sim --seed 42 --days 365 --empires 10 --out out/a.json --quiet
 pnpm sim --seed 42 --days 365 --empires 10 --out out/b.json --quiet
 cmp out/a.json out/b.json && echo identique
-npx tsx out/verify-catchup.ts   # si le script de vérification est présent
+npx tsx scripts/verify-catchup.ts   # 18/18 depuis le dépôt
 ```
+
+## Limites connues
+
+- Sauvegarde **locale uniquement** (IndexedDB) ; vider les données du site la supprime. Export/import JSON disponible. Pas de serveur, pas de synchronisation.
+- Pas de 3D, pas de LLM, pas de rétention (cadeau, série, ordres). Le backlog détaille les sprints cibles.
+- IA encore **omnisciente** : pas de brouillard, pas de rapport d'espionnage (B1/B3). Combat **agrégé**, pas de tir par tir (B6).
+- Joueur : pas de rappel de flotte, de stationnement, de recyclage, d'expédition, de lune, de paix joueur ni de capture (B4/B5/B9).
+- La galaxie est en vision complète (brouillard phase 4) ; les 250 systèmes sont listés, mais seules les positions habitées et libres proches sont détaillées.
+- Équilibrage long terme non traité : à 10 ans, les combats s'arrêtent vers J855 (cause documentée B2) malgré les colonies et la croissance.
 
 ## Conception
 

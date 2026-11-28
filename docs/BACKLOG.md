@@ -4,12 +4,12 @@
 
 ## 1. Préparé pour le Sprint 1
 
-| Id | Sujet | Preuve | Contrat |
-|---|---|---|---|
-| S1-C1 | Empire joueur | Aucun `humanEmpireId` ; l'IA pilote les 10 empires | Sprint 1, correction C1 |
-| S1-C2 | Test de perf isolé | 4,02 s, 4,993 s (7 ms sous le seuil), 5,234 s sous charge ; un run intermédiaire échoue | Sprint 1, correction C2 |
-| S1-C3 | Deadlock IA énergie/champs | `ai/ops.ts` ligne 206 ; 1 814 combats sur 10 ans, arrêt vers J1095 | Sprint 1, correction C3 |
-| S1-C4 | Backlog, décisions, CI locale | Fichier absent, `pnpm build` = `tsc --noEmit` | Sprint 1, correction C4 |
+| Id | Sujet | Preuve | Contrat | État |
+|---|---|---|---|---|
+| S1-C1 | Empire joueur | Aucun `humanEmpireId` ; l'IA pilote les 10 empires | Sprint 1, correction C1 | **Fait** : `humanEmpireId` v2, test d'autonomie 30 j, non-régression IA, puissance recalculée. Commit C1. |
+| S1-C2 | Test de perf isolé | 4,02 s, 4,993 s (7 ms sous le seuil), 5,234 s sous charge ; un run intermédiaire échoue | Sprint 1, correction C2 | **Fait** : assertion temporelle retirée de `pnpm test`, `pnpm bench` (médiane 4 446 ms, hash stable), `pnpm verify`, `verify:long` 18/18 reproductible. Commit C2. |
+| S1-C3 | Deadlock IA énergie/champs | `ai/ops.ts` ligne 206 ; 1 814 combats sur 10 ans, arrêt vers J1095 | Sprint 1, correction C3 | **Partiel** : terraformeur autorisé en déficit + test synthétique. Run 10 ans (graine 7) : 1 814 combats, arrêt J855, 27/32 planètes en déficit, 9 capitales à 163/163 champs. Cause restante (prérequis nanite ↔ champs) en B2. |
+| S1-C4 | Backlog, décisions, CI locale | Fichier absent, `pnpm build` = `tsc --noEmit` | Sprint 1, correction C4 | **Fait** : BACKLOG/DECISIONS/QUESTIONS/README, build Vite, bench, verify, test:e2e. Commits C2/C4. |
 
 ## 2. Reporté
 
@@ -103,10 +103,11 @@
 
 ### B14 — Support navigateur et multi-onglets
 
-- **État** : non testé. IndexedDB + onglets multiples peuvent écrire la même sauvegarde.
-- **Impact** : corruption possible si deux onglets jouent en même temps.
-- **Cible** : sprint serveur (verrou d'écriture) ou sprint UI suivante (verrou local `navigator.locks`, message « un autre onglet joue »).
-- **Preuve** : deux onglets, une seule sauvegarde, aucun écrasement silencieux.
+- **État** : `navigator.locks` est utilisé quand disponible ; repli localStorage avec heartbeat 5 s et péremption 15 s ; second onglet en lecture seule (D34). Non testé sur Safari/ancien Firefox ; pas de test automatisé deux onglets.
+- **Impact** : sur un navigateur sans Web Locks, le repli protège l'écriture mais n'a pas été validé en conditions réelles.
+- **Cible** : sprint serveur (verrou d'écriture) ou sprint UI suivante (test deux onglets).
+- **Preuve** : deux onglets, une seule sauvegarde, aucun écrasement silencieux. Test manuel/automatisé à produire.
+
 
 ## 3. Règle de tenue
 

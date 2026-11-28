@@ -195,4 +195,54 @@ Chaque combat produit un `CombatRecord` : graine, instant, camps, effectifs et r
 - **Pas de logistique inter-planétaire** ni de directeur, pas d'expéditions : phases 4/10.
 - **Équilibrage long terme non traité** : à 10 ans, les stockages saturent (le rapport expose les pertes au plafond) et les guerres restent nombreuses. À recalibrer en phase E avec un joueur réel.
 
+---
 
+## 4. Sprint 1 — interface locale
+
+### D26 — Inversion assumée : UI (phase 6) avant serveur (phase 5)
+
+Le `DEV-PLAN.md` place le serveur en phase 5 et l'interface en phase 6. Le Sprint 1 construit l'interface locale d'abord : elle rend la boucle quotidienne jouable et fait valider le menuing avant d'ajouter le réseau. La couture est le port `GameSession` (`apps/web/src/session/types.ts`) ; un adaptateur serveur remplacera `LocalGameSession` sans réécrire les écrans. Aucun serveur, WebSocket, SQLite/PostgreSQL, auth ni déploiement n'est commencé dans ce sprint.
+
+### D27 — Empire joueur et schéma de monde v2
+
+`World.humanEmpireId: number | null` est hashé et sérialisé ; `createWorld` ne planifie aucun `aiOps`/`aiStrategy`/`aiDiplomacy` pour cet empire et `Simulation.dispatch` ignore un événement IA hérité qui le viserait. Le joueur choisit l'un des 10 empires ; les 9 autres restent IA.
+
+La puissance du joueur (`lastPower`, `peakPower`) est recalculée après chaque `settle` avec la même formule que `runStrategy` (`planetPowerMilli + fleetPowerMilli`), car l'IA ne la met plus à jour pour lui. Sans ce correctif, toutes les IA le verraient à 0.
+
+`world.saveVersion` passe de 1 à 2. Aucune migration : il n'existe aucune sauvegarde navigateur antérieure. Le chargeur refuse toute autre version avec un message explicite. Les hashes 30/90/365 changent de schéma ; le comportement IA est prouvé identique par diff des métriques `signals`, `totals` et `empires` (C1).
+
+### D28 — Port de session et persistance locale
+
+L'UI ne touche jamais directement les mutateurs du moteur. Elle envoie des `PlayerCommand` à `GameSession.command`, qui valide, exécute et traduit les exceptions en `{ ok: false, code, message }` ; aucune exception ne remonte à React. Les lectures pures passent par `getView()` (cache par version) et `getPreviews()` (options précalculées après refresh), jamais par `checkBuilding`/`checkUnit` dans le rendu.
+
+Persistance : IndexedDB, base `heritage-stellaire`, magasin `saves`, clés `autosave` et `manual`. Pas de `localStorage` pour le monde (le monde fait ~3,9 Mo à 365 jours ; quota 5 Mo). L'enveloppe `SaveEnvelopeV1` contient le monde v2, l'empire joueur, `savedAtWallMs`, `gameEpochWallMs`, `lastSeenAtGameMs`, la planète sélectionnée, l'échelle et le journal de commandes. Écriture single-flight, debounce 2 s après commande, intervalle 60 s si dirty, `pagehide`/`visibilitychange`. Export/import JSON validé avec résumé avant remplacement. Une sauvegarde corrompue n'est jamais effacée en silence.
+
+### D29 — Temps : autorité du monde, hors ligne ×1, échelle de debug
+
+`world.nowMs` (millisecondes entières) est la seule autorité ; l'horloge murale ne sert qu'à calculer un delta. Partie neuve : `gameEpochWallMs = Date.now()` pour l'affichage. Refresh à ×1 avance du delta mural ; à ×60/×600/×3600, uniquement quand l'onglet est visible. Onglet caché ou rechargement : delta hors ligne toujours ×1.
+
+Au chargement, le delta est calculé depuis `savedAtWallMs`, découpé en tranches de 7 jours avec progression et `await`, puis comparé au hash d'un saut unique (30/90/365 j). Plafond local de 10 ans avec avertissement, que le serveur enlèvera. Horloge système en arrière : delta 0 et avertissement. Aucun `Date.now()`, `performance.now()`, `new Date()` ni `Math.random()` dans `packages/sim` et `packages/data`.
+
+### D30 — Stack UI : React + Vite, zéro kit et zéro dépendance moteur
+
+`apps/web` = Vite 8 + React 19 + TypeScript strict, routeur maison par hash, aucun routeur/state manager/date/graphe/Tailwind/kit UI. Dépendances runtime : `react`, `react-dom`, `@ogame/data`, `@ogame/sim` uniquement. Les alias Vite pointent vers les sources des paquets ; le build n'exige aucune publication. Les devDependencies sont limitées aux outils listés dans le prompt (Vite, React plugin, Testing Library, jsdom, fake-indexeddb, Playwright, axe, eslint react-hooks/jsx-a11y). Chacune est justifiée par le besoin de test ou de build, pas par un confort de framework.
+
+### D31 — Bench isolé et porte locale
+
+L'assertion temporelle de `determinism.test.ts` est retirée : un test de correction ne doit pas dépendre d'une machine chargée. `pnpm bench` fait un warm-up puis 3 mesures de 365 jours, affiche les temps, la médiane, le hash, CPU/cœurs/RAM/Node et échoue si la médiane dépasse 6 s ou si les hashes diffèrent. Cible : ≤ 5 s sur la machine de développement (médiane mesurée 4 359 ms le 28/11/2026). `pnpm verify` = typecheck + lint + test ; `pnpm verify:long` = rattrapage 18/18 reproductible depuis le dépôt. Aucun workflow GitHub factice : le dépôt est local sans remote (B10).
+
+### D32 — Scénario 7 jours : fixture explicite, pas une mécanique
+
+Le test `scenario-7d` crédite des ressources et des stockages au départ pour rendre la boucle de 7 jours reproductible : l'économie réelle ne permet pas de produire 10 chasseurs légers en 7 jours avec les valeurs de départ du Sprint 0 (mines 3/2, 2 000 métal). Cette fixture est un **outil de test**, pas une fonctionnalité du jeu ; elle est commentée dans le test et le rapport. Toutes les actions testées passent ensuite par `GameSession.command`, et le hash avec/sans sauvegarde-rechargement est comparé. Toute personne qui change la fixture doit mettre à jour le hash épinglé avec la preuve du diff.
+
+### D33 — Libellés : le moteur expose des ids, l'UI traduit
+
+Le catalogue reste la source des noms. L'UI ne réaffiche jamais un id brut (`metalMine`, `attacker`, `miner`, `war`) : `labels.ts` traduit bâtiments, recherches, unités, personnalités et relations. Les ids restent dans le state et les sauvegardes ; seuls les écrans sont francisés.
+
+### D34 — Multi-onglets : verrou navigateur et repli
+
+Si `navigator.locks` existe, un verrou exclusif `heritage-stellaire-ecriture` est tenu par l'onglet actif ; le second passe en lecture seule (bandeau visible, commandes refusées). Sans Web Locks, un bail `localStorage` avec heartbeat de 5 s et péremption de 15 s remplace le verrou ; si le stockage est bloqué, l'écriture est refusée plutôt que risquer deux écrivains. Aucune sauvegarde n'est écrasée en silence.
+
+### D35 — Périmètre UI : ce qui n'est pas affiché
+
+Pas de cadeau, série, ordres, décret, secteur, objets, reliques, blueprints, titres, nids pirates. Pas de lune, expédition, recyclage, stationnement, rappel, capture, élimination, paix joueur, espionnage avec rapport. Ces fonctions sont dans `BACKLOG.md` (B3, B4, B5, B8, B9, B13) ; aucun bouton mort n'est rendu. La galaxie est en vision complète (brouillard phase 4), le combat est agrégé (pas de tir par tir, B6) et le rapport de retour est calculé depuis le journal (pas de rejeu 3D).
