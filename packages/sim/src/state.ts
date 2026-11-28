@@ -94,6 +94,7 @@ export const DEFAULT_CONFIG: SimConfig = {
       solarPlant: 3,
     },
   },
+  humanEmpireId: null,
   journalLimit: 30_000,
 };
 
@@ -183,11 +184,21 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   if (config.galaxySystems < config.empireCount * 3) {
     throw new Error('createWorld: galaxie trop petite pour les empires');
   }
+  const humanEmpireId = config.humanEmpireId ?? null;
+  if (
+    humanEmpireId !== null &&
+    (!Number.isInteger(humanEmpireId) || humanEmpireId < 0 || humanEmpireId >= config.empireCount)
+  ) {
+    throw new Error(
+      `createWorld: humanEmpireId ${humanEmpireId} hors bornes 0..${config.empireCount - 1}`,
+    );
+  }
 
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 1,
+    saveVersion: 2,
+    humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,
     nextEntityId: 1,
@@ -240,17 +251,23 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
     );
     world.planets.push(planet);
 
-    schedule(world, { kind: 'aiOps', empireId: i }, nextInt(deriveRng(config.seed, 3, i), 1_800_000));
-    schedule(
-      world,
-      { kind: 'aiStrategy', empireId: i },
-      3_600_000 + nextInt(deriveRng(config.seed, 4, i), 18_000_000),
-    );
-    schedule(
-      world,
-      { kind: 'aiDiplomacy', empireId: i },
-      21_600_000 + nextInt(deriveRng(config.seed, 5, i), 21_600_000),
-    );
+    if (i !== humanEmpireId) {
+      schedule(
+        world,
+        { kind: 'aiOps', empireId: i },
+        nextInt(deriveRng(config.seed, 3, i), 1_800_000),
+      );
+      schedule(
+        world,
+        { kind: 'aiStrategy', empireId: i },
+        3_600_000 + nextInt(deriveRng(config.seed, 4, i), 18_000_000),
+      );
+      schedule(
+        world,
+        { kind: 'aiDiplomacy', empireId: i },
+        21_600_000 + nextInt(deriveRng(config.seed, 5, i), 21_600_000),
+      );
+    }
   }
 
   // Relations initiales : tout le monde neutre.

@@ -1,5 +1,6 @@
 import { catalog, type Catalog } from '@ogame/data';
 import { runDiplomacy, runOps, runStrategy, nextDiplomacyDelay, nextOpsDelay, nextStrategyDelay } from './ai/index.ts';
+import { empirePowerMilli } from './ai/power.ts';
 import { accruePlanet } from './economy.ts';
 import { peekEvent, popEvent, schedule } from './events.ts';
 import { empirePlanets, findFleet } from './state.ts';
@@ -57,6 +58,14 @@ export class Simulation {
       if (owner === undefined) continue;
       accruePlanet(this.cat, planet, owner.research, targetMs);
     }
+    if (world.humanEmpireId !== null) {
+      const player = world.empires[world.humanEmpireId];
+      if (player !== undefined) {
+        const power = empirePowerMilli(this.cat, player, world);
+        player.lastPower = power;
+        if (power > player.stats.peakPower) player.stats.peakPower = power;
+      }
+    }
   }
 
   private dispatch(event: SimEvent & { at: GameMs; seq: number }): void {
@@ -83,7 +92,7 @@ export class Simulation {
       }
       case 'aiOps': {
         const empire = world.empires[event.empireId];
-        if (empire !== undefined && empire.alive) {
+        if (empire !== undefined && empire.alive && empire.id !== world.humanEmpireId) {
           runOps(world, this.cat, empire);
           schedule(world, { kind: 'aiOps', empireId: empire.id }, world.nowMs + nextOpsDelay(world, empire));
         }
@@ -91,7 +100,7 @@ export class Simulation {
       }
       case 'aiStrategy': {
         const empire = world.empires[event.empireId];
-        if (empire !== undefined && empire.alive) {
+        if (empire !== undefined && empire.alive && empire.id !== world.humanEmpireId) {
           runStrategy(world, this.cat, empire);
           schedule(
             world,
@@ -103,7 +112,7 @@ export class Simulation {
       }
       case 'aiDiplomacy': {
         const empire = world.empires[event.empireId];
-        if (empire !== undefined && empire.alive) {
+        if (empire !== undefined && empire.alive && empire.id !== world.humanEmpireId) {
           runDiplomacy(world, this.cat, empire);
           schedule(
             world,

@@ -279,6 +279,8 @@ export interface World {
   catalogVersion: string;
   /** Version du format de sauvegarde. */
   saveVersion: number;
+  /** Empire piloté par le joueur ; null = simulation 100 % IA. */
+  humanEmpireId: number | null;
   nowMs: GameMs;
   /** Durée simulée totale demandée ; sert au rapport, pas aux calculs. */
   plannedEndMs: GameMs;
@@ -316,6 +318,8 @@ export interface SimConfig {
   galaxySystems: number;
   positions: number;
   start: StartConditions;
+  /** Empire joueur, exclu de l'IA. */
+  humanEmpireId?: number | null;
   /** Graine du monde pour les positions ; dérivée de `seed`. */
   journalLimit: number;
 }

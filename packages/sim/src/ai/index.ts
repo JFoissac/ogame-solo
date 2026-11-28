@@ -46,6 +46,7 @@ export function nextDiplomacyDelay(world: World, empire: Empire): number {
  */
 export function runStrategy(world: World, cat: Catalog, empire: Empire): void {
   if (!empire.alive) return;
+  if (empire.id === world.humanEmpireId) return;
   let total = 0n;
   const planets = empirePlanets(world, empire.id);
   for (const planet of planets) {

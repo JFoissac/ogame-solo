@@ -10,6 +10,7 @@ interface CliOptions {
   empires: number;
   out: string;
   quiet: boolean;
+  player: number | null;
 }
 
 function parseNumber(name: string, raw: string | undefined, fallback: number, min: number, max: number): number {
@@ -28,6 +29,7 @@ function parseCli(): CliOptions {
       days: { type: 'string', short: 'd' },
       empires: { type: 'string', short: 'e' },
       out: { type: 'string', short: 'o' },
+      player: { type: 'string', short: 'p' },
       quiet: { type: 'boolean', short: 'q', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -40,8 +42,12 @@ function parseCli(): CliOptions {
   const seed = parseNumber('seed', values.seed, 42, 0, 2_147_483_647);
   const days = parseNumber('days', values.days, 365, 1, 3_650);
   const empires = parseNumber('empires', values.empires, 10, 1, 10);
+  let player: number | null = null;
+  if (values.player !== undefined) {
+    player = parseNumber('player', values.player, 0, 0, empires - 1);
+  }
   const out = values.out ?? `out/run-${seed}.json`;
-  return { seed, days, empires, out, quiet: values.quiet === true };
+  return { seed, days, empires, out, quiet: values.quiet === true, player };
 }
 
 function printHelp(): void {
@@ -52,6 +58,7 @@ function printHelp(): void {
       '  --seed     graine entière (défaut 42)',
       '  --days     jours simulés (défaut 365)',
       '  --empires  nombre d’empires IA, 1 à 10 (défaut 10)',
+      '  --player   id de l’empire joueur, 0 à empires-1 (défaut aucun)',
       '  --out      fichier JSON de sortie (défaut out/run-<seed>.json)',
       '  --quiet    n’affiche pas le rapport, écrit seulement le fichier',
       '',
@@ -62,7 +69,12 @@ function printHelp(): void {
 async function main(): Promise<void> {
   const options = parseCli();
   const started = performance.now();
-  const run = simulate({ seed: options.seed, days: options.days, empires: options.empires });
+  const run = simulate({
+    seed: options.seed,
+    days: options.days,
+    empires: options.empires,
+    humanEmpireId: options.player,
+  });
   const simulated = performance.now();
   const report = buildReport(run.world, catalog, run.series, {
     seed: options.seed,

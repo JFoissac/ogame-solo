@@ -61,10 +61,12 @@ describe('déterminisme et rattrapage', () => {
   });
 
   it('aucune horloge système ni aléa non seedé dans le moteur', () => {
+    const forbidden = ['Math.random(', 'Date.now(', 'new Date(', 'performance.now('];
     for (const file of sourceFiles('packages/sim/src')) {
       const content = readFileSync(file, 'utf8');
-      expect(content.includes('Math.random('), `${file} utilise Math.random`).toBe(false);
-      expect(content.includes('Date.now('), `${file} utilise Date.now`).toBe(false);
+      for (const token of forbidden) {
+        expect(content.includes(token), `${file} contient ${token}`).toBe(false);
+      }
     }
   });
 
@@ -95,7 +97,7 @@ describe('déterminisme et rattrapage', () => {
     expect(report.signals.healthy).toBe(true);
     expect(report.totals.aiDecisionErrors).toBe(0);
     expect(run.world.planets.length).toBeGreaterThan(10);
-    expect(run.hash).toBe('6767a2edc04d8061');
-    expect(elapsed).toBeLessThan(5_000);
+    expect(run.hash).toBe('9d94eb5c441c73f0');
+    // Pas de seuil temporel ici : `pnpm bench` est la porte de performance.
   });
 });
