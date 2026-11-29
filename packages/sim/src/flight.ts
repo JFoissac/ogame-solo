@@ -16,6 +16,7 @@ import { log, milestone } from './journal.ts';
 import { deriveRng, mix32, nextInt, nextRange } from './rng.ts';
 import { canColonize, activeFleetCount, fleetSlots } from './rules.ts';
 import { maybeCreateMoon, maybeDestroyMoon, parentPlanetOf } from './moon.ts';
+import { captureEspionage, sumDefenses, sumShips } from './espionage.ts';
 import {
   findFleet,
   nextId,
@@ -278,6 +279,7 @@ export function recordMission(
     resources?: ResourcesMilli;
     shipsLost?: Partial<Record<string, number>>;
     shipsGained?: Partial<Record<string, number>>;
+    espionage?: MissionReport['espionage'];
   },
 ): MissionReport {
   const report: MissionReport = {
@@ -295,6 +297,7 @@ export function recordMission(
     shipsLost: input.shipsLost ?? {},
     shipsGained: input.shipsGained ?? {},
   };
+  if (input.espionage !== undefined) report.espionage = input.espionage;
   world.missionReports.push(report);
   if (world.missionReports.length > 500) world.missionReports.splice(0, 500);
   return report;
@@ -918,11 +921,9 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       `Sonde de ${empire.name} en orbite de ${coordLabel(targetPlanet.coord)}.`,
       { empireId: empire.id, otherId: targetOwner.id, planetId: targetPlanet.id },
     );
-    const observedShips = Object.values(targetPlanet.ships).reduce((total, count) => total + count, 0);
-    const observedDefenses = Object.values(targetPlanet.defenses).reduce(
-      (total, count) => total + count,
-      0,
-    );
+    // B3/B15 : capture statique, datée et structurée, au moment exact du scan.
+    // Aucune flotte en vol ni mouvement futur n'entre dans le rapport.
+    const espionage = captureEspionage(targetPlanet, fleet.id, world.nowMs);
     recordMission(world, {
       empireId: empire.id,
       fleetId: fleet.id,
@@ -930,10 +931,11 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       originPlanetId: fleet.originPlanetId,
       targetCoord: fleet.targetCoord,
       outcome: 'success',
+      espionage,
       text:
         `Rapport d’espionnage de ${coordLabel(targetPlanet.coord)} : ` +
-        `${observedShips} vaisseau(x), ${observedDefenses} défense(s), ` +
-        `ressources observées estimées.`,
+        `${sumShips(espionage.ships)} vaisseau(x), ${sumDefenses(espionage.defenses)} défense(s), ` +
+        `ressources observées au moment du scan.`,
     });
     startReturn(world, cat, fleet);
     return;

@@ -12,6 +12,8 @@ export * from './formulas.ts';
 export * from './economy.ts';
 export * from './combat.ts';
 export * from './moon.ts';
+export * from './espionage.ts';
+export * from './playerDiplomacy.ts';
 export { hashString, hashWorld } from './hash.ts';
 export { canonical } from './canonical.ts';
 export * from './events.ts';

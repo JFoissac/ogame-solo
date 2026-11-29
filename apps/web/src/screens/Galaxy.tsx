@@ -1,8 +1,14 @@
 import { useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
+import {
+  playerObservationForPlanet,
+  sumDefenses,
+  sumShips,
+  totalResourceValue,
+} from '@ogame/sim';
 import { EmptyState, Panel } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
-import { formatResource } from '../format.ts';
+import { formatAge, formatResource } from '../format.ts';
 import { relationLabel } from '../labels.ts';
 import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
@@ -57,8 +63,9 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         <div>
           <h1>Galaxie</h1>
           <p>
-            Galaxie 1 · {inhabited.length} planètes habitées · vous voyez toutes les planètes ;
-            les empires IA n’en connaissent qu’une estimation.
+            Galaxie 1 · {inhabited.length} planètes habitées ·{' '}
+            <GlossaryTerm id="fog">brouillard</GlossaryTerm> : une planète étrangère ne montre
+            que ce qu’une sonde a réellement observé.
           </p>
         </div>
       </div>
@@ -120,6 +127,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                 <th>Relation</th>
                 <th className="num">Temp.</th>
                 <th className="num">Puissance</th>
+                <th>Renseignements</th>
                 <th className="num">Colonisée</th>
                 <th>Action</th>
               </tr>
@@ -144,6 +152,33 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                       {planet === undefined || owner === undefined
                         ? '—'
                         : formatResource(owner.lastPower)}
+                    </td>
+                    <td>
+                      {planet === undefined ? (
+                        '—'
+                      ) : planet.ownerId === player ? (
+                        <span className="small muted">Vision directe</span>
+                      ) : (
+                        (() => {
+                          const observation = playerObservationForPlanet(
+                            view.world,
+                            player,
+                            planet.id,
+                          );
+                          if (observation === null) {
+                            return <span className="muted small">Jamais observée</span>;
+                          }
+                          const { detail, ageMs } = observation;
+                          return (
+                            <span className="small">
+                              {sumShips(detail.ships)} vaisseau(x) ·{' '}
+                              {sumDefenses(detail.defenses)} défense(s) ·{' '}
+                              {formatResource(totalResourceValue(detail.resources))} ressources ·{' '}
+                              {formatAge(ageMs)}
+                            </span>
+                          );
+                        })()
+                      )}
                     </td>
                     <td className="num">
                       {planet === undefined

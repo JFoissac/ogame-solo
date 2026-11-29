@@ -27,17 +27,14 @@
 
 ### B3 — Rapport d'espionnage détaillé
 
-- **État** : **partiel** au Sprint 4. Une mission `espionage` exige une sonde, observe la planète et produit un `MissionReport` daté avec le nombre de vaisseaux et de défenses. L'écran Missions l'affiche.
-- **Reste ouvert** : détail par type d'unité, ressources exactes filtrées par brouillard, UI dédiée. Le joueur voit encore la galaxie complète (B15).
-- **Cible** : sprint brouillard/diplomatie. Contrat : rapport structuré borné, stocké dans l'état, daté, filtré par brouillard ; UI de détail.
-- **Preuve** : une sonde révèle les défenses et la flotte au moment du scan, pas les mouvements futurs.
+- **État** : **fait au Sprint 6**. `EspionageDetail` (v6) donne vaisseaux et défenses par type, ressources exactes du scan, date, source et flotte. L'UI de l'écran Rapports (chunk séparé) affiche le détail et l'âge ; le brouillard joueur filtre les planètes non observées.
+- **Preuve** : `espionage.test.ts` (5 tests), E2E `espionage.spec.ts`, D73-D74. Aucun mouvement futur n'est stocké ni révélé.
 
 ### B4 — Diplomatie joueur
 
-- **État** : les relations existent, mais les actions sont réservées à l'IA (`runDiplomacy`). Le joueur ne peut ni déclarer la guerre, ni proposer la paix, ni envoyer un message.
-- **Impact** : une guerre subie ne peut pas être négociée ; l'écran Diplomatie est lecture seule.
-- **Cible** : sprint diplomatie, avec le LLM (phase 9) pour les messages, ou avant en déterministe.
-- **Preuve** : le joueur peut proposer la paix, l'IA accepte/refuse selon ses relations et sa mémoire ; aucune action ne casse le déterminisme.
+- **État** : **fait au Sprint 6**, sans LLM. Le joueur déclare la guerre, propose la paix ou une alliance, accepte ou refuse une proposition d'IA. L'IA évalue de façon déterministe (`evaluateProposal`) à partir du score, de la rancune, de la mémoire, de la puissance et de la distance.
+- **Preuve** : `diplomacy.test.ts` (6 tests, acceptation et refus), E2E `diplomacy.spec.ts`, protocole réseau validé, D75. Les états en attente, refus et pacte sont affichés.
+- **Reste hors périmètre** : messages générés par LLM (phase 9).
 
 ### B5 — Flottes : rappel, stationnement, recyclage, expédition, lune
 
@@ -81,10 +78,8 @@
 
 - **Sprint 5** : sauvegarde v5 ; `migrateWorld` accepte v2, v3, v4 et v5 sans perte (D72). L'enveloppe UI accepte 2..5. Les versions 1 et 99 restent refusées.
 
-- **État** : `saveVersion = 1` (le sprint 1 passe à 2), `catalogVersion = ruleset-1` ; aucun migrateur.
-- **Impact** : une sauvegarde de plusieurs mois cassera à la première évolution incompatible.
-- **Cible** : avant la première mise à jour publique. Contrat : version de sauvegarde, migrateur par version, test de sauvegarde ancienne, export de secours.
-- **Preuve** : une sauvegarde v1 se charge et se migre sans perte.
+- **État** : **fait au Sprint 6**. `saveVersion = 6` ; `migrateWorld` accepte 2 à 6, valide strictement les v5/v6, et un monde v5 réel de production se charge sans perte. Les versions 1 et 99 restent refusées.
+- **Preuve** : `migrate.test.ts` (8 tests, dont v5 → v6 et v6 incohérente refusée), D76.
 
 ### B12 — Valeurs `TODO(source)`
 
@@ -113,9 +108,8 @@
 
 ### B15 — Brouillard joueur
 
-- **État** : le joueur voit encore toute la galaxie. Le Sprint 2 n'a filtré que la perception des IA ; c'est explicite dans `LONG-GAME.md` et `QUESTIONS.md`.
-- **Cible** : sprint UI/diplomatie, après le serveur. Contrat : rapports d'observation datés, vision partielle, espionnage joueur (B3), pas de révélation des défenses sans sonde. Ne pas réutiliser l'intel des IA comme brouillard joueur sans test.
-- **Preuve à produire** : une planète non observée n'affiche ni flotte ni défenses ; une sonde met à jour un rapport daté.
+- **État** : **fait au Sprint 6**. La galaxie affiche « Jamais observée » tant qu'aucune sonde n'a scanné la planète ; après scan, seuls la composition, les ressources et l'âge observés sont affichés. La projection est dérivée des rapports du joueur, jamais de l'intel IA, et ne change pas le hash.
+- **Preuve** : `espionage.test.ts` (planète non observée, intel IA ignorée, hash stable, mise à jour et vieillissement), E2E `espionage.spec.ts`, D73.
 
 ## 4. Correction ciblée du Sprint 2
 

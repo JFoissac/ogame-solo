@@ -545,3 +545,89 @@ une v2 traverse les étapes IA puis v4 puis v5, une v3 reçoit les champs v4 pui
 v5, une v4 reçoit les listes vides et les champs de lune sans toucher aux
 planètes, files, flottes, combats ni rapports. Aucune partie n'est remise à
 zéro par la migration.
+
+## 8. Sprint 6 — brouillard joueur, espionnage et diplomatie
+
+### D73 — Brouillard joueur : projection depuis les rapports du joueur, jamais depuis l'intel IA
+
+Le brouillard joueur (B15) est une **projection en lecture seule** des rapports
+d'espionnage du joueur (`World.missionReports`, `empireId = joueur`,
+`mission = espionage`). `playerObservationForPlanet` / `playerObservationForCoord`
+prennent le rapport le plus récent et renvoient son âge ; `null` signifie « jamais
+observée ». Aucune fonction d'UI ne lit `empire.intel`, l'estimation des IA, pour
+afficher une planète étrangère.
+
+Conséquences :
+
+- une planète non observée n'affiche ni flotte, ni défenses, ni ressources ;
+- une observation est datée (`observedAt`) et son âge est affiché ;
+- une nouvelle sonde crée un nouveau rapport et remplace l'ancien pour l'affichage ;
+- les planètes du joueur, ses flottes et les rapports de phalange restent visibles ;
+- la projection ne mute pas le monde : le hash de simulation ne change pas quand on
+  l'appelle (test dédié). Les rapports eux-mêmes sont déjà hashés comme les autres
+  rapports de mission ; c'est inévitable et souhaitable, mais le filtrage d'affichage
+  n'entre dans aucune décision de simulation.
+
+### D74 — Espionnage détaillé : capture statique au moment du scan
+
+`EspionageDetail` (v6) contient `planetId`, `ownerId`, coordonnée, `observedAt`,
+`source = 'espionage'`, `fleetId`, les vaisseaux et défenses **non nuls** par type,
+et les ressources en milli-unités au moment exact du scan. Il ne contient aucune
+flotte en vol, aucun mouvement futur, aucune estimation. L'UI dédiée vit dans le
+chunk `Reports` (aucun nouvel écran de base).
+
+### D75 — Diplomatie joueur : évaluateur déterministe, propositions persistées
+
+Le joueur peut déclarer la guerre, proposer la paix, proposer une alliance, accepter
+ou refuser une proposition. L'IA évalue avec une fonction pure
+(`evaluateProposal`) qui lit uniquement l'état de relation (score, rancune, état),
+la mémoire bornée (`betrayal` récente), la puissance publique et la distance. Aucun
+LLM, aucun tirage aléatoire : même état ⇒ même réponse.
+
+Seuils nommés (hypothèses de simulation, TODO(source) Q44) :
+
+- paix acceptée si pas de trahison < 60 j, rancune < 50, et soit puissance de l'IA
+  < 0,55× celle du joueur, soit score ≥ −20 avec rapport de force < 1,2 ;
+- alliance acceptée si état ni guerre ni hostile, score ≥ 50 des deux côtés,
+  rancune ≤ 20, pas de trahison < 60 j, aucune alliance active, distance ≤ 12 000,
+  et puissance de l'IA ≤ 1,6× celle du joueur.
+
+Une proposition d'IA au joueur reste `pending` jusqu'à sa réponse ; une proposition
+du joueur est évaluée immédiatement et conserve `accepted`/`refused` avec une raison
+lisible. Un refus bloque une nouvelle proposition d'IA pendant 7 jours. Une guerre
+déclarée après une paix ou une alliance marque `lastBetrayalAt` et la mémoire de la
+cible. Ces règles remplacent D41 « le joueur ne peut pas être allié ».
+
+### D76 — Sauvegarde v6, migration v5 → v6 et validation stricte
+
+`World.saveVersion` passe à 6. Chaque relation gagne `proposal` (null par défaut) ;
+les rapports d'espionnage passent d'un texte à un `espionage` structuré optionnel,
+sans réécrire les anciens rapports. `migrateWorld` accepte 2 à 6 et ajoute les
+propositions nulles aux v5. Un monde déjà en v5 ou v6 est validé structurellement
+(`validateWorldV6`) : ids uniques, propriétaires et coordonnées existants, relations
+complètes, propositions valides, rapports datés. Les migrations v2–v4 restent
+tolérantes aux champs optionnels absents. Aucune planète, flotte, file, recherche,
+relation, combat ou rapport n'est supprimé ; un monde v5 réel de production
+(10 planètes, `seq=30`, `started=false`) a été migré et validé sans perte.
+
+### D77 — Hash de `humanEmpireId` (correction de revue)
+
+`hashWorld` inclut `humanEmpireId` lorsqu'il n'est pas `null`. Ce champ influence le
+futur (l'empire joueur ne reçoit pas d'IA). L'omettre quand il vaut `null` conserve
+les hashes historiques des runs 100 % IA (bench, décennie, `verify:long`,
+`verify:moons`). Le hash du scénario 7 jours, qui a un joueur, change volontairement.
+
+### D78 — Coûts mémoïsés sans clé de chaîne (correction de revue)
+
+`buildingCost` et `researchCost` utilisent une `WeakMap<Catalog, Map<id, Cost[]>>`
+au lieu d'une clé `"metal|crystal|deuterium|facteur"` reconstruite à chaque appel.
+`computePlanetEconomy` compare ses entrées champ par champ. Les valeurs, arrondis et
+l'ordre des opérations sont identiques ; seul le coût CPU baisse (médiane bench de
+~5,8 s à ~3,2–3,5 s sur le VPS, hash inchangé avant le bump v6).
+
+### D79 — Destruction de lune : pertes des flottes stationnées comptées
+
+Quand une lune est détruite, les flottes stationnées sont supprimées **et** leurs
+vaisseaux sont ajoutés à `empire.stats.shipsLost` de leur propriétaire, avec une
+ligne de journal. Les flottes en vol sont toujours redirigées vers la planète
+parente. Aucun événement de file ne pointe une lune disparue.

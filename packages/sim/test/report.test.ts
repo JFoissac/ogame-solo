@@ -6,11 +6,20 @@ import { testWorld } from './helpers.ts';
 describe('hash et rapport', () => {
   it('hash doré : toute régression d’équilibrage change la valeur', () => {
     expect(simulate({ seed: 42, days: 30, empires: 10, snapshots: false }).hash).toBe(
-      '047b41e7e01ebeeb',
+      '29a1e9d94b617855',
     );
     expect(simulate({ seed: 42, days: 90, empires: 10, snapshots: false }).hash).toBe(
-      'dc296f7739242643',
+      '00da3727e35fc3eb',
     );
+  });
+
+  it('le hash couvre l’empire joueur, qui change le futur de la simulation', () => {
+    const world = testWorld(2);
+    const before = hashWorld(world);
+    world.humanEmpireId = 1;
+    expect(hashWorld(world)).not.toBe(before);
+    world.humanEmpireId = 0;
+    expect(hashWorld(world)).not.toBe(before);
   });
 
   it('sensibilité du hash : ressource, événement, version', () => {

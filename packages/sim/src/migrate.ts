@@ -1,4 +1,4 @@
-import type { EmpireIntel, World } from './types.ts';
+import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 
 export interface MigrationResult {
   world: World;
@@ -14,13 +14,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * v2 → v3 ajoute l'état IA (intel, mémoire, plan, timestamps, directeur).
  * v3 → v4 ajoute les champs de débris et les rapports de mission.
  * v4 → v5 ajoute les journaux de combat, les scans phalange et les champs de lune.
+ * v5 → v6 ajoute les propositions diplomatiques joueur et le rapport
+ * d'espionnage structuré (champ optionnel sur les rapports existants).
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
 export function migrateWorld(raw: unknown): MigrationResult {
   if (!isRecord(raw)) throw new Error('migrateWorld: monde absent ou illisible');
   const version = raw['saveVersion'];
-  if (version !== 2 && version !== 3 && version !== 4 && version !== 5) {
+  if (version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
   const world = JSON.parse(JSON.stringify(raw)) as World;
@@ -138,5 +140,160 @@ export function migrateWorld(raw: unknown): MigrationResult {
     world.saveVersion = 5;
     warnings.push('Sauvegarde migrée en v5 : journaux de combat et scans phalange initialisés vides.');
   }
+  // v6 : propositions diplomatiques joueur. Les rapports d'espionnage
+  // existants restent lisibles ; le champ structuré est optionnel et ne
+  // réécrit aucun rapport passé.
+  for (const empire of world.empires) {
+    for (const relation of Object.values(empire.relations)) {
+      if (relation.proposal === undefined) relation.proposal = null;
+      else if (relation.proposal !== null && !isProposal(relation.proposal)) {
+        relation.proposal = null;
+        if (version >= 6) warnings.push('Proposition diplomatique invalide remise à null.');
+      }
+    }
+  }
+  if (version < 6) {
+    world.saveVersion = 6;
+    warnings.push(
+      'Sauvegarde migrée en v6 : propositions diplomatiques initialisées, rapports d’espionnage passés inchangés.',
+    );
+  } else {
+    world.saveVersion = 6;
+  }
+  // Validation stricte des sauvegardes déjà au format v5/v6. Les migrations
+  // v2–v4 restent tolérantes à des champs optionnels absents (tests de
+  // compatibilité) ; un monde v5 réel doit passer ce contrôle.
+  if (version >= 5) validateWorldV6(world);
   return { world, warnings };
+}
+
+function isInt(value: unknown, min = 0): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min;
+}
+
+function isProposal(value: unknown): value is DiplomaticProposal {
+  if (!isRecord(value)) return false;
+  if (value['kind'] !== 'peace' && value['kind'] !== 'alliance') return false;
+  if (value['status'] !== 'pending' && value['status'] !== 'accepted' && value['status'] !== 'refused') {
+    return false;
+  }
+  return (
+    isInt(value['fromId']) &&
+    isInt(value['at']) &&
+    (value['decidedAt'] === null || isInt(value['decidedAt'])) &&
+    typeof value['reason'] === 'string'
+  );
+}
+
+function isCoord(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isInt(value['galaxy'], 1) &&
+    isInt(value['system'], 1) &&
+    isInt(value['position'], 1)
+  );
+}
+
+/**
+ * Validation structurelle stricte du schéma v6. Elle refuse un monde
+ * incohérent plutôt que de laisser le moteurlever plus tard sur un id
+ * orphelin. Aucune valeur de jeu n'est inventée ici.
+ */
+export function validateWorldV6(world: World): void {
+  const fail = (message: string): never => {
+    throw new Error(`validateWorldV6: ${message}`);
+  };
+  if (world.saveVersion !== 6) fail(`version ${String(world.saveVersion)} ≠ 6`);
+  if (!isInt(world.seed)) fail('graine invalide');
+  if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
+  if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
+  if (!Number.isInteger(world.nextEntityId) || world.nextEntityId < 1) fail('nextEntityId invalide');
+  if (!Number.isInteger(world.nextOrderId) || world.nextOrderId < 1) fail('nextOrderId invalide');
+  if (!Number.isInteger(world.nextEventSeq) || world.nextEventSeq < 1) fail('nextEventSeq invalide');
+  if (!Number.isInteger(world.nextCombatId) || world.nextCombatId < 1) fail('nextCombatId invalide');
+  if (!Number.isInteger(world.nextReportId) || world.nextReportId < 1) fail('nextReportId invalide');
+  if (!Array.isArray(world.empires) || world.empires.length === 0) fail('empires absents');
+  if (!Array.isArray(world.planets)) fail('planètes absentes');
+  if (!Array.isArray(world.fleets)) fail('flottes absentes');
+  if (!Array.isArray(world.queue)) fail('file d’événements absente');
+  if (!Array.isArray(world.missionReports)) fail('rapports de mission absents');
+  if (!Array.isArray(world.phalanxReports)) fail('rapports phalange absents');
+  if (!Array.isArray(world.combatJournals)) fail('journaux de combat absents');
+  if (!Array.isArray(world.debrisFields)) fail('champs de débris absents');
+  const human = world.humanEmpireId;
+  if (human !== null && (!isInt(human) || human >= world.empires.length)) {
+    fail('empire joueur hors bornes');
+  }
+  world.empires.forEach((empire, index) => {
+    if (empire.id !== index) fail(`empire ${index} a l’id ${empire.id}`);
+    if (!isRecord(empire.relations)) fail(`relations absentes pour l’empire ${empire.id}`);
+    for (const other of world.empires) {
+      if (other.id === empire.id) continue;
+      const relation = empire.relations[String(other.id)];
+      if (relation === undefined) {
+        fail(`relation ${empire.id}→${other.id} absente`);
+        continue;
+      }
+      if (relation.proposal !== null && !isProposal(relation.proposal)) {
+        fail(`proposition invalide ${empire.id}→${other.id}`);
+      }
+    }
+  });
+  const planetIds = new Set<number>();
+  for (const planet of world.planets) {
+    if (!isInt(planet.id)) fail('planète sans id');
+    if (planetIds.has(planet.id)) fail(`planète dupliquée ${planet.id}`);
+    planetIds.add(planet.id);
+    if (!isInt(planet.ownerId) || planet.ownerId >= world.empires.length) {
+      fail(`planète ${planet.id} sans propriétaire`);
+    }
+    if (!isCoord(planet.coord)) fail(`coordonnée invalide pour la planète ${planet.id}`);
+    if (typeof planet.isMoon !== 'boolean') fail(`isMoon invalide pour la planète ${planet.id}`);
+    if (
+      planet.moonDiameter !== null &&
+      (!isInt(planet.moonDiameter) || planet.moonDiameter <= 0)
+    ) {
+      fail(`diamètre de lune invalide pour ${planet.id}`);
+    }
+    for (const key of ['metal', 'crystal', 'deuterium'] as const) {
+      if (!isInt(planet.resources?.[key])) fail(`ressource ${key} invalide pour ${planet.id}`);
+    }
+    if (!Array.isArray(planet.buildingQueue)) fail(`file bâtiment invalide pour ${planet.id}`);
+    if (!Array.isArray(planet.shipyardQueue)) fail(`file chantier invalide pour ${planet.id}`);
+  }
+  const fleetIds = new Set<number>();
+  for (const fleet of world.fleets) {
+    if (!isInt(fleet.id)) fail('flotte sans id');
+    if (fleetIds.has(fleet.id)) fail(`flotte dupliquée ${fleet.id}`);
+    fleetIds.add(fleet.id);
+    if (!isInt(fleet.ownerId) || fleet.ownerId >= world.empires.length) {
+      fail(`flotte ${fleet.id} sans propriétaire`);
+    }
+    if (!planetIds.has(fleet.originPlanetId)) fail(`flotte ${fleet.id} d’origine orpheline`);
+    if (fleet.targetPlanetId !== null && !planetIds.has(fleet.targetPlanetId)) {
+      fail(`flotte ${fleet.id} de cible orpheline`);
+    }
+    if (!isCoord(fleet.targetCoord)) fail(`flotte ${fleet.id} sans coordonnée cible`);
+    if (fleet.status !== 'outbound' && fleet.status !== 'returning' && fleet.status !== 'stationed') {
+      fail(`flotte ${fleet.id} avec statut ${String(fleet.status)}`);
+    }
+  }
+  for (const event of world.queue) {
+    if (!isInt(event.at) || !isInt(event.seq)) fail('événement sans date ou séquence');
+  }
+  for (const report of world.missionReports) {
+    if (!isInt(report.id) || !isInt(report.at)) fail('rapport de mission sans id ou date');
+    if (!isInt(report.empireId) || report.empireId >= world.empires.length) {
+      fail(`rapport ${report.id} avec empire inconnu`);
+    }
+    if (!isCoord(report.targetCoord)) fail(`rapport ${report.id} sans coordonnée`);
+    if (report.espionage !== undefined) {
+      if (!isInt(report.espionage.planetId)) fail(`rapport ${report.id} sans planète observée`);
+      if (!isInt(report.espionage.observedAt)) fail(`rapport ${report.id} sans date d’observation`);
+      if (report.espionage.source !== 'espionage') fail(`rapport ${report.id} de source inconnue`);
+    }
+  }
+  for (const field of world.debrisFields) {
+    if (!isInt(field.metal) || !isInt(field.crystal)) fail('champ de débris invalide');
+  }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatAge,
   formatBytes,
   formatDuration,
   formatExactResource,
@@ -48,6 +49,15 @@ describe('formatage du temps', () => {
     expect(formatGameDate(0)).toBe('J0 · 00:00');
     expect(formatGameDate(86_400_000)).toBe('J1 · 00:00');
     expect(formatGameDate(86_400_000 + 14 * 3_600_000 + 32 * 60_000)).toBe('J1 · 14:32');
+  });
+
+  it('date l’âge d’une observation sans jamais annoncer une date négative', () => {
+    expect(formatAge(-1)).toBe('date inconnue');
+    expect(formatAge(0)).toBe('à l’instant');
+    expect(formatAge(59_999)).toBe('à l’instant');
+    expect(formatAge(60_000)).toBe('il y a 1 min');
+    expect(formatAge(3 * 3_600_000)).toBe('il y a 3 h');
+    expect(formatAge(2 * 86_400_000)).toBe('il y a 2 j');
   });
 
   it('formate les octets et les pourcentages', () => {

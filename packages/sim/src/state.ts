@@ -212,7 +212,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 5,
+    saveVersion: 6,
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,
@@ -309,6 +309,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
         warsDeclared: 0,
         peaceOffers: 0,
         lastBetrayalAt: null,
+        proposal: null,
       };
     }
   }

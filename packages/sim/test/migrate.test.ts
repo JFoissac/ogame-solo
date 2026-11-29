@@ -26,12 +26,12 @@ function v2World(): World {
   return clone;
 }
 
-describe('migration v2/v3/v4 → v5', () => {
+describe('migration v2/v3/v4/v5 → v6', () => {
   it('ajoute les champs IA sans perdre planètes, files ni flottes', () => {
     const v2 = v2World();
     const planetIds = v2.planets.map((planet) => planet.id);
     const migrated = migrateWorld(v2);
-    expect(migrated.world.saveVersion).toBe(5);
+    expect(migrated.world.saveVersion).toBe(6);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.ai).toEqual({ perception: 'estimated', director: true });
     expect(migrated.world.director).toEqual({ lastRunAt: 0, lastIncidentAt: null, incidents: 0 });
@@ -48,6 +48,7 @@ describe('migration v2/v3/v4 → v5', () => {
     expect(migrated.warnings[0]).toContain('v2 migrée en v3');
     expect(migrated.warnings.some((warning) => warning.includes('v4'))).toBe(true);
     expect(migrated.warnings.some((warning) => warning.includes('v5'))).toBe(true);
+    expect(migrated.warnings.some((warning) => warning.includes('v6'))).toBe(true);
   });
 
   it('est stable après migration et re-sérialisation', () => {
@@ -75,7 +76,7 @@ describe('migration v2/v3/v4 → v5', () => {
     const v3 = JSON.parse(JSON.stringify(v2World())) as World;
     v3.saveVersion = 3;
     const migrated = migrateWorld(v3);
-    expect(migrated.world.saveVersion).toBe(5);
+    expect(migrated.world.saveVersion).toBe(6);
     expect(migrated.world.ai.director).toBe(true);
     expect(migrated.world.empires[0]?.memory).toEqual([]);
     expect(migrated.world.debrisFields).toEqual([]);
@@ -85,8 +86,59 @@ describe('migration v2/v3/v4 → v5', () => {
     expect(migrated.world.phalanxReports).toEqual([]);
     expect(migrated.world.planets[0]?.jumpGateReadyAt).toBe(0);
     expect(migrated.world.planets[0]?.moonDiameter).toBeNull();
+    for (const empire of migrated.world.empires) {
+      for (const relation of Object.values(empire.relations)) {
+        expect(relation.proposal).toBeNull();
+      }
+    }
   });
-  it('migre une v4 en v5 sans perdre planètes, flottes ni combats', () => {
+  it('migre une v5 réelle en v6 sans perdre planètes, flottes, combats ni rapports', () => {
+    const v5 = JSON.parse(
+      JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 2 }, catalog)),
+    ) as World;
+    v5.saveVersion = 5;
+    for (const empire of v5.empires) {
+      for (const relation of Object.values(empire.relations)) {
+        delete (relation as Partial<typeof relation>).proposal;
+      }
+    }
+    v5.missionReports.push({
+      id: v5.nextReportId,
+      at: 0,
+      empireId: 0,
+      fleetId: 1,
+      mission: 'transport',
+      originPlanetId: v5.planets[0]!.id,
+      targetCoord: v5.planets[1]!.coord,
+      outcome: 'success',
+      title: 'Transport',
+      text: 'Cargaison livrée.',
+      resources: { metal: 1000, crystal: 0, deuterium: 0 },
+      shipsLost: {},
+      shipsGained: {},
+    });
+    v5.nextReportId += 1;
+    const planetIds = v5.planets.map((planet) => planet.id);
+    const reportIds = v5.missionReports.map((report) => report.id);
+    const migrated = migrateWorld(v5);
+    expect(migrated.world.saveVersion).toBe(6);
+    expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
+    expect(migrated.world.missionReports.map((report) => report.id)).toEqual(reportIds);
+    expect(migrated.world.empires.every((empire) =>
+      Object.values(empire.relations).every((relation) => relation.proposal === null),
+    )).toBe(true);
+    expect(migrated.warnings.some((warning) => warning.includes('v6'))).toBe(true);
+  });
+
+  it('refuse une v6 incohérente (planète dupliquée)', () => {
+    const v6 = JSON.parse(
+      JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 2 }, catalog)),
+    ) as World;
+    v6.planets.push(JSON.parse(JSON.stringify(v6.planets[0])));
+    expect(() => migrateWorld(v6)).toThrow(/dupliquée/);
+  });
+
+  it('migre une v4 en v6 sans perdre planètes, flottes ni combats', () => {
     const v4 = JSON.parse(JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 2 }, catalog))) as World;
     v4.saveVersion = 4;
     delete (v4 as Partial<World>).combatJournals;
@@ -100,7 +152,7 @@ describe('migration v2/v3/v4 → v5', () => {
     const planetIds = v4.planets.map((planet) => planet.id);
     const stats = { ...v4.stats };
     const migrated = migrateWorld(v4);
-    expect(migrated.world.saveVersion).toBe(5);
+    expect(migrated.world.saveVersion).toBe(6);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.stats.combats).toBe(stats.combats);
     expect(migrated.world.stats.moonsCreated).toBe(0);

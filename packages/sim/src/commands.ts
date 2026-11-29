@@ -2,6 +2,7 @@ import type { Catalog, UnitId, BuildingId, ResearchId, ShipId } from '@ogame/dat
 import { enqueueBuilding, cancelBuilding, enqueueResearch, cancelResearch, enqueueUnit, cancelUnit } from './rules.ts';
 import { launchFleet, recallFleet } from './flight.ts';
 import { jumpFleet, scanPhalanx } from './moon.ts';
+import { declareWar, proposeAlliance, proposePeace, respondProposal } from './playerDiplomacy.ts';
 import type { Coord, GameMs, ResourcesMilli, World } from './types.ts';
 
 export type CommandErrorCode =
@@ -15,6 +16,7 @@ export type CommandErrorCode =
   | 'TARGET'
   | 'FLEET'
   | 'MOON'
+  | 'DIPLOMACY'
   | 'UNKNOWN';
 
 export type PlayerCommand =
@@ -41,7 +43,11 @@ export type PlayerCommand =
       fromMoonId: number;
       toMoonId: number;
       ships: Partial<Record<ShipId, number>>;
-    };
+    }
+  | { type: 'declareWar'; targetEmpireId: number }
+  | { type: 'proposePeace'; targetEmpireId: number }
+  | { type: 'proposeAlliance'; targetEmpireId: number }
+  | { type: 'respondProposal'; targetEmpireId: number; accept: boolean };
 
 export type CommandResult =
   | { ok: true; at: GameMs }
@@ -50,6 +56,7 @@ export type CommandResult =
 export function mapCommandError(message: string): CommandErrorCode {
   if (/slot/i.test(message)) return 'FLEET_SLOTS';
   if (/phalange|porte spatiale|lune/i.test(message)) return 'MOON';
+  if (/diplomatie|guerre|paix|alliance|proposition/i.test(message)) return 'DIPLOMACY';
   if (/flotte|rappel|retour/i.test(message)) return 'FLEET';
   if (/carburant/i.test(message)) return 'FUEL';
   if (/cargaison|soute/i.test(message)) return 'CARGO';
@@ -132,6 +139,18 @@ export function applyCommand(
         break;
       case 'jumpGate':
         jumpFleet(world, command.fromMoonId, command.toMoonId, command.ships, playerEmpireId);
+        break;
+      case 'declareWar':
+        declareWar(world, playerEmpireId, command.targetEmpireId);
+        break;
+      case 'proposePeace':
+        proposePeace(world, playerEmpireId, command.targetEmpireId);
+        break;
+      case 'proposeAlliance':
+        proposeAlliance(world, playerEmpireId, command.targetEmpireId);
+        break;
+      case 'respondProposal':
+        respondProposal(world, playerEmpireId, command.targetEmpireId, command.accept);
         break;
       case 'launchFleet':
         launchFleet(

@@ -4,11 +4,11 @@ import { ToastProvider } from './components/Toast.tsx';
 import { Shell, type Route } from './components/Shell.tsx';
 import { NewGame } from './screens/NewGame.tsx';
 import { Today } from './screens/Today.tsx';
-import { Empire } from './screens/Empire.tsx';
-import { Buildings } from './screens/Buildings.tsx';
-import { Research } from './screens/Research.tsx';
-import { Shipyard } from './screens/Shipyard.tsx';
 
+const Empire = lazy(() => import('./screens/Empire.tsx').then((m) => ({ default: m.Empire })));
+const Buildings = lazy(() => import('./screens/Buildings.tsx').then((m) => ({ default: m.Buildings })));
+const Research = lazy(() => import('./screens/Research.tsx').then((m) => ({ default: m.Research })));
+const Shipyard = lazy(() => import('./screens/Shipyard.tsx').then((m) => ({ default: m.Shipyard })));
 const Moon = lazy(() => import('./screens/Moon.tsx'));
 const Reports = lazy(() => import('./screens/Reports.tsx').then((m) => ({ default: m.Reports })));
 const Fleet = lazy(() => import('./screens/Fleet.tsx').then((m) => ({ default: m.Fleet })));

@@ -13,6 +13,10 @@ const COMMAND_TYPES = new Set([
   'recallFleet',
   'phalanxScan',
   'jumpGate',
+  'declareWar',
+  'proposePeace',
+  'proposeAlliance',
+  'respondProposal',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -131,6 +135,22 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         ships: value['ships'] as unknown as Partial<Record<ShipId, number>>,
       };
     }
+    case 'declareWar':
+      if (!integer(value['targetEmpireId'])) return null;
+      return { type: 'declareWar', targetEmpireId: value['targetEmpireId'] };
+    case 'proposePeace':
+      if (!integer(value['targetEmpireId'])) return null;
+      return { type: 'proposePeace', targetEmpireId: value['targetEmpireId'] };
+    case 'proposeAlliance':
+      if (!integer(value['targetEmpireId'])) return null;
+      return { type: 'proposeAlliance', targetEmpireId: value['targetEmpireId'] };
+    case 'respondProposal':
+      if (!integer(value['targetEmpireId']) || typeof value['accept'] !== 'boolean') return null;
+      return {
+        type: 'respondProposal',
+        targetEmpireId: value['targetEmpireId'],
+        accept: value['accept'],
+      };
     default:
       return null;
   }

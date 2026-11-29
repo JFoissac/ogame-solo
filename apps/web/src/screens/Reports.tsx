@@ -1,8 +1,9 @@
 import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
-import { formatGameDate, formatResource } from '../format.ts';
+import { formatAge, formatGameDate, formatResource } from '../format.ts';
 import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts';
+import { espionageSourceLabel, type EspionageDetail } from '@ogame/sim';
 import { Illustration } from '../components/Illustration.tsx';
 import { missionIllustration } from '../illustration.ts';
 import { screenIllustration } from '../illustration.ts';
@@ -126,6 +127,9 @@ export function Reports(): JSX.Element {
                         </span>
                       </div>
                       <p>{report.text}</p>
+                      {report.espionage === undefined ? null : (
+                        <EspionageDetailView detail={report.espionage} nowMs={view.world.nowMs} />
+                      )}
                       {report.resources.metal +
                         report.resources.crystal +
                         report.resources.deuterium >
@@ -377,6 +381,65 @@ export function Reports(): JSX.Element {
           })()}
         </Panel>
       )}
+    </div>
+  );
+}
+
+function EspionageDetailView({
+  detail,
+  nowMs,
+}: {
+  detail: EspionageDetail;
+  nowMs: number;
+}): JSX.Element {
+  const ships = Object.entries(detail.ships).filter(([, count]) => (count ?? 0) > 0);
+  const defenses = Object.entries(detail.defenses).filter(([, count]) => (count ?? 0) > 0);
+  return (
+    <div className="espionage-detail">
+      <p className="small muted">
+        {espionageSourceLabel(detail.source)} · observé {formatGameDate(detail.observedAt)} ·{' '}
+        {formatAge(Math.max(0, nowMs - detail.observedAt))}
+      </p>
+      <div className="espionage-detail__grid">
+        <div>
+          <h4>Vaisseaux observés</h4>
+          {ships.length === 0 ? (
+            <p className="small muted">Aucun vaisseau au moment du scan.</p>
+          ) : (
+            <ul className="espionage-list">
+              {ships.map(([id, count]) => (
+                <li key={id}>
+                  <span>{unitName(id)}</span>
+                  <span className="mono">×{count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div>
+          <h4>Défenses observées</h4>
+          {defenses.length === 0 ? (
+            <p className="small muted">Aucune défense au moment du scan.</p>
+          ) : (
+            <ul className="espionage-list">
+              {defenses.map(([id, count]) => (
+                <li key={id}>
+                  <span>{unitName(id)}</span>
+                  <span className="mono">×{count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      <p className="small">
+        Ressources observées : {formatResource(detail.resources.metal)} M ·{' '}
+        {formatResource(detail.resources.crystal)} C ·{' '}
+        {formatResource(detail.resources.deuterium)} D
+      </p>
+      <p className="small muted">
+        Rapport figé au moment du scan : aucun mouvement futur ni flotte en vol n’est révélé.
+      </p>
     </div>
   );
 }

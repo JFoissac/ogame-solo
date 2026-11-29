@@ -145,7 +145,37 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   {
     id: 'alliance',
     term: 'Alliance',
-    definition: 'Un pacte entre deux empires IA qui les empêche de s’attaquer.',
+    definition: 'Un pacte entre deux empires qui les empêche de s’attaquer ; le joueur peut la proposer, l’accepter ou la refuser.',
+  },
+  {
+    id: 'fog',
+    term: 'Brouillard',
+    definition: 'Ce que votre empire ignore : une planète étrangère n’affiche ni flotte, ni défenses, ni ressources avant une sonde.',
+    aliases: ['brouillard joueur', 'vision'],
+  },
+  {
+    id: 'observation',
+    term: 'Observation',
+    definition: 'Un renseignement daté sur une planète étrangère ; il vieillit et seule une nouvelle sonde le rafraîchit.',
+    aliases: ['observation datée', 'rapport daté'],
+  },
+  {
+    id: 'espionageReport',
+    term: 'Rapport d’espionnage',
+    definition: 'Le détail par type de vaisseau et de défense, les ressources observées, la date et la source du scan.',
+    aliases: ['rapport d’espionnage détaillé'],
+  },
+  {
+    id: 'proposal',
+    term: 'Proposition diplomatique',
+    definition: 'Une offre de paix ou d’alliance, en attente, acceptée ou refusée ; l’IA répond selon ses relations et sa mémoire.',
+    aliases: ['proposition', 'paix proposée', 'alliance proposée'],
+  },
+  {
+    id: 'war',
+    term: 'Guerre',
+    definition: 'Un état hostile qui autorise les attaques ; le joueur peut la déclarer ou proposer la paix.',
+    aliases: ['déclaration de guerre'],
   },
   {
     id: 'intel',

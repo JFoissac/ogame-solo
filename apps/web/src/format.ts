@@ -49,6 +49,18 @@ export function formatDuration(ms: number): string {
   return `${minutes} min`;
 }
 
+/** Âge d'une observation en ms de jeu, en langage court. */
+export function formatAge(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return 'date inconnue';
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return 'à l’instant';
+  if (minutes < 60) return `il y a ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `il y a ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `il y a ${days} j`;
+}
+
 export function formatGameDate(nowMs: number): string {
   const day = Math.floor(nowMs / 86_400_000);
   const minutes = Math.floor((nowMs % 86_400_000) / 60_000);

@@ -7,6 +7,7 @@ import { distance } from '../math.ts';
 import type { Empire, Relation, World } from '../types.ts';
 import { personalityOf } from './personalities.ts';
 import { hasRecentMemory, addMemory } from './perception.ts';
+import { offerProposal } from '../playerDiplomacy.ts';
 
 const DAY = 86_400_000;
 
@@ -133,6 +134,12 @@ export function runDiplomacy(world: World, cat: Catalog, empire: Empire): void {
       const mutual = Math.abs(empire.lastPower - other.lastPower) < 0.2 * Math.max(1, other.lastPower);
       const betrayed = hasRecentMemory(empire, 'betrayal', other.id, world.nowMs, 30 * DAY);
       if (!betrayed && ((losing && warAge > 14 * DAY) || (exhausted && (mutual || warAge > 45 * DAY)))) {
+        // B4 : une paix qui concerne le joueur est une proposition explicite,
+        // pas une signature automatique. L'IA attend sa réponse.
+        if (other.id === world.humanEmpireId) {
+          offerProposal(world, empire, other, 'peace', 'Guerre devenue trop coûteuse');
+          continue;
+        }
         setState(world, empire, other, 'peace', -10);
         addMemory(empire, {
           at: world.nowMs,
@@ -174,15 +181,18 @@ export function runDiplomacy(world: World, cat: Catalog, empire: Empire): void {
         (relation.lastBetrayalAt === null || world.nowMs - relation.lastBetrayalAt > 60 * DAY) &&
         (otherRelation.lastBetrayalAt === null || world.nowMs - otherRelation.lastBetrayalAt > 60 * DAY);
       const canAlliance =
-        world.humanEmpireId !== empire.id &&
-        world.humanEmpireId !== other.id &&
-        countAlliances(empire) < 1 &&
-        countAlliances(other) < 1 &&
+        (countAlliances(empire) < 1 || other.id === world.humanEmpireId) &&
+        (countAlliances(other) < 1 || other.id === world.humanEmpireId) &&
         relation.score >= 50 &&
         otherRelation.score >= 50 &&
         noBetrayal &&
         dist <= 12_000;
       if (canAlliance) {
+        if (other.id === world.humanEmpireId) {
+          // B4 : l'alliance avec le joueur reste une proposition à accepter/refuser.
+          offerProposal(world, empire, other, 'alliance', 'Relations solides');
+          continue;
+        }
         setState(world, empire, other, 'alliance', 5);
         log(
           world,

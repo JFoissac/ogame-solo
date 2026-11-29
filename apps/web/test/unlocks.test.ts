@@ -117,6 +117,7 @@ describe('déblocage progressif', () => {
       warsDeclared: 0,
       peaceOffers: 1,
       lastBetrayalAt: null,
+      proposal: null,
     };
     expect(unlockedRoutes(view)).toEqual([...ROUTES]);
   });

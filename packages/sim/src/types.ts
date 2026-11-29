@@ -60,6 +60,24 @@ export interface Personality {
 
 export type RelationState = 'neutral' | 'hostile' | 'war' | 'peace' | 'alliance';
 
+export type ProposalKind = 'peace' | 'alliance';
+export type ProposalStatus = 'pending' | 'accepted' | 'refused';
+
+/**
+ * Proposition diplomatique visible des deux côtés. Le joueur peut répondre à
+ * une proposition `pending` émise par une IA ; ses propres propositions sont
+ * évaluées immédiatement et conservent leur statut pour l'affichage.
+ */
+export interface DiplomaticProposal {
+  kind: ProposalKind;
+  fromId: EmpireId;
+  at: GameMs;
+  status: ProposalStatus;
+  decidedAt: GameMs | null;
+  /** Explication courte, déterministe, affichée dans l'écran Diplomatie. */
+  reason: string;
+}
+
 export interface Relation {
   state: RelationState;
   /** −100 à +100. */
@@ -71,6 +89,8 @@ export interface Relation {
   peaceOffers: number;
   /** Dernière trahison (paix rompue ou alliance rompue), durable. */
   lastBetrayalAt: GameMs | null;
+  /** Dernière proposition diplomatique (v6). */
+  proposal: DiplomaticProposal | null;
 }
 
 export type MemoryKind =
@@ -289,6 +309,27 @@ export interface DebrisField {
 export type MissionOutcome = 'success' | 'partial' | 'failure' | 'nothing';
 
 /**
+ * Détail structuré d'un rapport d'espionnage (B3). Il ne contient que ce que la
+ * sonde a observé au moment du scan : composition statique et ressources. Aucun
+ * mouvement futur ni flotte en vol n'y figure.
+ */
+export interface EspionageDetail {
+  planetId: PlanetId;
+  ownerId: EmpireId;
+  coord: Coord;
+  /** Instant du scan (ms de jeu). */
+  observedAt: GameMs;
+  /** Origine de l'observation ; une sonde est la seule source joueur. */
+  source: 'espionage';
+  fleetId: FleetId;
+  /** Types réellement présents, sans les zéros. */
+  ships: Partial<Record<ShipId, number>>;
+  defenses: Partial<Record<DefenseId, number>>;
+  /** Ressources observées au moment du scan, en milli-unités. */
+  resources: ResourcesMilli;
+}
+
+/**
  * Rapport structuré d'une mission. `text` est une phrase lisible ; les champs
  * numériques restent la source pour l'UI et les tests.
  */
@@ -306,6 +347,8 @@ export interface MissionReport {
   resources: ResourcesMilli;
   shipsLost: Partial<Record<string, number>>;
   shipsGained: Partial<Record<string, number>>;
+  /** Présent uniquement pour une mission d'espionnage (B3, v6). */
+  espionage?: EspionageDetail;
 }
 
 export type SimEventKind =
