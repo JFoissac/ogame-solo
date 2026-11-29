@@ -1,0 +1,29 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../public/assets/illustrations');
+const files = readdirSync(dir).filter((file) => file.endsWith('.svg'));
+
+describe('illustrations SVG locales', () => {
+  it('fournit une scène pour chaque ressource, bâtiment, vaisseau, défense et mission', () => {
+    expect(files.length).toBeGreaterThanOrEqual(58);
+    for (const prefix of ['resource-', 'building-', 'ship-', 'defense-', 'mission-', 'ui-']) {
+      expect(files.some((file) => file.startsWith(prefix)), prefix).toBe(true);
+    }
+  });
+
+  it('chaque fichier est accessible et sans dépendance réseau', () => {
+    for (const file of files) {
+      const svg = readFileSync(resolve(dir, file), 'utf8');
+      expect(svg, file).toContain('role="img"');
+      expect(svg, file).toMatch(/<title[^>]*>[^<]+<\/title>/);
+      expect(svg, file).toContain('viewBox="0 0 320 200"');
+      const withoutNamespace = svg.replace('xmlns="http://www.w3.org/2000/svg"', '');
+      expect(withoutNamespace, file).not.toMatch(/https?:\/\//);
+      expect(svg, file).not.toContain('<script');
+      expect(svg.length, file).toBeLessThan(12_000);
+    }
+  });
+});
