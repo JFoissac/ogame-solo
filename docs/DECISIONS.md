@@ -360,11 +360,11 @@ Le serveur ne fait plus semblant d'avoir une partie. Au premier démarrage il cr
 
 `POST /api/newgame {seed, empireId}` est authentifié, limité à 120 requêtes/minute/IP, et valide les entrées avec `packages/sim/src/newgame.ts` — la même liste d'empires que l'écran, pour qu'un choix affiché ne soit jamais refusé ensuite. La création est transactionnelle : purge de la table `command`, écriture du monde, `started = 1`, puis **séquence + 1** pour que les clients ignorent les snapshots de l'ancien monde, et broadcast WebSocket forcé (le throttle d'1 s ne doit pas retarder la bascule).
 
-Le drapeau est en base : un redémarrage ne redemande pas de partie, et une base antérieure à D57 (sans clé `started`) est considérée comme jouée. Remplacer une partie déjà fondée depuis les réglages reste un item de backlog.
+Le drapeau est en base : un redémarrage ne redemande pas de partie, et une base antérieure à D57 (sans clé `started`) est considérée comme jouée. Le remplacement explicite est désormais exposé par D67.
 
 ### D58 — Garde-fous serveur issus de la revue Sprint 3
 
-- `GameService.newGame` refuse de remplacer un monde déjà fondé sans `replace: true` ; la route HTTP répond `409 GAME_EXISTS`. Aucun client n'expose cet opt-in tant que « remplacer la partie » reste B7.
+- `GameService.newGame` refuse de remplacer un monde déjà fondé sans `replace: true` ; la route HTTP répond `409 GAME_EXISTS`. Le remplacement passe par la route dédiée `POST /api/replace` (D67), pas par `newgame`.
 - Avant d'appliquer une commande, le service persiste le tick courant. Une commande refusée recharge SQLite sans faire reculer `world.nowMs` ; coût assumé d'une écriture supplémentaire par commande.
 - Une ressource statique manquante (chemin avec extension) répond `404` et ne retombe plus sur `index.html`.
 - La porte E2E serveur utilise `E2E_SERVER_PORT` (défaut 8790) et `E2E_WEB_PORT` (défaut 5174), avec `VITE_PROXY_TARGET`. Le port 8787 reste celui de la production et n'est pas touché.
@@ -458,3 +458,17 @@ recalculé à chaque appel car il dépend des ressources exactes. Le cache est h
 n'entre pas dans le hash et ne change aucun résultat : hashes 30/90/365 j inchangés.
 Gain mesuré sur ce VPS : médiane `pnpm bench` de 6 396 ms à **4 492 ms** (365 j,
 10 empires), ce qui repasse sous la cible de 5 s ; décennie 113 s → 57,6 s (graine 7).
+
+### D67 — Remplacer une partie existante (B7)
+
+`POST /api/replace { confirm: "replace" }` est la seule voie de remplacement d'un monde fondé.
+Le service appelle d'abord `WorldStore.backup()` : `VACUUM INTO` écrit une copie cohérente
+(WAL inclus) dans `world.sqlite.bak-<horodatage>`, à côté de la base. Puis il purge le journal
+de commandes, écrit un monde d'attente neuf (`started=false`, graine 42, empire 0), incrémente
+la séquence et diffuse l'état. Un corps sans `confirm:"replace"` répond `400 CONFIRM_REQUIRED`
+et ne touche à rien. `GET /api/export` renvoie l'enveloppe `SaveEnvelopeV1` du monde serveur ;
+le client Réglages propose donc l'export avant la confirmation, puis revient à l'accueil.
+
+Côté client, `ClientSession.replaceGame()` est optionnel et implémenté par
+`RemoteGameSession` ; le mode local conserve `reset()`. Le bouton « Remplacer la partie » et sa
+modale ne sont affichés qu'en mode serveur.

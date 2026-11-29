@@ -37,7 +37,6 @@ valides : serveur autoritaire, mode local, sauvegarde, déterminisme.
 
 - Lunes, phalange, porte spatiale, destruction de lune : phase 3.
 - Brouillard joueur (B15), détail d'espionnage par type (B3), paix/alliance joueur (B4).
-- Remplacer une partie déjà fondée depuis les réglages (B7).
-- Déploiement VPS, TLS/Caddy, supervision, multi-utilisateur.
+- Déploiement VPS, TLS/Caddy, supervision, multi-utilisateur. Le remplacement d'une partie depuis les réglages (B7) est livré, déployé et couvert par un E2E serveur.
 - Performance : la marge sous 130 Ko gzip est faible (1 Ko) ; toute nouvelle UI doit être
   mesurée.

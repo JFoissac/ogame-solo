@@ -54,9 +54,9 @@
 
 ### B7 — Serveur et persistance 24/7
 
-- **État** : **fait localement au Sprint 3**. Serveur Node autoritaire, SQLite WAL, auth single-user, HTTP + WebSocket, `RemoteGameSession`, Docker et procédure. Rien n'est déployé sur le VPS. Écran de nouvelle partie serveur livré (D57) : le monde n'est plus fondé par défaut.
-- **Preuves** : tests serveur (protocole, idempotence, auth, migration, nouvelle partie), `verify:server:crash` (kill -9 sans commande perdue), rattrapage 30 j < 2 s, E2E serveur (login, création, commande, reload). Détail `docs/RAPPORT-SPRINT-3.md`.
-- **Reste** : TLS/Caddy/DNS, déploiement réel, supervision, multi-utilisateur (hors périmètre), et « remplacer la partie » depuis les réglages quand un monde existe déjà.
+- **État** : **fait et déployé**. Serveur Node autoritaire, SQLite WAL, auth single-user, HTTP + WebSocket, `RemoteGameSession`, Docker et procédure. Écran de nouvelle partie serveur livré (D57). « Remplacer la partie » livré (D67) : export proposé, sauvegarde `VACUUM INTO`, remise à zéro serveur et retour à l'accueil.
+- **Preuves** : tests serveur (protocole, idempotence, auth, migration, nouvelle partie, export/replace), `verify:server:crash` (kill -9 sans commande perdue), rattrapage 30 j < 2 s, E2E serveur (login, création, commande, reload, remplacement). Détail `docs/RAPPORT-SPRINT-3.md` et `docs/RAPPORT-REVIEW-UX-3.md`.
+- **Reste** : supervision fine, multi-utilisateur (hors périmètre). Déploiement réel effectué sur `ogame.169-58-117-253.sslip.io`.
 
 ### B8 — Rétention
 
