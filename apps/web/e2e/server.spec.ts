@@ -24,8 +24,8 @@ test('serveur : connexion, commande, rechargement et reconnexion sans divergence
     )
     .toBe(true);
 
-  await page.getByRole('button', { name: 'Ressources' }).click();
-  await expect(page.getByRole('heading', { name: 'Ressources', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Bâtiments/ }).click();
+  await expect(page.getByRole('heading', { name: 'Bâtiments', exact: true })).toBeVisible();
   const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
   await card.getByRole('button', { name: /Améliorer Mine de métal/ }).click();
   await expect(
@@ -83,7 +83,7 @@ test('serveur : les compteurs avancent chaque seconde sans rechargement', async 
 
   const queue = page.locator('.context .queue-line').first();
   if ((await queue.count()) === 0) {
-    await page.getByRole('button', { name: 'Bâtiments', exact: true }).click();
+    await page.locator('nav').getByRole('button', { name: /Bâtiments/ }).click();
     const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
     await card.getByRole('button', { name: /Améliorer Mine de métal/ }).click();
     await expect(page.locator('.context .queue-line').first()).toBeVisible();

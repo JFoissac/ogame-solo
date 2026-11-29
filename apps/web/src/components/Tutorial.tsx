@@ -106,6 +106,13 @@ export function Tutorial({
   };
 
   const skip = (): void => {
+    if (
+      !window.confirm(
+        'Passer le tutoriel ? Vous pourrez le revoir à tout moment depuis « Aide et glossaire ».',
+      )
+    ) {
+      return;
+    }
     setProgress({ ...progress, skipped: true });
   };
 

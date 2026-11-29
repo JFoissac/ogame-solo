@@ -6,8 +6,8 @@ test('nouvelle partie, construction, reload : la file survit', async ({ page }) 
   page.on('pageerror', (error) => errors.push(error.message));
   await newGame(page);
 
-  await page.getByRole('button', { name: 'Ressources' }).click();
-  await expect(page.getByRole('heading', { name: 'Ressources' })).toBeVisible();
+  await page.getByRole('button', { name: /Bâtiments/ }).click();
+  await expect(page.getByRole('heading', { name: 'Bâtiments' })).toBeVisible();
 
   const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
   await card.getByRole('button', { name: /Améliorer Mine de métal/ }).click();
@@ -15,7 +15,7 @@ test('nouvelle partie, construction, reload : la file survit', async ({ page }) 
 
   await page.waitForTimeout(2500);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Ressources', exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: 'Bâtiments', exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.queue-line').filter({ hasText: 'Mine de métal' }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });

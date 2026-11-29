@@ -65,6 +65,7 @@ export function Shipyard(): JSX.Element {
               <UnitCard
                 key={option.unitId}
                 option={merged}
+                tour={`unit-${option.unitId}`}
                 count={count}
                 onCount={(value) => setCounts((current) => ({ ...current, [option.unitId]: value }))}
                 onBuild={() => build(option.unitId)}

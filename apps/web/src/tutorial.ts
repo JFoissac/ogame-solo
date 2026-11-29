@@ -5,6 +5,7 @@ export interface TutorialStep {
   route: string;
   target: string;
   title: string;
+  /** Deux phrases maximum. */
   text: string;
   done: (view: GameView) => boolean;
   /** Étape d'observation : un bouton « Suivant » explicite est affiché. */
@@ -25,71 +26,88 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'today',
     target: '[data-tour="today-objective"]',
     title: 'Votre empire démarre ici',
-    text: 'Vous produisez déjà du métal et du cristal. L’objectif conseillé est affiché en haut de chaque écran.',
+    text: 'L’objectif conseillé résume la meilleure action du moment. Il change au fil de votre progression.',
     done: () => false,
     manual: true,
   },
   {
-    id: 'build',
-    route: 'resources',
-    target: '[data-tour="build-list"]',
-    title: 'Construisez une mine',
-    text: 'Cliquez sur « Améliorer » sur la Mine de métal. Chaque niveau augmente la production par heure.',
-    done: (view) => playerPlanet(view)?.buildingQueue.length !== 0,
+    id: 'mine',
+    route: 'buildings',
+    target: '[data-tour="build-metalMine"]',
+    title: 'Améliorez la mine de métal',
+    text: 'Cliquez sur « Améliorer » : la construction prend un vrai temps et le niveau n’arrive qu’à la fin du minuteur.',
+    done: (view) => (playerPlanet(view)?.buildings.metalMine ?? 0) > 3,
   },
   {
-    id: 'research',
+    id: 'robotics',
+    route: 'buildings',
+    target: '[data-tour="build-roboticsFactory"]',
+    title: 'Montez l’usine robotique',
+    text: 'L’usine robotique niveau 2 débloque le Chantier spatial. Améliorez-la deux fois et attendez chaque niveau.',
+    done: (view) => (playerPlanet(view)?.buildings.roboticsFactory ?? 0) >= 2,
+  },
+  {
+    id: 'shipyard-building',
+    route: 'buildings',
+    target: '[data-tour="build-shipyard"]',
+    title: 'Construisez le Chantier spatial',
+    text: 'Le Chantier niveau 1 ouvre la construction de vaisseaux. Il se trouve dans la section Infrastructure.',
+    done: (view) => (playerPlanet(view)?.buildings.shipyard ?? 0) >= 1,
+  },
+  {
+    id: 'laboratory',
+    route: 'buildings',
+    target: '[data-tour="build-researchLab"]',
+    title: 'Bâtissez le laboratoire',
+    text: 'Le laboratoire débloque les recherches sur la capitale. Montez-le au niveau 1 pour commencer.',
+    done: (view) => (playerPlanet(view)?.buildings.researchLab ?? 0) >= 1,
+  },
+  {
+    id: 'energy-research',
     route: 'research',
-    target: '[data-tour="research-list"]',
-    title: 'Lancez une recherche',
-    text: 'Les recherches améliorent tout l’empire. Commencez par Énergie ou Combustion, puis suivez les prérequis affichés.',
+    target: '[data-tour="research-energyTechnology"]',
+    title: 'Recherchez la technologie Énergie',
+    text: 'La technologie Énergie ouvre la voie au moteur à combustion. Recherchez-la au laboratoire.',
+    done: (view) => (view.world.empires[view.playerEmpireId]?.research.energyTechnology ?? 0) >= 1,
+  },
+  {
+    id: 'combustion-research',
+    route: 'research',
+    target: '[data-tour="research-combustionDrive"]',
+    title: 'Recherchez le moteur à combustion',
+    text: 'Le moteur à combustion niveau 1 débloque le chasseur léger. Lancez la recherche et attendez le minuteur.',
+    done: (view) => (view.world.empires[view.playerEmpireId]?.research.combustionDrive ?? 0) >= 1,
+  },
+  {
+    id: 'ship',
+    route: 'shipyard',
+    target: '[data-tour="unit-lightFighter"]',
+    title: 'Construisez un chasseur léger',
+    text: 'Le Chantier assemble maintenant votre premier vaisseau. Lancez la file et attendez la livraison.',
     done: (view) => {
-      const empire = view.world.empires[view.playerEmpireId];
-      return empire?.researchOrder !== null && empire?.researchOrder !== undefined;
+      const planet = playerPlanet(view);
+      return (
+        planet !== undefined &&
+        (planet.shipyardQueue.length > 0 ||
+          (planet.ships.lightFighter ?? 0) > 0 ||
+          Object.values(planet.ships).some((count) => count > 0))
+      );
     },
   },
   {
-    id: 'shipyard',
-    route: 'shipyard',
-    target: '[data-tour="shipyard-list"]',
-    title: 'Construisez un vaisseau',
-    text: 'Le chantier construit les vaisseaux. Un vaisseau demande parfois une recherche et un niveau de chantier.',
-    done: (view) =>
-      playerPlanet(view)?.shipyardQueue.length !== 0 ||
-      Object.values(playerPlanet(view)?.ships ?? {}).some((count) => count > 0),
-  },
-  {
-    id: 'fleet',
+    id: 'mission',
     route: 'fleet',
     target: '[data-tour="fleet-form"]',
-    title: 'Envoyez une mission',
-    text: 'Choisissez une mission, une cible et des vaisseaux. Le carburant est débité au départ, la soute limite le transport.',
+    title: 'Envoyez une première mission',
+    text: 'La Flotte déplace vos vaisseaux et vos ressources. Choisissez une cible, puis lancez la mission.',
     done: (view) => view.world.fleets.some((fleet) => fleet.ownerId === view.playerEmpireId),
-  },
-  {
-    id: 'galaxy',
-    route: 'galaxy',
-    target: '[data-tour="nav-galaxy"]',
-    title: 'Explorez la galaxie',
-    text: 'La galaxie montre les planètes voisines et leurs propriétaires. Cliquez une cible pour préparer une mission.',
-    done: () => false,
-    manual: true,
   },
   {
     id: 'reports',
     route: 'reports',
     target: '[data-tour="reports-list"]',
-    title: 'Lisez un rapport',
-    text: 'Les combats et les missions laissent une trace ici. Ouvrez un rapport pour voir le résultat et les pertes.',
-    done: () => false,
-    manual: true,
-  },
-  {
-    id: 'help',
-    route: 'today',
-    target: '[data-tour="nav-help"]',
-    title: 'Aide et glossaire',
-    text: 'Chaque terme technique est expliqué dans l’aide. Vous pouvez aussi revoir ce tutoriel à tout moment.',
+    title: 'Lisez le rapport de mission',
+    text: 'Chaque mission laisse une trace dans les Rapports. Vous y verrez le résultat et les pertes éventuelles.',
     done: () => false,
     manual: true,
   },

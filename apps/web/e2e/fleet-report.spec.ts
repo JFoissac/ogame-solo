@@ -5,14 +5,14 @@ test('flotte : construire, attaquer, lire le rapport', async ({ page }) => {
   await newGame(page);
   await grantResourcesAndInfrastructure(page);
 
-  await page.getByRole('button', { name: 'Chantier' }).click();
+  await page.locator('nav').getByRole('button', { name: /Chantier/ }).click();
   const fighter = page.locator('article.card').filter({ hasText: 'Chasseur léger' });
   await fighter.getByLabel('Quantité de Chasseur léger').fill('10');
   await fighter.getByRole('button', { name: 'Construire' }).click();
   await expect(page.locator('.queue-line').filter({ hasText: 'Chasseur léger' })).toBeVisible();
 
   await advance(page, 6 * 3_600_000);
-  await page.getByRole('button', { name: 'Flotte' }).click();
+  await page.locator('nav').getByRole('button', { name: /Flotte/ }).click();
   await expect(page.getByText('Chasseur léger')).toBeVisible();
 
   await page.locator('#fleet-target').selectOption({ index: 1 });
@@ -22,7 +22,7 @@ test('flotte : construire, attaquer, lire le rapport', async ({ page }) => {
   await expect(page.getByText(/Aucune flotte en vol|aller|retour/).first()).toBeVisible();
 
   await advance(page, 2 * 86_400_000);
-  await page.getByRole('button', { name: 'Rapports' }).click();
+  await page.locator('nav').getByRole('button', { name: /Rapports/ }).click();
   await expect(page.getByRole('heading', { name: 'Rapports' })).toBeVisible();
   await expect(page.locator('table.data-table tbody tr').first()).toBeVisible();
   await page.getByRole('button', { name: 'Détail' }).first().click();

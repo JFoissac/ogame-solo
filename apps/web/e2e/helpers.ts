@@ -35,6 +35,75 @@ export async function advance(page: Page, gameMs: number): Promise<void> {
   }, gameMs);
 }
 
+export async function grantResources(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('__game absent');
+    const view = game.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.resources = { metal: 500_000_000, crystal: 500_000_000, deuterium: 500_000_000 };
+    planet.buildings.metalStorage = 12;
+    planet.buildings.crystalStorage = 12;
+    planet.buildings.deuteriumTank = 12;
+    await game.command({ type: 'selectPlanet', planetId: planet.id });
+  });
+}
+
+export async function grantFullUnlocks(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('__game absent');
+    const view = game.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.resources = { metal: 500_000_000, crystal: 500_000_000, deuterium: 500_000_000 };
+    planet.buildings.metalStorage = 12;
+    planet.buildings.crystalStorage = 12;
+    planet.buildings.deuteriumTank = 12;
+    planet.buildings.roboticsFactory = 2;
+    planet.buildings.shipyard = 2;
+    planet.buildings.researchLab = 1;
+    planet.ships.lightFighter = 2;
+    const empire = view.world.empires[view.playerEmpireId];
+    if (empire !== undefined) {
+      empire.research.energyTechnology = 1;
+      empire.research.combustionDrive = 1;
+      empire.research.computerTechnology = 1;
+      empire.relations['1'] = {
+        state: 'peace',
+        score: 10,
+        grudge: 0,
+        lastChangeAt: 0,
+        warsDeclared: 0,
+        peaceOffers: 1,
+        lastBetrayalAt: null,
+      };
+    }
+    view.world.fleets.push({
+      id: 999_001,
+      ownerId: view.playerEmpireId,
+      originPlanetId: planet.id,
+      targetPlanetId: null,
+      targetCoord: planet.coord,
+      mission: 'transport',
+      ships: {} as never,
+      cargo: { metal: 0, crystal: 0, deuterium: 0 },
+      departAt: 0,
+      arriveAt: 0,
+      returnAt: null,
+      status: 'stationed',
+      fuelMilli: 0,
+      speedPercent: 100,
+      slowestSpeed: 0,
+      combatId: null,
+      fuelRefunded: false,
+      stationedAt: 0,
+    });
+    await game.command({ type: 'selectPlanet', planetId: planet.id });
+  });
+}
+
 export async function grantResourcesAndInfrastructure(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const game = window.__game;
@@ -69,6 +138,8 @@ export async function grantMissionFleet(page: Page): Promise<void> {
     planet.ships.recycler = 4;
     planet.ships.espionageProbe = 4;
     planet.ships.lightFighter = 4;
+    planet.buildings.roboticsFactory = 2;
+    planet.buildings.shipyard = 1;
     planet.resources = { metal: 500_000_000, crystal: 500_000_000, deuterium: 500_000_000 };
     planet.buildings.metalStorage = 12;
     planet.buildings.crystalStorage = 12;

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { grantResourcesAndInfrastructure, newGame } from './helpers.ts';
+import { grantFullUnlocks, newGame } from './helpers.ts';
 
 async function blockingViolations(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -13,19 +13,22 @@ async function blockingViolations(page: Page) {
 
 const ROUTES = [
   ['today', 'Tableau de bord'],
-  ['resources', 'Ressources'],
+  ['buildings', 'Bâtiments'],
+  ['research', 'Recherche'],
+  ['shipyard', 'Chantier'],
   ['fleet', 'Flotte'],
   ['reports', 'Rapports'],
   ['settings', 'Réglages'],
   ['galaxy', 'Galaxie'],
+  ['diplomacy', 'Diplomatie'],
 ] as const;
 
-test('accessibilité : aucune violation critical/serious sur 6 écrans', async ({ page }) => {
+test('accessibilité : aucune violation critical/serious sur 9 écrans', async ({ page }) => {
   await newGame(page);
-  await grantResourcesAndInfrastructure(page);
+  await grantFullUnlocks(page);
   for (const [route, heading] of ROUTES) {
     await page.goto(`/#/${route}`);
-    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();

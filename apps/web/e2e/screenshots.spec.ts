@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { grantResourcesAndInfrastructure, newGame } from './helpers.ts';
+import { grantFullUnlocks, newGame } from './helpers.ts';
 
 const label = process.env.SCREENSHOTS;
 const ROUTES = [
@@ -13,6 +13,9 @@ const ROUTES = [
   ['shipyard', 'shipyard'],
   ['fleet', 'fleet'],
   ['reports', 'reports'],
+  ['galaxy', 'galaxy'],
+  ['diplomacy', 'diplomacy'],
+  ['settings', 'settings'],
 ] as const;
 
 test.skip(label === undefined || label.length === 0, 'SCREENSHOTS non défini');
@@ -29,7 +32,7 @@ for (const viewport of [
     await page.waitForTimeout(500);
     await page.screenshot({ path: resolve(dir, `accueil-${viewport.width}.png`), fullPage: true });
     await newGame(page);
-    await grantResourcesAndInfrastructure(page);
+    await grantFullUnlocks(page);
     for (const [name, route] of ROUTES) {
       if (route === null) continue;
       await page.goto(`/#/${route}`);
