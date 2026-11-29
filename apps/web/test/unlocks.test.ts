@@ -137,6 +137,21 @@ describe('déblocage progressif', () => {
     expect(routeLock(view, 'settings').locked).toBe(true);
   });
 
+  it('ne débloque pas les réglages sur un combat subi', async () => {
+    const view = await freshView();
+    view.world.combats.push({
+      id: 1,
+      at: 0,
+      seed: 1,
+      attackerId: 1,
+      defenderId: view.playerEmpireId,
+      planetId: view.selectedPlanetId,
+      winner: 'attacker',
+      rounds: 1,
+    } as never);
+    expect(routeLock(view, 'settings').locked).toBe(true);
+  });
+
   it('garde la diplomatie débloquée après une mission vers une planète étrangère', async () => {
     const view = await freshView();
     const foreign = view.world.planets.find((item) => item.ownerId !== view.playerEmpireId);

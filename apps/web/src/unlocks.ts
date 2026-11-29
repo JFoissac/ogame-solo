@@ -116,13 +116,23 @@ function hasBuildingProgress(view: ViewState): boolean {
   );
 }
 
+function hasPlayerMission(view: ViewState): boolean {
+  return (
+    view.world.missionReports.some((report) => report.empireId === view.playerEmpireId) ||
+    view.world.fleets.some((fleet) => fleet.ownerId === view.playerEmpireId)
+  );
+}
+
 function hasProgress(view: ViewState): boolean {
-  if (hasFleetActivity(view) || hasReports(view) || totalShips(view) > 0) return true;
-  if (hasBuildingProgress(view)) return true;
+  // Un combat subi débloque les rapports et la diplomatie, pas les réglages :
+  // ceux-ci exigent une action du joueur (construction, recherche, chantier,
+  // mission), jamais une attaque de l'IA.
+  if (hasBuildingProgress(view) || hasPlayerMission(view) || totalShips(view) > 0) return true;
   const empire = playerEmpire(view);
   if (empire !== undefined) {
     if (empire.researchOrder !== null) return true;
     if (Object.values(empire.research).some((level) => level > 0)) return true;
+    if (empire.stats.shipsBuilt > 0 || empire.stats.defensesBuilt > 0) return true;
   }
   return ownedPlanets(view).some((planet) => planet.buildingQueue.length > 0);
 }
