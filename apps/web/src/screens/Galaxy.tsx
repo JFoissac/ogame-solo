@@ -4,6 +4,9 @@ import { EmptyState, Panel } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatResource } from '../format.ts';
 import { relationLabel } from '../labels.ts';
+import { Illustration } from '../components/Illustration.tsx';
+import { GlossaryTerm } from '../components/Glossary.tsx';
+import { screenIllustration } from '../illustration.ts';
 
 type Filter = 'all' | 'mine' | 'free';
 
@@ -44,12 +47,18 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
 
   return (
     <div>
+      <Illustration
+        src={screenIllustration('galaxy')}
+        alt="Carte stylisée de la galaxie avec ses systèmes habités"
+        size="banner"
+        className="screen-banner"
+      />
       <div className="screen-head">
         <div>
           <h1>Galaxie</h1>
           <p>
-            Galaxie 1 · {inhabited.length} planètes habitées · vision joueur complète ; les IA
-            estiment leurs rivaux
+            Galaxie 1 · {inhabited.length} planètes habitées · vous voyez toutes les planètes ;
+            les empires IA n’en connaissent qu’une estimation.
           </p>
         </div>
       </div>
@@ -77,7 +86,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
       </Panel>
       <Panel
         title="Systèmes habités"
-        subtitle="Pas de défenses ni de vaisseaux exacts : aucun rapport d’espionnage n’existe encore."
+        subtitle={<><GlossaryTerm id="intel">Renseignements</GlossaryTerm> : les défenses et flottes exactes demandent une sonde et un rapport daté.</>}
       >
         <div className="form-row">
           <label htmlFor="galaxy-filter">Filtre</label>

@@ -1072,3 +1072,309 @@ html[data-density='compact'] .card {
 html[data-density='compact'] .grid {
   gap: var(--space-2);
 }
+
+/* ---------- refonte UX : illustrations, accueil, tutoriel ---------- */
+.illustration {
+  display: block;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--bg-900);
+}
+.illustration--icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex: 0 0 auto;
+}
+.illustration--thumb {
+  width: 100%;
+  height: 86px;
+  border: 1px solid var(--line);
+}
+.illustration--card {
+  width: 100%;
+  height: 120px;
+}
+.illustration--banner {
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.card__art {
+  margin-bottom: var(--space-1);
+}
+.card--locked {
+  opacity: 0.9;
+}
+.card--locked .card__art {
+  filter: grayscale(0.45);
+}
+.card--locked .card__blocked::before {
+  content: 'Verrouillé — ';
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.welcome {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5) var(--space-4);
+}
+.welcome__panel {
+  width: min(980px, 100%);
+  display: grid;
+  gap: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  padding: clamp(16px, 3vw, 32px);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4);
+}
+.welcome__copy {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+.welcome__eyebrow {
+  font-family: var(--font-num);
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--cyan);
+  font-size: 12px;
+}
+.welcome h1 {
+  font-size: clamp(24px, 4vw, 38px);
+  line-height: 1.12;
+  max-width: 20ch;
+}
+.welcome__lead {
+  color: var(--muted);
+  font-size: 16px;
+  max-width: 62ch;
+}
+.welcome__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.welcome__steps > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 12px 4px 4px;
+  color: var(--text);
+  font-size: 13px;
+}
+.welcome__secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.welcome__options {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}
+.btn--hero {
+  font-size: 16px;
+  padding: var(--space-3) var(--space-5);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(79, 216, 255, 0.18);
+}
+
+.objective,
+.next-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: linear-gradient(120deg, rgba(79, 216, 255, 0.08), rgba(13, 26, 46, 0.75));
+  padding: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.objective {
+  flex-wrap: wrap;
+}
+.objective > .illustration {
+  width: 120px;
+  height: 78px;
+  border: 1px solid var(--line);
+}
+.objective__text {
+  flex: 1 1 260px;
+  display: grid;
+  gap: 2px;
+}
+.objective h2 {
+  font-size: 18px;
+}
+.objective p,
+.next-step__text {
+  color: var(--muted);
+}
+.next-step--warn {
+  border-color: var(--amber);
+  background: linear-gradient(120deg, rgba(255, 181, 71, 0.1), rgba(13, 26, 46, 0.75));
+}
+.next-step__text {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.next-step__label {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 10px;
+  color: var(--cyan);
+}
+.next-step--warn .next-step__label {
+  color: var(--amber);
+}
+.next-step .btn {
+  margin-left: auto;
+}
+
+/* Tutoriel */
+.tour__spotlight {
+  position: fixed;
+  z-index: 70;
+  border: 2px solid var(--cyan);
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgba(2, 5, 10, 0.62), 0 0 24px rgba(79, 216, 255, 0.55);
+  pointer-events: none;
+  transition: all 160ms ease;
+}
+.tour__card {
+  position: fixed;
+  z-index: 71;
+  left: 50%;
+  bottom: var(--space-5);
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  background: var(--bg-900);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+}
+.tour__card h2 {
+  font-size: 17px;
+}
+.tour__card p {
+  color: var(--muted);
+}
+.tour__step {
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--cyan);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tour__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.tour__hint {
+  margin-top: var(--space-1);
+}
+
+/* Glossaire */
+.glossary-term {
+  position: relative;
+  display: inline;
+}
+.glossary-trigger {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  border-bottom: 1px dotted var(--line-strong);
+  cursor: help;
+}
+.glossary-trigger:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.glossary-tip {
+  display: none;
+  position: absolute;
+  z-index: 90;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: min(320px, 70vw);
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-800);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.glossary-term:hover .glossary-tip,
+.glossary-term:focus-within .glossary-tip {
+  display: block;
+}
+.glossary-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.glossary-list > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) 1fr;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-1);
+}
+.glossary-list dt {
+  color: var(--text);
+  font-weight: 600;
+}
+.glossary-list dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .objective > .illustration {
+    width: 84px;
+    height: 58px;
+  }
+  .next-step {
+    flex-wrap: wrap;
+  }
+  .next-step .btn {
+    margin-left: 0;
+  }
+  .tour__card {
+    bottom: 76px;
+    padding: var(--space-3);
+  }
+  .glossary-list > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+.screen-banner {
+  margin-bottom: var(--space-3);
+  max-height: 180px;
+}
+@media (max-width: 760px) {
+  .screen-banner {
+    max-height: 120px;
+  }
+}

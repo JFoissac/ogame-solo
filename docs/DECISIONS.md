@@ -369,3 +369,14 @@ Le drapeau est en base : un redémarrage ne redemande pas de partie, et une base
 - Une ressource statique manquante (chemin avec extension) répond `404` et ne retombe plus sur `index.html`.
 - La porte E2E serveur utilise `E2E_SERVER_PORT` (défaut 8790) et `E2E_WEB_PORT` (défaut 5174), avec `VITE_PROXY_TARGET`. Le port 8787 reste celui de la production et n'est pas touché.
 - Les timeouts de tests sont portés à 90 s pour les gros rattrapages sous charge ; les assertions de performance restent dans `pnpm bench` et `pnpm verify:decade`, qui rapportent leurs mesures réelles.
+
+## 5. Sprint UX — refonte d'accueil et d'apprentissage
+
+### D59 — Accueil, tutoriel et illustrations
+
+- L'accueil est un écran plein illustré avec une seule action principale, « Fonder mon empire ». Les options (graine, empire, import) sont secondaires et repliées derrière « Choisir un autre monde ou un autre empire ». Par défaut : graine 42, empire 0.
+- Le tutoriel compte 8 étapes, dont 5 validées par une action réelle (mine, recherche, vaisseau, mission) et 3 étapes d'observation avec bouton « Suivant ». Il se passe avec « Passer le tutoriel » et se revoit depuis l'aide. La progression est stockée par `(graine, empire)` dans `localStorage`, pas dans `World` : c'est de l'état d'interface, il ne doit ni entrer dans le hash ni changer le déterminisme. Un rechargement ne rejoue pas les étapes déjà validées ; une étape validée ne redevient jamais active si la file se termine.
+- Le conseiller « Prochaine étape conseillée » est une fonction pure de l'état et des aperçus (`advisor.ts`). Il ne crée aucune règle de jeu et ne recommande que des actions dont les prérequis sont satisfaits.
+- Le glossaire couvre les termes affichés ; chaque terme sensible est un bouton focusable avec une infobulle d'une phrase. L'aide contient le glossaire, les raccourcis et « Revoir le tutoriel ».
+- 58 illustrations SVG originales et le favicon vivent dans `apps/web/public/assets/illustrations` et `apps/web/public/favicon.svg`, générées par `scripts/generate-illustrations.mjs`. Aucune dépendance ni appel réseau ; elles comptent hors budget JS (build < 130 Ko gzip pour le JS).
+- Une ressource statique absente répond désormais 404 au lieu du fallback `index.html` (voir D58), pour que le favicon ne soit jamais remplacé par la SPA.

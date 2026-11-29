@@ -47,7 +47,7 @@ export function Shipyard(): JSX.Element {
         active={tab}
         onChange={setTab}
       />
-      <Panel title={tab === 'ships' ? 'Vaisseaux' : 'Défenses'}>
+      <Panel title={tab === 'ships' ? 'Vaisseaux' : 'Défenses'} tour="shipyard-list">
         <div className="grid grid--wide">
           {options.map((option) => {
             const count = counts[option.unitId] ?? 1;

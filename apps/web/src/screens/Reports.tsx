@@ -3,6 +3,8 @@ import { useGame } from '../gameContext.ts';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
 import { formatGameDate, formatResource } from '../format.ts';
 import { unitName, winnerLabel } from '../labels.ts';
+import { Illustration } from '../components/Illustration.tsx';
+import { screenIllustration } from '../illustration.ts';
 
 type Tab = 'journal' | 'combats';
 type JournalFilter = 'mine' | 'all' | 'combat' | 'colony' | 'construction' | 'research' | 'raid' | 'shortage' | 'incident' | 'alliance' | 'milestone';
@@ -51,6 +53,7 @@ export function Reports(): JSX.Element {
 
   return (
     <div>
+      <Illustration src={screenIllustration('reports')} alt="Rapports de mission et de combat" size="banner" className="screen-banner" />
       <div className="screen-head">
         <div>
           <h1>Rapports</h1>
@@ -123,7 +126,7 @@ export function Reports(): JSX.Element {
           )}
         </Panel>
       ) : (
-        <Panel title="Combats du joueur" subtitle="Détail par type ; pas de tir par tir (non implémenté).">
+        <Panel title="Combats du joueur" subtitle="Détail par type ; pas de tir par tir (non implémenté)." tour="reports-list">
           {combats.length === 0 ? (
             <EmptyState title="Aucun combat">Lancez une flotte ou subissez un raid.</EmptyState>
           ) : (

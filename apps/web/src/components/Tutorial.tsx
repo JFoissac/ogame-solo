@@ -1,0 +1,165 @@
+import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useGame } from '../gameContext.ts';
+import type { Route } from './Shell.tsx';
+import {
+  TUTORIAL_STEPS,
+  clearTutorialSkip,
+  loadTutorial,
+  nextStepIndex,
+  resetTutorial,
+  saveTutorial,
+  tutorialDisabledByQuery,
+  type TutorialProgress,
+} from '../tutorial.ts';
+
+interface Rect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+export function Tutorial({
+  route,
+  navigate,
+}: {
+  route: Route;
+  navigate: (route: Route) => void;
+}): JSX.Element | null {
+  const { view } = useGame();
+  const seed = view.world.seed;
+  const empireId = view.playerEmpireId;
+  const [progress, setProgress] = useState<TutorialProgress>(() => loadTutorial(seed, empireId));
+  const [rect, setRect] = useState<Rect | null>(null);
+  const [restartTick, setRestartTick] = useState(0);
+
+  useEffect(() => {
+    const onRestart = (): void => {
+      clearTutorialSkip();
+      setProgress(resetTutorial(seed, empireId));
+      setRestartTick((value) => value + 1);
+    };
+    window.addEventListener('hs:tutorial-restart', onRestart);
+    return () => window.removeEventListener('hs:tutorial-restart', onRestart);
+  }, [seed, empireId]);
+
+  const next = useMemo(() => nextStepIndex(progress, view), [progress, view]);
+  // Ajustement d'état pendant le rendu (pattern React documenté) : on avance
+  // seulement vers l'avant. Une file terminée ne fait donc jamais régresser
+  // le tutoriel vers une consigne déjà validée.
+  if (!progress.done && !progress.skipped && next > progress.step) {
+    setProgress({
+      ...progress,
+      step: next,
+      done: next >= TUTORIAL_STEPS.length,
+    });
+  }
+
+  useEffect(() => {
+    saveTutorial(seed, empireId, progress);
+  }, [progress, seed, empireId]);
+
+  const disabled = progress.done || progress.skipped || tutorialDisabledByQuery();
+  const hidden = disabled || progress.step >= TUTORIAL_STEPS.length;
+  const stepIndex = Math.min(progress.step, TUTORIAL_STEPS.length);
+  const step = hidden ? undefined : TUTORIAL_STEPS[stepIndex];
+
+  useEffect(() => {
+    if (step === undefined) return;
+    const update = (): void => {
+      const element = document.querySelector(step.target);
+      if (!(element instanceof HTMLElement)) {
+        setRect(null);
+        return;
+      }
+      const box = element.getBoundingClientRect();
+      setRect({ top: box.top, left: box.left, width: box.width, height: box.height });
+    };
+    update();
+    elementScrollIntoView(step.target);
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    const timer = window.setInterval(update, 500);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+      window.clearInterval(timer);
+    };
+  }, [step, route, restartTick]);
+
+  if (hidden || step === undefined) return null;
+
+  const onRoute = step.route === route;
+  const last = stepIndex >= TUTORIAL_STEPS.length - 1;
+
+  const goNext = (): void => {
+    const target = Math.min(progress.step + 1, TUTORIAL_STEPS.length);
+    setProgress({
+      ...progress,
+      step: target,
+      done: target >= TUTORIAL_STEPS.length,
+    });
+  };
+
+  const finish = (): void => {
+    setProgress({ step: TUTORIAL_STEPS.length, done: true, skipped: false });
+  };
+
+  const skip = (): void => {
+    setProgress({ ...progress, skipped: true });
+  };
+
+  return (
+    <div className="tour">
+      {rect === null || !onRoute ? null : (
+        <div
+          className="tour__spotlight"
+          style={{
+            top: Math.max(4, rect.top - 6),
+            left: Math.max(4, rect.left - 6),
+            width: rect.width + 12,
+            height: rect.height + 12,
+          }}
+          aria-hidden="true"
+        />
+      )}
+      <div className="tour__card" role="region" aria-label="Tutoriel" data-placement={rect !== null && rect.top > window.innerHeight / 2 ? 'top' : 'bottom'}>
+        <div className="tour__step">
+          Étape {Math.min(stepIndex + 1, TUTORIAL_STEPS.length)} / {TUTORIAL_STEPS.length}
+        </div>
+        <h2>{step.title}</h2>
+        <p>{step.text}</p>
+        <div className="tour__actions">
+          {onRoute ? null : (
+            <button type="button" className="btn btn--primary" onClick={() => navigate(step.route as Route)}>
+              Aller à l’écran
+            </button>
+          )}
+          {step.manual && !last ? (
+            <button type="button" className="btn btn--primary" onClick={goNext}>
+              Suivant
+            </button>
+          ) : null}
+          {last ? (
+            <button type="button" className="btn btn--primary" onClick={finish}>
+              J’ai compris, terminer
+            </button>
+          ) : null}
+          <button type="button" className="btn btn--ghost" onClick={skip}>
+            Passer le tutoriel
+          </button>
+        </div>
+        <p className="tour__hint muted small">
+          L’élément entouré est à utiliser. Le tutoriel avance tout seul quand l’action est faite.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function elementScrollIntoView(selector: string): void {
+  const element = document.querySelector(selector);
+  if (element instanceof HTMLElement && typeof element.scrollIntoView === 'function') {
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}

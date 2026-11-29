@@ -3,7 +3,11 @@ import { formatDuration, formatGameDate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { EmptyState, Panel, ProgressBar, Stat } from '../components/ui.tsx';
-import { buildingName, eventLabel, personalityLabel, playerEvents, researchName, winnerLabel } from '../labels.ts';
+import { buildingName, eventLabel, playerEvents, researchName } from '../labels.ts';
+import { recommendedAction } from '../advisor.ts';
+import { Illustration } from '../components/Illustration.tsx';
+import { GlossaryTerm } from '../components/Glossary.tsx';
+import { screenIllustration } from '../illustration.ts';
 
 export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
@@ -12,14 +16,15 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const planets = view.world.planets.filter((planet) => planet.ownerId === player);
   const planet = planets.find((item) => item.id === view.selectedPlanetId) ?? planets[0];
 
-  const since = useMemo(() => {
-    return view.world.journal.filter(
-      (entry) =>
-        entry.at >= lastSeen &&
-        (entry.empireId === player || entry.otherId === player || entry.empireId === undefined),
-    );
-  }, [view, lastSeen, player]);
-
+  const since = useMemo(
+    () =>
+      view.world.journal.filter(
+        (entry) =>
+          entry.at >= lastSeen &&
+          (entry.empireId === player || entry.otherId === player || entry.empireId === undefined),
+      ),
+    [view, lastSeen, player],
+  );
   const combats = useMemo(
     () =>
       view.world.combats.filter(
@@ -28,101 +33,101 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
       ),
     [view, lastSeen, player],
   );
-
   const incoming = view.world.fleets.filter((fleet) => {
     if (fleet.ownerId === player) return false;
     if (fleet.status !== 'outbound') return false;
     const target = fleet.targetPlanetId;
     return target !== null && planets.some((item) => item.id === target);
   });
-  const outgoing = view.world.fleets.filter((fleet) => fleet.ownerId === player);
   const nextEvents = playerEvents(view.world, player, 3);
-
+  const advice = recommendedAction(view, previews);
   const storageAlert =
     previews.fill.metal > 0.98 || previews.fill.crystal > 0.98 || previews.fill.deuterium > 0.98;
   const energyAlert = previews.energy.ratio < 0.999;
-
-  const attacked = combats.filter((combat) => combat.defenderId === player);
-  const launched = combats.filter((combat) => combat.attackerId === player);
-  const destroyed = combats.reduce(
-    (total, combat) =>
-      total +
-      Object.values(combat.attackerShipLosses).reduce((sum, value) => sum + value, 0) +
-      Object.values(combat.defenderShipLosses).reduce((sum, value) => sum + value, 0),
-    0,
-  );
 
   return (
     <div>
       <div className="screen-head">
         <div>
-          <h1>Aujourd’hui</h1>
+          <h1>Tableau de bord</h1>
           <p>
-            Rapport depuis le {formatGameDate(lastSeen)} · maintenant {formatGameDate(view.world.nowMs)}
+            {view.world.empires[player]?.name} · jour {Math.floor(view.world.nowMs / 86_400_000)} ·{' '}
+            {formatGameDate(view.world.nowMs)}
           </p>
         </div>
-        <button type="button" className="btn" onClick={() => {
-          session.markSeen();
-        }}>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={() => {
+            session.markSeen();
+          }}
+        >
           Marquer comme lu
         </button>
       </div>
 
-      {view.readOnly ? <p className="banner">Un autre onglet joue déjà : lecture seule.</p> : null}
+      <section className="objective" data-tour="today-objective" aria-label="Objectif conseillé">
+        <Illustration src={screenIllustration('welcome')} alt="" size="thumb" />
+        <div className="objective__text">
+          <span className="next-step__label">Prochaine étape conseillée</span>
+          <h2>{advice.title}</h2>
+          <p>{advice.text}</p>
+        </div>
+        <button type="button" className="btn btn--primary btn--hero" onClick={() => navigate(advice.route)}>
+          {advice.action}
+        </button>
+      </section>
 
       <div className="stats-row">
-        <Stat label="Planètes" value={planets.length} sub={`${previews.availableFields} libres / ${planet?.fields ?? 0} champs`} />
-        <Stat label="Puissance" value={formatResource(view.world.empires[player]?.lastPower ?? 0)} sub="militaire" />
-        <Stat label="Flottes en vol" value={outgoing.length} sub={`${previews.activeFleets}/${previews.fleetSlots} slots`} />
+        <Stat label="Planètes" value={planets.length} sub={`${previews.availableFields} champs libres`} />
+        <Stat
+          label="Emplacements de flotte"
+          value={`${previews.activeFleets}/${previews.fleetSlots}`}
+          sub={<GlossaryTerm id="slot">en vol ou stationnées</GlossaryTerm>}
+        />
         <Stat
           label="Énergie"
-          value={`${previews.energy.produced} / ${previews.energy.consumed}`}
+          value={`${previews.energy.produced}/${previews.energy.consumed}`}
           tone={energyAlert ? 'warn' : 'good'}
-          sub={energyAlert ? 'production / consommation — déficit' : 'production / consommation'}
+          sub={energyAlert ? 'production insuffisante' : 'production / consommation'}
+        />
+        <Stat
+          label="Puissance"
+          value={formatResource(view.world.empires[player]?.lastPower ?? 0)}
+          sub={<GlossaryTerm id="power">estimation militaire</GlossaryTerm>}
         />
       </div>
 
-      <Panel title="Actions rapides" subtitle="La boucle du jour : une mine, une recherche, un vaisseau, une flotte.">
-        <div className="chips">
-          <button type="button" className="btn btn--primary" onClick={() => navigate('resources')}>
-            Améliorer une mine
-          </button>
-          <button type="button" className="btn" onClick={() => navigate('research')}>
-            Lancer une recherche
-          </button>
-          <button type="button" className="btn" onClick={() => navigate('shipyard')}>
-            Construire un vaisseau
-          </button>
-          <button type="button" className="btn" onClick={() => navigate('fleet')}>
-            Envoyer une flotte
-          </button>
-        </div>
-      </Panel>
-
       <div className="split" style={{ marginTop: 'var(--space-4)' }}>
         <div>
+          <Panel title="Actions rapides" subtitle="Une seule action principale : celle conseillée ci-dessus.">
+            <div className="chips">
+              <button type="button" className="btn" onClick={() => navigate('resources')}>
+                Produire
+              </button>
+              <button type="button" className="btn" onClick={() => navigate('research')}>
+                Rechercher
+              </button>
+              <button type="button" className="btn" onClick={() => navigate('shipyard')}>
+                Construire
+              </button>
+              <button type="button" className="btn" onClick={() => navigate('fleet')}>
+                Envoyer une flotte
+              </button>
+            </div>
+          </Panel>
+
           <Panel
             title="Pendant votre absence"
             subtitle={`${combats.length} combat(s), ${since.length} événement(s) depuis la dernière visite`}
           >
             {combats.length === 0 && since.length === 0 ? (
-              <EmptyState title="Rien à signaler">
-                Aucun combat ni événement majeur depuis votre dernière visite.
+              <EmptyState title="Rien de nouveau">
+                Votre empire a produit pendant votre absence, sans incident.
               </EmptyState>
             ) : (
               <div className="timeline">
-                {attacked.length > 0 ? (
-                  <div className="timeline__item">
-                    <b className="bad">{attacked.length} attaque(s) subie(s)</b> ·{' '}
-                    {destroyed} vaisseau(x) détruit(s) au total
-                  </div>
-                ) : null}
-                {launched.length > 0 ? (
-                  <div className="timeline__item">
-                    <b className="good">{launched.length} attaque(s) lancée(s)</b>
-                  </div>
-                ) : null}
-                {since.slice(-12).map((entry, index) => (
+                {since.slice(-8).map((entry, index) => (
                   <div className="timeline__item" key={`${entry.at}-${index}`}>
                     <span className="muted">{formatGameDate(entry.at)}</span> · {entry.text}
                   </div>
@@ -150,7 +155,8 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
                     </div>
                   ))
                 )}
-                {view.world.empires[player]?.researchOrder === null ? (
+                {view.world.empires[player]?.researchOrder === null ||
+                view.world.empires[player]?.researchOrder === undefined ? (
                   <p className="muted" style={{ marginTop: 'var(--space-2)' }}>
                     Aucune recherche.
                   </p>
@@ -173,19 +179,6 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
               </>
             )}
           </Panel>
-
-          <Panel title="Prochains événements">
-            {nextEvents.length === 0 ? (
-              <p className="muted">Aucun événement planifié.</p>
-            ) : (
-              nextEvents.map((event) => (
-                <div className="event-line" key={`${event.at}-${event.seq}`}>
-                  <span>{eventLabel(event, view.world)}</span>
-                  <small>{formatDuration(Math.max(0, event.at - view.world.nowMs))}</small>
-                </div>
-              ))
-            )}
-          </Panel>
         </div>
 
         <div>
@@ -202,41 +195,29 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 ))}
                 {storageAlert ? (
                   <div className="timeline__item warn">
-                    Stockage plein : production perdue. Construisez un stockage.
+                    Stockage plein : une partie de la production est perdue.
                   </div>
                 ) : null}
                 {energyAlert ? (
                   <div className="timeline__item warn">
-                    Déficit énergétique : centrale solaire ou terraformeur requis.
+                    Déficit d’énergie : construisez une centrale solaire.
                   </div>
                 ) : null}
               </div>
             )}
           </Panel>
 
-          <Panel title="Votre empire">
-            <dl className="kv">
-              <dt>Nom</dt>
-              <dd>{view.world.empires[player]?.name}</dd>
-            </dl>
-            <dl className="kv">
-              <dt>Profil</dt>
-              <dd>{personalityLabel(view.world.empires[player]?.personality ?? '')}</dd>
-            </dl>
-            <dl className="kv">
-              <dt>Ressources stockées</dt>
-              <dd>
-                {formatResource(planets.reduce((total, item) => total + item.resources.metal, 0))} M ·{' '}
-                {formatResource(planets.reduce((total, item) => total + item.resources.crystal, 0))} C
-              </dd>
-            </dl>
-            <dl className="kv">
-              <dt>Recherches</dt>
-              <dd>{Object.values(view.world.empires[player]?.research ?? {}).reduce((a, b) => a + b, 0)} niveaux</dd>
-            </dl>
-            <button type="button" className="btn" onClick={() => navigate('empire')} style={{ marginTop: 'var(--space-3)' }}>
-              Voir l’empire
-            </button>
+          <Panel title="Prochains événements">
+            {nextEvents.length === 0 ? (
+              <p className="muted">Aucun événement planifié.</p>
+            ) : (
+              nextEvents.map((event) => (
+                <div className="event-line" key={`${event.at}-${event.seq}`}>
+                  <span>{eventLabel(event, view.world)}</span>
+                  <small>{formatDuration(Math.max(0, event.at - view.world.nowMs))}</small>
+                </div>
+              ))
+            )}
           </Panel>
 
           <Panel title="Rapports récents">
@@ -249,14 +230,17 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 .map((combat) => (
                   <div className="report-row" key={combat.id}>
                     <span className="mono">#{combat.id}</span>
-                    <span>
-                      {combat.attackerId === player ? 'Attaque' : 'Défense'} · {winnerLabel(combat.winner)}
-                    </span>
+                    <span>{combat.attackerId === player ? 'Attaque' : 'Défense'}</span>
                     <span className="small muted">{formatGameDate(combat.at)}</span>
                   </div>
                 ))
             )}
-            <button type="button" className="btn" onClick={() => navigate('reports')} style={{ marginTop: 'var(--space-3)' }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => navigate('reports')}
+              style={{ marginTop: 'var(--space-3)' }}
+            >
               Tous les rapports
             </button>
           </Panel>

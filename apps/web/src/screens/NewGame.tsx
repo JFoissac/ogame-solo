@@ -2,7 +2,10 @@ import { useMemo, useState, type JSX } from 'react';
 import type { ClientSession } from '../session/types.ts';
 import { validateEnvelope } from '../session/save.ts';
 import { useToast } from '../components/Toast.tsx';
+import { Illustration } from '../components/Illustration.tsx';
 import { personalityLabel } from '../labels.ts';
+import { resetTutorial } from '../tutorial.ts';
+import { screenIllustration } from '../illustration.ts';
 
 export function NewGame({
   session,
@@ -18,6 +21,7 @@ export function NewGame({
   const [empireId, setEmpireId] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [customize, setCustomize] = useState(false);
   const serverMode = session.mode === 'server';
 
   const empires = useMemo(() => {
@@ -41,6 +45,7 @@ export function NewGame({
     setError(null);
     try {
       await session.newGame({ seed, empireId });
+      resetTutorial(seed, empireId);
       onStart();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -84,65 +89,63 @@ export function NewGame({
   };
 
   return (
-    <div className="newgame">
-      <div className="newgame__panel">
-        <h1>HÉRITAGE STELLAIRE</h1>
-        <p className="muted">
-          {serverMode
-            ? 'Monde autoritaire : le serveur détient l’horloge et la sauvegarde. Choisissez une graine et un empire ; les neuf autres seront pilotés par l’IA.'
-            : 'Simulation locale, sans serveur. Choisissez une graine et un empire : les neuf autres seront pilotés par l’IA. Le monde continue hors ligne, à l’échelle ×1.'}
-        </p>
-        {error === null ? null : <p className="warn" role="alert">{error}</p>}
-        <h2>Graine</h2>
-        <div className="form-row">
-          <label htmlFor="seed">Graine entière (mêmes règles, même monde)</label>
-          <input
-            id="seed"
-            type="number"
-            min={0}
-            value={seed}
-            onChange={(event) => setSeed(Math.max(0, Math.floor(Number(event.target.value) || 0)))}
-          />
-        </div>
-        <h2>Empire joueur</h2>
-        <div className="empire-list" role="radiogroup" aria-label="Empire joueur">
-          {empires.map((empire) => (
-            <label
-              key={empire.id}
-              className="empire-option"
-              htmlFor={`empire-${empire.id}`}
-              aria-label={`Empire ${empire.name}`}
-            >
-              <input
-                id={`empire-${empire.id}`}
-                type="radio"
-                name="empire"
-                value={empire.id}
-                checked={empireId === empire.id}
-                onChange={() => setEmpireId(empire.id)}
-              />
-              <span>
-                <b>{empire.name}</b>
-                <br />
-                <span className="muted">{personalityLabel(empire.personality)}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <div className="screen-head" style={{ marginTop: 'var(--space-4)' }}>
-          <p className="muted small">
-            {serverMode
-              ? 'Le monde est écrit dans SQLite côté serveur ; le remplacement est immédiat et sans retour.'
-              : 'Sauvegarde locale IndexedDB. Vider les données du site la supprime : exportez avant.'}
+    <div className="welcome">
+      <main className="welcome__panel">
+        <Illustration
+          src={screenIllustration('welcome')}
+          alt="Un empire spatial, ses planètes et une flotte en route"
+          size="banner"
+          className="welcome__banner"
+        />
+        <div className="welcome__copy">
+          <p className="welcome__eyebrow">Héritage Stellaire</p>
+          <h1>Dirigez votre empire parmi les étoiles</h1>
+          <p className="welcome__lead">
+            Construisez des mines et des vaisseaux, recherchez des technologies et explorez la
+            galaxie. Chaque action se joue en quelques clics, et votre monde continue même quand
+            vous fermez l’onglet.
           </p>
-          <div className="chips">
-            {serverMode ? null : (
+          <div className="welcome__steps" aria-label="Les trois premiers pas">
+            <span>
+              <Illustration src={screenIllustration('empire')} alt="" size="icon" />
+              Bâtir
+            </span>
+            <span>
+              <Illustration src={screenIllustration('fleet')} alt="" size="icon" />
+              Explorer
+            </span>
+            <span>
+              <Illustration src={screenIllustration('reports')} alt="" size="icon" />
+              Comprendre
+            </span>
+          </div>
+          {error === null ? null : (
+            <p className="warn" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn btn--primary btn--hero"
+            onClick={() => void start()}
+            disabled={busy}
+          >
+            {busy ? 'Création du monde…' : 'Fonder mon empire'}
+          </button>
+          <div className="welcome__secondary">
+            <button type="button" className="linklike" onClick={() => setCustomize((value) => !value)}>
+              {customize ? 'Masquer les options' : 'Choisir un autre monde ou un autre empire'}
+            </button>
+            {serverMode ? (
+              <span className="muted small">Monde autoritaire sauvegardé côté serveur.</span>
+            ) : (
               <>
-                <label className="btn btn--ghost" htmlFor="import-save">
+                <span className="muted small">Sauvegarde locale dans ce navigateur.</span>
+                <label className="linklike" htmlFor="welcome-import">
                   Importer une sauvegarde
                 </label>
                 <input
-                  id="import-save"
+                  id="welcome-import"
                   type="file"
                   accept="application/json,.json"
                   aria-label="Importer une sauvegarde JSON"
@@ -154,12 +157,51 @@ export function NewGame({
                 />
               </>
             )}
-            <button type="button" className="btn btn--primary" onClick={() => void start()} disabled={busy}>
-              {busy ? 'Création…' : serverMode ? 'Fonder le monde' : 'Fonder l’empire'}
-            </button>
           </div>
         </div>
-      </div>
+
+        {customize ? (
+          <section className="welcome__options" aria-label="Options de la nouvelle partie">
+            <div className="form-row">
+              <label htmlFor="seed">Graine du monde</label>
+              <input
+                id="seed"
+                type="number"
+                min={0}
+                value={seed}
+                onChange={(event) => setSeed(Math.max(0, Math.floor(Number(event.target.value) || 0)))}
+              />
+              <span className="muted small">
+                Même graine et mêmes actions donnent exactement le même univers.
+              </span>
+            </div>
+            <div className="empire-list" role="radiogroup" aria-label="Empire joueur">
+              {empires.map((empire) => (
+                <label
+                  key={empire.id}
+                  className="empire-option"
+                  htmlFor={`empire-${empire.id}`}
+                  aria-label={`Empire ${empire.name}`}
+                >
+                  <input
+                    id={`empire-${empire.id}`}
+                    type="radio"
+                    name="empire"
+                    value={empire.id}
+                    checked={empireId === empire.id}
+                    onChange={() => setEmpireId(empire.id)}
+                  />
+                  <span>
+                    <b>{empire.name}</b>
+                    <br />
+                    <span className="muted">{personalityLabel(empire.personality)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </main>
     </div>
   );
 }

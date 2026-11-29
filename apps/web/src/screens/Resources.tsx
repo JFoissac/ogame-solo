@@ -90,7 +90,7 @@ export function Resources(): JSX.Element {
         ))}
       </Panel>
 
-      <Panel title="Mines et énergie" subtitle="Chaque niveau consomme un champ.">
+      <Panel title="Mines et énergie" subtitle="Chaque niveau consomme un champ." tour="build-list">
         <div className="grid">
           {options.map((option) => (
             <BuildCard

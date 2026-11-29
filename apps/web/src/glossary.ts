@@ -1,0 +1,177 @@
+export interface GlossaryEntry {
+  id: string;
+  term: string;
+  definition: string;
+  aliases?: string[];
+}
+
+/**
+ * Glossaire en langage simple, une phrase par terme. Il couvre les mots
+ * réellement affichés dans l'interface, pas le vocabulaire interne du moteur.
+ */
+export const GLOSSARY: readonly GlossaryEntry[] = [
+  {
+    id: 'metal',
+    term: 'Métal',
+    definition: 'La ressource de base pour construire bâtiments et vaisseaux.',
+    aliases: ['M'],
+  },
+  {
+    id: 'crystal',
+    term: 'Cristal',
+    definition: 'Une ressource rare qui débloque les technologies et les unités avancées.',
+    aliases: ['C'],
+  },
+  {
+    id: 'deuterium',
+    term: 'Deutérium',
+    definition: 'Le carburant des flottes et des réacteurs à fusion.',
+    aliases: ['D', 'deut'],
+  },
+  {
+    id: 'energy',
+    term: 'Énergie',
+    definition: 'Produite par les centrales, elle alimente les mines ; sans elle la production baisse.',
+    aliases: ['E'],
+  },
+  {
+    id: 'fields',
+    term: 'Champs',
+    definition: 'Les emplacements libres d’une planète ; chaque niveau de bâtiment en occupe un.',
+    aliases: ['champ'],
+  },
+  {
+    id: 'queue',
+    term: 'File',
+    definition: 'La liste des constructions ou vaisseaux qui attendent leur tour.',
+    aliases: ['file d’attente'],
+  },
+  {
+    id: 'slot',
+    term: 'Emplacement de flotte',
+    definition: 'Chaque flotte en vol ou stationnée occupe un emplacement ; Ordinateur en ajoute.',
+    aliases: ['slot', 'slots'],
+  },
+  {
+    id: 'fuel',
+    term: 'Carburant',
+    definition: 'Le deutérium consommé au départ d’une flotte, selon la distance et la vitesse.',
+    aliases: ['carburant'],
+  },
+  {
+    id: 'cargo',
+    term: 'Soute',
+    definition: 'La quantité maximale de ressources qu’une flotte peut transporter.',
+    aliases: ['soute', 'capacité cargo'],
+  },
+  {
+    id: 'mission',
+    term: 'Mission',
+    definition: 'L’objectif d’une flotte : transporter, attaquer, espionner, coloniser, recycler, explorer ou stationner.',
+  },
+  {
+    id: 'debris',
+    term: 'Champ de débris',
+    definition: 'Les restes d’un combat, récupérables avec un recycleur à la même position.',
+    aliases: ['débris', 'champ de débris'],
+  },
+  {
+    id: 'expedition',
+    term: 'Expédition',
+    definition: 'Une mission vers la position 16 qui peut rapporter des ressources, des vaisseaux ou rien.',
+  },
+  {
+    id: 'station',
+    term: 'Stationnement',
+    definition: 'Laisser une flotte en orbite d’une planète alliée ou de la sienne, en occupant un emplacement.',
+    aliases: ['stationner', 'stationnement'],
+  },
+  {
+    id: 'recall',
+    term: 'Rappel',
+    definition: 'Faire revenir une flotte en vol ; le carburant de la portion non parcourue est remboursé.',
+    aliases: ['rappeler', 'rappel'],
+  },
+  {
+    id: 'astrophysics',
+    term: 'Astrophysique',
+    definition: 'La technologie qui autorise les colonies, les expéditions et les positions lointaines.',
+  },
+  {
+    id: 'computer',
+    term: 'Ordinateur',
+    definition: 'La technologie qui ajoute un emplacement de flotte par niveau.',
+  },
+  {
+    id: 'laboratory',
+    term: 'Laboratoire',
+    definition: 'Le bâtiment qui permet de lancer les recherches ; seul le meilleur labo compte.',
+    aliases: ['labo'],
+  },
+  {
+    id: 'shipyard',
+    term: 'Chantier spatial',
+    definition: 'Le bâtiment où l’on construit vaisseaux et défenses.',
+    aliases: ['chantier'],
+  },
+  {
+    id: 'robotics',
+    term: 'Usine robotique',
+    definition: 'Elle accélère les constructions et débloque les nanites.',
+    aliases: ['robotique'],
+  },
+  {
+    id: 'nanite',
+    term: 'Nanites',
+    definition: 'Une usine avancée qui divise les temps de construction et de chantier.',
+    aliases: ['nanite'],
+  },
+  {
+    id: 'storage',
+    term: 'Stockage',
+    definition: 'La capacité maximale d’une ressource sur une planète ; au-delà, la production est perdue.',
+    aliases: ['capacité', 'stockage plein'],
+  },
+  {
+    id: 'production',
+    term: 'Production',
+    definition: 'La quantité de ressources produite par heure sur la planète sélectionnée.',
+  },
+  {
+    id: 'power',
+    term: 'Puissance',
+    definition: 'Une estimation de la force militaire d’un empire, planètes et flottes comprises.',
+  },
+  {
+    id: 'alliance',
+    term: 'Alliance',
+    definition: 'Un pacte entre deux empires IA qui les empêche de s’attaquer.',
+  },
+  {
+    id: 'intel',
+    term: 'Renseignement',
+    definition: 'Ce qu’un espion a observé d’une planète ennemie, daté au moment du scan.',
+    aliases: ['espionnage'],
+  },
+  {
+    id: 'seed',
+    term: 'Graine',
+    definition: 'Le nombre qui fixe le monde : même graine et mêmes actions donnent le même univers.',
+  },
+  {
+    id: 'hash',
+    term: 'Hash du monde',
+    definition: 'Une empreinte courte de l’état, utilisée pour vérifier que deux parties sont identiques.',
+  },
+  {
+    id: 'determinism',
+    term: 'Déterminisme',
+    definition: 'La garantie que le jeu rejoue exactement la même histoire avec les mêmes entrées.',
+  },
+];
+
+const BY_ID = new Map(GLOSSARY.map((entry) => [entry.id, entry]));
+
+export function glossary(id: string): GlossaryEntry | undefined {
+  return BY_ID.get(id);
+}

@@ -16,6 +16,8 @@ import { Diplomacy } from './screens/Diplomacy.tsx';
 import { Settings } from './screens/Settings.tsx';
 import type { ClientSession } from './session/types.ts';
 import { ErrorState, ProgressBar } from './components/ui.tsx';
+import { Illustration } from './components/Illustration.tsx';
+import { screenIllustration } from './illustration.ts';
 
 const ROUTES: readonly Route[] = [
   'today',
@@ -188,8 +190,9 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   if (mode === 'boot') {
     return (
       <div className="boot">
+        <Illustration src={screenIllustration('welcome')} alt="" size="thumb" />
         <h1>Héritage Stellaire</h1>
-        <p>Chargement de la sauvegarde locale…</p>
+        <p>Chargement de votre empire…</p>
         {bootProgress === null ? null : (
           <ProgressBar
             value={
@@ -275,10 +278,12 @@ function LoginScreen({
     }
   };
   return (
-    <div className="newgame">
-      <div className="newgame__panel">
-        <h1>HÉRITAGE STELLAIRE</h1>
-        <p className="muted">Serveur autoritaire. Connexion requise pour rejoindre le monde.</p>
+    <div className="welcome">
+      <div className="welcome__panel">
+        <Illustration src={screenIllustration('welcome')} alt="Un empire spatial et ses planètes" size="banner" />
+        <p className="welcome__eyebrow">Héritage Stellaire</p>
+        <h1>Retrouver mon empire</h1>
+        <p className="welcome__lead">Le monde est sauvegardé côté serveur. Entrez le mot de passe pour reprendre la partie.</p>
         {error === null ? null : <p className="warn" role="alert">{error}</p>}
         <form
           onSubmit={(event) => {

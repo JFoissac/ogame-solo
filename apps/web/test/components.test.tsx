@@ -115,7 +115,7 @@ describe('barre de ressources', () => {
     expect(screen.getByText('2,0 k')).toBeInTheDocument();
     expect(screen.getByText('+149/h')).toBeInTheDocument();
     expect(screen.getByText('79/63')).toBeInTheDocument();
-    expect(screen.getByText('prod/cons')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'énergie' })).toBeInTheDocument();
   });
 });
 
@@ -186,10 +186,10 @@ describe('shell', () => {
     fireEvent.keyDown(window, { key: '3' });
     expect(navigate).toHaveBeenCalledWith('resources');
     fireEvent.keyDown(window, { key: '?' });
-    expect(screen.getByRole('dialog', { name: 'Raccourcis clavier' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Aide et glossaire' })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Raccourcis clavier' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Aide et glossaire' })).not.toBeInTheDocument();
     });
   });
 

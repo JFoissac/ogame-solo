@@ -1,16 +1,30 @@
 import type { Page } from '@playwright/test';
 
-export async function newGame(page: Page, empireIndex = 0): Promise<void> {
+export async function newGame(
+  page: Page,
+  empireIndex = 0,
+  options: { tutorial?: boolean } = {},
+): Promise<void> {
+  if (options.tutorial !== true) {
+    await page.addInitScript(() => {
+      localStorage.setItem('hs-tutorial-skip', '1');
+    });
+  } else {
+    await page.addInitScript(() => {
+      localStorage.removeItem('hs-tutorial-skip');
+    });
+  }
   await page.goto('/');
   await page.waitForTimeout(400);
-  const fonder = page.getByRole('button', { name: 'Fonder l’empire' });
+  const fonder = page.getByRole('button', { name: 'Fonder mon empire' });
   if ((await fonder.count()) > 0) {
     if (empireIndex > 0) {
+      await page.getByRole('button', { name: /Choisir un autre monde/ }).click();
       await page.locator(`#empire-${empireIndex}`).check();
     }
     await fonder.click();
   }
-  await page.getByRole('heading', { name: 'Aujourd’hui' }).waitFor({ timeout: 15_000 });
+  await page.getByRole('heading', { name: 'Tableau de bord' }).waitFor({ timeout: 15_000 });
 }
 
 export async function advance(page: Page, gameMs: number): Promise<void> {

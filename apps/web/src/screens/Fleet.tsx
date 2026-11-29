@@ -7,6 +7,9 @@ import { EmptyState, Panel, Stat } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatDuration, formatResource } from '../format.ts';
 import { unitName } from '../labels.ts';
+import { Illustration } from '../components/Illustration.tsx';
+import { GlossaryTerm } from '../components/Glossary.tsx';
+import { screenIllustration } from '../illustration.ts';
 
 type Mission = 'attack' | 'transport' | 'colonize';
 
@@ -103,11 +106,12 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
   return (
     <div>
+      <Illustration src={screenIllustration('fleet')} alt="Vaisseaux d’un empire en formation" size="banner" className="screen-banner" />
       <div className="screen-head">
         <div>
           <h1>Flotte</h1>
           <p>
-            {planet.name} · slots {previews.activeFleets}/{previews.fleetSlots}
+            {planet.name} · <GlossaryTerm id="slot">emplacements</GlossaryTerm> {previews.activeFleets}/{previews.fleetSlots}
           </p>
         </div>
         <button type="button" className="btn" onClick={() => navigate('galaxy')}>
@@ -119,7 +123,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         <div>
           <Panel title="Vos vaisseaux" subtitle="Saisissez les effectifs à envoyer.">
             {SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
-              <EmptyState title="Aucun vaisseau">
+              <EmptyState title="Aucun vaisseau" art={screenIllustration('emptyFleet')}>
                 Construisez des vaisseaux dans le Chantier.
               </EmptyState>
             ) : (
@@ -184,7 +188,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         </div>
 
         <div>
-          <Panel title="Mission">
+          <Panel title="Mission" tour="fleet-form">
             <div className="chips">
               {(['attack', 'transport', 'colonize'] as Mission[]).map((item) => (
                 <button

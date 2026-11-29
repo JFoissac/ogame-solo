@@ -5,6 +5,9 @@ import { computePlanetEconomy } from '@ogame/sim';
 import { catalog } from '@ogame/data';
 import { Icon } from './icons.tsx';
 import { ProgressBar } from './ui.tsx';
+import { Illustration } from './Illustration.tsx';
+import { GlossaryTerm } from './Glossary.tsx';
+import { resourceIllustration } from '../illustration.ts';
 
 export function ResourceBar({
   onOpenSettings,
@@ -24,26 +27,28 @@ export function ResourceBar({
     <header className="topbar">
       <div className="res-group">
         <span className="res" title={`${formatResource(planet.resources.metal)} métal`}>
-          <Icon name="metal" />
+          <Illustration src={resourceIllustration('metal')} alt="Métal" size="icon" />
           <b>{formatResource(planet.resources.metal)}</b>
           <small>{formatRate(economy.ratesMilli.metal)}</small>
         </span>
         <span className="res" title={`${formatResource(planet.resources.crystal)} cristal`}>
-          <Icon name="crystal" />
+          <Illustration src={resourceIllustration('crystal')} alt="Cristal" size="icon" />
           <b>{formatResource(planet.resources.crystal)}</b>
           <small>{formatRate(economy.ratesMilli.crystal)}</small>
         </span>
         <span className="res" title={`${formatResource(planet.resources.deuterium)} deutérium`}>
-          <Icon name="deuterium" />
+          <Illustration src={resourceIllustration('deuterium')} alt="Deutérium" size="icon" />
           <b>{formatResource(planet.resources.deuterium)}</b>
           <small>{formatRate(economy.ratesMilli.deuterium)}</small>
         </span>
         <span className={`res res--energy ${energyRatio < 1 ? 'res--warn' : ''}`} title={`Énergie : ${economy.energyProduced} produite / ${economy.energyConsumed} consommée`}>
-          <span className="energy-mark" aria-hidden="true">E</span>
+          <Illustration src={resourceIllustration('energy')} alt="" size="icon" />
           <b>
             {economy.energyProduced}/{economy.energyConsumed}
           </b>
-          <small>prod/cons</small>
+          <small>
+            <GlossaryTerm id="energy">énergie</GlossaryTerm>
+          </small>
           <ProgressBar value={energyRatio} tone={energyRatio < 0.99 ? 'amber' : 'cyan'} label="énergie" />
         </span>
       </div>

@@ -6,6 +6,9 @@ import { eventLabel, buildingName, playerEvents, researchName } from '../labels.
 import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { Modal, ProgressBar } from './ui.tsx';
+import { GlossaryList } from './Glossary.tsx';
+import { NextStep } from './NextStep.tsx';
+import { Tutorial } from './Tutorial.tsx';
 
 export type Route =
   | 'today'
@@ -20,18 +23,18 @@ export type Route =
   | 'diplomacy'
   | 'settings';
 
-const NAV: { id: Route; label: string; icon: IconName; key: string }[] = [
-  { id: 'today', label: "Aujourd'hui", icon: 'today', key: '1' },
-  { id: 'empire', label: 'Empire', icon: 'empire', key: '2' },
-  { id: 'resources', label: 'Ressources', icon: 'resources', key: '3' },
-  { id: 'buildings', label: 'Bâtiments', icon: 'buildings', key: '4' },
-  { id: 'research', label: 'Recherche', icon: 'research', key: '5' },
-  { id: 'shipyard', label: 'Chantier', icon: 'shipyard', key: '6' },
-  { id: 'fleet', label: 'Flotte', icon: 'fleet', key: '7' },
-  { id: 'galaxy', label: 'Galaxie', icon: 'galaxy', key: '8' },
-  { id: 'reports', label: 'Rapports', icon: 'reports', key: '9' },
-  { id: 'diplomacy', label: 'Diplomatie', icon: 'diplomacy', key: '0' },
-  { id: 'settings', label: 'Réglages', icon: 'settings', key: 's' },
+const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string }[] = [
+  { id: 'today', label: 'Tableau de bord', icon: 'today', key: '1', tour: 'nav-today' },
+  { id: 'empire', label: 'Empire', icon: 'empire', key: '2', tour: 'nav-empire' },
+  { id: 'resources', label: 'Ressources', icon: 'resources', key: '3', tour: 'nav-resources' },
+  { id: 'buildings', label: 'Bâtiments', icon: 'buildings', key: '4', tour: 'nav-buildings' },
+  { id: 'research', label: 'Recherche', icon: 'research', key: '5', tour: 'nav-research' },
+  { id: 'shipyard', label: 'Chantier', icon: 'shipyard', key: '6', tour: 'nav-shipyard' },
+  { id: 'fleet', label: 'Flotte', icon: 'fleet', key: '7', tour: 'nav-fleet' },
+  { id: 'galaxy', label: 'Galaxie', icon: 'galaxy', key: '8', tour: 'nav-galaxy' },
+  { id: 'reports', label: 'Rapports', icon: 'reports', key: '9', tour: 'nav-reports' },
+  { id: 'diplomacy', label: 'Diplomatie', icon: 'diplomacy', key: '0', tour: 'nav-diplomacy' },
+  { id: 'settings', label: 'Réglages', icon: 'settings', key: 's', tour: 'nav-settings' },
 ];
 
 export function Shell({
@@ -100,6 +103,8 @@ export function Shell({
                   className={`nav__item ${route === item.id ? 'nav__item--active' : ''}`}
                   onClick={() => navigate(item.id)}
                   aria-current={route === item.id ? 'page' : undefined}
+                  data-tour={item.tour}
+                  title={item.label}
                 >
                   <Icon name={item.icon} />
                   <span>{item.label}</span>
@@ -114,8 +119,8 @@ export function Shell({
               </li>
             ))}
           </ul>
-          <button type="button" className="nav__item nav__help" onClick={() => setHelpOpen(true)}>
-            <span>Raccourcis clavier</span>
+          <button type="button" className="nav__item nav__help" onClick={() => setHelpOpen(true)} data-tour="nav-help">
+            <span>Aide et glossaire</span>
             <kbd>?</kbd>
           </button>
         </nav>
@@ -133,6 +138,7 @@ export function Shell({
               </button>
             </p>
           )}
+          {route === 'today' ? null : <NextStep navigate={navigate} />}
           {children}
         </main>
         <aside className="context" aria-label="Panneau de contexte">
@@ -210,10 +216,24 @@ export function Shell({
           </div>
         </div>
       </footer>
-      <Modal open={helpOpen} title="Raccourcis clavier" onClose={() => setHelpOpen(false)}>
+      <Tutorial route={route} navigate={navigate} />
+      <Modal open={helpOpen} title="Aide et glossaire" onClose={() => setHelpOpen(false)}>
+        <div className="chips">
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => {
+              window.dispatchEvent(new Event('hs:tutorial-restart'));
+              setHelpOpen(false);
+            }}
+          >
+            Revoir le tutoriel
+          </button>
+        </div>
+        <h3>Raccourcis clavier</h3>
         <dl className="kv">
           <dt>1 – 9, 0</dt>
-          <dd>Aujourd’hui, Empire, Ressources, Bâtiments, Recherche, Chantier, Flotte, Galaxie, Rapports, Diplomatie</dd>
+          <dd>Tableau de bord, Empire, Ressources, Bâtiments, Recherche, Chantier, Flotte, Galaxie, Rapports, Diplomatie</dd>
           <dt>S</dt>
           <dd>Réglages</dd>
           <dt>?</dt>
@@ -221,6 +241,8 @@ export function Shell({
           <dt>Échap</dt>
           <dd>Fermer cette fenêtre</dd>
         </dl>
+        <h3>Glossaire</h3>
+        <GlossaryList />
       </Modal>
     </div>
   );

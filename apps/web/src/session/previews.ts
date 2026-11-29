@@ -7,6 +7,7 @@ import {
   type ResearchId,
   type ShipId,
   type UnitId,
+  type Requirement,
 } from '@ogame/data';
 import {
   activeFleetCount,
@@ -52,6 +53,31 @@ const costMilli = (cost: { metal: number; crystal: number; deuterium: number }):
 const has = (res: ResourcesMilli, cost: ResourcesMilli): boolean =>
   res.metal >= cost.metal && res.crystal >= cost.crystal && res.deuterium >= cost.deuterium;
 
+
+function missingRequirementLabels(
+  def: { prerequisites: readonly Requirement[] },
+  planet: Planet,
+  empire: { research: Record<string, number> },
+): string[] {
+  const missing: string[] = [];
+  for (const req of def.prerequisites) {
+    if (req.kind === 'building') {
+      const level = planet.buildings[req.id];
+      if (level < req.level) {
+        missing.push(`${catalog.buildings[req.id].name} niveau ${req.level}`);
+      }
+    } else if (req.kind === 'research') {
+      const level = empire.research[req.id] ?? 0;
+      if (level < req.level) {
+        missing.push(`${catalog.research[req.id].name} niveau ${req.level}`);
+      }
+    } else if (req.kind === 'moon') {
+      missing.push('Une lune');
+    }
+  }
+  return missing;
+}
+
 const RESOURCE_BUILDINGS: readonly BuildingId[] = [
   'metalMine',
   'crystalMine',
@@ -96,7 +122,8 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       planet.buildings.naniteFactory,
     );
     const blockers: string[] = [];
-    if (!requirementsMet) blockers.push('Prérequis manquants');
+    const missing = missingRequirementLabels(def, planet, empire);
+    if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
     if (!fieldsOk) blockers.push('Champs insuffisants');
     if (!has(planet.resources, costMilliValue)) blockers.push('Ressources insuffisantes');
     options.push({
@@ -128,8 +155,9 @@ export function techOptions(world: World, empireId: number): TechOption[] {
     const requirementsMet = meetsRequirements(catalog, empire, capital, def.prerequisites);
     const labOk = labLevel >= def.laboratory;
     const blockers: string[] = [];
-    if (!requirementsMet) blockers.push('Prérequis manquants');
-    if (!labOk) blockers.push(`Laboratoire ${def.laboratory} requis`);
+    const missing = missingRequirementLabels(def, capital, empire);
+    if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
+    if (!labOk) blockers.push(`Laboratoire niveau ${def.laboratory} requis`);
     if (empire.researchOrder !== null) blockers.push('Recherche déjà en cours');
     if (!has(capital.resources, costMilliValue)) blockers.push('Ressources insuffisantes (capitale)');
     return {
@@ -158,11 +186,10 @@ function unitBlockers(world: World, planet: Planet, id: UnitId, count: number): 
     : catalog.defenses[id as keyof typeof catalog.defenses];
   const blockers: string[] = [];
   if (!Number.isInteger(count) || count < 1) blockers.push('Quantité invalide');
-  if (!meetsRequirements(catalog, empire, planet, def.prerequisites)) {
-    blockers.push('Prérequis manquants');
-  }
+  const missing = missingRequirementLabels(def, planet, empire);
+  if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
   if (planet.buildings.shipyard < def.shipyard) {
-    blockers.push(`Chantier ${def.shipyard} requis`);
+    blockers.push(`Chantier spatial niveau ${def.shipyard} requis`);
   }
   if (id === 'smallShieldDome' || id === 'largeShieldDome') {
     const queued = planet.shipyardQueue

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -181,6 +181,33 @@ describe('protocole HTTP', () => {
     const missingSvg = await fetch(`${base}/favicon-absent-${Date.now()}.svg`);
     expect(missingSvg.status).toBe(404);
     expect(missingSvg.headers.get('content-type')).toContain('application/json');
+  });
+
+  it('sert le favicon SVG et garde le fallback SPA pour les routes applicatives', async () => {
+    const staticDir = mkdtempSync(join(tmpdir(), 'ogame-static-test-'));
+    dirs.push(staticDir);
+    writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>SPA</title>', 'utf8');
+    writeFileSync(
+      join(staticDir, 'favicon.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><title>H</title></svg>',
+      'utf8',
+    );
+    const previous = process.env['STATIC_DIR'];
+    process.env['STATIC_DIR'] = staticDir;
+    try {
+      const { base } = await start();
+      const icon = await fetch(`${base}/favicon.svg`);
+      expect(icon.status).toBe(200);
+      expect(icon.headers.get('content-type')).toContain('image/svg+xml');
+      expect(await icon.text()).toContain('<svg');
+      const spa = await fetch(`${base}/une-route-applicative`);
+      expect(spa.status).toBe(200);
+      expect(spa.headers.get('content-type')).toContain('text/html');
+      expect(await spa.text()).toContain('SPA');
+    } finally {
+      if (previous === undefined) delete process.env['STATIC_DIR'];
+      else process.env['STATIC_DIR'] = previous;
+    }
   });
 
   it('refuse le mauvais mot de passe et invalide le cookie au logout', async () => {

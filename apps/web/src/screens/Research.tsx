@@ -77,7 +77,7 @@ export function Research(): JSX.Element {
       {GROUPS.map((group) => {
         const options = previews.research.filter((option) => group.ids.includes(option.id));
         return (
-          <Panel key={group.title} title={group.title}>
+          <Panel key={group.title} title={group.title} tour={group.title === 'Économie' ? 'research-list' : undefined}>
             <div className="grid">
               {options.map((option) => (
                 <TechCard

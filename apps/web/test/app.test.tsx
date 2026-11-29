@@ -8,18 +8,18 @@ import { MemorySaveStore } from '../src/session/save.ts';
 const WALL = 1_700_000_000_000;
 
 describe('application', () => {
-  it('fonde un empire puis affiche Aujourd’hui sans erreur', async () => {
+  it('fonde un empire puis affiche le tableau de bord sans erreur', async () => {
     const session = new LocalGameSession({
       store: new MemorySaveStore(),
       now: () => WALL,
       autosave: false,
     });
     render(<App session={session} />);
-    await screen.findByRole('heading', { name: 'HÉRITAGE STELLAIRE' });
+    await screen.findByRole('heading', { name: 'Dirigez votre empire parmi les étoiles' });
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Fonder l’empire' }));
+    await user.click(screen.getByRole('button', { name: 'Fonder mon empire' }));
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Aujourd’hui' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument();
     });
     expect(screen.getAllByText(/Dominion Aldébaran/).length).toBeGreaterThan(0);
     expect(screen.queryByText('Aucune partie chargée')).not.toBeInTheDocument();
@@ -34,6 +34,6 @@ describe('application', () => {
     const session = new LocalGameSession({ store, now: () => WALL, autosave: false });
     render(<App session={session} />);
     await screen.findByText(/Schéma de sauvegarde inconnu/);
-    expect(screen.getByRole('button', { name: 'Fonder l’empire' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fonder mon empire' })).toBeInTheDocument();
   });
 });

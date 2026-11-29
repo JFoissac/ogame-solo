@@ -4,7 +4,7 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['node_modules/**', 'dist/**', 'apps/web/dist/**', 'out/**', 'coverage/**', 'assets/**', '.trash/**', 'playwright-report/**', 'apps/web/test-results/**', 'eslint.config.mjs'] },
+  { ignores: ['node_modules/**', 'dist/**', 'apps/web/dist/**', 'out/**', 'coverage/**', 'assets/**', '.trash/**', 'playwright-report/**', 'apps/web/test-results/**', 'eslint.config.mjs', 'scripts/generate-illustrations.mjs'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {

@@ -3,6 +3,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { formatDuration, formatExactResource, formatResource } from '../format.ts';
 import type { BuildOption, TechOption, UnitOption } from '../session/types.ts';
 import { Icon } from './icons.tsx';
+import { Illustration } from './Illustration.tsx';
+import { buildingIllustration, screenIllustration, unitIllustration } from '../illustration.ts';
 
 export function Panel({
   title,
@@ -10,15 +12,17 @@ export function Panel({
   action,
   children,
   className = '',
+  tour,
 }: {
   title?: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  tour?: string;
 }): JSX.Element {
   return (
-    <section className={`panel ${className}`}>
+    <section className={`panel ${className}`} data-tour={tour}>
       {title === undefined ? null : (
         <header className="panel__head">
           <div>
@@ -108,7 +112,8 @@ export function BuildCard({
 }): JSX.Element {
   const blocked = option.blockers.length > 0;
   return (
-    <article className="card">
+    <article className={`card ${blocked ? 'card--locked' : ''}`}>
+      <Illustration src={buildingIllustration(option.id)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
         <span className="badge">→ Niv. {option.level}</span>
@@ -146,7 +151,8 @@ export function TechCard({
 }): JSX.Element {
   const blocked = option.blockers.length > 0;
   return (
-    <article className="card">
+    <article className={`card ${blocked ? 'card--locked' : ''}`}>
+      <Illustration src={buildingIllustration('researchLab')} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
         <span className="badge">→ Niv. {option.level}</span>
@@ -187,7 +193,8 @@ export function UnitCard({
 }): JSX.Element {
   const blocked = option.blockers.length > 0;
   return (
-    <article className="card">
+    <article className={`card ${blocked ? 'card--locked' : ''}`}>
+      <Illustration src={unitIllustration(option.unitId)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
         <span className="badge">{option.kind === 'ship' ? 'Vaisseau' : 'Défense'}</span>
@@ -245,9 +252,18 @@ export function UnitCard({
   );
 }
 
-export function EmptyState({ title, children }: { title: string; children?: ReactNode }): JSX.Element {
+export function EmptyState({
+  title,
+  children,
+  art,
+}: {
+  title: string;
+  children?: ReactNode;
+  art?: string;
+}): JSX.Element {
   return (
     <div className="empty">
+      <Illustration src={art ?? screenIllustration('emptyQueue')} alt="" size="thumb" />
       <h3>{title}</h3>
       {children === undefined ? null : <p>{children}</p>}
     </div>
