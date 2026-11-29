@@ -1,16 +1,16 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
-import type { LocalGameSession } from './session/localSession.ts';
+import type { ClientSession } from './session/types.ts';
 import type { GameView, Previews } from './session/types.ts';
 
-export const SessionContext = createContext<LocalGameSession | null>(null);
+export const SessionContext = createContext<ClientSession | null>(null);
 
-export function useSession(): LocalGameSession {
+export function useSession(): ClientSession {
   const session = useContext(SessionContext);
   if (session === null) throw new Error('SessionContext absent');
   return session;
 }
 
-export function useGame(): { view: GameView; previews: Previews; session: LocalGameSession } {
+export function useGame(): { view: GameView; previews: Previews; session: ClientSession } {
   const session = useSession();
   const subscribe = useCallback((listener: () => void) => session.subscribe(listener), [session]);
   const getSnapshot = useCallback(() => session.getView(), [session]);

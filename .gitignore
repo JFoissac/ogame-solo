@@ -8,3 +8,6 @@ coverage/
 .trash/
 test-results/
 playwright-report/
+data/
+.env
+.env.local

@@ -114,7 +114,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
       <div className="screen-head">
         <div>
           <h1>Réglages</h1>
-          <p>Sauvegarde locale uniquement. Vider les données du site la supprime.</p>
+          <p>{session.mode === 'local' ? 'Sauvegarde locale uniquement. Vider les données du site la supprime.' : 'Monde autoritaire : le serveur détient et sauvegarde le monde.'}</p>
         </div>
       </div>
 
@@ -139,53 +139,63 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
         </dl>
       </Panel>
 
-      <Panel title="Sauvegarde">
-        <div className="chips">
-          <button type="button" className="btn btn--primary" onClick={() => void session.saveNow()}>
-            Sauvegarder maintenant
-          </button>
-          <button type="button" className="btn" onClick={() => void exportSave()}>
-            Exporter le JSON
-          </button>
-          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
-            Importer un JSON
-          </button>
-        </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          aria-label="Importer une sauvegarde JSON"
-          className="sr-only"
-          id="settings-import"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file !== undefined) void importFile(file);
-          }}
-        />
-        <p className="muted small" style={{ marginTop: 'var(--space-2)' }}>
-          La sauvegarde locale vit dans IndexedDB. Aucune donnée n’est envoyée sur le réseau.
-        </p>
-      </Panel>
+      {session.mode === 'local' ? (
+        <>
+          <Panel title="Sauvegarde">
+            <div className="chips">
+              <button type="button" className="btn btn--primary" onClick={() => void session.saveNow()}>
+                Sauvegarder maintenant
+              </button>
+              <button type="button" className="btn" onClick={() => void exportSave()}>
+                Exporter le JSON
+              </button>
+              <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+                Importer un JSON
+              </button>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              aria-label="Importer une sauvegarde JSON"
+              className="sr-only"
+              id="settings-import"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file !== undefined) void importFile(file);
+              }}
+            />
+            <p className="muted small" style={{ marginTop: 'var(--space-2)' }}>
+              La sauvegarde locale vit dans IndexedDB. Aucune donnée n’est envoyée sur le réseau.
+            </p>
+          </Panel>
 
-      <Panel title="Échelle de temps (debug)" subtitle="Hors ligne : toujours ×1. Le badge est visible quand ≠ ×1.">
-        <div className="chips">
-          {SCALES.map((scale) => (
-            <button
-              key={scale}
-              type="button"
-              className={`btn ${view.timeScale === scale ? 'btn--primary' : ''}`}
-              onClick={() => session.setTimeScale(scale)}
-            >
-              ×{scale}
-            </button>
-          ))}
-        </div>
-        <p className="muted small" style={{ marginTop: 'var(--space-2)' }}>
-          L’échelle accélère seulement l’onglet visible ; un onglet caché ou un rechargement
-          rattrape le temps réel ×1.
-        </p>
-      </Panel>
+          <Panel title="Échelle de temps (debug)" subtitle="Hors ligne : toujours ×1. Le badge est visible quand ≠ ×1.">
+            <div className="chips">
+              {SCALES.map((scale) => (
+                <button
+                  key={scale}
+                  type="button"
+                  className={`btn ${view.timeScale === scale ? 'btn--primary' : ''}`}
+                  onClick={() => session.setTimeScale(scale)}
+                >
+                  ×{scale}
+                </button>
+              ))}
+            </div>
+            <p className="muted small" style={{ marginTop: 'var(--space-2)' }}>
+              L’échelle accélère seulement l’onglet visible ; un onglet caché ou un rechargement
+              rattrape le temps réel ×1.
+            </p>
+          </Panel>
+        </>
+      ) : (
+        <Panel title="Serveur" subtitle="Le temps et la sauvegarde sont contrôlés par le serveur.">
+          <p className="muted">
+            L’échelle de temps locale est désactivée. Les sauvegardes sont gérées côté serveur.
+          </p>
+        </Panel>
+      )}
 
       <Panel title="Affichage">
         <div className="kv">
@@ -222,9 +232,11 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
 
       <Panel title="Zone dangereuse" subtitle="Action irréversible, uniquement sur cette machine.">
         <div className="chips">
-          <button type="button" className="btn btn--danger" onClick={() => setResetOpen(true)}>
-            Réinitialiser la partie
-          </button>
+          {session.mode === 'local' ? (
+            <button type="button" className="btn btn--danger" onClick={() => setResetOpen(true)}>
+              Réinitialiser la partie
+            </button>
+          ) : null}
         </div>
       </Panel>
 

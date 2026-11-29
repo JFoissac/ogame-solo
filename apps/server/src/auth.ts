@@ -1,0 +1,116 @@
+import {
+  createHash,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+
+const SESSION_COOKIE = 'ogame_session';
+const SESSION_TTL_MS = 30 * 86_400_000;
+const LOGIN_WINDOW_MS = 60_000;
+const LOGIN_MAX_ATTEMPTS = 5;
+
+interface Session {
+  expiresAt: number;
+}
+
+interface Attempt {
+  count: number;
+  windowStart: number;
+  blockedUntil: number;
+}
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export function parseCookies(header: string | undefined): Record<string, string> {
+  if (header === undefined) return {};
+  const result: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    const key = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    if (key.length > 0) result[key] = decodeURIComponent(value);
+  }
+  return result;
+}
+
+export class Auth {
+  private readonly salt: Buffer;
+  private readonly passwordHash: Buffer;
+  private readonly sessions = new Map<string, Session>();
+  private readonly attempts = new Map<string, Attempt>();
+  private readonly secureCookie: boolean;
+
+  constructor(password: string, secureCookie: boolean) {
+    this.salt = randomBytes(16);
+    this.passwordHash = scryptSync(password, this.salt, 64);
+    this.secureCookie = secureCookie;
+  }
+
+  /** Vérifie le mot de passe en temps constant et applique le rate limit. */
+  login(password: string, ip: string, now = Date.now()): string | null {
+    const attempt = this.attempt(ip, now);
+    if (attempt.blockedUntil > now) return null;
+    if (attempt.count >= LOGIN_MAX_ATTEMPTS) {
+      attempt.blockedUntil = now + LOGIN_WINDOW_MS;
+      return null;
+    }
+    attempt.count += 1;
+    const candidate = scryptSync(password, this.salt, 64);
+    if (!timingSafeEqual(candidate, this.passwordHash)) return null;
+    attempt.count = 0;
+    const token = randomBytes(32).toString('base64url');
+    this.sessions.set(hashToken(token), { expiresAt: now + SESSION_TTL_MS });
+    return token;
+  }
+
+  authenticate(req: IncomingMessage, now = Date.now()): boolean {
+    const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+    if (token === undefined) return false;
+    const key = hashToken(token);
+    const session = this.sessions.get(key);
+    if (session === undefined) return false;
+    if (session.expiresAt <= now) {
+      this.sessions.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  logout(req: IncomingMessage): void {
+    const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+    if (token !== undefined) this.sessions.delete(hashToken(token));
+  }
+
+  cookie(token: string): string {
+    const secure = this.secureCookie ? '; Secure' : '';
+    return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(
+      SESSION_TTL_MS / 1000,
+    )}${secure}`;
+  }
+
+  clearCookie(): string {
+    return `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${
+      this.secureCookie ? '; Secure' : ''
+    }`;
+  }
+
+  private attempt(ip: string, now: number): Attempt {
+    let attempt = this.attempts.get(ip);
+    if (attempt === undefined) {
+      attempt = { count: 0, windowStart: now, blockedUntil: 0 };
+      this.attempts.set(ip, attempt);
+    }
+    if (now - attempt.windowStart > LOGIN_WINDOW_MS) {
+      attempt.count = 0;
+      attempt.windowStart = now;
+    }
+    return attempt;
+  }
+}
+
+export { SESSION_COOKIE };

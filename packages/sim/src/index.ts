@@ -39,3 +39,5 @@ export {
   weightedIndex,
 } from './rng.ts';
 export type { RngState } from './rng.ts';
+export { applyCommand, mapCommandError } from './commands.ts';
+export type { CommandErrorCode, CommandResult, PlayerCommand } from './commands.ts';

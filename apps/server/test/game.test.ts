@@ -1,0 +1,78 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { GameService } from '../src/game.ts';
+
+const dirs: string[] = [];
+
+function tempDb(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'ogame-server-test-'));
+  dirs.push(dir);
+  return join(dir, 'world.sqlite');
+}
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+describe('GameService', () => {
+  it('persiste une commande, répond après commit et ne la rejoue pas', () => {
+    const dbPath = tempDb();
+    const now = 1_000_000;
+    const service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    const command = {
+      type: 'enqueueBuilding' as const,
+      planetId: 1,
+      buildingId: 'metalMine' as const,
+    };
+    const first = service.command('11111111-1111-4111-8111-111111111111', command, now);
+    expect(first.ok).toBe(true);
+    expect(first.seq).toBe(1);
+    const worldAfterFirst = JSON.stringify(service.getWorld());
+    const duplicate = service.command(
+      '11111111-1111-4111-8111-111111111111',
+      command,
+      now,
+    );
+    expect(duplicate.ok).toBe(true);
+    expect(duplicate.seq).toBe(1);
+    expect(service.store.countCommands()).toBe(1);
+    expect(service.getSeq()).toBe(1);
+    service.close();
+
+    const reopened = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    expect(reopened.getSeq()).toBe(1);
+    expect(reopened.store.countCommands()).toBe(1);
+    expect(JSON.stringify(reopened.getWorld())).toBe(worldAfterFirst);
+    reopened.close();
+  });
+
+  it('refuse selectPlanet côté serveur sans consommer de séquence', () => {
+    const service = new GameService({ dbPath: tempDb(), seed: 42, humanEmpireId: 0, now: () => 1_000 });
+    const result = service.command(
+      '22222222-2222-4222-8222-222222222222',
+      { type: 'selectPlanet', planetId: 1 },
+      1_000,
+    );
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('TARGET');
+    expect(service.getSeq()).toBe(0);
+    service.close();
+  });
+
+  it('rattrape 30 jours en moins de 2 secondes sans tick par seconde', () => {
+    const dbPath = tempDb();
+    let now = 1_000_000;
+    const service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    now += 30 * 86_400_000;
+    const started = performance.now();
+    service.tick(now);
+    const elapsed = performance.now() - started;
+    expect(service.getWorld().nowMs).toBe(30 * 86_400_000);
+    expect(elapsed).toBeLessThan(2_000);
+    service.close();
+  });
+});

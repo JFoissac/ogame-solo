@@ -120,7 +120,11 @@ export function Shell({
           </button>
         </nav>
         <main id="main" className="main" tabIndex={-1}>
-          {view.readOnly ? <p className="banner">Un autre onglet joue déjà cette partie : lecture seule.</p> : null}
+          {session.mode === 'server' && view.readOnly ? (
+            <p className="banner">Reconnexion au serveur…</p>
+          ) : view.readOnly ? (
+            <p className="banner">Un autre onglet joue déjà cette partie : lecture seule.</p>
+          ) : null}
           {view.notice === null ? null : (
             <p className="banner">
               {view.notice}{' '}

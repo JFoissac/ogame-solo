@@ -1,16 +1,10 @@
 import { catalog, type UnitId } from '@ogame/data';
 import {
-  cancelBuilding,
-  cancelResearch,
-  cancelUnit,
+  applyCommand,
   capitalPlanet,
   createWorld,
   DEFAULT_CONFIG,
   empirePlanets,
-  enqueueBuilding,
-  enqueueResearch,
-  enqueueUnit,
-  launchFleet,
   Simulation,
   type GameMs,
   type World,
@@ -23,7 +17,6 @@ import {
   type SaveStore,
 } from './save.ts';
 import type {
-  CommandErrorCode,
   CommandResult,
   FlightInput,
   FlightPreviewView,
@@ -48,20 +41,6 @@ const delay = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
-function mapError(message: string): CommandErrorCode {
-  if (/slot/i.test(message)) return 'FLEET_SLOTS';
-  if (/carburant/i.test(message)) return 'FUEL';
-  if (/cargaison|soute/i.test(message)) return 'CARGO';
-  if (/champs/i.test(message)) return 'FIELDS';
-  if (/propre planète|coordonnée|occupée|planète inconnue|cible/i.test(message)) return 'TARGET';
-  if (/ressources/i.test(message)) return 'RESOURCES';
-  if (/déjà|file|en cours/i.test(message)) return 'QUEUE';
-  if (/requis|prérequis|laboratoire|astrophysique|limite|dôme|énergie/i.test(message)) {
-    return 'REQUIREMENTS';
-  }
-  return 'UNKNOWN';
-}
-
 export interface LocalSessionOptions {
   store?: SaveStore;
   now?: () => number;
@@ -69,6 +48,7 @@ export interface LocalSessionOptions {
 }
 
 export class LocalGameSession implements GameSession {
+  readonly mode = 'local' as const;
   private readonly store: SaveStore;
   private readonly now: () => number;
   private readonly autosave: boolean;
@@ -327,65 +307,15 @@ export class LocalGameSession implements GameSession {
     }
     await this.refresh();
     const world = this.world;
-    try {
-      switch (command.type) {
-        case 'selectPlanet': {
-          const planet = world.planets.find((item) => item.id === command.planetId);
-          if (planet === undefined) {
-            return { ok: false, code: 'TARGET', message: 'Planète inconnue.' };
-          }
-          if (planet.ownerId !== this.playerEmpireId) {
-            return { ok: false, code: 'TARGET', message: 'Planète étrangère.' };
-          }
-          this.selectedPlanetId = planet.id;
-          break;
-        }
-        case 'enqueueBuilding': {
-          const planet = this.requirePlanet(command.planetId);
-          enqueueBuilding(world, catalog, planet, command.buildingId);
-          break;
-        }
-        case 'cancelBuilding': {
-          const planet = this.requirePlanet(command.planetId);
-          cancelBuilding(world, catalog, planet, command.orderId);
-          break;
-        }
-        case 'enqueueResearch': {
-          const empire = this.requirePlayer();
-          enqueueResearch(world, catalog, empire, command.researchId);
-          break;
-        }
-        case 'cancelResearch': {
-          const empire = this.requirePlayer();
-          cancelResearch(world, catalog, empire);
-          break;
-        }
-        case 'enqueueUnit': {
-          const planet = this.requirePlanet(command.planetId);
-          enqueueUnit(world, catalog, planet, command.unitId, command.count);
-          break;
-        }
-        case 'cancelUnit': {
-          const planet = this.requirePlanet(command.planetId);
-          cancelUnit(world, catalog, planet, command.orderId);
-          break;
-        }
-        case 'launchFleet': {
-          const planet = this.requirePlanet(command.planetId);
-          launchFleet(
-            world,
-            catalog,
-            this.playerEmpireId,
-            planet.id,
-            { planetId: command.target.planetId, coord: command.target.coord },
-            command.mission,
-            command.ships,
-            command.cargo,
-            command.speedPercent,
-          );
-          break;
-        }
+    if (command.type === 'selectPlanet') {
+      const planet = world.planets.find((item) => item.id === command.planetId);
+      if (planet === undefined) {
+        return { ok: false, code: 'TARGET', message: 'Planète inconnue.' };
       }
+      if (planet.ownerId !== this.playerEmpireId) {
+        return { ok: false, code: 'TARGET', message: 'Planète étrangère.' };
+      }
+      this.selectedPlanetId = planet.id;
       this.commandLog.push({ at: world.nowMs, command });
       if (this.commandLog.length > 500) this.commandLog.splice(0, this.commandLog.length - 500);
       this.dirty = true;
@@ -394,25 +324,17 @@ export class LocalGameSession implements GameSession {
       this.notify();
       this.scheduleSave();
       return { ok: true, at: world.nowMs };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return { ok: false, code: mapError(message), message };
     }
-  }
-
-  private requirePlanet(planetId: number): World['planets'][number] {
-    if (this.world === null) throw new Error('Aucune partie');
-    const planet = this.world.planets.find((item) => item.id === planetId);
-    if (planet === undefined) throw new Error('Planète inconnue');
-    if (planet.ownerId !== this.playerEmpireId) throw new Error('Planète étrangère');
-    return planet;
-  }
-
-  private requirePlayer(): World['empires'][number] {
-    if (this.world === null) throw new Error('Aucune partie');
-    const empire = this.world.empires[this.playerEmpireId];
-    if (empire === undefined) throw new Error('Empire joueur absent');
-    return empire;
+    const result = applyCommand(world, catalog, this.playerEmpireId, command);
+    if (!result.ok) return result;
+    this.commandLog.push({ at: world.nowMs, command });
+    if (this.commandLog.length > 500) this.commandLog.splice(0, this.commandLog.length - 500);
+    this.dirty = true;
+    this.saveStatus = 'dirty';
+    this.saveError = null;
+    this.notify();
+    this.scheduleSave();
+    return result;
   }
 
   private buildEnvelope(): SaveEnvelopeV1 {

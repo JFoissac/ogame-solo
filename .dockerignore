@@ -1,0 +1,9 @@
+node_modules
+.git
+out
+data
+apps/web/dist
+playwright-report
+test-results
+*.log
+.env

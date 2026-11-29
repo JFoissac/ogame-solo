@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from 'react';
-import type { LocalGameSession } from '../session/localSession.ts';
+import type { ClientSession } from '../session/types.ts';
 import { validateEnvelope } from '../session/save.ts';
 import { useToast } from '../components/Toast.tsx';
 import { personalityLabel } from '../labels.ts';
@@ -9,7 +9,7 @@ export function NewGame({
   onStart,
   existingSave = false,
 }: {
-  session: LocalGameSession;
+  session: ClientSession;
   onStart: () => void;
   existingSave?: boolean;
 }): JSX.Element {

@@ -12,6 +12,12 @@ export default defineConfig({
       '@ogame/sim': r('../../packages/sim/src/index.ts'),
     },
   },
-  server: { port: 5173 },
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': 'http://127.0.0.1:8787',
+      '/ws': { target: 'ws://127.0.0.1:8787', ws: true },
+    },
+  },
   build: { sourcemap: false },
 });

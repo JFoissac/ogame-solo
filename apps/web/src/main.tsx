@@ -1,13 +1,17 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { LocalGameSession } from './session/localSession.ts';
+import { RemoteGameSession } from './session/remoteSession.ts';
 import { IndexedDbSaveStore } from './session/save.ts';
 import './styles.css';
 
-const session = new LocalGameSession({
-  store: new IndexedDbSaveStore(),
-  autosave: true,
-});
+const session =
+  import.meta.env.VITE_GAME_MODE === 'server'
+    ? new RemoteGameSession()
+    : new LocalGameSession({
+        store: new IndexedDbSaveStore(),
+        autosave: true,
+      });
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('Élément #root absent');
@@ -15,7 +19,7 @@ createRoot(root).render(<App session={session} />);
 
 declare global {
   interface Window {
-    __game?: LocalGameSession;
+    __game?: LocalGameSession | RemoteGameSession;
   }
 }
 

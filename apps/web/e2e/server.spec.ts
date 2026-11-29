@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test';
+
+test('serveur : connexion, commande, rechargement et reconnexion sans divergence', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.getByLabel('Mot de passe')).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel('Mot de passe').fill('test-password');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const game = window.__game;
+        return game !== undefined && 'isConnected' in game && game.isConnected();
+      }),
+    )
+    .toBe(true);
+
+  await page.getByRole('button', { name: 'Ressources' }).click();
+  await expect(page.getByRole('heading', { name: 'Ressources', exact: true })).toBeVisible();
+  const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
+  await card.getByRole('button', { name: /Améliorer Mine de métal/ }).click();
+  await expect(
+    page.locator('.queue-line').filter({ hasText: 'Mine de métal' }).first(),
+  ).toBeVisible();
+
+  const first = await page.evaluate(async () => {
+    const response = await fetch('/api/world');
+    return (await response.json()) as { seq: number; hash: string };
+  });
+  await page.reload();
+  await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
+  const second = await page.evaluate(async () => {
+    const response = await fetch('/api/world');
+    return (await response.json()) as { seq: number; hash: string };
+  });
+  expect(second.seq).toBeGreaterThanOrEqual(first.seq);
+  expect(second.hash).toBe(first.hash);
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,16 @@
+{
+  "name": "@ogame/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "start": "tsx src/main.ts",
+    "test": "vitest run test"
+  },
+  "dependencies": {
+    "@ogame/data": "workspace:*",
+    "@ogame/sim": "workspace:*",
+    "ws": "^8.23.1"
+  }
+}

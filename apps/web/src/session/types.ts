@@ -5,11 +5,16 @@ import type {
   UnitId,
 } from '@ogame/data';
 import type {
+  CommandErrorCode,
+  CommandResult,
   Coord,
   GameMs,
+  PlayerCommand,
   ResourcesMilli,
   World,
 } from '@ogame/sim';
+
+export type { CommandErrorCode, CommandResult, PlayerCommand };
 
 export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
 export type TimeScale = 1 | 60 | 600 | 3600;
@@ -33,38 +38,6 @@ export interface GameView {
   notice: string | null;
 }
 
-export type CommandErrorCode =
-  | 'REQUIREMENTS'
-  | 'RESOURCES'
-  | 'FIELDS'
-  | 'QUEUE'
-  | 'FLEET_SLOTS'
-  | 'FUEL'
-  | 'CARGO'
-  | 'TARGET'
-  | 'UNKNOWN';
-
-export type PlayerCommand =
-  | { type: 'selectPlanet'; planetId: number }
-  | { type: 'enqueueBuilding'; planetId: number; buildingId: BuildingId }
-  | { type: 'cancelBuilding'; planetId: number; orderId: number }
-  | { type: 'enqueueResearch'; researchId: ResearchId }
-  | { type: 'cancelResearch' }
-  | { type: 'enqueueUnit'; planetId: number; unitId: UnitId; count: number }
-  | { type: 'cancelUnit'; planetId: number; orderId: number }
-  | {
-      type: 'launchFleet';
-      planetId: number;
-      mission: 'attack' | 'transport' | 'colonize';
-      target: { planetId: number | null; coord: Coord };
-      ships: Partial<Record<ShipId, number>>;
-      cargo: ResourcesMilli;
-      speedPercent: number;
-    };
-
-export type CommandResult =
-  | { ok: true; at: GameMs }
-  | { ok: false; code: CommandErrorCode; message: string };
 
 export interface GameSession {
   getView(): GameView;
@@ -74,6 +47,31 @@ export interface GameSession {
   getPreviews(): Previews;
   previewUnit(planetId: number, unitId: UnitId, count: number): UnitPreview;
   previewFlight(input: FlightInput): FlightPreviewView | { error: string };
+}
+
+export interface ClientSession extends GameSession {
+  readonly mode: 'local' | 'server';
+  load(onProgress?: (state: CatchupState) => void): Promise<LoadResult>;
+  login?(password: string): Promise<void>;
+  logout?(): Promise<void>;
+  needsLogin?(): boolean;
+  clearNotice(): void;
+  newGame(options: { seed: number; empireId: number }): Promise<void>;
+  hasSave(): Promise<boolean>;
+  startAutoSave(): void;
+  stopAutoSave(): void;
+  saveNow(): Promise<void>;
+  advanceBy(gameMs: number): Promise<void>;
+  markSeen(): void;
+  setTimeScale(scale: TimeScale): void;
+  setReadOnly(value: boolean): void;
+  listEmpires(seed: number): { id: number; name: string; personality: string }[];
+  exportSave(): Promise<string>;
+  importSave(json: string): Promise<void>;
+  reset(): Promise<void>;
+  getLastSeenAtGameMs(): number;
+  getSaveSizeBytes(): number;
+  getCommandLog(): { at: number; command: PlayerCommand }[];
 }
 
 export interface BuildOption {

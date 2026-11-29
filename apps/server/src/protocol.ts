@@ -1,0 +1,113 @@
+import type { BuildingId, ResearchId, ShipId, UnitId } from '@ogame/data';
+import type { PlayerCommand, ResourcesMilli } from '@ogame/sim';
+
+const COMMAND_TYPES = new Set([
+  'selectPlanet',
+  'enqueueBuilding',
+  'cancelBuilding',
+  'enqueueResearch',
+  'cancelResearch',
+  'enqueueUnit',
+  'cancelUnit',
+  'launchFleet',
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function integer(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/** Validation structurelle stricte des commandes reçues du réseau. */
+export function validatePlayerCommand(value: unknown): PlayerCommand | null {
+  if (!isRecord(value) || typeof value['type'] !== 'string' || !COMMAND_TYPES.has(value['type'])) {
+    return null;
+  }
+  switch (value['type']) {
+    case 'selectPlanet':
+      if (!integer(value['planetId'])) return null;
+      return { type: 'selectPlanet', planetId: value['planetId'] };
+    case 'enqueueBuilding':
+      if (!integer(value['planetId']) || typeof value['buildingId'] !== 'string') return null;
+      return {
+        type: 'enqueueBuilding',
+        planetId: value['planetId'],
+        buildingId: value['buildingId'] as BuildingId,
+      };
+    case 'cancelBuilding':
+    case 'cancelUnit':
+      if (!integer(value['planetId']) || !integer(value['orderId'])) return null;
+      return {
+        type: value['type'],
+        planetId: value['planetId'],
+        orderId: value['orderId'],
+      };
+    case 'enqueueResearch':
+      if (typeof value['researchId'] !== 'string') return null;
+      return {
+        type: 'enqueueResearch',
+        researchId: value['researchId'] as ResearchId,
+      };
+    case 'cancelResearch':
+      return { type: 'cancelResearch' };
+    case 'enqueueUnit':
+      if (!integer(value['planetId']) || typeof value['unitId'] !== 'string' || !integer(value['count'])) {
+        return null;
+      }
+      return {
+        type: 'enqueueUnit',
+        planetId: value['planetId'],
+        unitId: value['unitId'] as UnitId,
+        count: value['count'],
+      };
+    case 'launchFleet': {
+      const target = value['target'];
+      if (
+        !integer(value['planetId']) ||
+        (value['mission'] !== 'attack' &&
+          value['mission'] !== 'transport' &&
+          value['mission'] !== 'colonize') ||
+        !isRecord(target) ||
+        (target['planetId'] !== null && !integer(target['planetId'])) ||
+        !isRecord(target['coord']) ||
+        !integer(target['coord']['galaxy']) ||
+        !integer(target['coord']['system']) ||
+        !integer(target['coord']['position']) ||
+        !isRecord(value['ships']) ||
+        !isRecord(value['cargo']) ||
+        !integer(value['cargo']['metal']) ||
+        !integer(value['cargo']['crystal']) ||
+        !integer(value['cargo']['deuterium']) ||
+        !integer(value['speedPercent']) ||
+        value['speedPercent'] < 10 ||
+        value['speedPercent'] > 100
+      ) {
+        return null;
+      }
+      return {
+        type: 'launchFleet',
+        planetId: value['planetId'],
+        mission: value['mission'],
+        target: {
+          planetId: target['planetId'],
+          coord: {
+            galaxy: target['coord']['galaxy'],
+            system: target['coord']['system'],
+            position: target['coord']['position'],
+          },
+        },
+        ships: value['ships'] as unknown as Partial<Record<ShipId, number>>,
+        cargo: value['cargo'] as unknown as ResourcesMilli,
+        speedPercent: value['speedPercent'],
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+export function validCommandId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-fA-F-]{8,80}$/.test(value);
+}

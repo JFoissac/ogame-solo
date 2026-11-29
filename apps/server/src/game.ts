@@ -1,0 +1,229 @@
+import { catalog } from '@ogame/data';
+import {
+  applyCommand,
+  createWorld,
+  DEFAULT_CONFIG,
+  hashWorld,
+  migrateWorld,
+  Simulation,
+  type PlayerCommand,
+  type World,
+} from '@ogame/sim';
+import { WorldStore } from './storage.ts';
+
+const DAY_MS = 86_400_000;
+const SAVE_INTERVAL_MS = 15_000;
+const MAX_CATCHUP_MS = 3_650 * DAY_MS;
+
+export interface GameConfig {
+  dbPath: string;
+  seed?: number;
+  humanEmpireId?: number;
+  timeScale?: number;
+  now?: () => number;
+}
+
+export interface CommandResponse {
+  ok: boolean;
+  seq: number;
+  code?: string;
+  message?: string;
+}
+
+export interface StateSnapshot {
+  saveVersion: number;
+  seq: number;
+  hash: string;
+  gameMs: number;
+  world: World;
+}
+
+/**
+ * Service autoritaire : le monde ne bouge que par cette classe. Les ticks
+ * avancent le temps, les commandes sont validées puis commitées avant la
+ * réponse HTTP (D52).
+ */
+export class GameService {
+  readonly store: WorldStore;
+  private world: World;
+  private sim: Simulation;
+  private seq: number;
+  private readonly now: () => number;
+  private readonly timeScale: number;
+  private lastWallMs: number;
+  private lastSaveWallMs: number;
+  private lastHash: string;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(config: GameConfig) {
+    this.now = config.now ?? (() => Date.now());
+    this.timeScale = config.timeScale ?? 1;
+    this.store = new WorldStore(config.dbPath);
+    const loaded = this.store.loadWorld();
+    if (loaded === null) {
+      const seed = config.seed ?? 42;
+      const humanEmpireId = config.humanEmpireId ?? 0;
+      this.world = createWorld(
+        { ...DEFAULT_CONFIG, seed, humanEmpireId },
+        catalog,
+      );
+      this.world.plannedEndMs = 0;
+      this.seq = 0;
+      this.lastWallMs = this.now();
+      this.lastSaveWallMs = this.lastWallMs;
+      this.lastHash = hashWorld(this.world);
+      this.sim = new Simulation(this.world, catalog);
+      this.store.saveWorld(this.world, this.seq, this.lastWallMs);
+    } else {
+      this.world = migrateWorld(loaded.world).world;
+      if (this.world.catalogVersion !== catalog.version) {
+        throw new Error(
+          `Catalogue incompatible : sauvegarde ${this.world.catalogVersion}, serveur ${catalog.version}`,
+        );
+      }
+      this.seq = loaded.seq;
+      this.lastWallMs = this.now();
+      this.lastSaveWallMs = loaded.updatedAtWallMs;
+      this.lastHash = loaded.hash;
+      this.sim = new Simulation(this.world, catalog);
+      const wallDelta = Math.max(0, this.lastWallMs - loaded.updatedAtWallMs);
+      const catchup = Math.min(wallDelta * this.timeScale, MAX_CATCHUP_MS);
+      if (catchup > 0) {
+        this.sim.advanceTo(this.world.nowMs + catchup);
+        this.lastHash = hashWorld(this.world);
+        console.log(
+          `[serveur] rattrapage ${catchup} ms de jeu (hash ${this.lastHash}, maintenant J${(this.world.nowMs / DAY_MS).toFixed(2)})`,
+        );
+      }
+      this.store.saveWorld(this.world, this.seq, this.lastWallMs);
+    }
+  }
+
+  getWorld(): World {
+    return this.world;
+  }
+
+  getSeq(): number {
+    return this.seq;
+  }
+
+  getHash(): string {
+    return this.lastHash;
+  }
+
+  snapshot(): StateSnapshot {
+    return {
+      saveVersion: this.world.saveVersion,
+      seq: this.seq,
+      hash: this.lastHash,
+      gameMs: this.world.nowMs,
+      world: this.world,
+    };
+  }
+
+  health(): { ok: true; seq: number; hash: string; gameMs: number } {
+    return { ok: true, seq: this.seq, hash: this.lastHash, gameMs: this.world.nowMs };
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Avance le temps jusqu'à l'horloge murale fournie. */
+  tick(wallNow = this.now()): void {
+    const delta = Math.max(0, wallNow - this.lastWallMs);
+    this.lastWallMs = wallNow;
+    if (delta === 0) return;
+    const gameDelta = Math.min(delta * this.timeScale, MAX_CATCHUP_MS);
+    this.sim.advanceTo(this.world.nowMs + gameDelta);
+    const hash = hashWorld(this.world);
+    if (hash !== this.lastHash) {
+      this.lastHash = hash;
+      this.notify();
+    }
+    if (wallNow - this.lastSaveWallMs >= SAVE_INTERVAL_MS) {
+      this.store.saveWorld(this.world, this.seq, wallNow);
+      this.lastSaveWallMs = wallNow;
+    }
+  }
+
+  command(
+    commandId: string,
+    command: PlayerCommand,
+    wallNow = this.now(),
+    baseSeq?: number,
+  ): CommandResponse {
+    this.tick(wallNow);
+    const existing = this.store.findCommand(commandId);
+    if (existing !== null) {
+      const parsed = JSON.parse(existing.resultJson) as {
+        ok?: boolean;
+        code?: string;
+        message?: string;
+      };
+      return {
+        ok: parsed.ok === true,
+        seq: existing.seq,
+        ...(parsed.code === undefined ? {} : { code: parsed.code }),
+        ...(parsed.message === undefined ? {} : { message: parsed.message }),
+      };
+    }
+    if (command.type === 'selectPlanet') {
+      return { ok: false, seq: this.seq, code: 'TARGET', message: 'selectPlanet reste local au client.' };
+    }
+    if (baseSeq !== undefined && baseSeq !== this.seq) {
+      return {
+        ok: false,
+        seq: this.seq,
+        code: 'STALE_SEQ',
+        message: 'La séquence du client est périmée ; resynchronisez.',
+      };
+    }
+    const result = applyCommand(this.world, catalog, this.world.humanEmpireId ?? 0, command);
+    if (!result.ok) {
+      // Une commande refusée ne doit pas laisser de mutation partielle en
+      // mémoire : l'état autoritaire reste celui du dernier commit.
+      const reloaded = this.store.loadWorld();
+      if (reloaded !== null) this.world = reloaded.world;
+      this.sim = new Simulation(this.world, catalog);
+      return { ok: false, seq: this.seq, code: result.code, message: result.message };
+    }
+    const nextSeq = this.seq + 1;
+    try {
+      this.store.commitCommand({
+        id: commandId,
+        seq: nextSeq,
+        world: this.world,
+        payloadJson: JSON.stringify(command),
+        resultJson: JSON.stringify(result),
+        wallNow,
+      });
+    } catch {
+      const reloaded = this.store.loadWorld();
+      if (reloaded !== null) this.world = reloaded.world;
+      this.sim = new Simulation(this.world, catalog);
+      throw new Error('Écriture de commande échouée ; état rechargé depuis SQLite.');
+    }
+    this.seq = nextSeq;
+    this.lastWallMs = wallNow;
+    this.lastSaveWallMs = wallNow;
+    this.lastHash = hashWorld(this.world);
+    this.notify();
+    return { ok: true, seq: this.seq };
+  }
+
+  saveNow(wallNow = this.now()): void {
+    this.store.saveWorld(this.world, this.seq, wallNow);
+    this.lastSaveWallMs = wallNow;
+  }
+
+  close(): void {
+    this.saveNow();
+    this.store.close();
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) listener();
+  }
+}

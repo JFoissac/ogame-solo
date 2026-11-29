@@ -14,7 +14,7 @@ import { Galaxy } from './screens/Galaxy.tsx';
 import { Reports } from './screens/Reports.tsx';
 import { Diplomacy } from './screens/Diplomacy.tsx';
 import { Settings } from './screens/Settings.tsx';
-import type { LocalGameSession } from './session/localSession.ts';
+import type { ClientSession } from './session/types.ts';
 import { ErrorState, ProgressBar } from './components/ui.tsx';
 
 const ROUTES: readonly Route[] = [
@@ -39,8 +39,8 @@ function parseRoute(): Route {
   return match ?? 'today';
 }
 
-export function App({ session }: { session: LocalGameSession }): JSX.Element {
-  const [mode, setMode] = useState<'boot' | 'menu' | 'game'>('boot');
+export function App({ session }: { session: ClientSession }): JSX.Element {
+  const [mode, setMode] = useState<'boot' | 'menu' | 'login' | 'game'>('boot');
   const [route, setRoute] = useState<Route>(parseRoute);
   const [error, setError] = useState<string | null>(null);
   const [bootProgress, setBootProgress] = useState<{ doneMs: number; totalMs: number } | null>(null);
@@ -55,6 +55,10 @@ export function App({ session }: { session: LocalGameSession }): JSX.Element {
       .then((result) => {
         if (cancelled) return;
         setBootProgress(null);
+        if (session.needsLogin?.() === true) {
+          setMode('login');
+          return;
+        }
         if (result.status === 'loaded') {
           setMode('game');
         } else {
@@ -114,7 +118,7 @@ export function App({ session }: { session: LocalGameSession }): JSX.Element {
   }, [mode, session]);
 
   useEffect(() => {
-    if (mode !== 'game') return;
+    if (mode !== 'game' || session.mode !== 'local') return;
     if (lockRequested) return;
     lockRequested = true;
     const locks = navigator.locks;
@@ -198,6 +202,13 @@ export function App({ session }: { session: LocalGameSession }): JSX.Element {
     );
   }
 
+  if (mode === 'login') {
+    return <LoginScreen session={session} onLogin={() => {
+      setMode('game');
+      navigate('today');
+    }} />;
+  }
+
   if (mode === 'menu') {
     return (
       <ToastProvider>
@@ -225,6 +236,63 @@ export function App({ session }: { session: LocalGameSession }): JSX.Element {
         <GameShell route={route} navigate={navigate} />
       </ToastProvider>
     </SessionContext.Provider>
+  );
+}
+
+function LoginScreen({
+  session,
+  onLogin,
+}: {
+  session: ClientSession;
+  onLogin: () => void;
+}): JSX.Element {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (): Promise<void> => {
+    if (session.login === undefined) {
+      setError('Connexion serveur indisponible.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await session.login(password);
+      onLogin();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="newgame">
+      <div className="newgame__panel">
+        <h1>HÉRITAGE STELLAIRE</h1>
+        <p className="muted">Serveur autoritaire. Connexion requise pour rejoindre le monde.</p>
+        {error === null ? null : <p className="warn" role="alert">{error}</p>}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <div className="form-row">
+            <label htmlFor="server-password">Mot de passe</label>
+            <input
+              id="server-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </div>
+          <button type="submit" className="btn btn--primary" disabled={busy}>
+            {busy ? 'Connexion…' : 'Se connecter'}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }
 

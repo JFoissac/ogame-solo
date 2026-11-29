@@ -1,0 +1,411 @@
+import type { UnitId } from '@ogame/data';
+import type { World } from '@ogame/sim';
+import { capitalPlanet } from '@ogame/sim';
+import { buildPreviews, fleetPreview, unitPreview } from './previews.ts';
+import type {
+  ClientSession,
+  CommandErrorCode,
+  CommandResult,
+  FlightInput,
+  FlightPreviewView,
+  GameView,
+  LoadResult,
+  PlayerCommand,
+  Previews,
+  UnitPreview,
+} from './types.ts';
+
+interface ServerState {
+  saveVersion: number;
+  seq: number;
+  hash: string;
+  gameMs: number;
+  world: World;
+}
+
+interface WsState {
+  type: 'state';
+  seq: number;
+  saveVersion: number;
+  world: World;
+  hash: string;
+  gameMs: number;
+}
+
+type ConnectionState = 'online' | 'offline' | 'auth';
+
+const RECONNECT_STEPS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
+
+function selectedDefault(world: World, playerEmpireId: number): number {
+  try {
+    return capitalPlanet(world, playerEmpireId).id;
+  } catch {
+    return world.planets.find((planet) => planet.ownerId === playerEmpireId)?.id ?? 0;
+  }
+}
+
+/**
+ * Session cliente d'un serveur autoritaire. Elle ne calcule jamais le temps ni
+ * les coûts : elle affiche les snapshots reçus et envoie des commandes.
+ */
+export class RemoteGameSession implements ClientSession {
+  readonly mode = 'server' as const;
+  private world: World | null = null;
+  private playerEmpireId = 0;
+  private selectedPlanetId = 0;
+  private seq = 0;
+  private version = 0;
+  private viewCache: GameView | null = null;
+  private previewsCache: { version: number; value: Previews } | null = null;
+  private readonly listeners = new Set<() => void>();
+  private socket: WebSocket | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectIndex = 0;
+  private connection: ConnectionState = 'offline';
+  private authRequired = false;
+  private stopped = false;
+
+  getView(): GameView {
+    if (this.world === null) throw new Error('Aucun monde serveur chargé');
+    if (this.viewCache !== null && this.viewCache.version === this.version) return this.viewCache;
+    this.viewCache = {
+      version: this.version,
+      world: this.world,
+      playerEmpireId: this.playerEmpireId,
+      selectedPlanetId: this.selectedPlanetId,
+      saveStatus: 'saved',
+      saveError: null,
+      timeScale: 1,
+      catchup: null,
+      readOnly: this.connection !== 'online',
+      notice: null,
+    };
+    return this.viewCache;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  needsLogin(): boolean {
+    return this.authRequired;
+  }
+
+  isConnected(): boolean {
+    return this.connection === 'online';
+  }
+
+  async load(): Promise<LoadResult> {
+    const response = await fetch('/api/world', { credentials: 'same-origin' });
+    if (response.status === 401) {
+      this.authRequired = true;
+      this.connection = 'auth';
+      this.notify();
+      return { status: 'error', message: 'Connexion au serveur requise.' };
+    }
+    if (!response.ok) return { status: 'error', message: `Serveur indisponible (${response.status}).` };
+    const state = (await response.json()) as ServerState;
+    this.applyState(state);
+    this.authRequired = false;
+    this.connect();
+    return { status: 'loaded' };
+  }
+
+  async login(password: string): Promise<void> {
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ password }),
+    });
+    if (!response.ok) throw new Error('Mot de passe refusé.');
+    const result = await this.load();
+    if (result.status !== 'loaded') throw new Error(result.message ?? 'Connexion impossible.');
+  }
+
+  async logout(): Promise<void> {
+    await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+    this.disconnect();
+    this.authRequired = true;
+    this.world = null;
+    this.connection = 'auth';
+    this.notify();
+  }
+
+  async refresh(): Promise<void> {
+    if (this.world === null) return;
+    let response: Response;
+    try {
+      response = await fetch('/api/world', { credentials: 'same-origin' });
+    } catch {
+      this.connection = 'offline';
+      this.notify();
+      return;
+    }
+    if (response.status === 401) {
+      this.connection = 'auth';
+      this.authRequired = true;
+      this.notify();
+      return;
+    }
+    if (!response.ok) {
+      this.connection = 'offline';
+      this.notify();
+      return;
+    }
+    this.applyState((await response.json()) as ServerState);
+    if (this.socket === null) this.connect();
+  }
+
+  async command(command: PlayerCommand): Promise<CommandResult> {
+    if (this.world === null) return { ok: false, code: 'UNKNOWN', message: 'Aucun monde chargé.' };
+    if (command.type === 'selectPlanet') {
+      const planet = this.world.planets.find((item) => item.id === command.planetId);
+      if (planet === undefined || planet.ownerId !== this.playerEmpireId) {
+        return { ok: false, code: 'TARGET', message: 'Planète inconnue ou étrangère.' };
+      }
+      this.selectedPlanetId = planet.id;
+      this.notify();
+      return { ok: true, at: this.world.nowMs };
+    }
+    if (this.connection !== 'online') {
+      return { ok: false, code: 'UNKNOWN', message: 'Serveur hors ligne : action impossible.' };
+    }
+    const commandId = crypto.randomUUID();
+    try {
+      let response: Response | null = null;
+      // Un timeout peut cacher une commande déjà commitée : le même commandId
+      // est rejoué une fois, le serveur renverra alors le résultat mémorisé.
+      for (let attempt = 0; attempt < 2 && response === null; attempt += 1) {
+        try {
+          response = await fetch('/api/command', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ commandId, command, baseSeq: this.seq }),
+          });
+        } catch {
+          if (attempt === 1) throw new Error('fetch failed');
+        }
+      }
+      if (response === null) throw new Error('fetch failed');
+      if (response.status === 401) {
+        this.connection = 'auth';
+        this.authRequired = true;
+        this.notify();
+        return { ok: false, code: 'UNKNOWN', message: 'Session expirée.' };
+      }
+      const body = (await response.json()) as {
+        ok?: boolean;
+        seq?: number;
+        code?: string;
+        message?: string;
+      };
+      if (response.status === 409) {
+        await this.refresh();
+        return {
+          ok: false,
+          code: 'UNKNOWN',
+          message: body.message ?? 'État périmé : resynchronisation effectuée.',
+        };
+      }
+      if (body.ok !== true) {
+        return {
+          ok: false,
+          code: (body.code as CommandErrorCode | undefined) ?? 'UNKNOWN',
+          message: body.message ?? 'Commande refusée.',
+        };
+      }
+      await this.refresh();
+      return { ok: true, at: this.world?.nowMs ?? 0 };
+    } catch {
+      this.connection = 'offline';
+      this.notify();
+      return { ok: false, code: 'UNKNOWN', message: 'Serveur injoignable.' };
+    }
+  }
+
+  getPreviews(): Previews {
+    if (this.world === null) throw new Error('Aucun monde serveur chargé');
+    if (this.previewsCache !== null && this.previewsCache.version === this.version) {
+      return this.previewsCache.value;
+    }
+    const value = buildPreviews(this.world, this.playerEmpireId, this.selectedPlanetId);
+    this.previewsCache = { version: this.version, value: { ...value, version: this.version } };
+    return this.previewsCache.value;
+  }
+
+  previewUnit(planetId: number, unitId: UnitId, count: number): UnitPreview {
+    if (this.world === null) throw new Error('Aucun monde serveur chargé');
+    return unitPreview(this.world, planetId, unitId, count);
+  }
+
+  previewFlight(input: FlightInput): FlightPreviewView | { error: string } {
+    if (this.world === null) return { error: 'Aucun monde serveur chargé' };
+    return fleetPreview(this.world, this.playerEmpireId, input);
+  }
+
+  startAutoSave(): void {
+    // Le serveur est autoritaire : aucun autosave local.
+  }
+
+  stopAutoSave(): void {
+    // Le serveur pousse l'état ; fermer la WebSocket au démontage React
+    // provoquerait une boucle en développement (StrictMode).
+  }
+
+  async saveNow(): Promise<void> {
+    // no-op : le serveur sauvegarde.
+  }
+
+  advanceBy(): Promise<void> {
+    return Promise.reject(new Error('Le temps est contrôlé par le serveur.'));
+  }
+
+  markSeen(): void {
+    // no-op
+  }
+
+  setTimeScale(): void {
+    // Le mode serveur ignore l'échelle locale.
+  }
+
+  setReadOnly(): void {
+    // La lecture seule est déterminée par l'état de connexion.
+  }
+
+  listEmpires(): { id: number; name: string; personality: string }[] {
+    return [];
+  }
+
+  newGame(): Promise<void> {
+    return Promise.reject(new Error('La création de partie est réservée au serveur.'));
+  }
+
+  hasSave(): Promise<boolean> {
+    return Promise.resolve(this.world !== null);
+  }
+
+  reset(): Promise<void> {
+    return Promise.reject(new Error('Réinitialisation locale indisponible en mode serveur.'));
+  }
+
+  clearNotice(): void {
+    // Le serveur ne pousse pas de notice locale.
+  }
+
+  getLastSeenAtGameMs(): number {
+    return 0;
+  }
+
+  getSaveSizeBytes(): number {
+    return 0;
+  }
+
+  getCommandLog(): { at: number; command: PlayerCommand }[] {
+    return [];
+  }
+
+  exportSave(): Promise<string> {
+    return Promise.reject(new Error('Export local indisponible en mode serveur.'));
+  }
+
+  importSave(): Promise<void> {
+    return Promise.reject(new Error('Import local indisponible en mode serveur.'));
+  }
+
+  private applyState(state: ServerState): void {
+    if (!Number.isInteger(state.seq) || state.world === undefined) return;
+    if (this.world !== null && state.seq < this.seq) return;
+    this.world = state.world;
+    this.playerEmpireId = state.world.humanEmpireId ?? 0;
+    this.selectedPlanetId =
+      this.selectedPlanetId > 0 &&
+      state.world.planets.some(
+        (planet) => planet.id === this.selectedPlanetId && planet.ownerId === this.playerEmpireId,
+      )
+        ? this.selectedPlanetId
+        : selectedDefault(state.world, this.playerEmpireId);
+    this.seq = state.seq;
+    this.connection = 'online';
+    this.authRequired = false;
+    this.version += 1;
+    this.viewCache = null;
+    this.previewsCache = null;
+    for (const listener of this.listeners) listener();
+  }
+
+  private connect(): void {
+    if (this.stopped || this.socket !== null) return;
+    const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
+    this.socket = socket;
+    socket.addEventListener('message', (event) => {
+      try {
+        const message: unknown = JSON.parse(String(event.data));
+        if (typeof message !== 'object' || message === null) return;
+        const record = message as Partial<WsState> & { type?: string };
+        if (record.type === 'state' && record.world !== undefined) {
+          const snapshot = record as WsState;
+          if (snapshot.seq > this.seq + 1) {
+            void this.refresh();
+            return;
+          }
+          if (snapshot.seq > this.seq) {
+            this.applyState({
+              saveVersion: snapshot.saveVersion,
+              seq: snapshot.seq,
+              hash: snapshot.hash,
+              gameMs: snapshot.gameMs,
+              world: snapshot.world,
+            });
+          }
+        }
+      } catch {
+        // message ignoré
+      }
+    });
+    socket.addEventListener('open', () => {
+      this.connection = 'online';
+      this.reconnectIndex = 0;
+      this.notify();
+    });
+    socket.addEventListener('close', () => {
+      this.socket = null;
+      if (this.stopped || this.authRequired) return;
+      this.connection = 'offline';
+      this.notify();
+      this.scheduleReconnect();
+    });
+    socket.addEventListener('error', () => {
+      this.connection = 'offline';
+      this.notify();
+    });
+  }
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer !== null || this.stopped) return;
+    const delay = RECONNECT_STEPS[Math.min(this.reconnectIndex, RECONNECT_STEPS.length - 1)] ?? 30_000;
+    this.reconnectIndex += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.refresh().then(() => this.connect());
+    }, delay);
+  }
+
+  private disconnect(): void {
+    this.stopped = true;
+    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.socket?.close();
+    this.socket = null;
+  }
+
+  private notify(): void {
+    this.version += 1;
+    this.viewCache = null;
+    this.previewsCache = null;
+    for (const listener of this.listeners) listener();
+  }
+}

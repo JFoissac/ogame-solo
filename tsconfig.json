@@ -1,7 +1,9 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023"
+    ],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
@@ -20,13 +22,31 @@
     "erasableSyntaxOnly": true,
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "baseUrl": ".",
     "paths": {
-      "@ogame/data": ["packages/data/src/index.ts"],
-      "@ogame/sim": ["packages/sim/src/index.ts"]
+      "@ogame/data": [
+        "packages/data/src/index.ts"
+      ],
+      "@ogame/sim": [
+        "packages/sim/src/index.ts"
+      ]
     }
   },
-  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "apps/cli/src/**/*.ts", "scripts/**/*.ts", "playwright.config.ts", "vitest.config.ts"],
-  "exclude": ["apps/web"]
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
+    "apps/cli/src/**/*.ts",
+    "scripts/**/*.ts",
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "apps/server/src/**/*.ts",
+    "apps/server/test/**/*.ts",
+    "playwright.server.config.ts"
+  ],
+  "exclude": [
+    "apps/web"
+  ]
 }
