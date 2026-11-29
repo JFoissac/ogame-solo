@@ -61,3 +61,49 @@ test('serveur : connexion, commande, rechargement et reconnexion sans divergence
   expect(second.hash.length).toBeGreaterThan(8);
   expect(errors).toEqual([]);
 });
+
+test('serveur : les compteurs avancent chaque seconde sans rechargement', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Mot de passe')).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel('Mot de passe').fill('test-password');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  const fonder = page.getByRole('button', { name: 'Fonder mon empire' });
+  if ((await fonder.count()) > 0) {
+    await fonder.click();
+  }
+  await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible({ timeout: 20_000 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const game = window.__game;
+        return game !== undefined && 'isConnected' in game && game.isConnected();
+      }),
+    )
+    .toBe(true);
+
+  const queue = page.locator('.context .queue-line').first();
+  if ((await queue.count()) === 0) {
+    await page.getByRole('button', { name: 'Bâtiments', exact: true }).click();
+    const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
+    await card.getByRole('button', { name: /Améliorer Mine de métal/ }).click();
+    await expect(page.locator('.context .queue-line').first()).toBeVisible();
+  }
+
+  const read = async (): Promise<{ metal: number; progress: number }> =>
+    page.evaluate(() => {
+      const metal = document.querySelector('[data-resource="metal"]');
+      const bar = document.querySelector('.context .queue-line .progress');
+      return {
+        metal: Number(metal?.getAttribute('data-value') ?? 0),
+        progress: Number(bar?.getAttribute('aria-valuenow') ?? -1),
+      };
+    });
+
+  const before = await read();
+  await page.waitForTimeout(3_500);
+  const after = await read();
+  expect(after.metal).toBeGreaterThan(before.metal);
+  expect(after.progress).toBeGreaterThanOrEqual(before.progress);
+  expect(after.progress).toBeGreaterThan(-1);
+  await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
+});

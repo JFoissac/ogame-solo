@@ -28,17 +28,17 @@ export function ResourceBar({
       <div className="res-group">
         <span className="res" title={`${formatResource(planet.resources.metal)} métal`}>
           <Illustration src={resourceIllustration('metal')} alt="Métal" size="icon" />
-          <b>{formatResource(planet.resources.metal)}</b>
+          <b data-resource="metal" data-value={planet.resources.metal}>{formatResource(planet.resources.metal)}</b>
           <small>{formatRate(economy.ratesMilli.metal)}</small>
         </span>
         <span className="res" title={`${formatResource(planet.resources.crystal)} cristal`}>
           <Illustration src={resourceIllustration('crystal')} alt="Cristal" size="icon" />
-          <b>{formatResource(planet.resources.crystal)}</b>
+          <b data-resource="crystal" data-value={planet.resources.crystal}>{formatResource(planet.resources.crystal)}</b>
           <small>{formatRate(economy.ratesMilli.crystal)}</small>
         </span>
         <span className="res" title={`${formatResource(planet.resources.deuterium)} deutérium`}>
           <Illustration src={resourceIllustration('deuterium')} alt="Deutérium" size="icon" />
-          <b>{formatResource(planet.resources.deuterium)}</b>
+          <b data-resource="deuterium" data-value={planet.resources.deuterium}>{formatResource(planet.resources.deuterium)}</b>
           <small>{formatRate(economy.ratesMilli.deuterium)}</small>
         </span>
         <span className={`res res--energy ${energyRatio < 1 ? 'res--warn' : ''}`} title={`Énergie : ${economy.energyProduced} produite / ${economy.energyConsumed} consommée`}>

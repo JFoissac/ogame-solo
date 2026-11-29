@@ -135,6 +135,27 @@ describe('GameService', () => {
     service.close();
   });
 
+  it('avance le monde au moment de la lecture (horloge autoritaire)', () => {
+    let now = 1_000_000;
+    const service = new GameService({
+      dbPath: tempDb(),
+      seed: 42,
+      humanEmpireId: 0,
+      now: () => now,
+    });
+    const world = service.getWorld();
+    const planet = world.planets.find((item) => item.ownerId === world.humanEmpireId);
+    if (planet === undefined) throw new Error('planète joueur absente');
+    service.snapshot();
+    const metalBefore = planet.resources.metal;
+    const gameBefore = world.nowMs;
+    now += 3_000;
+    const after = service.snapshot();
+    expect(after.gameMs).toBe(gameBefore + 3_000);
+    expect(planet.resources.metal).toBeGreaterThan(metalBefore);
+    service.close();
+  });
+
   it('rattrape 30 jours en moins de 2 secondes sans tick par seconde', () => {
     // Warm-up séparé (JIT, caches de formules) : même principe que `pnpm bench`.
     // La mesure porte sur le rattrapage lui-même, pas sur le premier appel JIT

@@ -127,6 +127,10 @@ export class GameService {
   }
 
   snapshot(): StateSnapshot {
+    // Horloge autoritaire : toute lecture rattrape d'abord le temps écoulé.
+    // Un client qui interroge /api/world voit donc avancer ressources et files
+    // même si le ticker périodique n'a pas encore tourné.
+    this.tick();
     return {
       saveVersion: this.world.saveVersion,
       seq: this.seq,
