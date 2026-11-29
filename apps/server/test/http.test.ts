@@ -103,6 +103,36 @@ describe('protocole HTTP', () => {
     });
     expect(unknown.status).toBe(400);
     expect((await unknown.json()) as { code: string }).toMatchObject({ code: 'BAD_COMMAND' });
+
+    const recall = await fetch(`${base}/api/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        commandId: '88888888-8888-4888-8888-888888888888',
+        command: { type: 'recallFleet', fleetId: 999 },
+      }),
+    });
+    expect(recall.status).toBe(400);
+    expect((await recall.json()) as { code: string }).toMatchObject({ code: 'FLEET' });
+
+    const expedition = await fetch(`${base}/api/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        commandId: '99999999-9999-4999-8999-999999999998',
+        command: {
+          type: 'launchFleet',
+          planetId: 1,
+          mission: 'expedition',
+          target: { planetId: null, coord: { galaxy: 1, system: 1, position: 16 } },
+          ships: { smallCargo: 1 },
+          cargo: { metal: 0, crystal: 0, deuterium: 0 },
+          speedPercent: 100,
+        },
+      }),
+    });
+    expect(expedition.status).toBe(400);
+    expect((await expedition.json()) as { code: string }).not.toMatchObject({ code: 'BAD_COMMAND' });
   });
 
   it('fonde une nouvelle partie explicite et refuse les entrées invalides', async () => {

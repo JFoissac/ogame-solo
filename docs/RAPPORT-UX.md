@@ -138,9 +138,9 @@ SCREENSHOTS=apres pnpm exec playwright test apps/web/e2e/screenshots.spec.ts
   d'interface. Le mettre dans le monde aurait changé le hash et le déterminisme pour
   une préoccupation non simulée. Conséquence : la progression suit le navigateur, pas
   l'export JSON. C'est documenté dans D59.
-- Les missions affichées restent `attack`, `transport`, `colonize` dans cette phase ;
-  recyclage, expédition et stationnement arrivent au Sprint 4, avec leurs illustrations
-  déjà présentes.
+- Les sept missions (transport, attaque, espionnage, stationnement, colonisation,
+  recyclage, expédition) sont livrées avec leurs illustrations au Sprint 4 ; voir
+  `RAPPORT-SPRINT-4.md`.
 - Les captures sont des PNG de preuve, pas des assets du jeu ; les assets du jeu sont
   uniquement les SVG locaux.
 - Le tutoriel ne force pas la navigation : si l'écran de l'étape n'est pas ouvert, la

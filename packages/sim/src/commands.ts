@@ -1,6 +1,6 @@
 import type { Catalog, UnitId, BuildingId, ResearchId, ShipId } from '@ogame/data';
 import { enqueueBuilding, cancelBuilding, enqueueResearch, cancelResearch, enqueueUnit, cancelUnit } from './rules.ts';
-import { launchFleet } from './flight.ts';
+import { launchFleet, recallFleet } from './flight.ts';
 import type { Coord, GameMs, ResourcesMilli, World } from './types.ts';
 
 export type CommandErrorCode =
@@ -12,6 +12,7 @@ export type CommandErrorCode =
   | 'FUEL'
   | 'CARGO'
   | 'TARGET'
+  | 'FLEET'
   | 'UNKNOWN';
 
 export type PlayerCommand =
@@ -25,12 +26,13 @@ export type PlayerCommand =
   | {
       type: 'launchFleet';
       planetId: number;
-      mission: 'attack' | 'transport' | 'colonize';
+      mission: 'attack' | 'transport' | 'colonize' | 'espionage' | 'station' | 'recycle' | 'expedition';
       target: { planetId: number | null; coord: Coord };
       ships: Partial<Record<ShipId, number>>;
       cargo: ResourcesMilli;
       speedPercent: number;
-    };
+    }
+  | { type: 'recallFleet'; fleetId: number };
 
 export type CommandResult =
   | { ok: true; at: GameMs }
@@ -38,6 +40,7 @@ export type CommandResult =
 
 export function mapCommandError(message: string): CommandErrorCode {
   if (/slot/i.test(message)) return 'FLEET_SLOTS';
+  if (/flotte|rappel|retour/i.test(message)) return 'FLEET';
   if (/carburant/i.test(message)) return 'FUEL';
   if (/cargaison|soute/i.test(message)) return 'CARGO';
   if (/champs/i.test(message)) return 'FIELDS';
@@ -110,6 +113,9 @@ export function applyCommand(
           requirePlanet(world, playerEmpireId, command.planetId),
           command.orderId,
         );
+        break;
+      case 'recallFleet':
+        recallFleet(world, cat, playerEmpireId, command.fleetId);
         break;
       case 'launchFleet':
         launchFleet(

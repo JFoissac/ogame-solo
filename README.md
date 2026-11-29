@@ -4,7 +4,7 @@ Jeu de gestion spatiale solo inspiré d'OGame : simulation persistante lente, me
 
 Nom de travail. Projet local dans `C:\Bureau\Dev\ogame-solo`.
 
-État : **Sprint 3 livré** — serveur Node autoritaire + SQLite, client serveur par `RemoteGameSession`, mode local conservé, paquet Docker et procédure de déploiement écrite (non déployée). Pas encore de 3D ni de LLM (phases suivantes du DEV-PLAN).
+État : **Sprint 4 livré** — accueil et tutoriel refondus, 58 illustrations SVG, serveur Node autoritaire + SQLite, flottes avancées (rappel, stationnement, recyclage, expédition, rapports de mission). Pas encore de lunes, de 3D ni de LLM (phases suivantes du DEV-PLAN).
 
 ## Démarrage
 
@@ -17,7 +17,7 @@ pnpm typecheck      # TypeScript strict, zéro any implicite
 pnpm test           # moteur + interface (node + jsdom)
 pnpm lint
 pnpm verify         # porte locale : typecheck + lint + tests
-pnpm bench          # 3 mesures 365 j + médiane, échec si > 6 s ou hash instable
+pnpm bench          # 3 mesures 365 j + médiane, échec si > 6 s ou hash instable (cible 5 s)
 pnpm verify:long    # rattrapage 18/18 (3 graines × 6/10 empires × 3 découpages)
 pnpm verify:decade  # graines 7 et 42 sur 10 ans, porte B, ~55 s par graine
 pnpm dev:server     # API + WebSocket sur 127.0.0.1:8787
@@ -97,9 +97,9 @@ npx tsx scripts/verify-catchup.ts   # 18/18 depuis le dépôt
 - Sauvegarde **locale** (IndexedDB) en mode local ; vider les données du site la supprime. Export/import JSON disponible. En mode serveur, c'est SQLite côté serveur qui fait foi (voir `docs/DEPLOIEMENT-SERVEUR.md`).
 - Le serveur local est mono-utilisateur, mono-monde ; pas de TLS, pas de Caddy, pas de déploiement VPS dans ce sprint. La procédure est dans `docs/DEPLOIEMENT-SERVEUR.md`.
 - Pas de 3D, pas de LLM, pas de rétention (cadeau, série, ordres). Le backlog détaille les sprints cibles.
-- IA **estimée** : les rivales lisent le public et leurs observations, pas les défenses/ressources exactes ; `full` est un mode debug. Pas de rapport d'espionnage joueur (B3), combat **agrégé** (B6).
-- Sauvegarde **v3** : les v2 sont migrées ; mémoire et intel commencent vides.
-- Joueur : pas de rappel de flotte, de stationnement, de recyclage, d'expédition, de lune, de paix joueur ni de capture (B4/B5/B9).
+- IA **estimée** : les rivales lisent le public et leurs observations, pas les défenses/ressources exactes ; `full` est un mode debug. Rapport d'espionnage joueur partiel (B3 : compteurs, pas de détail par type), combat **agrégé** (B6).
+- Sauvegarde **v4** : les v2 et v3 sont migrées ; mémoire, intel, débris et rapports de mission commencent vides si absents.
+- Joueur : rappel, stationnement, recyclage, expédition et rapports de mission livrés (B5) ; restent hors périmètre les lunes/phalange, la paix joueur et la capture (B4/B9).
 - La galaxie est en **vision joueur complète** ; les IA estiment leurs rivaux, le brouillard joueur reste B15. Les 250 systèmes sont listés, seules les positions habitées et libres proches sont détaillées.
 - Long game : combats après l'année 3, 0 déficit final, 0 capitale bloquée sans Nanite sur les graines 7 et 42 (`docs/LONG-GAME.md`). Le directeur n'a pas d'effet mesurable sur le rythme des combats (delta 0).
 

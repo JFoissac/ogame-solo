@@ -1,6 +1,6 @@
 # Backlog
 
-État au 28/11/2026, après vérification indépendante du Sprint 0. Chaque ligne a une preuve ou un document, un impact et un sprint cible. Ce fichier est la source des besoins hors périmètre ; un besoin croisé en cours de sprint s'ajoute ici, il ne se code pas au passage.
+État au 29/11/2026, après les Sprints 0 à 4. Chaque ligne a une preuve ou un document, un impact et un sprint cible. Ce fichier est la source des besoins hors périmètre ; un besoin croisé en cours de sprint s'ajoute ici, il ne se code pas au passage.
 
 ## 1. Préparé pour le Sprint 1
 
@@ -25,11 +25,11 @@
 - **Preuve** : 10 ans graines 7/42 : 2 034 / 1 056 combats, combats après l'année 3, 0 déficit final, 0 capitale bloquée sans Nanite, `overflowLost` −78,9 % / −82,8 %. Le dominant passif reste un point d'équilibrage à surveiller, non bloquant.
 - **Cible restante** : équilibrage fin (rythme des guerres, valeur des personnalités) après le serveur.
 
-### B3 — Rapport d'espionnage
+### B3 — Rapport d'espionnage détaillé
 
-- **État** : `handleFleetArrival` journalise seulement « Sonde en orbite » (flight.ts lignes 376-386). Aucune donnée de défense, flotte ou ressource n'est exposée.
-- **Impact** : l'écran Flotte ne peut pas proposer l'espionnage ; la décision d'attaque du joueur se fait à l'aveugle.
-- **Cible** : sprint Flotte/espionnage. Contrat : rapport structuré borné, stocké dans l'état, daté, filtré par brouillard ; UI de détail.
+- **État** : **partiel** au Sprint 4. Une mission `espionage` exige une sonde, observe la planète et produit un `MissionReport` daté avec le nombre de vaisseaux et de défenses. L'écran Missions l'affiche.
+- **Reste ouvert** : détail par type d'unité, ressources exactes filtrées par brouillard, UI dédiée. Le joueur voit encore la galaxie complète (B15).
+- **Cible** : sprint brouillard/diplomatie. Contrat : rapport structuré borné, stocké dans l'état, daté, filtré par brouillard ; UI de détail.
 - **Preuve** : une sonde révèle les défenses et la flotte au moment du scan, pas les mouvements futurs.
 
 ### B4 — Diplomatie joueur
@@ -41,10 +41,9 @@
 
 ### B5 — Flottes : rappel, stationnement, recyclage, expédition, lune
 
-- **État** : missions `attack`, `transport`, `colonize`, `espionage` seulement. Pas de rappel, pas de stationnement, pas de recyclage, pas d'expédition, pas de lune.
-- **Impact** : l'écran Flotte doit masquer ces boutons (pas de bouton mort) ; la boucle de jeu reste incomplète.
-- **Cible** : sprint Flotte avancée, après l'UI. Contrats : rappel avec remboursement de carburant, stationnement, recyclage des débris, expédition position 16, lunes et phalange.
-- **Preuve** : chaque mission a son rapport, son slot libéré, son déterminisme.
+- **État** : **fait pour les missions sans lune** au Sprint 4. `attack`, `transport`, `colonize`, `espionage`, `station`, `recycle`, `expedition` ; rappel avec remboursement de la portion non parcourue ; stationnement allié/personnel ; recyclage des débris ; expédition position 16 ; rapports structurés dans l'onglet Missions.
+- **Reste hors périmètre** : lunes, phalange, porte spatiale, destruction de lune (phase 3).
+- **Preuve** : `missions.test.ts` (10 tests dont rappel aux bornes, stationnement, recyclage, expédition, 30 jours sans slot perdu), E2E `missions.spec.ts`, `verify:long` 18/18, `verify:decade` PASS. D60–D66, `RAPPORT-SPRINT-4.md`.
 
 ### B6 — Journal de combat détaillé
 

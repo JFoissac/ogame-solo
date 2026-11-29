@@ -10,6 +10,7 @@ const COMMAND_TYPES = new Set([
   'enqueueUnit',
   'cancelUnit',
   'launchFleet',
+  'recallFleet',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -68,7 +69,11 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         !integer(value['planetId']) ||
         (value['mission'] !== 'attack' &&
           value['mission'] !== 'transport' &&
-          value['mission'] !== 'colonize') ||
+          value['mission'] !== 'colonize' &&
+          value['mission'] !== 'espionage' &&
+          value['mission'] !== 'station' &&
+          value['mission'] !== 'recycle' &&
+          value['mission'] !== 'expedition') ||
         !isRecord(target) ||
         (target['planetId'] !== null && !integer(target['planetId'])) ||
         !isRecord(target['coord']) ||
@@ -103,6 +108,9 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         speedPercent: value['speedPercent'],
       };
     }
+    case 'recallFleet':
+      if (!integer(value['fleetId'])) return null;
+      return { type: 'recallFleet', fleetId: value['fleetId'] };
     default:
       return null;
   }

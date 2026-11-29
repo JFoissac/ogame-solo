@@ -113,3 +113,46 @@ export function unitName(id: string): string {
   if (defense !== undefined) return defense.name;
   return id;
 }
+
+export const MISSION_LABELS: Record<string, string> = {
+  attack: 'Attaque',
+  transport: 'Transport',
+  colonize: 'Colonisation',
+  espionage: 'Espionnage',
+  station: 'Stationnement',
+  recycle: 'Recyclage',
+  expedition: 'Expédition',
+  recall: 'Rappel',
+};
+
+export function missionLabel(id: string): string {
+  return MISSION_LABELS[id] ?? id;
+}
+
+export function fleetStatusLabel(status: string): string {
+  switch (status) {
+    case 'outbound':
+      return 'aller';
+    case 'returning':
+      return 'retour';
+    case 'stationed':
+      return 'stationnée';
+    default:
+      return status;
+  }
+}
+
+export function outcomeLabel(outcome: string): string {
+  switch (outcome) {
+    case 'success':
+      return 'Réussie';
+    case 'partial':
+      return 'Partielle';
+    case 'failure':
+      return 'Échouée';
+    case 'nothing':
+      return 'Rien à signaler';
+    default:
+      return outcome;
+  }
+}

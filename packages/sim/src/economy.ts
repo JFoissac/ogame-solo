@@ -52,11 +52,51 @@ export function crawlerActive(planet: Planet): number {
 }
 
 /** Production et consommation d'énergie, production nette par ressource. */
-export function computePlanetEconomy(
+interface EconomyCore {
+  energyProduced: number;
+  energyConsumed: number;
+  energyRatioNum: number;
+  energyRatioDen: number;
+  ratesMilli: ResourcesMilli;
+  crawlerActive: number;
+  fusionActive: boolean;
+}
+
+/**
+ * Cache d'économie par planète. La clé couvre tous les champs qui changent le
+ * résultat : niveaux des bâtiments concernés, température, satellites,
+ * crawlers, présence de deutérium (fusion), énergie et plasma. `storageFull`
+ * dépend des ressources exactes et est recalculé à chaque appel.
+ * Le cache est hors état et ne change aucun résultat.
+ */
+const economyCache = new WeakMap<Planet, { key: string; core: EconomyCore }>();
+
+function economyKey(cat: Catalog, planet: Planet, research: ResearchLevels): string {
+  const b = planet.buildings;
+  return [
+    cat.version,
+    b.metalMine,
+    b.crystalMine,
+    b.deuteriumSynthesizer,
+    b.solarPlant,
+    b.fusionReactor,
+    b.metalStorage,
+    b.crystalStorage,
+    b.deuteriumTank,
+    planet.maxTemp,
+    planet.ships.solarSatellite,
+    planet.ships.crawler,
+    research.energyTechnology,
+    research.plasmaTechnology,
+    planet.resources.deuterium > 0 ? 1 : 0,
+  ].join('|');
+}
+
+function computeEconomyCore(
   cat: Catalog,
   planet: Planet,
   research: ResearchLevels,
-): PlanetEconomy {
+): EconomyCore {
   const b = planet.buildings;
   const fusionLevel = b.fusionReactor;
   const fusionActive = fusionLevel > 0 && planet.resources.deuterium > 0;
@@ -80,7 +120,7 @@ export function computePlanetEconomy(
 
   const mine = (id: 'metalMine' | 'crystalMine' | 'deuteriumSynthesizer', plasmaBp: number): number => {
     let value = mineRatePerHour(cat, id, b[id], planet.maxTemp);
-    value = mulFloor(value, 100 + plasma, 100); // plasma métal : +1 %/niveau
+    value = mulFloor(value, 100 + plasma, 100);
     if (id !== 'metalMine') value = mulFloor(value, 10_000 + plasmaBp * plasma, 10_000);
     value = mulFloor(value, 10_000 + bonusBp, 10_000);
     value = mulFloor(value, ratioNum, ratioDen);
@@ -97,12 +137,6 @@ export function computePlanetEconomy(
     deuterium -= fusionDeuteriumUsePerHour(cat, fusionLevel);
   }
 
-  const capacities = planetCapacity(cat, planet);
-  const storageFull =
-    planet.resources.metal >= capacities.metal ||
-    planet.resources.crystal >= capacities.crystal ||
-    planet.resources.deuterium >= capacities.deuterium;
-
   return {
     energyProduced,
     energyConsumed,
@@ -115,8 +149,32 @@ export function computePlanetEconomy(
     },
     crawlerActive: active,
     fusionActive,
-    storageFull,
   };
+}
+
+/** Production et consommation d'énergie, production nette par ressource. */
+export function computePlanetEconomy(
+  cat: Catalog,
+  planet: Planet,
+  research: ResearchLevels,
+): PlanetEconomy {
+  const key = economyKey(cat, planet, research);
+  const cached = economyCache.get(planet);
+  let core: EconomyCore;
+  if (cached !== undefined && cached.key === key) {
+    core = cached.core;
+  } else {
+    core = computeEconomyCore(cat, planet, research);
+    economyCache.set(planet, { key, core });
+  }
+
+  const capacities = planetCapacity(cat, planet);
+  const storageFull =
+    planet.resources.metal >= capacities.metal ||
+    planet.resources.crystal >= capacities.crystal ||
+    planet.resources.deuterium >= capacities.deuterium;
+
+  return { ...core, ratesMilli: { ...core.ratesMilli }, storageFull };
 }
 
 export function planetCapacity(cat: Catalog, planet: Planet): ResourcesMilli {

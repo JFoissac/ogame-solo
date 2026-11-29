@@ -1,6 +1,10 @@
 # Revue indépendante — Sprint 3 (serveur autoritaire)
 
-Date : 29/11/2026. Base : `032d5b1`, branche `master`. Revue faite sur la copie de
+Date : 29/11/2026. Base : `032d5b1`, branche `master`.
+
+> Note après Sprint 4 : le cache d'économie D66 a depuis ramené `pnpm bench` à
+> 4 492 ms et `pnpm verify:decade` à PASS. F7 reste l'état mesuré de la revue ; voir
+> `RAPPORT-SPRINT-4.md` pour les mesures finales. Revue faite sur la copie de
 travail `/opt/dev/ogame-solo`, sans toucher à `/opt/apps/ogame-solo` ni au conteneur
 `ogame-solo-game-1`.
 

@@ -2,11 +2,12 @@ import { useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
 import { formatGameDate, formatResource } from '../format.ts';
-import { unitName, winnerLabel } from '../labels.ts';
+import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts';
 import { Illustration } from '../components/Illustration.tsx';
+import { missionIllustration } from '../illustration.ts';
 import { screenIllustration } from '../illustration.ts';
 
-type Tab = 'journal' | 'combats';
+type Tab = 'journal' | 'combats' | 'missions';
 type JournalFilter = 'mine' | 'all' | 'combat' | 'colony' | 'construction' | 'research' | 'raid' | 'shortage' | 'incident' | 'alliance' | 'milestone';
 
 export function Reports(): JSX.Element {
@@ -15,6 +16,7 @@ export function Reports(): JSX.Element {
   const [filter, setFilter] = useState<JournalFilter>('mine');
   const [page, setPage] = useState(0);
   const [combatPage, setCombatPage] = useState(0);
+  const [missionPage, setMissionPage] = useState(0);
   const [openCombat, setOpenCombat] = useState<number | null>(null);
   const player = view.playerEmpireId;
 
@@ -22,6 +24,15 @@ export function Reports(): JSX.Element {
     () =>
       view.world.combats
         .filter((combat) => combat.attackerId === player || combat.defenderId === player)
+        .slice()
+        .reverse(),
+    [view, player],
+  );
+
+  const missions = useMemo(
+    () =>
+      view.world.missionReports
+        .filter((report) => report.empireId === player)
         .slice()
         .reverse(),
     [view, player],
@@ -44,6 +55,8 @@ export function Reports(): JSX.Element {
   const currentPage = Math.min(page, totalPages - 1);
   const combatTotalPages = Math.max(1, Math.ceil(combats.length / pageSize));
   const currentCombatPage = Math.min(combatPage, combatTotalPages - 1);
+  const missionTotalPages = Math.max(1, Math.ceil(missions.length / pageSize));
+  const currentMissionPage = Math.min(missionPage, missionTotalPages - 1);
   const visibleCombats = combats.slice(
     currentCombatPage * pageSize,
     currentCombatPage * pageSize + pageSize,
@@ -58,19 +71,115 @@ export function Reports(): JSX.Element {
         <div>
           <h1>Rapports</h1>
           <p>
-            {combats.length} / 2 000 combats · {view.world.journal.length} / 30 000 entrées de
-            journal
+            {missions.length} rapports de mission · {combats.length} / 2 000 combats ·{' '}
+            {view.world.journal.length} / 30 000 entrées de journal
           </p>
         </div>
       </div>
       <Tabs
         tabs={[
+          { id: 'missions', label: 'Missions' },
           { id: 'combats', label: 'Combats' },
           { id: 'journal', label: 'Journal' },
         ]}
         active={tab}
         onChange={setTab}
       />
+      {tab === 'missions' ? (
+        <Panel
+          title="Rapports de mission"
+          subtitle="Transport, attaque, espionnage, stationnement, colonisation, recyclage, expédition et rappel."
+        >
+          {missions.length === 0 ? (
+            <EmptyState title="Aucun rapport de mission">
+              Envoyez une flotte : son résultat apparaîtra ici.
+            </EmptyState>
+          ) : (
+            <>
+              <div className="mission-reports">
+                {missions
+                  .slice(currentMissionPage * pageSize, currentMissionPage * pageSize + pageSize)
+                  .map((report) => (
+                    <article
+                      key={report.id}
+                      className={`mission-report mission-report--${report.outcome}`}
+                    >
+                      <div className="mission-report__head">
+                        <span className="mission-report__icon">
+                          <Illustration
+                            src={missionIllustration(report.mission)}
+                            alt=""
+                            size="icon"
+                          />
+                        </span>
+                        <div>
+                          <h3>{missionLabel(report.mission)}</h3>
+                          <p className="small muted">
+                            {formatGameDate(report.at)} · {report.targetCoord.galaxy}:
+                            {report.targetCoord.system}:{report.targetCoord.position}
+                          </p>
+                        </div>
+                        <span className={`badge badge--${report.outcome}`}>
+                          {outcomeLabel(report.outcome)}
+                        </span>
+                      </div>
+                      <p>{report.text}</p>
+                      {report.resources.metal +
+                        report.resources.crystal +
+                        report.resources.deuterium >
+                      0 ? (
+                        <p className="small muted">
+                          Ressources : {formatResource(report.resources.metal)} M ·{' '}
+                          {formatResource(report.resources.crystal)} C ·{' '}
+                          {formatResource(report.resources.deuterium)} D
+                        </p>
+                      ) : null}
+                      {Object.keys(report.shipsLost).length +
+                        Object.keys(report.shipsGained).length >
+                      0 ? (
+                        <p className="small muted">
+                          {Object.entries(report.shipsLost)
+                            .map(([id, count]) => `${unitName(id)} −${count}`)
+                            .join(', ')}
+                          {Object.keys(report.shipsLost).length > 0 &&
+                          Object.keys(report.shipsGained).length > 0
+                            ? ' · '
+                            : ''}
+                          {Object.entries(report.shipsGained)
+                            .map(([id, count]) => `${unitName(id)} +${count}`)
+                            .join(', ')}
+                        </p>
+                      ) : null}
+                    </article>
+                  ))}
+              </div>
+              {missions.length > pageSize ? (
+                <div className="chips" style={{ marginTop: 'var(--space-3)' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={currentMissionPage === 0}
+                    onClick={() => setMissionPage(currentMissionPage - 1)}
+                  >
+                    Précédent
+                  </button>
+                  <span className="small muted">
+                    page {currentMissionPage + 1}/{missionTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={currentMissionPage >= missionTotalPages - 1}
+                    onClick={() => setMissionPage(currentMissionPage + 1)}
+                  >
+                    Suivant
+                  </button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </Panel>
+      ) : null}
       {tab === 'journal' ? (
         <Panel
           title="Journal"

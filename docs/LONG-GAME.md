@@ -19,8 +19,8 @@ pnpm test:e2e               # 5 tests Playwright + axe
 
 | Critère | Graine 7 | Graine 42 |
 |---|---:|---:|
-| Durée | 54 726 ms | 54 816 ms |
-| Hash | `3e4e9c14dc73eb18` | `66f7c9224afb6106` |
+| Durée | 57 646 ms | 57 961 ms |
+| Hash | `a0883d6a681412ae` | `189fef807ede4e4c` |
 | Combats totaux | 2 570 | 2 414 |
 | Combats années 4–10 | 260 / 260 / 257 / 294 / 290 / 275 / 272 | 259 / 259 / 260 / 259 / 258 / 260 / 258 |
 | Planètes finales | 32 | 32 |
@@ -64,18 +64,18 @@ Les deux histoires sont différentes, et le mode estimé conserve des guerres et
 
 | Run | Temps | Hash |
 |---|---:|---|
-| `pnpm bench` (médiane 365 j) | 3 812 ms | `858e6eedfc40d4e1` |
-| 30 jours (commande complète) | 1 625 ms | `c3a8e0036cfe44ff` |
-| 90 jours (commande complète) | 1 894 ms | `baaa1b3ba1555b1f` |
-| 365 jours | 4,0 s | `858e6eedfc40d4e1` |
-| 10 ans graine 7 | 54 726 ms | `3e4e9c14dc73eb18` |
-| 10 ans graine 42 | 54 816 ms | `66f7c9224afb6106` |
+| `pnpm bench` (médiane 365 j) | 4 492 ms | `4ae144d72e5514fb` |
+| 30 jours (commande complète) | 1 625 ms | `606e430e80c3adfa` |
+| 90 jours (commande complète) | 1 894 ms | `f25914ca625963ae` |
+| 365 jours | 4,8 s | `4ae144d72e5514fb` |
+| 10 ans graine 7 | 57 646 ms | `a0883d6a681412ae` |
+| 10 ans graine 42 | 57 961 ms | `189fef807ede4e4c` |
 
-La porte 365 j est à 3,8 s (cible ≤ 5 s, plafond 6 s) et la porte 10 ans à ~55 s (plafond 90 s). Les snapshots quotidiens sont conservés : ils ne sont pas supprimés pour faire passer la mesure.
+Après le cache d'économie (D66), la porte 365 j est à 4,5 s (cible ≤ 5 s, plafond 6 s) et la porte 10 ans à ~58 s (plafond 90 s). Les snapshots quotidiens sont conservés : ils ne sont pas supprimés pour faire passer la mesure.
 
 ## 6. Sauvegarde
 
-Le schéma passe à `saveVersion: 3`. Une sauvegarde v2 est migrée par `migrateWorld` avant chargement ; les planètes, files, flottes, recherches, relations et le journal sont conservés. La mémoire IA et l'intel commencent vides : elles n'existaient pas. Une v2 migrée passe en perception `estimated`, ce qui est un changement de comportement volontaire, pas une perte de données. Les versions 1 et 99 sont refusées avec un message explicite.
+Le schéma passe à `saveVersion: 4`. Une sauvegarde v2 ou v3 est migrée par `migrateWorld` avant chargement ; les planètes, files, flottes, recherches, relations et le journal sont conservés. La mémoire IA et l'intel commencent vides : elles n'existaient pas. Une v2 migrée passe en perception `estimated`, ce qui est un changement de comportement volontaire, pas une perte de données. Les champs de débris et les rapports de mission commencent vides. Les versions 1 et 99 sont refusées avec un message explicite.
 
 ## 7. Limites dites
 

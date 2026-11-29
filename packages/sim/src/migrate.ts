@@ -11,13 +11,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Migration pure et déterministe des sauvegardes de monde.
- * v2 → v3 ajoute l'état IA (intel, mémoire, plan, timestamps, directeur) sans
- * toucher aux planètes, files, flottes, recherches, relations ni au journal.
+ * v2 → v3 ajoute l'état IA (intel, mémoire, plan, timestamps, directeur).
+ * v3 → v4 ajoute les champs de débris et les rapports de mission.
+ * Les planètes, files, flottes, recherches, relations et le journal sont
+ * conservés à chaque étape.
  */
 export function migrateWorld(raw: unknown): MigrationResult {
   if (!isRecord(raw)) throw new Error('migrateWorld: monde absent ou illisible');
   const version = raw['saveVersion'];
-  if (version !== 2 && version !== 3) {
+  if (version !== 2 && version !== 3 && version !== 4) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
   const world = JSON.parse(JSON.stringify(raw)) as World;
@@ -59,7 +61,7 @@ export function migrateWorld(raw: unknown): MigrationResult {
       'Sauvegarde v2 migrée en v3 : la mémoire et l’intel IA commencent vides, la perception passe en mode estimé.',
     );
   } else {
-    // v3 : tolérer les champs optionnels manquants d'une sauvegarde ancienne
+    // v3/v4 : tolérer les champs optionnels manquants d'une sauvegarde ancienne
     // du même schéma, sans inventer de valeur de jeu.
     if (world.ai === undefined) {
       world.ai = { perception: 'estimated', director: true };
@@ -86,6 +88,31 @@ export function migrateWorld(raw: unknown): MigrationResult {
 
   for (const empire of world.empires) {
     if (empire.alive === undefined) empire.alive = true;
+  }
+  if (Array.isArray(world.fleets)) {
+    for (const fleet of world.fleets) {
+      if (fleet.fuelRefunded === undefined) fleet.fuelRefunded = false;
+      if (fleet.stationedAt === undefined) fleet.stationedAt = null;
+    }
+  }
+  if (version < 4) {
+    world.saveVersion = 4;
+    world.nextReportId = 1;
+    world.debrisFields = [];
+    world.missionReports = [];
+    warnings.push('Sauvegarde migrée en v4 : champs de débris et rapports de mission initialisés vides.');
+  } else {
+    if (!Array.isArray(world.debrisFields)) {
+      world.debrisFields = [];
+      warnings.push('Champ debrisFields absent : liste vide appliquée.');
+    }
+    if (!Array.isArray(world.missionReports)) {
+      world.missionReports = [];
+      warnings.push('Champ missionReports absent : liste vide appliquée.');
+    }
+    if (!Number.isInteger(world.nextReportId) || world.nextReportId < 1) {
+      world.nextReportId = world.missionReports.length + 1;
+    }
   }
   return { world, warnings };
 }

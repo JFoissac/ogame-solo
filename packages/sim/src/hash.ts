@@ -24,8 +24,9 @@ export function hashString(text: string): string {
 }
 
 /**
- * Hash de l'état de simulation. Exclut le journal (texte) et les champs
- * dérivés : le journal n'influence pas le futur, les dérivés sont recalculés.
+ * Hash de l'état de simulation. Exclut le journal (récit non structuré) et les
+ * champs dérivés : le journal n'influence pas le futur, les dérivés sont
+ * recalculés. Les rapports de mission sont structurés et hashés.
  */
 export function hashWorld(world: World): string {
   const state = {
@@ -37,6 +38,7 @@ export function hashWorld(world: World): string {
     nextOrderId: world.nextOrderId,
     nextEventSeq: world.nextEventSeq,
     nextCombatId: world.nextCombatId,
+    nextReportId: world.nextReportId,
     rng: world.rng,
     stats: world.stats,
     milestones: world.milestones,
@@ -55,6 +57,14 @@ export function hashWorld(world: World): string {
       return rest;
     }),
     fleets: world.fleets,
+    debrisFields: [...world.debrisFields].sort((a, b) =>
+      a.galaxy !== b.galaxy
+        ? a.galaxy - b.galaxy
+        : a.system !== b.system
+          ? a.system - b.system
+          : a.position - b.position,
+    ),
+    missionReports: world.missionReports,
   };
   return hashString(canonical(state));
 }

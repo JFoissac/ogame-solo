@@ -234,9 +234,16 @@ export interface Planet {
   colonizedAt: GameMs;
 }
 
-export type Mission = 'attack' | 'transport' | 'colonize' | 'espionage';
+export type Mission =
+  | 'attack'
+  | 'transport'
+  | 'colonize'
+  | 'espionage'
+  | 'station'
+  | 'recycle'
+  | 'expedition';
 
-export type FleetStatus = 'outbound' | 'returning';
+export type FleetStatus = 'outbound' | 'returning' | 'stationed';
 
 export interface Fleet {
   id: FleetId;
@@ -260,6 +267,41 @@ export interface Fleet {
   slowestSpeed: number;
   /** Combat associé à l'arrivée, pour créditer le butin au retour. */
   combatId: number | null;
+  /** Carburant déjà remboursé par un rappel : jamais deux fois. */
+  fuelRefunded: boolean;
+  /** Instant de stationnement, si la flotte est en orbite. */
+  stationedAt: GameMs | null;
+}
+
+/** Champ de débris, en unités entières (pas en milli-unités). */
+export interface DebrisField {
+  galaxy: number;
+  system: number;
+  position: number;
+  metal: number;
+  crystal: number;
+}
+
+export type MissionOutcome = 'success' | 'partial' | 'failure' | 'nothing';
+
+/**
+ * Rapport structuré d'une mission. `text` est une phrase lisible ; les champs
+ * numériques restent la source pour l'UI et les tests.
+ */
+export interface MissionReport {
+  id: number;
+  at: GameMs;
+  empireId: EmpireId;
+  fleetId: FleetId;
+  mission: Mission | 'recall';
+  originPlanetId: PlanetId;
+  targetCoord: Coord;
+  outcome: MissionOutcome;
+  title: string;
+  text: string;
+  resources: ResourcesMilli;
+  shipsLost: Partial<Record<string, number>>;
+  shipsGained: Partial<Record<string, number>>;
 }
 
 export type SimEventKind =
@@ -361,6 +403,7 @@ export interface World {
   nextOrderId: number;
   nextEventSeq: number;
   nextCombatId: number;
+  nextReportId: number;
   empires: Empire[];
   planets: Planet[];
   fleets: Fleet[];
@@ -371,6 +414,10 @@ export interface World {
   journal: JournalEntry[];
   /** Dernier millier de combats, pour le rapport et le futur replay 3D. */
   combats: CombatRecord[];
+  /** Champs de débris cumulés par coordonnée. */
+  debrisFields: DebrisField[];
+  /** Rapports de mission, bornés, visibles dans l'écran Rapports. */
+  missionReports: MissionReport[];
   /** Jalons atteints, pour le rapport. */
   milestones: string[];
   /** Dernière erreur d'une décision IA, pour le diagnostic. */

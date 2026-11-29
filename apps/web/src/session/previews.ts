@@ -20,6 +20,8 @@ import {
   computePlanetEconomy,
   empirePlanets,
   fleetSlots,
+  findDebrisField,
+  debrisValue,
   laboratoryLevel,
   meetsRequirements,
   nextBuildingLevel,
@@ -275,6 +277,10 @@ export function fleetPreview(
   if (activeFleetCount(world, playerEmpireId) >= fleetSlots(empire)) {
     return { error: 'Aucun slot de flotte libre' };
   }
+  const targetPlanet =
+    input.target.planetId === null
+      ? undefined
+      : world.planets.find((planet) => planet.id === input.target.planetId);
   if (input.mission === 'colonize') {
     if ((input.ships.colonyShip ?? 0) < 1) return { error: 'Vaisseau colon requis' };
     if (input.target.planetId !== null) return { error: 'Cible occupée' };
@@ -290,11 +296,28 @@ export function fleetPreview(
       return { error: `Astrophysique ${required} requise pour cette position` };
     }
     if (!canColonize(world, empire)) return { error: 'Limite de colonies atteinte' };
+  } else if (input.mission === 'expedition') {
+    if (input.target.planetId !== null) return { error: 'Expédition sans planète cible' };
+    if (input.target.coord.position !== 16) return { error: 'Position 16 requise pour une expédition' };
+  } else if (input.mission === 'recycle') {
+    if ((input.ships.recycler ?? 0) < 1) return { error: 'Recycleur requis' };
+    const field = findDebrisField(world, input.target.coord);
+    if (field === undefined || debrisValue(field) <= 0) {
+      return { error: 'Aucun champ de débris à cette coordonnée' };
+    }
+  } else if (input.mission === 'station') {
+    if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
+    if (targetPlanet.ownerId !== playerEmpireId) {
+      const relation = empire.relations[String(targetPlanet.ownerId)];
+      if (relation?.state !== 'alliance') return { error: 'Stationnement sur une planète alliée uniquement' };
+    }
+  } else if (input.mission === 'espionage') {
+    if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
+    if (targetPlanet.ownerId === playerEmpireId) return { error: 'Espionnage de sa propre planète impossible' };
+    if ((input.ships.espionageProbe ?? 0) < 1) return { error: 'Sonde requise' };
   } else {
-    if (input.target.planetId === null) return { error: 'Cible inconnue' };
-    const target = world.planets.find((planet) => planet.id === input.target.planetId);
-    if (target === undefined) return { error: 'Planète cible inconnue' };
-    if (input.mission === 'attack' && target.ownerId === playerEmpireId) {
+    if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
+    if (input.mission === 'attack' && targetPlanet.ownerId === playerEmpireId) {
       return { error: 'Impossible d’attaquer sa propre planète' };
     }
     if (

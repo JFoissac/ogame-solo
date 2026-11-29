@@ -107,22 +107,20 @@ export function validateEnvelope(value: unknown): ValidationResult {
     return { ok: false, message: 'Monde absent de la sauvegarde.' };
   }
   const world = envelope.world;
-  if (world.saveVersion !== 2 && world.saveVersion !== 3) {
+  if (world.saveVersion !== 2 && world.saveVersion !== 3 && world.saveVersion !== 4) {
     return { ok: false, message: `Version de monde incompatible (${String(world.saveVersion)}).` };
   }
   let migratedWorld = world;
   let warnings: string[] = [];
-  if (world.saveVersion === 2) {
-    try {
-      const migration = migrateWorld(world);
-      migratedWorld = migration.world;
-      warnings = migration.warnings;
-    } catch (error) {
-      return {
-        ok: false,
-        message: error instanceof Error ? error.message : String(error),
-      };
-    }
+  try {
+    const migration = migrateWorld(world);
+    migratedWorld = migration.world;
+    warnings = migration.warnings;
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+    };
   }
   const normalized = { ...envelope, world: migratedWorld };
   if (migratedWorld.catalogVersion !== catalog.version) {

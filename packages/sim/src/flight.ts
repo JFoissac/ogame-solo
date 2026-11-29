@@ -13,21 +13,35 @@ import { schedule } from './events.ts';
 import { fleetSlowestSpeed, shipEffectiveStats, totalShips, astrophysicsForPosition } from './formulas.ts';
 import { distance, flightTimeMs, fuelCostMilli } from './math.ts';
 import { log, milestone } from './journal.ts';
-import { deriveRng, mix32, nextRange } from './rng.ts';
+import { deriveRng, mix32, nextInt, nextRange } from './rng.ts';
 import { canColonize, activeFleetCount, fleetSlots } from './rules.ts';
-import { nextId, planetById, zeroBuildings, zeroDefenses, zeroShips } from './state.ts';
+import {
+  findFleet,
+  nextId,
+  nextReportId,
+  planetById,
+  zeroBuildings,
+  zeroDefenses,
+  zeroShips,
+} from './state.ts';
 import { addMemory, observePlanet } from './ai/perception.ts';
 import { fleetPowerMilli } from './ai/power.ts';
 import type {
   CombatRecord,
+  DebrisField,
   Fleet,
+  GameMs,
   Mission,
+  MissionOutcome,
+  MissionReport,
   Planet,
   ResearchLevels,
   ResourcesMilli,
   ShipCounts,
   World,
 } from './types.ts';
+
+export type MissionReportKind = Mission | 'recall';
 
 export interface FleetTarget {
   planetId: number | null;
@@ -107,11 +121,16 @@ export function fleetCargo(cat: Catalog, fleet: Fleet): number {
   return cargoCapacity(cat, fleet.ships);
 }
 
-function assertCoordinate(coord: FleetTarget['coord'], maxSystem: number): void {
+function assertCoordinate(
+  coord: FleetTarget['coord'],
+  maxSystem: number,
+  allowExpedition = false,
+): void {
   if (!Number.isInteger(coord.system) || coord.system < 1 || coord.system > maxSystem) {
     throw new Error(`coordonnée système invalide ${coord.system}`);
   }
-  if (!Number.isInteger(coord.position) || coord.position < 1 || coord.position > 15) {
+  const maxPosition = allowExpedition ? 16 : 15;
+  if (!Number.isInteger(coord.position) || coord.position < 1 || coord.position > maxPosition) {
     throw new Error(`coordonnée position invalide ${coord.position}`);
   }
   if (!Number.isInteger(coord.galaxy) || coord.galaxy < 1) {
@@ -148,12 +167,134 @@ function lossShips(before: ShipCounts, after: ShipCounts): ShipCounts {
   return losses;
 }
 
+function nonZeroCounts(counts: Record<string, number>): Partial<Record<string, number>> {
+  const result: Partial<Record<string, number>> = {};
+  for (const [id, count] of Object.entries(counts)) {
+    if (count > 0) result[id] = count;
+  }
+  return result;
+}
+
 function lossDefenses(before: Planet['defenses'], after: Planet['defenses']): Planet['defenses'] {
   const losses = zeroDefenses();
   for (const id of Object.keys(before) as (keyof Planet['defenses'])[]) {
     losses[id] = Math.max(0, before[id] - after[id]);
   }
   return losses;
+}
+
+export function findDebrisField(
+  world: World,
+  coord: FleetTarget['coord'],
+): DebrisField | undefined {
+  return world.debrisFields.find(
+    (field) =>
+      field.galaxy === coord.galaxy &&
+      field.system === coord.system &&
+      field.position === coord.position,
+  );
+}
+
+export function debrisValue(field: DebrisField): number {
+  return field.metal + field.crystal;
+}
+
+/** Ajoute (ou crée) un champ de débris à une coordonnée, en unités. */
+export function addDebris(
+  world: World,
+  coord: FleetTarget['coord'],
+  metal: number,
+  crystal: number,
+): void {
+  if (metal <= 0 && crystal <= 0) return;
+  const existing = findDebrisField(world, coord);
+  if (existing !== undefined) {
+    existing.metal += Math.max(0, metal);
+    existing.crystal += Math.max(0, crystal);
+    return;
+  }
+  world.debrisFields.push({
+    galaxy: coord.galaxy,
+    system: coord.system,
+    position: coord.position,
+    metal: Math.max(0, metal),
+    crystal: Math.max(0, crystal),
+  });
+}
+
+/** Crédite des ressources sur une planète, en clampant au stockage. */
+function creditToPlanet(
+  cat: Catalog,
+  planet: Planet,
+  resources: ResourcesMilli,
+): ResourcesMilli {
+  const caps = planetCapacity(cat, planet);
+  const credited = {
+    metal: Math.max(0, Math.min(caps.metal - planet.resources.metal, resources.metal)),
+    crystal: Math.max(0, Math.min(caps.crystal - planet.resources.crystal, resources.crystal)),
+    deuterium: Math.max(
+      0,
+      Math.min(caps.deuterium - planet.resources.deuterium, resources.deuterium),
+    ),
+  };
+  planet.resources.metal += credited.metal;
+  planet.resources.crystal += credited.crystal;
+  planet.resources.deuterium += credited.deuterium;
+  planet.overflowLost.metal += resources.metal - credited.metal;
+  planet.overflowLost.crystal += resources.crystal - credited.crystal;
+  planet.overflowLost.deuterium += resources.deuterium - credited.deuterium;
+  return credited;
+}
+
+const MISSION_TITLES: Record<MissionReportKind, string> = {
+  attack: 'Attaque',
+  transport: 'Transport',
+  colonize: 'Colonisation',
+  espionage: 'Espionnage',
+  station: 'Stationnement',
+  recycle: 'Recyclage',
+  expedition: 'Expédition',
+  recall: 'Rappel de flotte',
+};
+
+export function missionTitle(mission: MissionReportKind): string {
+  return MISSION_TITLES[mission];
+}
+
+/** Ajoute un rapport borné (500 derniers). */
+export function recordMission(
+  world: World,
+  input: {
+    empireId: number;
+    fleetId: number;
+    mission: MissionReportKind;
+    originPlanetId: number;
+    targetCoord: FleetTarget['coord'];
+    outcome: MissionOutcome;
+    text: string;
+    resources?: ResourcesMilli;
+    shipsLost?: Partial<Record<string, number>>;
+    shipsGained?: Partial<Record<string, number>>;
+  },
+): MissionReport {
+  const report: MissionReport = {
+    id: nextReportId(world),
+    at: world.nowMs,
+    empireId: input.empireId,
+    fleetId: input.fleetId,
+    mission: input.mission,
+    originPlanetId: input.originPlanetId,
+    targetCoord: { ...input.targetCoord },
+    outcome: input.outcome,
+    title: MISSION_TITLES[input.mission],
+    text: input.text,
+    resources: input.resources ?? zeroResources(),
+    shipsLost: input.shipsLost ?? {},
+    shipsGained: input.shipsGained ?? {},
+  };
+  world.missionReports.push(report);
+  if (world.missionReports.length > 500) world.missionReports.splice(0, 500);
+  return report;
 }
 
 export function launchFleet(
@@ -172,7 +313,7 @@ export function launchFleet(
   if (origin.ownerId !== empireId) throw new Error('launchFleet: planète d’origine étrangère');
   const empire = world.empires[empireId];
   if (empire === undefined) throw new Error('launchFleet: empire inconnu');
-  assertCoordinate(target.coord, maxSystem);
+  assertCoordinate(target.coord, maxSystem, mission === 'expedition');
 
   let count = 0;
   for (const [id, value] of Object.entries(ships) as [ShipId, number][]) {
@@ -198,6 +339,9 @@ export function launchFleet(
     throw new Error('launchFleet: cargaison uniquement pour un transport');
   }
 
+  const targetPlanet =
+    target.planetId === null ? undefined : planetById(world, target.planetId);
+
   if (mission === 'colonize') {
     if ((ships.colonyShip ?? 0) < 1) throw new Error('launchFleet: vaisseau colon requis');
     if (target.planetId !== null) throw new Error('launchFleet: cible de colonisation occupée');
@@ -209,9 +353,36 @@ export function launchFleet(
       throw new Error(`launchFleet: astrophysique ${required} requise pour la position ${target.coord.position}`);
     }
     if (!canColonize(world, empire)) throw new Error('launchFleet: limite de colonies atteinte');
+  } else if (mission === 'expedition') {
+    if (target.planetId !== null) throw new Error('launchFleet: expédition sans planète cible');
+    if (target.coord.position !== 16) {
+      throw new Error('launchFleet: expédition vers la position 16 uniquement');
+    }
+  } else if (mission === 'recycle') {
+    if ((ships.recycler ?? 0) < 1) throw new Error('launchFleet: recycleur requis');
+    if (target.coord.position === 16) {
+      throw new Error('launchFleet: aucun champ de débris à la position 16');
+    }
+    const field = findDebrisField(world, target.coord);
+    if (field === undefined || debrisValue(field) <= 0) {
+      throw new Error('launchFleet: aucun champ de débris à cette coordonnée');
+    }
+  } else if (mission === 'station') {
+    if (targetPlanet === undefined) throw new Error('launchFleet: cible sans planète');
+    if (targetPlanet.ownerId !== empireId) {
+      const relation = empire.relations[String(targetPlanet.ownerId)];
+      if (relation?.state !== 'alliance') {
+        throw new Error('launchFleet: stationnement réservé à une planète alliée ou à la sienne');
+      }
+    }
+  } else if (mission === 'espionage') {
+    if (targetPlanet === undefined) throw new Error('launchFleet: cible sans planète');
+    if (targetPlanet.ownerId === empireId) {
+      throw new Error('launchFleet: espionnage de sa propre planète');
+    }
+    if ((ships.espionageProbe ?? 0) < 1) throw new Error('launchFleet: sonde requise');
   } else {
-    if (target.planetId === null) throw new Error('launchFleet: cible sans planète');
-    const targetPlanet = planetById(world, target.planetId);
+    if (targetPlanet === undefined) throw new Error('launchFleet: cible sans planète');
     if (mission === 'attack' && targetPlanet.ownerId === empireId) {
       throw new Error('launchFleet: attaque de sa propre planète');
     }
@@ -267,6 +438,8 @@ export function launchFleet(
     speedPercent,
     slowestSpeed: slowest,
     combatId: null,
+    fuelRefunded: false,
+    stationedAt: null,
   };
   world.fleets.push(fleet);
   schedule(world, { kind: 'fleetArrive', fleetId: fleet.id }, fleet.arriveAt);
@@ -322,6 +495,246 @@ function startReturn(world: World, cat: Catalog, fleet: Fleet): void {
   schedule(world, { kind: 'fleetReturn', fleetId: fleet.id }, returnAt);
 }
 
+/**
+ * Rappel d'une flotte. En vol, le carburant de la portion non parcourue est
+ * remboursé une seule fois ; stationnée, la flotte revient sans nouveau
+ * carburant. Le slot n'est libéré qu'à l'arrivée du retour.
+ */
+export function recallFleet(
+  world: World,
+  cat: Catalog,
+  empireId: number,
+  fleetId: number,
+): { feesRefunded: ResourcesMilli; returnAt: GameMs } {
+  const fleet = findFleet(world, fleetId);
+  if (fleet === undefined) throw new Error('recallFleet: flotte inconnue');
+  if (fleet.ownerId !== empireId) throw new Error('recallFleet: flotte étrangère');
+  if (fleet.status === 'returning') throw new Error('recallFleet: flotte déjà en retour');
+  const empire = world.empires[fleet.ownerId];
+  if (empire === undefined) throw new Error('recallFleet: empire inconnu');
+  const origin = planetById(world, fleet.originPlanetId);
+  const refund = zeroResources();
+
+  if (fleet.status === 'stationed') {
+    const travelMs = flightTimeMs(
+      distance(origin.coord, fleet.targetCoord),
+      fleet.slowestSpeed > 0
+        ? fleet.slowestSpeed
+        : fleetSlowestSpeed(cat, fleet.ships, empire.research),
+      fleet.speedPercent,
+    );
+    fleet.status = 'returning';
+    fleet.stationedAt = null;
+    fleet.returnAt = world.nowMs + travelMs;
+    schedule(world, { kind: 'fleetReturn', fleetId: fleet.id }, fleet.returnAt);
+    recordMission(world, {
+      empireId,
+      fleetId: fleet.id,
+      mission: 'recall',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'success',
+      text: `Flotte stationnée rappelée vers ${coordLabel(origin.coord)}.`,
+    });
+    return { feesRefunded: refund, returnAt: fleet.returnAt };
+  }
+
+  const total = fleet.arriveAt - fleet.departAt;
+  const elapsed = world.nowMs - fleet.departAt;
+  if (elapsed < 0 || elapsed >= total) throw new Error('recallFleet: flotte déjà arrivée');
+  if (!fleet.fuelRefunded) {
+    const refundMilli = Math.floor((fleet.fuelMilli * (total - elapsed)) / total);
+    refund.deuterium = refundMilli;
+    if (refundMilli > 0) {
+      accruePlanet(cat, origin, empire.research, world.nowMs);
+      creditToPlanet(cat, origin, refund);
+    }
+    fleet.fuelRefunded = true;
+  }
+  const returnMs = elapsed;
+  fleet.status = 'returning';
+  fleet.returnAt = world.nowMs + returnMs;
+  schedule(world, { kind: 'fleetReturn', fleetId: fleet.id }, fleet.returnAt);
+  recordMission(world, {
+    empireId,
+    fleetId: fleet.id,
+    mission: 'recall',
+    originPlanetId: fleet.originPlanetId,
+    targetCoord: fleet.targetCoord,
+    outcome: 'success',
+    resources: refund,
+    text:
+      `Flotte rappelée à ${Math.floor((elapsed * 100) / total)} % du trajet ; ` +
+      `${Math.floor(refundMilliLabel(refund))} deutérium remboursés.`,
+  });
+  return { feesRefunded: refund, returnAt: fleet.returnAt };
+}
+
+function refundMilliLabel(resources: ResourcesMilli): number {
+  return Math.floor(resources.deuterium / 1000);
+}
+
+function handleExpeditionArrival(
+  world: World,
+  cat: Catalog,
+  fleet: Fleet,
+  empire: World['empires'][number],
+): void {
+  const capacity = cargoCapacity(cat, fleet.ships) * 1000;
+  const rng = deriveRng(world.seed, 600 + empire.id, fleet.id);
+  const roll = nextInt(rng, 100);
+  if (roll < 40 && capacity > 0) {
+    const total = Math.floor((capacity * nextRange(rng, 20, 80)) / 100);
+    const metal = Math.floor((total * 50) / 100);
+    const crystal = Math.floor((total * 30) / 100);
+    const deuterium = total - metal - crystal;
+    fleet.cargo = { metal, crystal, deuterium };
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'expedition',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'success',
+      resources: fleet.cargo,
+      text: `Expédition en ${coordLabel(fleet.targetCoord)} : cargaison de ressources récupérée.`,
+    });
+    log(world, world.nowMs, 'milestone', `${empire.name} ramène une cargaison d’expédition.`, {
+      empireId: empire.id,
+    });
+  } else if (roll < 70) {
+    const gifts: ShipId[] = ['lightFighter', 'espionageProbe', 'smallCargo'];
+    const gift = gifts[nextRange(rng, 0, gifts.length - 1)] ?? 'lightFighter';
+    const count = nextRange(rng, 1, 3);
+    fleet.ships[gift] += count;
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'expedition',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'success',
+      shipsGained: { [gift]: count },
+      text: `Expédition en ${coordLabel(fleet.targetCoord)} : ${count} vaisseau(x) retrouvé(s).`,
+    });
+  } else {
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'expedition',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'nothing',
+      text: `Expédition en ${coordLabel(fleet.targetCoord)} : rien à signaler.`,
+    });
+  }
+  startReturn(world, cat, fleet);
+}
+
+function handleRecycleArrival(
+  world: World,
+  cat: Catalog,
+  fleet: Fleet,
+  empire: World['empires'][number],
+): void {
+  const field = findDebrisField(world, fleet.targetCoord);
+  if (field === undefined || debrisValue(field) <= 0) {
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'recycle',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'nothing',
+      text: `Recyclage en ${coordLabel(fleet.targetCoord)} : le champ de débris est vide.`,
+    });
+    startReturn(world, cat, fleet);
+    return;
+  }
+  const capacity = cargoCapacity(cat, fleet.ships) * 1000;
+  let remaining = capacity;
+  const metal = Math.min(field.metal * 1000, remaining);
+  remaining -= metal;
+  const crystal = Math.min(field.crystal * 1000, remaining);
+  field.metal -= Math.floor(metal / 1000);
+  field.crystal -= Math.floor(crystal / 1000);
+  if (debrisValue(field) <= 0) {
+    world.debrisFields = world.debrisFields.filter((entry) => entry !== field);
+  }
+  fleet.cargo = { metal, crystal, deuterium: 0 };
+  const harvested = metal + crystal;
+  recordMission(world, {
+    empireId: empire.id,
+    fleetId: fleet.id,
+    mission: 'recycle',
+    originPlanetId: fleet.originPlanetId,
+    targetCoord: fleet.targetCoord,
+    outcome: harvested > 0 ? 'success' : 'nothing',
+    resources: fleet.cargo,
+    text:
+      harvested > 0
+        ? `Recyclage en ${coordLabel(fleet.targetCoord)} : cargaison de débris récupérée.`
+        : `Recyclage en ${coordLabel(fleet.targetCoord)} : soute déjà pleine.`,
+  });
+  startReturn(world, cat, fleet);
+}
+
+function handleStationArrival(
+  world: World,
+  cat: Catalog,
+  fleet: Fleet,
+  empire: World['empires'][number],
+  targetPlanet: Planet | undefined,
+): void {
+  if (targetPlanet === undefined) {
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'station',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'failure',
+      text: 'Stationnement impossible : planète cible absente.',
+    });
+    startReturn(world, cat, fleet);
+    return;
+  }
+  const own = targetPlanet.ownerId === empire.id;
+  const allied = empire.relations[String(targetPlanet.ownerId)]?.state === 'alliance';
+  if (!own && !allied) {
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'station',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'failure',
+      text: `Stationnement refusé en ${coordLabel(fleet.targetCoord)} : planète non alliée.`,
+    });
+    startReturn(world, cat, fleet);
+    return;
+  }
+  fleet.status = 'stationed';
+  fleet.stationedAt = world.nowMs;
+  fleet.returnAt = null;
+  recordMission(world, {
+    empireId: empire.id,
+    fleetId: fleet.id,
+    mission: 'station',
+    originPlanetId: fleet.originPlanetId,
+    targetCoord: fleet.targetCoord,
+    outcome: 'success',
+    text: `Flotte stationnée en ${coordLabel(fleet.targetCoord)}.`,
+  });
+  log(
+    world,
+    world.nowMs,
+    'milestone',
+    `${empire.name} stationne une flotte en ${coordLabel(fleet.targetCoord)}.`,
+    { empireId: empire.id, planetId: targetPlanet.id },
+  );
+}
+
 export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): void {
   const empire = world.empires[fleet.ownerId];
   if (empire === undefined) throw new Error('handleFleetArrival: empire inconnu');
@@ -330,10 +743,36 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       ? undefined
       : world.planets.find((planet) => planet.id === fleet.targetPlanetId);
 
+  // Une flotte rappelée a encore son événement d'arrivée planifié : il ne doit
+  // plus rien faire. Même règle pour une flotte déjà stationnée.
+  if (fleet.status !== 'outbound') return;
+
+  if (fleet.mission === 'expedition') {
+    handleExpeditionArrival(world, cat, fleet, empire);
+    return;
+  }
+  if (fleet.mission === 'recycle') {
+    handleRecycleArrival(world, cat, fleet, empire);
+    return;
+  }
+  if (fleet.mission === 'station') {
+    handleStationArrival(world, cat, fleet, empire, targetPlanet);
+    return;
+  }
+
   if (fleet.mission === 'colonize') {
     if (fleet.targetPlanetId !== null || !isFreeCoordinate(world, fleet.targetCoord)) {
       log(world, world.nowMs, 'colony', 'Colonisation impossible : coordonnée occupée.', {
         empireId: empire.id,
+      });
+      recordMission(world, {
+        empireId: empire.id,
+        fleetId: fleet.id,
+        mission: 'colonize',
+        originPlanetId: fleet.originPlanetId,
+        targetCoord: fleet.targetCoord,
+        outcome: 'failure',
+        text: 'Colonisation impossible : coordonnée déjà occupée.',
       });
       startReturn(world, cat, fleet);
       return;
@@ -343,6 +782,15 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
     if (empire.research.astrophysics < required || !canColonize(world, empire)) {
       log(world, world.nowMs, 'colony', 'Colonisation refusée : astrophysique ou limite de colonies.', {
         empireId: empire.id,
+      });
+      recordMission(world, {
+        empireId: empire.id,
+        fleetId: fleet.id,
+        mission: 'colonize',
+        originPlanetId: fleet.originPlanetId,
+        targetCoord: fleet.targetCoord,
+        outcome: 'failure',
+        text: 'Colonisation refusée : astrophysique ou limite de colonies.',
       });
       startReturn(world, cat, fleet);
       return;
@@ -388,6 +836,16 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       `Première colonie de ${empire.name}.`,
       empire.id,
     );
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'colonize',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'success',
+      shipsLost: { colonyShip: 1 },
+      text: `Colonie fondée en ${coordLabel(planet.coord)}.`,
+    });
     startReturn(world, cat, fleet);
     return;
   }
@@ -420,6 +878,20 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
     targetPlanet.overflowLost.metal += fleet.cargo.metal - delivered.metal;
     targetPlanet.overflowLost.crystal += fleet.cargo.crystal - delivered.crystal;
     targetPlanet.overflowLost.deuterium += fleet.cargo.deuterium - delivered.deuterium;
+    const deliveredTotal = delivered.metal + delivered.crystal + delivered.deuterium;
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'transport',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: deliveredTotal > 0 ? 'success' : 'nothing',
+      resources: delivered,
+      text:
+        deliveredTotal > 0
+          ? `Cargaison livrée en ${coordLabel(targetPlanet.coord)}.`
+          : `Cargaison non livrée : stockage cible plein.`,
+    });
     fleet.cargo = zeroResources();
     startReturn(world, cat, fleet);
     return;
@@ -441,6 +913,23 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       `Sonde de ${empire.name} en orbite de ${coordLabel(targetPlanet.coord)}.`,
       { empireId: empire.id, otherId: targetOwner.id, planetId: targetPlanet.id },
     );
+    const observedShips = Object.values(targetPlanet.ships).reduce((total, count) => total + count, 0);
+    const observedDefenses = Object.values(targetPlanet.defenses).reduce(
+      (total, count) => total + count,
+      0,
+    );
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'espionage',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'success',
+      text:
+        `Rapport d’espionnage de ${coordLabel(targetPlanet.coord)} : ` +
+        `${observedShips} vaisseau(x), ${observedDefenses} défense(s), ` +
+        `ressources observées estimées.`,
+    });
     startReturn(world, cat, fleet);
     return;
   }
@@ -651,6 +1140,22 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   if (world.combats.length > 2_000) world.combats.splice(0, 500);
   fleet.combatId = combatId;
 
+  addDebris(world, targetPlanet.coord, result.debris.metal, result.debris.crystal);
+  const lootTotal = loot.metal + loot.crystal + loot.deuterium;
+  recordMission(world, {
+    empireId: empire.id,
+    fleetId: fleet.id,
+    mission: 'attack',
+    originPlanetId: fleet.originPlanetId,
+    targetCoord: fleet.targetCoord,
+    outcome: result.winner === 'attacker' ? 'success' : 'failure',
+    resources: loot,
+    shipsLost: nonZeroCounts(attackerShipLosses),
+    text:
+      `Combat en ${coordLabel(targetPlanet.coord)} contre ${targetOwner.name} : ` +
+      `${result.winner}, ${result.rounds} rounds, ` +
+      `butin ${Math.floor(lootTotal / 1000)}.`,
+  });
   log(
     world,
     world.nowMs,

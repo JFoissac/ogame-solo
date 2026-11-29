@@ -380,3 +380,81 @@ Le drapeau est en base : un redémarrage ne redemande pas de partie, et une base
 - Le glossaire couvre les termes affichés ; chaque terme sensible est un bouton focusable avec une infobulle d'une phrase. L'aide contient le glossaire, les raccourcis et « Revoir le tutoriel ».
 - 58 illustrations SVG originales et le favicon vivent dans `apps/web/public/assets/illustrations` et `apps/web/public/favicon.svg`, générées par `scripts/generate-illustrations.mjs`. Aucune dépendance ni appel réseau ; elles comptent hors budget JS (build < 130 Ko gzip pour le JS).
 - Une ressource statique absente répond désormais 404 au lieu du fallback `index.html` (voir D58), pour que le favicon ne soit jamais remplacé par la SPA.
+
+## 6. Sprint 4 — univers et flottes
+
+### D60 — Rappel : remboursement de la portion non parcourue, une seule fois
+
+Une flotte en vol a payé son carburant aller au départ. Au rappel à l'instant `t` :
+`progression = (t − departAt) / (arriveAt − departAt)` ; le remboursement est
+`floor(fuelMilli × (arriveAt − t) / (arriveAt − departAt))`, crédité sur la planète
+d'origine (clamp au stockage, surplus dans `overflowLost`). Le retour dure le temps déjà
+parcouru (`returnAt = t + (t − departAt)`), car la distance restante est proportionnelle.
+`fuelRefunded` interdit un second remboursement ; un second rappel sur une flotte déjà en
+retour est refusé. À `t = departAt`, le remboursement est total et le retour immédiat ; à
+`t = arriveAt`, le rappel est refusé (la flotte est arrivée). Une flotte stationnée n'a
+pas de carburant à rembourser : son rappel revient sans nouveau débit.
+
+Contradiction assumée : `MECANIQUES-OGAME.md` §8.3–8.4 dit « le carburant est perdu » en
+cas de rappel. Le contrat du Sprint 4 impose le remboursement de la portion non
+parcourue ; il fait foi et la contradiction est consignée en Q35.
+
+### D61 — Stationnement : orbite alliée ou personnelle, slot occupé
+
+Une flotte `station` peut rester en orbite d'une planète du joueur ou d'un empire allié
+(`Relation.state = alliance`). À l'arrivée, elle passe en `status = 'stationed'`,
+`stationedAt`, sans événement de retour : elle occupe un slot jusqu'à un rappel. Le
+rappel d'une flotte stationnée la fait revenir à son origine, sans remboursement de
+carburant. Un stationnement vers une planète non alliée est refusé au départ et
+revérifié à l'arrivée (alliance rompue) ; en cas de refus, la flotte revient et un rapport
+`failure` est écrit.
+
+### D62 — Recyclage : capacité d'abord, champ réduit, retour avec cargaison
+
+Un champ de débris est stocké par coordonnée dans `World.debrisFields` (unités entières).
+Un combat y ajoute `result.debris`. Une mission `recycle` exige au moins un recycleur et
+un champ non vide au départ ; à l'arrivée, elle prélève le métal puis le cristal dans la
+limite de la soute (`cargoCapacity × 1000` milli-unités), réduit le champ, le supprime
+s'il est vide, met la cargaison dans la flotte et revient. Le rapport expose la cargaison
+et l'issue (`success` ou `nothing` si le champ a été vidé entre-temps). Aucune
+décroissance temporelle des débris n'est inventée (Q38).
+
+### D63 — Expédition : position 16, résultat déterministe
+
+Une expédition cible obligatoirement la position 16 (`targetPlanetId = null`). Le
+résultat est tiré par un flux RNG dédié `deriveRng(seed, 600 + empireId, fleetId)` :
+- 0–39 : ressources, `total = floor(capacité × U(20,80) / 100)`, réparties 50 % métal,
+  30 % cristal, le reste deutérium ;
+- 40–69 : 1 à 3 vaisseaux parmi chasseur léger, sonde, petit transporteur ;
+- 70–99 : rien.
+La cargaison et les vaisseaux gagnés restent sur la flotte jusqu'au retour. Ces
+probabilités sont une hypothèse de simulation (`TODO(source)`, Q36), pas une règle OGame.
+
+### D64 — Rapports de mission structurés
+
+Chaque mission écrit un `MissionReport` dans `World.missionReports` : id, instant,
+empire, flotte, mission (`recall` inclus), origine, coordonnée cible, issue
+(`success`/`partial`/`failure`/`nothing`), titre, texte, ressources, vaisseaux perdus et
+gagnés. Les 500 derniers sont conservés. Ils sont sérialisés, hashés et affichés dans
+l'onglet Missions de l'écran Rapports. Le texte est un résumé ; les champs numériques
+restent la source pour les tests.
+
+### D65 — Sauvegarde v4 et migration v2/v3 → v4
+
+`World.saveVersion` passe à 4. Le monde gagne `nextReportId`, `debrisFields` et
+`missionReports`. `migrateWorld` accepte 2, 3 et 4 ; une v2 passe par les champs IA v3
+puis reçoit les champs v4, une v3 reçoit les champs v4 vides, une v4 tolère les champs
+manquants. Les planètes, files, flottes, recherches, relations et le journal sont
+conservés. Les hashes changent uniquement par le schéma (`saveVersion`, `nextReportId`,
+listes vides) : les combats, colonies et métriques restent identiques (166 combats,
+22 colonies, 55 guerres sur 365 j, graine 42).
+
+### D66 — Cache d'économie par planète
+
+`computePlanetEconomy` mémoïse le cœur du calcul par planète (`WeakMap`), avec une clé
+qui couvre les niveaux des bâtiments concernés, la température, les satellites, les
+crawlers, la présence de deutérium (fusion), l'énergie et le plasma. `storageFull` est
+recalculé à chaque appel car il dépend des ressources exactes. Le cache est hors état,
+n'entre pas dans le hash et ne change aucun résultat : hashes 30/90/365 j inchangés.
+Gain mesuré sur ce VPS : médiane `pnpm bench` de 6 396 ms à **4 492 ms** (365 j,
+10 empires), ce qui repasse sous la cible de 5 s ; décennie 113 s → 57,6 s (graine 7).

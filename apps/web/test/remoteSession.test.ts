@@ -25,7 +25,7 @@ class FakeSocket {
 function state(seq = 3, started = true) {
   const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, humanEmpireId: 0 }, catalog);
   world.nowMs = 12_345;
-  return { saveVersion: 3, seq, started, hash: hashWorld(world), gameMs: world.nowMs, world };
+  return { saveVersion: 4, seq, started, hash: hashWorld(world), gameMs: world.nowMs, world };
 }
 
 afterEach(() => {

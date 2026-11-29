@@ -1378,3 +1378,102 @@ html[data-density='compact'] .grid {
     max-height: 120px;
   }
 }
+
+/* ---------- Sprint 4 : missions de flotte et rapports ---------- */
+.mission-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: var(--space-2);
+}
+.mission-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(5, 10, 20, 0.45);
+  color: var(--text);
+  padding: var(--space-2);
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+}
+.mission-btn:hover {
+  border-color: var(--cyan);
+}
+.mission-btn--active {
+  border-color: var(--cyan);
+  background: rgba(79, 216, 255, 0.1);
+  box-shadow: inset 0 0 0 1px var(--cyan);
+}
+.mission-btn .illustration {
+  width: 28px;
+  height: 28px;
+}
+.fleet-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mission-reports {
+  display: grid;
+  gap: var(--space-3);
+}
+.mission-report {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  background: rgba(5, 10, 20, 0.45);
+}
+.mission-report--success {
+  border-left-color: var(--green);
+}
+.mission-report--failure {
+  border-left-color: var(--red);
+}
+.mission-report--nothing {
+  border-left-color: var(--muted);
+}
+.mission-report__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mission-report__head h3 {
+  font-size: 14px;
+}
+.mission-report__head > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.mission-report__icon .illustration {
+  width: 36px;
+  height: 36px;
+}
+.badge--success {
+  color: var(--green);
+  border-color: var(--green);
+}
+.badge--failure {
+  color: var(--red);
+  border-color: var(--red);
+}
+.badge--partial {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+.badge--nothing {
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .mission-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .fleet-line {
+    flex-wrap: wrap;
+  }
+}

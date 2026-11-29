@@ -141,7 +141,7 @@ export interface FlightInput {
   originPlanetId: number;
   target: { planetId: number | null; coord: Coord };
   ships: Partial<Record<ShipId, number>>;
-  mission: 'attack' | 'transport' | 'colonize';
+  mission: 'attack' | 'transport' | 'colonize' | 'espionage' | 'station' | 'recycle' | 'expedition';
   cargo: ResourcesMilli;
   speedPercent: number;
 }

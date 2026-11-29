@@ -210,7 +210,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 3,
+    saveVersion: 4,
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,
@@ -218,6 +218,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
     nextOrderId: 1,
     nextEventSeq: 1,
     nextCombatId: 1,
+    nextReportId: 1,
     empires: [],
     planets: [],
     fleets: [],
@@ -238,6 +239,8 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
     },
     journal: [],
     combats: [],
+    debrisFields: [],
+    missionReports: [],
     milestones: [],
     aiLastError: null,
     ai: {
@@ -354,6 +357,12 @@ export function nextId(world: World): number {
 export function nextOrderId(world: World): number {
   const id = world.nextOrderId;
   world.nextOrderId += 1;
+  return id;
+}
+
+export function nextReportId(world: World): number {
+  const id = world.nextReportId;
+  world.nextReportId += 1;
   return id;
 }
 

@@ -6,12 +6,25 @@ import { useToast } from '../components/Toast.tsx';
 import { EmptyState, Panel, Stat } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatDuration, formatResource } from '../format.ts';
-import { unitName } from '../labels.ts';
+import { fleetStatusLabel, missionLabel, unitName } from '../labels.ts';
 import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
-import { screenIllustration } from '../illustration.ts';
+import { missionIllustration, screenIllustration, type MissionVisual } from '../illustration.ts';
+import type { Mission } from '@ogame/sim';
 
-type Mission = 'attack' | 'transport' | 'colonize';
+type MissionChoice = Exclude<Mission, never>;
+
+const MISSIONS: { id: MissionChoice; label: string; help: string }[] = [
+  { id: 'transport', label: 'Transport', help: 'Livrer des ressources à une planète.' },
+  { id: 'attack', label: 'Attaque', help: 'Combattre une planète ennemie et piller.' },
+  { id: 'espionage', label: 'Espionnage', help: 'Observer une planète avec une sonde.' },
+  { id: 'station', label: 'Stationnement', help: 'Laisser la flotte en orbite d’une planète alliée ou de la sienne.' },
+  { id: 'colonize', label: 'Colonisation', help: 'Fonder une colonie sur une position libre.' },
+  { id: 'recycle', label: 'Recyclage', help: 'Récupérer un champ de débris avec un recycleur.' },
+  { id: 'expedition', label: 'Expédition', help: 'Explorer la position 16 d’un système.' },
+];
+
+const PLANET_MISSIONS: MissionChoice[] = ['transport', 'attack', 'espionage', 'station'];
 
 function hashTarget(): number | null {
   const query = window.location.hash.split('?')[1] ?? '';
@@ -21,13 +34,18 @@ function hashTarget(): number | null {
   return Number.isInteger(id) ? id : null;
 }
 
+function debrisKey(field: { galaxy: number; system: number; position: number }): string {
+  return `${field.galaxy}:${field.system}:${field.position}`;
+}
+
 export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
   const { notify } = useToast();
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
-  const [mission, setMission] = useState<Mission>('attack');
+  const [mission, setMission] = useState<MissionChoice>('attack');
   const [targetId, setTargetId] = useState<number | null>(hashTarget());
   const [coords, setCoords] = useState({ galaxy: 1, system: 1, position: 4 });
+  const [debrisTarget, setDebrisTarget] = useState<string>('');
   const [ships, setShips] = useState<Partial<Record<string, number>>>({});
   const [speed, setSpeed] = useState(100);
   const [cargoUnits, setCargoUnits] = useState({ metal: 0, crystal: 0, deuterium: 0 });
@@ -36,11 +54,53 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const empire = view.world.empires[view.playerEmpireId];
   if (empire === undefined) return <EmptyState title="Empire absent" />;
 
-  const targets = view.world.planets.filter(
-    (item) => item.id !== planet.id && (mission === 'transport' ? true : item.ownerId !== view.playerEmpireId),
-  );
-  const target = targetId === null ? undefined : view.world.planets.find((item) => item.id === targetId);
   const ownPlanets = view.world.planets.filter((item) => item.ownerId === view.playerEmpireId);
+  const debrisFields = view.world.debrisFields.filter((field) => field.metal + field.crystal > 0);
+  const selectedDebris =
+    debrisFields.find((field) => debrisKey(field) === debrisTarget) ?? debrisFields[0];
+  const alliedPlanets = view.world.planets.filter(
+    (item) =>
+      item.ownerId === view.playerEmpireId ||
+      empire.relations[String(item.ownerId)]?.state === 'alliance',
+  );
+  const targetCandidates =
+    mission === 'transport'
+      ? view.world.planets.filter((item) => item.id !== planet.id)
+      : mission === 'station'
+        ? alliedPlanets
+        : mission === 'attack' || mission === 'espionage'
+          ? view.world.planets.filter((item) => item.ownerId !== view.playerEmpireId)
+          : [];
+  const target = targetId === null ? undefined : view.world.planets.find((item) => item.id === targetId);
+  const targetPlanetAtDebris =
+    selectedDebris === undefined
+      ? undefined
+      : view.world.planets.find(
+          (item) =>
+            item.coord.galaxy === selectedDebris.galaxy &&
+            item.coord.system === selectedDebris.system &&
+            item.coord.position === selectedDebris.position,
+        );
+  const targetCoord =
+    mission === 'colonize'
+      ? coords
+      : mission === 'expedition'
+        ? { galaxy: 1, system: coords.system, position: 16 }
+        : mission === 'recycle'
+          ? selectedDebris === undefined
+            ? null
+            : {
+                galaxy: selectedDebris.galaxy,
+                system: selectedDebris.system,
+                position: selectedDebris.position,
+              }
+          : target?.coord ?? null;
+  const targetPlanetId =
+    mission === 'recycle'
+      ? targetPlanetAtDebris?.id ?? null
+      : mission === 'colonize' || mission === 'expedition'
+        ? null
+        : target?.id ?? null;
 
   const selectedShips: Partial<Record<ShipId, number>> = {};
   for (const id of SHIP_IDS) {
@@ -55,24 +115,30 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
   };
 
   const preview =
-    Object.keys(selectedShips).length > 0
+    Object.keys(selectedShips).length > 0 && targetCoord !== null
       ? session.previewFlight({
           originPlanetId: planet.id,
-          target:
-            mission === 'colonize'
-              ? { planetId: null, coord: coords }
-              : target === undefined
-                ? { planetId: null, coord: { galaxy: 1, system: 1, position: 1 } }
-                : { planetId: target.id, coord: target.coord },
+          target: { planetId: targetPlanetId, coord: targetCoord },
           ships: selectedShips,
           mission,
           cargo: mission === 'transport' ? cargo : { metal: 0, crystal: 0, deuterium: 0 },
           speedPercent: speed,
         })
-      : { error: 'Choisissez des vaisseaux' };
+      : {
+          error:
+            mission === 'recycle' && debrisFields.length === 0
+              ? 'Aucun champ de débris connu pour le moment.'
+              : targetCoord === null
+                ? 'Choisissez une cible.'
+                : 'Choisissez des vaisseaux.',
+        };
 
   const launch = async (): Promise<void> => {
-    if (mission !== 'colonize' && target === undefined) {
+    if (targetCoord === null) {
+      notify('Choisissez une cible pour cette mission.', 'error');
+      return;
+    }
+    if (mission !== 'expedition' && mission !== 'recycle' && target === undefined) {
       notify('Choisissez une planète cible.', 'error');
       return;
     }
@@ -82,10 +148,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         type: 'launchFleet',
         planetId: planet.id,
         mission,
-        target:
-          mission === 'colonize'
-            ? { planetId: null, coord: coords }
-            : { planetId: target?.id ?? null, coord: target?.coord ?? coords },
+        target: { planetId: targetPlanetId, coord: targetCoord },
         ships: selectedShips,
         cargo: mission === 'transport' ? cargo : { metal: 0, crystal: 0, deuterium: 0 },
         speedPercent: speed,
@@ -98,6 +161,10 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
     }
   };
 
+  const recall = async (fleetId: number): Promise<void> => {
+    await runCommand(session, { type: 'recallFleet', fleetId }, notify);
+  };
+
   const outgoing = view.world.fleets.filter((fleet) => fleet.ownerId === view.playerEmpireId);
   const incoming = view.world.fleets.filter((fleet) => {
     if (fleet.ownerId === view.playerEmpireId || fleet.targetPlanetId === null) return false;
@@ -106,12 +173,18 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
   return (
     <div>
-      <Illustration src={screenIllustration('fleet')} alt="Vaisseaux d’un empire en formation" size="banner" className="screen-banner" />
+      <Illustration
+        src={screenIllustration('fleet')}
+        alt="Vaisseaux d’un empire en formation"
+        size="banner"
+        className="screen-banner"
+      />
       <div className="screen-head">
         <div>
           <h1>Flotte</h1>
           <p>
-            {planet.name} · <GlossaryTerm id="slot">emplacements</GlossaryTerm> {previews.activeFleets}/{previews.fleetSlots}
+            {planet.name} · <GlossaryTerm id="slot">emplacements</GlossaryTerm>{' '}
+            {previews.activeFleets}/{previews.fleetSlots}
           </p>
         </div>
         <button type="button" className="btn" onClick={() => navigate('galaxy')}>
@@ -124,7 +197,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
           <Panel title="Vos vaisseaux" subtitle="Saisissez les effectifs à envoyer.">
             {SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
               <EmptyState title="Aucun vaisseau" art={screenIllustration('emptyFleet')}>
-                Construisez des vaisseaux dans le Chantier.
+                Construisez des vaisseaux dans le Chantier spatial.
               </EmptyState>
             ) : (
               SHIP_IDS.map((id) => {
@@ -141,7 +214,10 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                       max={available}
                       value={ships[id] ?? 0}
                       onChange={(event) => {
-                        const value = Math.max(0, Math.min(available, Math.floor(Number(event.target.value) || 0)));
+                        const value = Math.max(
+                          0,
+                          Math.min(available, Math.floor(Number(event.target.value) || 0)),
+                        );
                         setShips((current) => ({ ...current, [id]: value }));
                       }}
                       aria-label={`Nombre de ${unitName(id)}`}
@@ -152,7 +228,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
             )}
             <div className="chips" style={{ marginTop: 'var(--space-2)' }}>
               <button type="button" className="btn btn--ghost" onClick={() => setShips({})}>
-                Vider
+                Vider la sélection
               </button>
             </div>
           </Panel>
@@ -162,20 +238,37 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
               <p className="muted">Aucune flotte en vol.</p>
             ) : (
               <div className="timeline">
-                {outgoing.map((fleet) => (
-                  <div key={fleet.id} className="timeline__item">
-                    {fleet.mission === 'attack' ? 'Attaque' : fleet.mission === 'transport' ? 'Transport' : fleet.mission === 'colonize' ? 'Colonisation' : fleet.mission} vers{' '}
-                    {fleet.targetCoord.galaxy}:{fleet.targetCoord.system}:{fleet.targetCoord.position} ·{' '}
-                    {fleet.status === 'outbound' ? 'aller' : 'retour'}{' '}
-                    {formatDuration(
-                      Math.max(
-                        0,
-                        (fleet.status === 'returning' ? fleet.returnAt ?? 0 : fleet.arriveAt) -
-                          view.world.nowMs,
-                      ),
-                    )}
-                  </div>
-                ))}
+                {outgoing.map((fleet) => {
+                  const eta =
+                    fleet.status === 'returning'
+                      ? fleet.returnAt
+                      : fleet.status === 'stationed'
+                        ? null
+                        : fleet.arriveAt;
+                  return (
+                    <div key={fleet.id} className="timeline__item fleet-line">
+                      <span>
+                        <b>{missionLabel(fleet.mission)}</b> vers{' '}
+                        {fleet.targetCoord.galaxy}:{fleet.targetCoord.system}:
+                        {fleet.targetCoord.position} · {fleetStatusLabel(fleet.status)}
+                        {eta === null
+                          ? ' · en orbite'
+                          : ` · ${formatDuration(Math.max(0, eta - view.world.nowMs))}`}
+                      </span>
+                      {fleet.status === 'returning' ? null : (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          onClick={() => {
+                            void recall(fleet.id);
+                          }}
+                        >
+                          Rappeler
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
                 {incoming.map((fleet) => (
                   <div key={fleet.id} className="timeline__item bad">
                     Flotte ennemie vers la planète {fleet.targetPlanetId} ·{' '}
@@ -189,25 +282,60 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
         <div>
           <Panel title="Mission" tour="fleet-form">
-            <div className="chips">
-              {(['attack', 'transport', 'colonize'] as Mission[]).map((item) => (
+            <div className="mission-grid">
+              {MISSIONS.map((item) => (
                 <button
-                  key={item}
+                  key={item.id}
                   type="button"
-                  className={`btn ${mission === item ? 'btn--primary' : ''}`}
-                  onClick={() => setMission(item)}
+                  title={item.help}
+                  className={`mission-btn ${mission === item.id ? 'mission-btn--active' : ''}`}
+                  onClick={() => {
+                    setMission(item.id);
+                    setTargetId(null);
+                  }}
+                  aria-pressed={mission === item.id}
                 >
-                  {item === 'attack' ? 'Attaque' : item === 'transport' ? 'Transport' : 'Colonisation'}
+                  <Illustration
+                    src={missionIllustration(item.id as MissionVisual)}
+                    alt=""
+                    size="icon"
+                  />
+                  <span>{item.label}</span>
                 </button>
               ))}
             </div>
 
             <div className="fleet-form" style={{ marginTop: 'var(--space-3)' }}>
-              {mission === 'colonize' ? (
+              {PLANET_MISSIONS.includes(mission) ? (
+                <div className="form-row">
+                  <label htmlFor="fleet-target">
+                    {mission === 'station' ? 'Planète d’accueil' : 'Planète cible'}
+                  </label>
+                  <select
+                    id="fleet-target"
+                    value={targetId ?? ''}
+                    onChange={(event) =>
+                      setTargetId(event.target.value === '' ? null : Number(event.target.value))
+                    }
+                  >
+                    <option value="">Choisir…</option>
+                    {targetCandidates.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.coord.galaxy}:{item.coord.system}:{item.coord.position} ·{' '}
+                        {view.world.empires[item.ownerId]?.name ?? 'inconnu'}
+                        {item.ownerId === view.playerEmpireId ? ' (vous)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
+              {mission === 'colonize' || mission === 'expedition' ? (
                 <>
                   <p className="small muted">
-                    Position libre (4–12 : astrophysique 1 ; 1/15 : astrophysique 8). Le vaisseau
-                    colon est consommé.
+                    {mission === 'colonize'
+                      ? 'Position libre : 4–12 demande astrophysique 1 ; 1 et 15 demandent astrophysique 8.'
+                      : 'L’expédition part vers la position 16 du système choisi et revient avec un rapport.'}
                   </p>
                   <div className="form-row">
                     <label htmlFor="coord-system">Système</label>
@@ -218,44 +346,60 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                       max={250}
                       value={coords.system}
                       onChange={(event) =>
-                        setCoords((current) => ({ ...current, system: Number(event.target.value) || 1 }))
+                        setCoords((current) => ({
+                          ...current,
+                          system: Number(event.target.value) || 1,
+                        }))
                       }
                     />
                   </div>
-                  <div className="form-row">
-                    <label htmlFor="coord-position">Position</label>
-                    <input
-                      id="coord-position"
-                      type="number"
-                      min={1}
-                      max={15}
-                      value={coords.position}
-                      onChange={(event) =>
-                        setCoords((current) => ({ ...current, position: Number(event.target.value) || 1 }))
-                      }
-                    />
-                  </div>
+                  {mission === 'colonize' ? (
+                    <div className="form-row">
+                      <label htmlFor="coord-position">Position</label>
+                      <input
+                        id="coord-position"
+                        type="number"
+                        min={1}
+                        max={15}
+                        value={coords.position}
+                        onChange={(event) =>
+                          setCoords((current) => ({
+                            ...current,
+                            position: Number(event.target.value) || 1,
+                          }))
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <p className="mono small">Position 16 · espace profond</p>
+                  )}
                 </>
-              ) : (
-                <div className="form-row">
-                  <label htmlFor="fleet-target">Cible</label>
-                  <select
-                    id="fleet-target"
-                    value={targetId ?? ''}
-                    onChange={(event) =>
-                      setTargetId(event.target.value === '' ? null : Number(event.target.value))
-                    }
-                  >
-                    <option value="">Choisir…</option>
-                    {targets.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.coord.galaxy}:{item.coord.system}:{item.coord.position} ·{' '}
-                        {view.world.empires[item.ownerId]?.name ?? 'inconnu'}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              ) : null}
+
+              {mission === 'recycle' ? (
+                debrisFields.length === 0 ? (
+                  <EmptyState title="Aucun champ de débris" art={screenIllustration('emptyFleet')}>
+                    Un combat laisse des débris à sa coordonnée ; un recycleur pourra les récupérer.
+                  </EmptyState>
+                ) : (
+                  <div className="form-row">
+                    <label htmlFor="fleet-debris">Champ de débris</label>
+                    <select
+                      id="fleet-debris"
+                      value={selectedDebris === undefined ? '' : debrisKey(selectedDebris)}
+                      onChange={(event) => setDebrisTarget(event.target.value)}
+                    >
+                      {debrisFields.map((field) => (
+                        <option key={debrisKey(field)} value={debrisKey(field)}>
+                          {field.galaxy}:{field.system}:{field.position} ·{' '}
+                          {formatResource(field.metal * 1000)} M /{' '}
+                          {formatResource(field.crystal * 1000)} C
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              ) : null}
 
               <div className="form-row">
                 <label htmlFor="fleet-speed">Vitesse : {speed} %</label>
@@ -274,7 +418,10 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 <>
                   {(['metal', 'crystal', 'deuterium'] as const).map((key) => (
                     <div className="form-row" key={key}>
-                      <label htmlFor={`cargo-${key}`}>Cargaison {key} (unités)</label>
+                      <label htmlFor={`cargo-${key}`}>
+                        Cargaison {key === 'metal' ? 'métal' : key === 'crystal' ? 'cristal' : 'deutérium'}{' '}
+                        (unités)
+                      </label>
                       <input
                         id={`cargo-${key}`}
                         type="number"
@@ -304,9 +451,13 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                   <dd>
                     {formatDuration(preview.travelMs)} / {formatDuration(preview.returnMs)}
                   </dd>
-                  <dt>Carburant</dt>
+                  <dt>
+                    <GlossaryTerm id="fuel">Carburant</GlossaryTerm>
+                  </dt>
                   <dd>{formatResource(preview.fuelMilli)} D</dd>
-                  <dt>Soute</dt>
+                  <dt>
+                    <GlossaryTerm id="cargo">Soute</GlossaryTerm>
+                  </dt>
                   <dd>{formatResource(preview.cargoCapacityMilli)}</dd>
                 </dl>
               )}
@@ -317,10 +468,13 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
           </Panel>
 
           <Panel title="Sélection">
-            <Stat label="Vaisseaux sélectionnés" value={Object.values(selectedShips).reduce((a, b) => a + b, 0)} />
+            <Stat
+              label="Vaisseaux sélectionnés"
+              value={Object.values(selectedShips).reduce((a, b) => a + b, 0)}
+            />
             <p className="muted small">
-              Aucun rappel, stationnement, recyclage, expédition ni espionnage : ces missions ne sont
-              pas implémentées.
+              Une flotte en vol ou stationnée occupe un <GlossaryTerm id="slot">emplacement</GlossaryTerm>{' '}
+              jusqu’à son retour. Un rappel rembourse le carburant non parcouru.
             </p>
           </Panel>
         </div>

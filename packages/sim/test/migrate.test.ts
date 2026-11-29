@@ -26,12 +26,12 @@ function v2World(): World {
   return clone;
 }
 
-describe('migration v2 → v3', () => {
+describe('migration v2/v3 → v4', () => {
   it('ajoute les champs IA sans perdre planètes, files ni flottes', () => {
     const v2 = v2World();
     const planetIds = v2.planets.map((planet) => planet.id);
     const migrated = migrateWorld(v2);
-    expect(migrated.world.saveVersion).toBe(3);
+    expect(migrated.world.saveVersion).toBe(4);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.ai).toEqual({ perception: 'estimated', director: true });
     expect(migrated.world.director).toEqual({ lastRunAt: 0, lastIncidentAt: null, incidents: 0 });
@@ -46,6 +46,7 @@ describe('migration v2 → v3', () => {
       }
     }
     expect(migrated.warnings[0]).toContain('v2 migrée en v3');
+    expect(migrated.warnings.some((warning) => warning.includes('v4'))).toBe(true);
   });
 
   it('est stable après migration et re-sérialisation', () => {
@@ -55,16 +56,29 @@ describe('migration v2 → v3', () => {
     expect(second).toBe(first);
   });
 
+  it('complète les champs de flotte absents d’une v3', () => {
+    const v3 = JSON.parse(JSON.stringify(v2World())) as World;
+    v3.saveVersion = 3;
+    v3.fleets.push({ id: 999 } as unknown as World['fleets'][number]);
+    const migrated = migrateWorld(v3);
+    expect(migrated.world.fleets[0]?.fuelRefunded).toBe(false);
+    expect(migrated.world.fleets[0]?.stationedAt).toBeNull();
+  });
+
   it('refuse les versions inconnues', () => {
     expect(() => migrateWorld({ saveVersion: 1, empires: [], planets: [] })).toThrow(/incompatible/);
     expect(() => migrateWorld({ saveVersion: 99, empires: [], planets: [] })).toThrow(/incompatible/);
   });
 
-  it('migre aussi une sauvegarde v3 sans champs optionnels', () => {
+  it('migre une sauvegarde v3 et ajoute les champs de débris et rapports', () => {
     const v3 = JSON.parse(JSON.stringify(v2World())) as World;
     v3.saveVersion = 3;
     const migrated = migrateWorld(v3);
+    expect(migrated.world.saveVersion).toBe(4);
     expect(migrated.world.ai.director).toBe(true);
     expect(migrated.world.empires[0]?.memory).toEqual([]);
+    expect(migrated.world.debrisFields).toEqual([]);
+    expect(migrated.world.missionReports).toEqual([]);
+    expect(migrated.world.nextReportId).toBe(1);
   });
 });
