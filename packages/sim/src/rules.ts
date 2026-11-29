@@ -89,8 +89,14 @@ export function usedFields(planet: Planet): number {
   return used;
 }
 
+/** Capacité totale de champs : base + terraformeur + base lunaire (3/niveau). */
+export function totalFields(planet: Planet): number {
+  const lunar = planet.isMoon ? 3 * planet.buildings.lunarBase : 0;
+  return planet.fields + 5 * planet.buildings.terraformer + lunar;
+}
+
 export function availableFields(planet: Planet): number {
-  return planet.fields + 5 * planet.buildings.terraformer - usedFields(planet);
+  return totalFields(planet) - usedFields(planet);
 }
 
 export function queuedBuildingLevels(planet: Planet, id: BuildingId): number {
@@ -126,7 +132,7 @@ export function checkBuilding(
   }
   const target = planet.buildings[id] + 1;
   const extraField = id === 'terraformer' ? 4 : 0;
-  if (usedFields(planet) + planet.buildingQueue.length + 1 > planet.fields + 5 * planet.buildings.terraformer + extraField) {
+  if (usedFields(planet) + planet.buildingQueue.length + 1 > totalFields(planet) + extraField) {
     return { ok: false, reason: 'champs insuffisants' };
   }
   const cost = buildingCost(cat, id, target);

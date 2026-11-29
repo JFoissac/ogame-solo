@@ -107,7 +107,12 @@ export function validateEnvelope(value: unknown): ValidationResult {
     return { ok: false, message: 'Monde absent de la sauvegarde.' };
   }
   const world = envelope.world;
-  if (world.saveVersion !== 2 && world.saveVersion !== 3 && world.saveVersion !== 4) {
+  if (
+    world.saveVersion !== 2 &&
+    world.saveVersion !== 3 &&
+    world.saveVersion !== 4 &&
+    world.saveVersion !== 5
+  ) {
     return { ok: false, message: `Version de monde incompatible (${String(world.saveVersion)}).` };
   }
   let migratedWorld = world;

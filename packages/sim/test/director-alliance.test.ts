@@ -19,6 +19,7 @@ function addColony(world: ReturnType<typeof testWorld>, ownerId: number, id = 90
     name: 'Colonie test',
     coord: { galaxy: 1, system: (origin.coord.system % 240) + 2, position: 4 },
     isMoon: false,
+    moonDiameter: null,
     fields: 120,
     maxTemp: 40,
     minTemp: 0,
@@ -32,6 +33,7 @@ function addColony(world: ReturnType<typeof testWorld>, ownerId: number, id = 90
     buildingQueue: [],
     shipyardQueue: [],
     colonizedAt: 1,
+    jumpGateReadyAt: 0,
   };
   world.planets.push(planet);
   return planet;

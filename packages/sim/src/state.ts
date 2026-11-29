@@ -165,6 +165,7 @@ function createHomeworld(
     name: `${empire.name} — Capitale`,
     coord,
     isMoon: false,
+    moonDiameter: null,
     fields: 163,
     maxTemp,
     minTemp: maxTemp - 40,
@@ -182,6 +183,7 @@ function createHomeworld(
     buildingQueue: [],
     shipyardQueue: [],
     colonizedAt: 0,
+    jumpGateReadyAt: 0,
   };
 }
 
@@ -210,7 +212,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 4,
+    saveVersion: 5,
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,
@@ -236,10 +238,14 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
       storageFullEvents: 0,
       energyCrises: 0,
       aiDecisionErrors: 0,
+      moonsCreated: 0,
+      moonsDestroyed: 0,
     },
     journal: [],
     combats: [],
+    combatJournals: [],
     debrisFields: [],
+    phalanxReports: [],
     missionReports: [],
     milestones: [],
     aiLastError: null,
@@ -345,7 +351,9 @@ export function findFleet(world: World, id: number): World['fleets'][number] | u
 }
 
 export function empirePlanets(world: World, empireId: number): Planet[] {
-  return world.planets.filter((planet) => planet.ownerId === empireId);
+  // Les lunes ne comptent ni comme colonies, ni dans les boucles IA : elles
+  // restent visibles via `world.planets` pour l'UI et les flottes.
+  return world.planets.filter((planet) => planet.ownerId === empireId && !planet.isMoon);
 }
 
 export function nextId(world: World): number {

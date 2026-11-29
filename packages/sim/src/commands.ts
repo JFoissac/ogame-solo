@@ -1,6 +1,7 @@
 import type { Catalog, UnitId, BuildingId, ResearchId, ShipId } from '@ogame/data';
 import { enqueueBuilding, cancelBuilding, enqueueResearch, cancelResearch, enqueueUnit, cancelUnit } from './rules.ts';
 import { launchFleet, recallFleet } from './flight.ts';
+import { jumpFleet, scanPhalanx } from './moon.ts';
 import type { Coord, GameMs, ResourcesMilli, World } from './types.ts';
 
 export type CommandErrorCode =
@@ -13,6 +14,7 @@ export type CommandErrorCode =
   | 'CARGO'
   | 'TARGET'
   | 'FLEET'
+  | 'MOON'
   | 'UNKNOWN';
 
 export type PlayerCommand =
@@ -32,7 +34,14 @@ export type PlayerCommand =
       cargo: ResourcesMilli;
       speedPercent: number;
     }
-  | { type: 'recallFleet'; fleetId: number };
+  | { type: 'recallFleet'; fleetId: number }
+  | { type: 'phalanxScan'; moonId: number; system: number }
+  | {
+      type: 'jumpGate';
+      fromMoonId: number;
+      toMoonId: number;
+      ships: Partial<Record<ShipId, number>>;
+    };
 
 export type CommandResult =
   | { ok: true; at: GameMs }
@@ -40,6 +49,7 @@ export type CommandResult =
 
 export function mapCommandError(message: string): CommandErrorCode {
   if (/slot/i.test(message)) return 'FLEET_SLOTS';
+  if (/phalange|porte spatiale|lune/i.test(message)) return 'MOON';
   if (/flotte|rappel|retour/i.test(message)) return 'FLEET';
   if (/carburant/i.test(message)) return 'FUEL';
   if (/cargaison|soute/i.test(message)) return 'CARGO';
@@ -116,6 +126,12 @@ export function applyCommand(
         break;
       case 'recallFleet':
         recallFleet(world, cat, playerEmpireId, command.fleetId);
+        break;
+      case 'phalanxScan':
+        scanPhalanx(world, cat, playerEmpireId, command.moonId, command.system);
+        break;
+      case 'jumpGate':
+        jumpFleet(world, command.fromMoonId, command.toMoonId, command.ships, playerEmpireId);
         break;
       case 'launchFleet':
         launchFleet(

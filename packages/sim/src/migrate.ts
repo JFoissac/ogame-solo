@@ -13,13 +13,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Migration pure et déterministe des sauvegardes de monde.
  * v2 → v3 ajoute l'état IA (intel, mémoire, plan, timestamps, directeur).
  * v3 → v4 ajoute les champs de débris et les rapports de mission.
+ * v4 → v5 ajoute les journaux de combat, les scans phalange et les champs de lune.
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
 export function migrateWorld(raw: unknown): MigrationResult {
   if (!isRecord(raw)) throw new Error('migrateWorld: monde absent ou illisible');
   const version = raw['saveVersion'];
-  if (version !== 2 && version !== 3 && version !== 4) {
+  if (version !== 2 && version !== 3 && version !== 4 && version !== 5) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
   const world = JSON.parse(JSON.stringify(raw)) as World;
@@ -113,6 +114,29 @@ export function migrateWorld(raw: unknown): MigrationResult {
     if (!Number.isInteger(world.nextReportId) || world.nextReportId < 1) {
       world.nextReportId = world.missionReports.length + 1;
     }
+  }
+  // v5 : journal de combat détaillé, scans phalange, champs de lune. Les
+  // sauvegardes v4 n'ont ni lune ni journal ; on initialise des listes vides
+  // sans inventer de partie jouée.
+  if (!Array.isArray(world.combatJournals)) {
+    world.combatJournals = [];
+    if (version >= 5) warnings.push('Champ combatJournals absent : liste vide appliquée.');
+  }
+  if (!Array.isArray(world.phalanxReports)) {
+    world.phalanxReports = [];
+    if (version >= 5) warnings.push('Champ phalanxReports absent : liste vide appliquée.');
+  }
+  for (const planet of world.planets) {
+    if (planet.jumpGateReadyAt === undefined) planet.jumpGateReadyAt = 0;
+    if (planet.moonDiameter === undefined) planet.moonDiameter = null;
+  }
+  if (world.stats !== undefined) {
+    if (world.stats.moonsCreated === undefined) world.stats.moonsCreated = 0;
+    if (world.stats.moonsDestroyed === undefined) world.stats.moonsDestroyed = 0;
+  }
+  if (version < 5) {
+    world.saveVersion = 5;
+    warnings.push('Sauvegarde migrée en v5 : journaux de combat et scans phalange initialisés vides.');
   }
   return { world, warnings };
 }

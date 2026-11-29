@@ -65,6 +65,9 @@ export function hashWorld(world: World): string {
           : a.position - b.position,
     ),
     missionReports: world.missionReports,
+    phalanxReports: world.phalanxReports,
+    // `combatJournals` est un récit détaillé, exclu du hash comme `journal` :
+    // il ne influence pas le futur et peut être borné sans changer la partie.
   };
   return hashString(canonical(state));
 }

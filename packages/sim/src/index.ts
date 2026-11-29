@@ -11,6 +11,7 @@ export * from './flight.ts';
 export * from './formulas.ts';
 export * from './economy.ts';
 export * from './combat.ts';
+export * from './moon.ts';
 export { hashString, hashWorld } from './hash.ts';
 export { canonical } from './canonical.ts';
 export * from './events.ts';

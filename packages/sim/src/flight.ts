@@ -1,5 +1,5 @@
 import type { Catalog, ShipId } from '@ogame/data';
-import { resolveCombat } from './combat.ts';
+import { createCombatJournal, resolveCombat } from './combat.ts';
 import {
   accruePlanet,
   computePlanetEconomy,
@@ -15,6 +15,7 @@ import { distance, flightTimeMs, fuelCostMilli } from './math.ts';
 import { log, milestone } from './journal.ts';
 import { deriveRng, mix32, nextInt, nextRange } from './rng.ts';
 import { canColonize, activeFleetCount, fleetSlots } from './rules.ts';
+import { maybeCreateMoon, maybeDestroyMoon, parentPlanetOf } from './moon.ts';
 import {
   findFleet,
   nextId,
@@ -27,6 +28,7 @@ import {
 import { addMemory, observePlanet } from './ai/perception.ts';
 import { fleetPowerMilli } from './ai/power.ts';
 import type {
+  CombatJournal,
   CombatRecord,
   DebrisField,
   Fleet,
@@ -102,6 +104,7 @@ export function previewFlight(
 export function findPlanetAt(world: World, coord: FleetTarget['coord']): Planet | undefined {
   return world.planets.find(
     (planet) =>
+      !planet.isMoon &&
       planet.coord.galaxy === coord.galaxy &&
       planet.coord.system === coord.system &&
       planet.coord.position === coord.position,
@@ -806,6 +809,7 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       name: `${empire.name} — Colonie ${world.planets.filter((p) => p.ownerId === empire.id).length}`,
       coord: { ...fleet.targetCoord },
       isMoon: false,
+      moonDiameter: null,
       fields: nextRange(rng, fields.min, fields.max),
       maxTemp,
       minTemp: maxTemp - 40,
@@ -819,6 +823,7 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       buildingQueue: [],
       shipyardQueue: [],
       colonizedAt: world.nowMs,
+      jumpGateReadyAt: 0,
     };
     world.planets.push(planet);
     empire.stats.coloniesFounded += 1;
@@ -951,11 +956,18 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   const combatRng = { s: combatSeed };
   const combatId = world.nextCombatId;
   world.nextCombatId += 1;
+  // Le journal détaillé n'est conservé que pour un combat du joueur : les
+  // combats IA n'ont pas de visionneuse et ne doivent pas alourdir le monde.
+  const keepJournal =
+    world.humanEmpireId !== null &&
+    (empire.id === world.humanEmpireId || targetOwner.id === world.humanEmpireId);
+  const journal: CombatJournal | undefined = keepJournal ? createCombatJournal() : undefined;
   const result = resolveCombat(
     cat,
     { ships: fleet.ships, research: empire.research },
     { ships: targetPlanet.ships, defenses: targetPlanet.defenses, research: targetOwner.research },
     combatRng,
+    journal === undefined ? undefined : { journal },
   );
 
   const attackerBefore = { ...fleet.ships };
@@ -1138,9 +1150,24 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   };
   world.combats.push(record);
   if (world.combats.length > 2_000) world.combats.splice(0, 500);
+  if (journal !== undefined) {
+    world.combatJournals.push({ combatId, at: world.nowMs, journal });
+    if (world.combatJournals.length > 20) world.combatJournals.splice(0, world.combatJournals.length - 20);
+  }
   fleet.combatId = combatId;
 
   addDebris(world, targetPlanet.coord, result.debris.metal, result.debris.crystal);
+  maybeCreateMoon(world, targetPlanet, result.debris.metal, result.debris.crystal, combatId);
+  if (targetPlanet.isMoon && result.winner === 'attacker') {
+    const deathstars = fleet.ships.deathstar;
+    if (deathstars > 0) {
+      const destruction = maybeDestroyMoon(world, targetPlanet, deathstars, combatId);
+      if (destruction.destroyed) {
+        const parent = parentPlanetOf(world, targetPlanet);
+        record.planetId = destruction.parentPlanetId ?? parent?.id ?? record.planetId;
+      }
+    }
+  }
   const lootTotal = loot.metal + loot.crystal + loot.deuterium;
   recordMission(world, {
     empireId: empire.id,
@@ -1165,7 +1192,7 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       `vaisseaux perdus ${attackerDestroyed}/${defenderShipsDestroyed}, ` +
       `défenses détruites ${defenderDefensesDestroyed}, ` +
       `butin ${Math.floor((loot.metal + loot.crystal + loot.deuterium) / 1000)}.`,
-    { empireId: empire.id, otherId: targetOwner.id, planetId: targetPlanet.id },
+    { empireId: empire.id, otherId: targetOwner.id, planetId: record.planetId },
   );
 
   startReturn(world, cat, fleet);

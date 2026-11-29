@@ -11,6 +11,8 @@ const COMMAND_TYPES = new Set([
   'cancelUnit',
   'launchFleet',
   'recallFleet',
+  'phalanxScan',
+  'jumpGate',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,6 +113,24 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
     case 'recallFleet':
       if (!integer(value['fleetId'])) return null;
       return { type: 'recallFleet', fleetId: value['fleetId'] };
+    case 'phalanxScan':
+      if (!integer(value['moonId']) || !integer(value['system'])) return null;
+      return { type: 'phalanxScan', moonId: value['moonId'], system: value['system'] };
+    case 'jumpGate': {
+      if (
+        !integer(value['fromMoonId']) ||
+        !integer(value['toMoonId']) ||
+        !isRecord(value['ships'])
+      ) {
+        return null;
+      }
+      return {
+        type: 'jumpGate',
+        fromMoonId: value['fromMoonId'],
+        toMoonId: value['toMoonId'],
+        ships: value['ships'] as unknown as Partial<Record<ShipId, number>>,
+      };
+    }
     default:
       return null;
   }
