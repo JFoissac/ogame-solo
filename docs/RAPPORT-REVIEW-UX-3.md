@@ -14,7 +14,7 @@ Hors périmètre : Sprint 5, 3D, LLM, multi-utilisateur.
   temporairement en `GAME_TIME_SCALE=3600`, puis remise à `1`. Les minuteurs et le niveau différé
   ont d'abord été prouvés à l'échelle réelle ×1 (voir §3.1).
 - État final : monde d'attente neuf (`started=false`), sauvegarde préalable dans
-  `/opt/apps/ogame-solo/data/world.sqlite.bak-20261129-214937-155`.
+  `/opt/apps/ogame-solo/data/world.sqlite.bak-20261129-215804-323` (séquence finale 28).
 
 ## 2. Résultat de la revue, point par point
 
@@ -72,6 +72,11 @@ consoleErrors [] · pageErrors [] · failed []
 Tests ajoutés : `apps/web/test/unlocks.test.ts` (11 tests), dont « galaxie après départ »,
 « réglages après action », « pas d'ordres IA », « pas de combat subi », « diplomatie après mission
 étrangère ».
+
+Preuve déployée après correction : partie avancée construite sur la production (échelle ×3600 pour
+la durée), avec le seul chasseur en vol. Les 10 entrées de navigation sont présentes —
+`Galaxie` reste débloquée malgré le départ du vaisseau — et l'aide affiche les six seuils
+`débloqué`. Captures `advanced-1440.png`, `advanced-390.png`, `advanced-help-1440.png`.
 
 ### 3.4 Tutoriel : détection du blocage deutérium
 
@@ -159,7 +164,7 @@ Contrôles de production après remise à zéro :
 
 ```
 /             200 text/html
-/api/world    200 application/json, started=false, seq=16
+/api/world    200 application/json, started=false, seq=28
 /favicon.ico  200 image/x-icon
 conteneur     healthy
 WS            101
@@ -171,7 +176,7 @@ Captures dans `docs/preuves-review-ux-3/` : `FINAL-accueil-1440.png`,
 `FINAL-accueil-390.png`, `final-tableau-de-bord-1440.png`, `final-tableau-de-bord-390.png`,
 `final-chantier-verrouille-1440.png`, `final-chantier-verrouille-390.png`,
 `final-aide-1440.png`, `b7-settings-1440.png`, `b7-dialog-1440.png`,
-`scaled-advanced-1440.png`, `scaled-advanced-390.png`.
+`advanced-1440.png`, `advanced-390.png`, `advanced-help-1440.png`.
 
 ## 7. Commits de la passe
 
@@ -187,6 +192,6 @@ Captures dans `docs/preuves-review-ux-3/` : `FINAL-accueil-1440.png`,
 - Le tutoriel de 10 étapes exige plusieurs heures/jours à ×1 et un synthétiseur de deutérium ; le
   texte le dit maintenant, mais un pack de démarrage reste une décision de game design (Q40).
 - Les seuils de déblocage restent les hypothèses Q39, non confirmées par Donwar.
-- Les captures d'étapes avancées (`scaled-*`) ont été prises à `GAME_TIME_SCALE=3600` pour la durée
-  du parcours ; l'état final a été remis à `1` et à zéro.
+- Les captures de la partie avancée (`advanced-*`) ont été prises à `GAME_TIME_SCALE=3600` pour la
+  durée du parcours ; l'état final a été remis à `1` et à zéro avec sauvegarde.
 - Aucune mécanique Sprint 5 (combat avancé, lunes), 3D, LLM ou multi-utilisateur n'a été ajoutée.
