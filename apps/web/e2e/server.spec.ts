@@ -107,3 +107,54 @@ test('serveur : les compteurs avancent chaque seconde sans rechargement', async 
   expect(after.progress).toBeGreaterThan(-1);
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
 });
+
+test('serveur : remplace la partie depuis les Réglages avec export puis sauvegarde serveur', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.getByLabel('Mot de passe')).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel('Mot de passe').fill('test-password');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  const fonder = page.getByRole('button', { name: 'Fonder mon empire' });
+  if ((await fonder.count()) > 0) {
+    await fonder.click();
+  }
+  await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible({
+    timeout: 20_000,
+  });
+
+  const nav = page.locator('nav');
+  if ((await nav.getByRole('button', { name: /Réglages/ }).count()) === 0) {
+    await nav.getByRole('button', { name: /Bâtiments/ }).click();
+    const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
+    await card.getByRole('button', { name: /Améliorer Mine de métal/ }).click();
+    await expect(page.locator('.context .queue-line').filter({ hasText: 'Mine de métal' }).first()).toBeVisible();
+    await expect(nav.getByRole('button', { name: /Réglages/ })).toBeVisible({ timeout: 15_000 });
+  }
+  await nav.getByRole('button', { name: /Réglages/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Réglages' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Remplacer la partie' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Remplacer la partie ?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(/world\.sqlite\.bak-/)).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Exporter d’abord' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^heritage-stellaire-.*\.json$/);
+
+  await dialog.getByRole('button', { name: 'Remplacer la partie' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Dirigez votre empire parmi les étoiles' }),
+  ).toBeVisible({ timeout: 20_000 });
+  const world = await page.evaluate(async () => {
+    const response = await fetch('/api/world');
+    return (await response.json()) as { started: boolean; seq: number };
+  });
+  expect(world.started).toBe(false);
+  expect(errors).toEqual([]);
+});

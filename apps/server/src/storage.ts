@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { catalog } from '@ogame/data';
@@ -42,11 +42,13 @@ interface CommandRow {
  * précéder le commit (D51).
  */
 export class WorldStore {
+  readonly path: string;
   private readonly db: DatabaseSync;
   private closed = false;
 
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true });
+    this.path = path;
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode = WAL');
     this.db.exec('PRAGMA busy_timeout = 5000');
@@ -174,6 +176,23 @@ export class WorldStore {
     }
   }
 
+  /**
+   * Copie cohérente de la base ouverte (WAL inclus) avant une opération
+   * destructive. `VACUUM INTO` produit un fichier unique restaurable, contrairement
+   * à une copie brute de `world.sqlite` qui ignorerait le WAL en cours.
+   */
+  backup(timestamp: string): string {
+    const base = `${this.path}.bak-${timestamp}`;
+    let target = base;
+    let suffix = 1;
+    while (existsSync(target)) {
+      suffix += 1;
+      target = `${base}-${suffix}`;
+    }
+    this.db.prepare('VACUUM INTO ?').run(target);
+    return target;
+  }
+
   countCommands(): number {
     const row = this.db.prepare('SELECT COUNT(*) AS count FROM command').get() as
       | { count: number }
@@ -202,7 +221,7 @@ export class WorldStore {
    * journal de commandes disparaissent dans la même transaction, donc aucune
    * commande de l'ancienne partie ne peut être rejouée par idempotence (D57).
    */
-  startNewGame(input: { world: World; seq: number; wallNow: number }): void {
+  startNewGame(input: { world: World; seq: number; wallNow: number; started: boolean }): void {
     const stateJson = JSON.stringify(input.world);
     const hash = hashWorld(input.world);
     this.db.exec('BEGIN IMMEDIATE');
@@ -230,7 +249,7 @@ export class WorldStore {
           input.wallNow,
           input.world.nowMs,
         );
-      this.setMeta('started', '1');
+      this.setMeta('started', input.started ? '1' : '0');
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');

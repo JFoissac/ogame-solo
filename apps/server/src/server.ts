@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { basename, extname, join, normalize } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isValidEmpireId, isValidSeed } from '@ogame/sim';
 import { Auth, parseCookies, SESSION_COOKIE } from './auth.ts';
@@ -186,6 +186,72 @@ export function createGameServer(config: ServerConfig): GameServer {
       if (url.pathname === '/api/world') {
         sendJson(res, 200, service.snapshot());
         return;
+      }
+      if (url.pathname === '/api/export') {
+        const snapshot = service.snapshot();
+        const world = snapshot.world;
+        const humanEmpireId = world.humanEmpireId ?? 0;
+        const selectedPlanetId =
+          world.planets.find((planet) => planet.ownerId === humanEmpireId)?.id ?? 0;
+        // Même enveloppe que le client local, pour que le fichier exporté soit
+        // inspectable et validable sans code spécifique au serveur.
+        sendJson(res, 200, {
+          schemaVersion: 1,
+          savedAtWallMs: Date.now(),
+          gameEpochWallMs: Date.now() - world.nowMs,
+          world,
+          humanEmpireId,
+          lastSeenAtGameMs: 0,
+          selectedPlanetId,
+          timeScale: 1,
+          commandLog: [],
+        });
+        return;
+      }
+      if (url.pathname === '/api/replace') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
+          return;
+        }
+        if (!allowCommand(clientIp(req))) {
+          sendJson(res, 429, { ok: false, code: 'RATE_LIMIT', message: 'Trop de requêtes.' });
+          return;
+        }
+        try {
+          const body = await readJson(req);
+          const confirm =
+            typeof body === 'object' && body !== null && 'confirm' in body
+              ? (body as { confirm?: unknown }).confirm
+              : undefined;
+          if (confirm !== 'replace') {
+            sendJson(res, 400, {
+              ok: false,
+              code: 'CONFIRM_REQUIRED',
+              message: 'Remplacement non confirmé.',
+            });
+            return;
+          }
+          const result = service.resetToWaiting(Date.now());
+          sendJson(res, 200, {
+            ok: true,
+            backup: basename(result.backup),
+            ...result.snapshot,
+          });
+          broadcast(true);
+          return;
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'UNKNOWN';
+          const status = code === 'BODY_TOO_LARGE' ? 413 : code === 'JSON_INVALID' ? 400 : 500;
+          sendJson(res, status, {
+            ok: false,
+            code,
+            message:
+              code === 'JSON_INVALID'
+                ? 'JSON invalide.'
+                : 'Remplacement refusé ; la partie actuelle est conservée.',
+          });
+          return;
+        }
       }
       if (url.pathname === '/api/newgame') {
         if (req.method !== 'POST') {

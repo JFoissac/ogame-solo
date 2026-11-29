@@ -49,6 +49,8 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
   const { view, session } = useGame();
   const { notify } = useToast();
   const [resetOpen, setResetOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [replaceBusy, setReplaceBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importJson, setImportJson] = useState('');
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
@@ -107,6 +109,29 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
     await session.reset();
     setResetOpen(false);
     window.location.reload();
+  };
+
+  const replace = async (): Promise<void> => {
+    if (session.replaceGame === undefined) {
+      notify('Remplacement serveur indisponible.', 'error');
+      return;
+    }
+    setReplaceBusy(true);
+    try {
+      const { backup } = await session.replaceGame();
+      notify(
+        backup === ''
+          ? 'Partie remplacée. Le serveur a sauvegardé la base avant remise à zéro.'
+          : `Partie remplacée. Sauvegarde : ${backup}`,
+        'success',
+      );
+      setReplaceOpen(false);
+      window.location.reload();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'error');
+    } finally {
+      setReplaceBusy(false);
+    }
   };
 
   return (
@@ -230,13 +255,24 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
         </div>
       </Panel>
 
-      <Panel title="Zone dangereuse" subtitle="Action irréversible, uniquement sur cette machine.">
+      <Panel
+        title="Zone dangereuse"
+        subtitle={
+          session.mode === 'local'
+            ? 'Action irréversible, uniquement sur cette machine.'
+            : 'Le serveur sauvegarde la base avant de remettre le monde à zéro.'
+        }
+      >
         <div className="chips">
           {session.mode === 'local' ? (
             <button type="button" className="btn btn--danger" onClick={() => setResetOpen(true)}>
               Réinitialiser la partie
             </button>
-          ) : null}
+          ) : (
+            <button type="button" className="btn btn--danger" onClick={() => setReplaceOpen(true)}>
+              Remplacer la partie
+            </button>
+          )}
         </div>
       </Panel>
 
@@ -251,6 +287,33 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
           </button>
           <button type="button" className="btn btn--danger" onClick={() => void reset()}>
             Réinitialiser
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={replaceOpen} title="Remplacer la partie ?" onClose={() => setReplaceOpen(false)}>
+        <p>
+          Le serveur sauvegarde d’abord le monde dans{' '}
+          <code>world.sqlite.bak-&lt;horodatage&gt;</code>, puis remet la partie à zéro et vous
+          ramène à l’accueil. Cette action est irréversible depuis le jeu.
+        </p>
+        <p className="muted small">
+          Exportez d’abord le JSON si vous voulez pouvoir rejouer cette partie plus tard.
+        </p>
+        <div className="chips">
+          <button type="button" className="btn" onClick={() => void exportSave()}>
+            Exporter d’abord
+          </button>
+          <button type="button" className="btn" onClick={() => setReplaceOpen(false)}>
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="btn btn--danger"
+            onClick={() => void replace()}
+            disabled={replaceBusy}
+          >
+            {replaceBusy ? 'Remplacement…' : 'Remplacer la partie'}
           </button>
         </div>
       </Modal>

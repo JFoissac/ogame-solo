@@ -314,6 +314,32 @@ export class RemoteGameSession implements ClientSession {
     if (this.socket === null) this.connect();
   }
 
+  async replaceGame(): Promise<{ backup: string }> {
+    const response = await fetch('/api/replace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ confirm: 'replace' }),
+    });
+    if (response.status === 401) {
+      this.connection = 'auth';
+      this.authRequired = true;
+      this.notify();
+      throw new Error('Session expirée : reconnectez-vous.');
+    }
+    const body = (await response.json().catch(() => ({}))) as ServerState & {
+      ok?: boolean;
+      message?: string;
+      backup?: string;
+    };
+    if (!response.ok || body.ok !== true) {
+      throw new Error(body.message ?? `Remplacement refusé (${response.status}).`);
+    }
+    this.selectedPlanetId = 0;
+    this.applyState(body);
+    return { backup: body.backup ?? '' };
+  }
+
   hasSave(): Promise<boolean> {
     return Promise.resolve(this.world !== null);
   }
@@ -338,8 +364,12 @@ export class RemoteGameSession implements ClientSession {
     return [];
   }
 
-  exportSave(): Promise<string> {
-    return Promise.reject(new Error('Export local indisponible en mode serveur.'));
+  async exportSave(): Promise<string> {
+    const response = await fetch('/api/export', { credentials: 'same-origin' });
+    if (!response.ok) {
+      throw new Error(`Export impossible (${response.status}).`);
+    }
+    return response.text();
   }
 
   importSave(): Promise<void> {

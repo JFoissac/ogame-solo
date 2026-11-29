@@ -129,6 +129,45 @@ describe('RemoteGameSession', () => {
     expect(session.getView().selectedPlanetId).toBeGreaterThan(0);
   });
 
+  it('exporte le monde serveur et le remplace avec sauvegarde (B7)', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const fetchMock = vi.fn((input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/export')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ schemaVersion: 1, world: state(0, false).world }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.includes('/api/replace')) {
+        expect(init?.method).toBe('POST');
+        expect(JSON.parse(init?.body as string)).toEqual({ confirm: 'replace' });
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ ok: true, backup: 'world.sqlite.bak-20261129-220000-000', ...state(4, false) }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify(state(0, false)), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const session = new RemoteGameSession();
+    await session.load();
+    const exported = JSON.parse(await session.exportSave()) as { schemaVersion: number };
+    expect(exported.schemaVersion).toBe(1);
+    const result = await session.replaceGame?.();
+    expect(result?.backup).toContain('world.sqlite.bak-');
+    expect(session.needsNewGame()).toBe(true);
+  });
+
   it('remonte le refus du serveur pour une nouvelle partie', async () => {
     vi.stubGlobal('WebSocket', FakeSocket);
     vi.stubGlobal(

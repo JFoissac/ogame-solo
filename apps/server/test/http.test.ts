@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGameServer, type GameServer } from '../src/server.ts';
 
@@ -201,6 +201,77 @@ describe('protocole HTTP', () => {
     ).json()) as { started: boolean; seq: number; world: { seed: number } };
     expect(unchanged.world.seed).toBe(7);
     expect(unchanged.seq).toBe(body.seq);
+  });
+
+  it('exporte le monde puis le remplace avec une sauvegarde datée (B7)', async () => {
+    const { base, cookie, server } = await start();
+    const created = await fetch(`${base}/api/newgame`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ seed: 7, empireId: 1 }),
+    });
+    const createdBody = (await created.json()) as { seq: number; started: boolean };
+    expect(createdBody.started).toBe(true);
+
+    const exported = await fetch(`${base}/api/export`, { headers: { Cookie: cookie } });
+    expect(exported.status).toBe(200);
+    const envelope = (await exported.json()) as {
+      schemaVersion: number;
+      world: { seed: number; humanEmpireId: number };
+      humanEmpireId: number;
+      selectedPlanetId: number;
+    };
+    expect(envelope.schemaVersion).toBe(1);
+    expect(envelope.world.seed).toBe(7);
+    expect(envelope.humanEmpireId).toBe(1);
+    expect(envelope.world.humanEmpireId).toBe(1);
+    expect(envelope.selectedPlanetId).toBeGreaterThan(0);
+
+    const unconfirmed = await fetch(`${base}/api/replace`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ confirm: 'nope' }),
+    });
+    expect(unconfirmed.status).toBe(400);
+    expect((await unconfirmed.json()) as { code: string }).toMatchObject({
+      code: 'CONFIRM_REQUIRED',
+    });
+    expect(server.service.isStarted()).toBe(true);
+
+    const replaced = await fetch(`${base}/api/replace`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ confirm: 'replace' }),
+    });
+    expect(replaced.status).toBe(200);
+    const replacedBody = (await replaced.json()) as {
+      ok: boolean;
+      started: boolean;
+      seq: number;
+      backup: string;
+    };
+    expect(replacedBody.ok).toBe(true);
+    expect(replacedBody.started).toBe(false);
+    expect(replacedBody.seq).toBe(createdBody.seq + 1);
+    expect(replacedBody.backup).toMatch(/^world\.sqlite\.bak-/);
+    const backupPath = join(dirname(server.service.store.path), replacedBody.backup);
+    expect(existsSync(backupPath)).toBe(true);
+
+    const after = (await (
+      await fetch(`${base}/api/world`, { headers: { Cookie: cookie } })
+    ).json()) as { started: boolean; seq: number; world: { seed: number; humanEmpireId: number } };
+    expect(after.started).toBe(false);
+    expect(after.seq).toBe(replacedBody.seq);
+    expect(after.world.seed).toBe(42);
+    expect(after.world.humanEmpireId).toBe(0);
+    expect(server.service.store.countCommands()).toBe(0);
+
+    const restart = await fetch(`${base}/api/newgame`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ seed: 8, empireId: 2 }),
+    });
+    expect(restart.status).toBe(200);
   });
 
   it('répond 404 à une ressource statique manquante au lieu du fallback HTML', async () => {

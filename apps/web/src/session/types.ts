@@ -59,6 +59,8 @@ export interface ClientSession extends GameSession {
   needsNewGame?(): boolean;
   clearNotice(): void;
   newGame(options: { seed: number; empireId: number }): Promise<void>;
+  /** B7 : remplacement serveur avec sauvegarde préalable (retour à l'accueil). */
+  replaceGame?(): Promise<{ backup: string }>;
   hasSave(): Promise<boolean>;
   startAutoSave(): void;
   stopAutoSave(): void;

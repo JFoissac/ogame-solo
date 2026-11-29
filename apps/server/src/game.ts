@@ -17,6 +17,16 @@ const DAY_MS = 86_400_000;
 const SAVE_INTERVAL_MS = 15_000;
 const MAX_CATCHUP_MS = 3_650 * DAY_MS;
 
+/** Horodatage lisible et unique pour `world.sqlite.bak-<horodatage>`. */
+export function backupTimestamp(wallNowMs: number): string {
+  return new Date(wallNowMs)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace('T', '-')
+    .replace('.', '-')
+    .replace('Z', '');
+}
+
 export interface GameConfig {
   dbPath: string;
   seed?: number;
@@ -267,7 +277,7 @@ export class GameService {
     );
     world.plannedEndMs = 0;
     const nextSeq = this.seq + 1;
-    this.store.startNewGame({ world, seq: nextSeq, wallNow });
+    this.store.startNewGame({ world, seq: nextSeq, wallNow, started: true });
     this.world = world;
     this.sim = new Simulation(world, catalog);
     this.seq = nextSeq;
@@ -277,6 +287,34 @@ export class GameService {
     this.lastHash = hashWorld(world);
     this.notify();
     return this.snapshot();
+  }
+
+  /**
+   * Remplacement explicite (B7) : sauvegarde cohérente de la base puis retour
+   * à un monde d'attente, comme au premier lancement. La séquence continue de
+   * croître pour que les clients ignorent les snapshots de l'ancienne partie.
+   */
+  resetToWaiting(
+    wallNow = this.now(),
+  ): { snapshot: StateSnapshot; backup: string } {
+    const stamp = backupTimestamp(wallNow);
+    const backup = this.store.backup(stamp);
+    const world = createWorld(
+      { ...DEFAULT_CONFIG, seed: DEFAULT_CONFIG.seed, humanEmpireId: 0 },
+      catalog,
+    );
+    world.plannedEndMs = 0;
+    const nextSeq = this.seq + 1;
+    this.store.startNewGame({ world, seq: nextSeq, wallNow, started: false });
+    this.world = world;
+    this.sim = new Simulation(world, catalog);
+    this.seq = nextSeq;
+    this.started = false;
+    this.lastWallMs = wallNow;
+    this.lastSaveWallMs = wallNow;
+    this.lastHash = hashWorld(world);
+    this.notify();
+    return { snapshot: this.snapshot(), backup };
   }
 
   close(): void {
