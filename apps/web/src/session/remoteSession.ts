@@ -1,6 +1,6 @@
 import type { UnitId } from '@ogame/data';
 import type { World } from '@ogame/sim';
-import { capitalPlanet } from '@ogame/sim';
+import { capitalPlanet, listEmpireChoices } from '@ogame/sim';
 import { buildPreviews, fleetPreview, unitPreview } from './previews.ts';
 import type {
   ClientSession,
@@ -20,6 +20,7 @@ interface ServerState {
   seq: number;
   hash: string;
   gameMs: number;
+  started?: boolean;
   world: World;
 }
 
@@ -30,6 +31,7 @@ interface WsState {
   world: World;
   hash: string;
   gameMs: number;
+  started?: boolean;
 }
 
 type ConnectionState = 'online' | 'offline' | 'auth';
@@ -55,6 +57,7 @@ export class RemoteGameSession implements ClientSession {
   private selectedPlanetId = 0;
   private seq = 0;
   private version = 0;
+  private started = false;
   private viewCache: GameView | null = null;
   private previewsCache: { version: number; value: Previews } | null = null;
   private readonly listeners = new Set<() => void>();
@@ -90,6 +93,10 @@ export class RemoteGameSession implements ClientSession {
 
   needsLogin(): boolean {
     return this.authRequired;
+  }
+
+  needsNewGame(): boolean {
+    return this.world !== null && !this.started;
   }
 
   isConnected(): boolean {
@@ -275,12 +282,33 @@ export class RemoteGameSession implements ClientSession {
     // La lecture seule est déterminée par l'état de connexion.
   }
 
-  listEmpires(): { id: number; name: string; personality: string }[] {
-    return [];
+  listEmpires(seed: number): { id: number; name: string; personality: string }[] {
+    return listEmpireChoices(seed);
   }
 
-  newGame(): Promise<void> {
-    return Promise.reject(new Error('La création de partie est réservée au serveur.'));
+  async newGame(options: { seed: number; empireId: number }): Promise<void> {
+    const response = await fetch('/api/newgame', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ seed: options.seed, empireId: options.empireId }),
+    });
+    if (response.status === 401) {
+      this.connection = 'auth';
+      this.authRequired = true;
+      this.notify();
+      throw new Error('Session expirée : reconnectez-vous.');
+    }
+    const body = (await response.json().catch(() => ({}))) as ServerState & {
+      ok?: boolean;
+      message?: string;
+    };
+    if (!response.ok || body.ok !== true) {
+      throw new Error(body.message ?? `Nouvelle partie refusée (${response.status}).`);
+    }
+    this.selectedPlanetId = 0;
+    this.applyState(body);
+    if (this.socket === null) this.connect();
   }
 
   hasSave(): Promise<boolean> {
@@ -320,6 +348,7 @@ export class RemoteGameSession implements ClientSession {
     if (this.world !== null && state.seq < this.seq) return;
     this.world = state.world;
     this.playerEmpireId = state.world.humanEmpireId ?? 0;
+    if (state.started !== undefined) this.started = state.started;
     this.selectedPlanetId =
       this.selectedPlanetId > 0 &&
       state.world.planets.some(
@@ -358,6 +387,7 @@ export class RemoteGameSession implements ClientSession {
               seq: snapshot.seq,
               hash: snapshot.hash,
               gameMs: snapshot.gameMs,
+              ...(snapshot.started === undefined ? {} : { started: snapshot.started }),
               world: snapshot.world,
             });
           }

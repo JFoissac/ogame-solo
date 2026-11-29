@@ -22,10 +22,10 @@ class FakeSocket {
   }
 }
 
-function state(seq = 3) {
+function state(seq = 3, started = true) {
   const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, humanEmpireId: 0 }, catalog);
   world.nowMs = 12_345;
-  return { saveVersion: 3, seq, hash: hashWorld(world), gameMs: world.nowMs, world };
+  return { saveVersion: 3, seq, started, hash: hashWorld(world), gameMs: world.nowMs, world };
 }
 
 afterEach(() => {
@@ -70,5 +70,61 @@ describe('RemoteGameSession', () => {
     const result = await session.load();
     expect(result.status).toBe('error');
     expect(session.needsLogin()).toBe(true);
+  });
+
+  it('réclame une nouvelle partie quand le monde serveur n’est pas fondé', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(state(0, false)), { status: 200 }))),
+    );
+    const session = new RemoteGameSession();
+    await session.load();
+    expect(session.needsNewGame()).toBe(true);
+    expect(session.listEmpires(7)).toHaveLength(10);
+  });
+
+  it('fonde une nouvelle partie et applique le snapshot renvoyé', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const fetchMock = vi.fn((input: unknown) =>
+      Promise.resolve(
+        new Response(
+          String(input).includes('/api/newgame')
+            ? JSON.stringify({ ok: true, ...state(4, true) })
+            : JSON.stringify(state(0, false)),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const session = new RemoteGameSession();
+    await session.load();
+    await session.newGame({ seed: 7, empireId: 3 });
+    const call = fetchMock.mock.calls.at(-1) as [string, RequestInit] | undefined;
+    if (call === undefined) throw new Error('appel absent');
+    expect(call[0]).toBe('/api/newgame');
+    expect(JSON.parse(call[1].body as string)).toEqual({ seed: 7, empireId: 3 });
+    expect(session.needsNewGame()).toBe(false);
+    expect(session.getView().selectedPlanetId).toBeGreaterThan(0);
+  });
+
+  it('remonte le refus du serveur pour une nouvelle partie', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: unknown) =>
+        Promise.resolve(
+          String(input).includes('/api/newgame')
+            ? new Response(JSON.stringify({ ok: false, message: 'Graine invalide.' }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' },
+              })
+            : new Response(JSON.stringify(state(0, false)), { status: 200 }),
+        ),
+      ),
+    );
+    const session = new RemoteGameSession();
+    await session.load();
+    await expect(session.newGame({ seed: -1, empireId: 0 })).rejects.toThrow('Graine invalide.');
   });
 });

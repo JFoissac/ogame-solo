@@ -18,6 +18,7 @@ export function NewGame({
   const [empireId, setEmpireId] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const serverMode = session.mode === 'server';
 
   const empires = useMemo(() => {
     try {
@@ -87,8 +88,9 @@ export function NewGame({
       <div className="newgame__panel">
         <h1>HÉRITAGE STELLAIRE</h1>
         <p className="muted">
-          Simulation locale, sans serveur. Choisissez une graine et un empire : les neuf autres
-          seront pilotés par l’IA. Le monde continue hors ligne, à l’échelle ×1.
+          {serverMode
+            ? 'Monde autoritaire : le serveur détient l’horloge et la sauvegarde. Choisissez une graine et un empire ; les neuf autres seront pilotés par l’IA.'
+            : 'Simulation locale, sans serveur. Choisissez une graine et un empire : les neuf autres seront pilotés par l’IA. Le monde continue hors ligne, à l’échelle ×1.'}
         </p>
         {error === null ? null : <p className="warn" role="alert">{error}</p>}
         <h2>Graine</h2>
@@ -129,25 +131,31 @@ export function NewGame({
         </div>
         <div className="screen-head" style={{ marginTop: 'var(--space-4)' }}>
           <p className="muted small">
-            Sauvegarde locale IndexedDB. Vider les données du site la supprime : exportez avant.
+            {serverMode
+              ? 'Le monde est écrit dans SQLite côté serveur ; le remplacement est immédiat et sans retour.'
+              : 'Sauvegarde locale IndexedDB. Vider les données du site la supprime : exportez avant.'}
           </p>
           <div className="chips">
-            <label className="btn btn--ghost" htmlFor="import-save">
-              Importer une sauvegarde
-            </label>
-            <input
-              id="import-save"
-              type="file"
-              accept="application/json,.json"
-              aria-label="Importer une sauvegarde JSON"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file !== undefined) void importFile(file);
-              }}
-            />
+            {serverMode ? null : (
+              <>
+                <label className="btn btn--ghost" htmlFor="import-save">
+                  Importer une sauvegarde
+                </label>
+                <input
+                  id="import-save"
+                  type="file"
+                  accept="application/json,.json"
+                  aria-label="Importer une sauvegarde JSON"
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file !== undefined) void importFile(file);
+                  }}
+                />
+              </>
+            )}
             <button type="button" className="btn btn--primary" onClick={() => void start()} disabled={busy}>
-              {busy ? 'Création…' : 'Fonder l’empire'}
+              {busy ? 'Création…' : serverMode ? 'Fonder le monde' : 'Fonder l’empire'}
             </button>
           </div>
         </div>

@@ -63,6 +63,46 @@ describe('GameService', () => {
     service.close();
   });
 
+  it('ne fonde aucune partie tout seul et accepte une nouvelle partie explicite', () => {
+    const dbPath = tempDb();
+    const now = 1_000_000;
+    const service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    expect(service.isStarted()).toBe(false);
+    expect(service.snapshot().started).toBe(false);
+    const first = service.command(
+      '66666666-6666-4666-8666-666666666666',
+      { type: 'enqueueBuilding', planetId: 1, buildingId: 'metalMine' },
+      now,
+    );
+    expect(first.ok).toBe(true);
+    expect(service.store.countCommands()).toBe(1);
+
+    const created = service.newGame({ seed: 7, empireId: 3 }, now);
+    expect(created.started).toBe(true);
+    expect(created.seq).toBe(first.seq + 1);
+    expect(created.world.seed).toBe(7);
+    expect(created.world.humanEmpireId).toBe(3);
+    expect(service.store.countCommands()).toBe(0);
+    service.close();
+
+    const reopened = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    expect(reopened.isStarted()).toBe(true);
+    expect(reopened.getWorld().seed).toBe(7);
+    expect(reopened.getWorld().humanEmpireId).toBe(3);
+    expect(reopened.getSeq()).toBe(created.seq);
+    reopened.close();
+  });
+
+  it('refuse une graine ou un empire hors bornes sans toucher au monde', () => {
+    const service = new GameService({ dbPath: tempDb(), seed: 42, humanEmpireId: 0, now: () => 1_000 });
+    expect(() => service.newGame({ seed: -1, empireId: 0 })).toThrow();
+    expect(() => service.newGame({ seed: 42, empireId: 99 })).toThrow();
+    expect(() => service.newGame({ seed: 1.5, empireId: 0 })).toThrow();
+    expect(service.isStarted()).toBe(false);
+    expect(service.getSeq()).toBe(0);
+    service.close();
+  });
+
   it('rattrape 30 jours en moins de 2 secondes sans tick par seconde', () => {
     const dbPath = tempDb();
     let now = 1_000_000;

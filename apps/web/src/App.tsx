@@ -60,7 +60,7 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
           return;
         }
         if (result.status === 'loaded') {
-          setMode('game');
+          setMode(session.needsNewGame?.() === true ? 'menu' : 'game');
         } else {
           if (result.status === 'error') setError(result.message ?? 'Sauvegarde illisible.');
           setMode('menu');
@@ -203,10 +203,19 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   }
 
   if (mode === 'login') {
-    return <LoginScreen session={session} onLogin={() => {
-      setMode('game');
-      navigate('today');
-    }} />;
+    return (
+      <LoginScreen
+        session={session}
+        onLogin={() => {
+          if (session.needsNewGame?.() === true) {
+            setMode('menu');
+            return;
+          }
+          setMode('game');
+          navigate('today');
+        }}
+      />
+    );
   }
 
   if (mode === 'menu') {

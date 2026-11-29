@@ -41,6 +41,17 @@ La CI hébergée n'existe pas : le dépôt est local, sans remote. `pnpm verify`
 
 Écrans : Aujourd'hui, Empire, Ressources, Bâtiments, Recherche, Chantier, Flotte, Galaxie, Rapports, Diplomatie, Réglages. L'empire joueur n'est jamais piloté par l'IA. Voir `apps/web/README.md` pour l'architecture et les tests.
 
+## Mode serveur
+
+`pnpm dev:server` démarre le serveur autoritaire sur `127.0.0.1:8787` (mot de passe obligatoire dans `GAME_PASSWORD`). Le client se branche dessus avec `VITE_GAME_MODE=server` ; il demande le mot de passe, puis affiche l'écran de nouvelle partie tant qu'aucun monde n'a été fondé sur ce serveur. Le monde vit dans `DATA_DIR/world.sqlite` et continue quand l'onglet est fermé. Détail des variables, de la sauvegarde et du déploiement : `docs/DEPLOIEMENT-SERVEUR.md`.
+
+```bash
+GAME_PASSWORD=local-only pnpm dev:server          # API + WebSocket + statique
+VITE_GAME_MODE=server pnpm dev                    # client branché sur le serveur
+pnpm test:e2e:server                              # login, nouvelle partie, commande, reload
+docker build -t ogame-solo . && docker run --rm -p 127.0.0.1:8787:8787 -e GAME_PASSWORD=... -v ogame:/data ogame-solo
+```
+
 
 ## Structure
 

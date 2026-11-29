@@ -9,6 +9,11 @@ test('serveur : connexion, commande, rechargement et reconnexion sans divergence
   await expect(page.getByLabel('Mot de passe')).toBeVisible({ timeout: 15_000 });
   await page.getByLabel('Mot de passe').fill('test-password');
   await page.getByRole('button', { name: 'Se connecter' }).click();
+  // Monde neuf : l'écran de nouvelle partie doit précéder le jeu (D57).
+  await expect(page.getByRole('button', { name: 'Fonder le monde' })).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByRole('button', { name: 'Fonder le monde' }).click();
   await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
   await expect
     .poll(() =>

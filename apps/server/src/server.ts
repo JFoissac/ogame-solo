@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { isValidEmpireId, isValidSeed } from '@ogame/sim';
 import { Auth, parseCookies, SESSION_COOKIE } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { GameService } from './game.ts';
@@ -119,10 +120,10 @@ export function createGameServer(config: ServerConfig): GameServer {
     socket.send(JSON.stringify({ type: 'state', ...snapshot }));
   };
 
-  const broadcast = (): void => {
+  const broadcast = (force = false): void => {
     const snapshot = service.snapshot();
     const now = Date.now();
-    if (snapshot.hash === lastPushHash || now - lastPushAt < 1_000) return;
+    if (!force && (snapshot.hash === lastPushHash || now - lastPushAt < 1_000)) return;
     lastPushHash = snapshot.hash;
     lastPushAt = now;
     const payload = JSON.stringify({ type: 'state', ...snapshot });
@@ -185,6 +186,55 @@ export function createGameServer(config: ServerConfig): GameServer {
       if (url.pathname === '/api/world') {
         sendJson(res, 200, service.snapshot());
         return;
+      }
+      if (url.pathname === '/api/newgame') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
+          return;
+        }
+        if (!allowCommand(clientIp(req))) {
+          sendJson(res, 429, { ok: false, code: 'RATE_LIMIT', message: 'Trop de requêtes.' });
+          return;
+        }
+        try {
+          const body = await readJson(req);
+          const record =
+            typeof body === 'object' && body !== null
+              ? (body as { seed?: unknown; empireId?: unknown })
+              : {};
+          if (!isValidSeed(record.seed)) {
+            sendJson(res, 400, {
+              ok: false,
+              code: 'BAD_SEED',
+              message: 'Graine entière attendue entre 0 et 2 147 483 647.',
+            });
+            return;
+          }
+          if (!isValidEmpireId(record.empireId)) {
+            sendJson(res, 400, {
+              ok: false,
+              code: 'BAD_EMPIRE',
+              message: 'Empire inconnu pour cette graine.',
+            });
+            return;
+          }
+          const snapshot = service.newGame(
+            { seed: record.seed, empireId: record.empireId },
+            Date.now(),
+          );
+          sendJson(res, 200, { ok: true, ...snapshot });
+          broadcast(true);
+          return;
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'UNKNOWN';
+          const status = code === 'BODY_TOO_LARGE' ? 413 : 400;
+          sendJson(res, status, {
+            ok: false,
+            code: code === 'BODY_TOO_LARGE' ? 'BODY_TOO_LARGE' : 'BAD_REQUEST',
+            message: 'Nouvelle partie refusée.',
+          });
+          return;
+        }
       }
       if (url.pathname === '/api/command') {
         if (req.method !== 'POST') {

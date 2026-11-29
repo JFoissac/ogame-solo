@@ -17,7 +17,9 @@ export default defineConfig({
       env: {
         GAME_PASSWORD: 'test-password',
         PORT: '8787',
-        DATA_DIR: 'out/e2e-server-playwright',
+        // Dossier neuf à chaque run : le test peut prouver l'écran de nouvelle
+        // partie au lieu d'hériter d'un monde déjà fondé.
+        DATA_DIR: `out/e2e-server-${Date.now()}`,
         GAME_TIME_SCALE: '1',
       },
     },

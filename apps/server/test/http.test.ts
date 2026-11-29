@@ -105,6 +105,61 @@ describe('protocole HTTP', () => {
     expect((await unknown.json()) as { code: string }).toMatchObject({ code: 'BAD_COMMAND' });
   });
 
+  it('fonde une nouvelle partie explicite et refuse les entrées invalides', async () => {
+    const { base, cookie } = await start();
+    const initial = (await (
+      await fetch(`${base}/api/world`, { headers: { Cookie: cookie } })
+    ).json()) as { started: boolean };
+    expect(initial.started).toBe(false);
+
+    const anonymous = await fetch(`${base}/api/newgame`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seed: 7, empireId: 1 }),
+    });
+    expect(anonymous.status).toBe(401);
+
+    const badSeed = await fetch(`${base}/api/newgame`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ seed: -3, empireId: 1 }),
+    });
+    expect(badSeed.status).toBe(400);
+    expect((await badSeed.json()) as { code: string }).toMatchObject({ code: 'BAD_SEED' });
+
+    const badEmpire = await fetch(`${base}/api/newgame`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ seed: 7, empireId: 99 }),
+    });
+    expect(badEmpire.status).toBe(400);
+    expect((await badEmpire.json()) as { code: string }).toMatchObject({ code: 'BAD_EMPIRE' });
+
+    const created = await fetch(`${base}/api/newgame`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ seed: 7, empireId: 1 }),
+    });
+    expect(created.status).toBe(200);
+    const body = (await created.json()) as {
+      ok: boolean;
+      started: boolean;
+      seq: number;
+      world: { seed: number; humanEmpireId: number };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.started).toBe(true);
+    expect(body.world.seed).toBe(7);
+    expect(body.world.humanEmpireId).toBe(1);
+
+    const after = (await (
+      await fetch(`${base}/api/world`, { headers: { Cookie: cookie } })
+    ).json()) as { started: boolean; seq: number; world: { seed: number } };
+    expect(after.started).toBe(true);
+    expect(after.seq).toBe(body.seq);
+    expect(after.world.seed).toBe(7);
+  });
+
   it('refuse le mauvais mot de passe et invalide le cookie au logout', async () => {
     const { base, cookie } = await start();
     const bad = await fetch(`${base}/api/login`, {

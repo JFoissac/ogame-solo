@@ -71,6 +71,10 @@ export class WorldStore {
         result_json TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS command_seq ON command(seq);
+      CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
     `);
   }
 
@@ -175,6 +179,63 @@ export class WorldStore {
       | { count: number }
       | undefined;
     return row?.count ?? 0;
+  }
+
+  getMeta(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as
+      | { value: string }
+      | undefined;
+    return row?.value ?? null;
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO meta (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      )
+      .run(key, value);
+  }
+
+  /**
+   * Remplace le monde par une nouvelle partie explicite : l'ancien monde et son
+   * journal de commandes disparaissent dans la même transaction, donc aucune
+   * commande de l'ancienne partie ne peut être rejouée par idempotence (D57).
+   */
+  startNewGame(input: { world: World; seq: number; wallNow: number }): void {
+    const stateJson = JSON.stringify(input.world);
+    const hash = hashWorld(input.world);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.exec('DELETE FROM command');
+      this.db
+        .prepare(
+          `INSERT INTO world (id, seed, save_version, seq, state_json, hash, updated_at, game_ms)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             seed = excluded.seed,
+             save_version = excluded.save_version,
+             seq = excluded.seq,
+             state_json = excluded.state_json,
+             hash = excluded.hash,
+             updated_at = excluded.updated_at,
+             game_ms = excluded.game_ms`,
+        )
+        .run(
+          input.world.seed,
+          input.world.saveVersion,
+          input.seq,
+          stateJson,
+          hash,
+          input.wallNow,
+          input.world.nowMs,
+        );
+      this.setMeta('started', '1');
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   close(): void {

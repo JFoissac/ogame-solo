@@ -29,7 +29,7 @@ Le port `GameSession` n'a pas bougé. `ClientSession` ajoute les méthodes d'éc
 
 | Commande | Résultat |
 |---|---|
-| `pnpm test` | 238 tests, 28 fichiers, 0 échec |
+| `pnpm test` | 244 tests, 28 fichiers, 0 échec (dont 6 tests « nouvelle partie ») |
 | `pnpm typecheck` / `lint` | 0 erreur |
 | `pnpm bench` | 2 440 ms (médiane), hash `858e6eedfc40d4e1` |
 | `pnpm verify:long` | 18/18 rattrapages identiques |
@@ -38,7 +38,7 @@ Le port `GameSession` n'a pas bougé. `ClientSession` ajoute les méthodes d'éc
 | `pnpm verify:server:crash` | `kill -9`, redémarrage, commande conservée, doublon non rejoué |
 | `pnpm verify:server:backup` | `VACUUM INTO`, restauration, séquence conservée |
 | `pnpm test:e2e` | 5/5 local |
-| `pnpm test:e2e:server` | 1/1 : login, commande, reload, hash/seq stables |
+| `pnpm test:e2e:server` | 1/1 : login, écran nouvelle partie, création, commande, reload, hash/seq stables |
 | `pnpm build` | 119,07 Ko gzip local |
 | Build `VITE_GAME_MODE=server` | 100,50 Ko gzip |
 | Scan `dist/` | aucun `GAME_PASSWORD`, token ou mot de passe de test |
@@ -65,6 +65,7 @@ Driver `node:sqlite` (D51), fichier `data/world.sqlite`, WAL, `busy_timeout=5000
 - `POST /api/login` cookie `HttpOnly`, `SameSite=Strict`, `Secure` en production.
 - `POST /api/logout`.
 - `GET /api/world` protégé.
+- `POST /api/newgame` protégé : `{seed, empireId}`, crée une partie explicite (D57).
 - `POST /api/command` protégé, corps limité à 32 Ko, `commandId` idempotent, `baseSeq` périmé → `409 STALE_SEQ`.
 - `WS /ws` authentifié par cookie et origine, `hello` puis `state` au plus 1 Hz, `resync`.
 - `selectPlanet` reste local et est refusé côté serveur.
@@ -97,7 +98,7 @@ CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permission
 - `node:sqlite` est expérimental dans Node ; la cible est Node 22.18+ et le même runtime en conteneur.
 - La mémoire du serveur n'a pas été mesurée à 200 Mo ; le test de performance couvre le rattrapage, pas le profil mémoire.
 - Le build Docker et le healthcheck sont prouvés sur cette machine (voir tableau). L'image garde `tsx` au runtime pour exécuter le TypeScript du serveur : c'est plus simple, mais l'image embarque les sources et `node_modules` de développement (190 Mo de contenu).
-- Le client ne crée pas de nouvelle partie en mode serveur : le monde est créé au premier démarrage avec la graine par défaut. Un endpoint de nouvelle partie est un item de backlog.
+- Le client crée désormais la partie en mode serveur (D57) : `POST /api/newgame`, écran de nouvelle partie, drapeau `started` en base. Remplacer une partie déjà fondée depuis les réglages reste à faire.
 - Pas de TLS géré par Node ; Caddy est la cible, hors sprint.
 - B3, B4, B5, B6, B9, B14, B15 restent ouverts.
 

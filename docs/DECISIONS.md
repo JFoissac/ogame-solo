@@ -353,3 +353,11 @@ Une boucle de 1 s appelle `Simulation.advanceTo(world.nowMs + deltaWall × GAME_
 ### D56 — Empaquetage Docker et procédure
 
 Le `Dockerfile` multi-étapes construit le client avec `VITE_GAME_MODE=server`, monte `/data`, tourne en utilisateur `node`, publie uniquement `127.0.0.1:8787` via compose et expose `/api/health` en healthcheck. `.env.example` documente les variables ; `.env` est ignoré. `docs/DEPLOIEMENT-SERVEUR.md` décrit Caddy, sauvegarde `VACUUM INTO`, restauration et rollback avec des placeholders VPS ; aucun déploiement réel n'est effectué.
+
+### D57 — Nouvelle partie explicite côté serveur
+
+Le serveur ne fait plus semblant d'avoir une partie. Au premier démarrage il crée un monde d'attente (graine 42, empire 0) pour que `/api/world` réponde, mais écrit `meta.started = 0` : le client affiche alors l'écran de nouvelle partie au lieu du jeu.
+
+`POST /api/newgame {seed, empireId}` est authentifié, limité à 120 requêtes/minute/IP, et valide les entrées avec `packages/sim/src/newgame.ts` — la même liste d'empires que l'écran, pour qu'un choix affiché ne soit jamais refusé ensuite. La création est transactionnelle : purge de la table `command`, écriture du monde, `started = 1`, puis **séquence + 1** pour que les clients ignorent les snapshots de l'ancien monde, et broadcast WebSocket forcé (le throttle d'1 s ne doit pas retarder la bascule).
+
+Le drapeau est en base : un redémarrage ne redemande pas de partie, et une base antérieure à D57 (sans clé `started`) est considérée comme jouée. Remplacer une partie déjà fondée depuis les réglages reste un item de backlog.

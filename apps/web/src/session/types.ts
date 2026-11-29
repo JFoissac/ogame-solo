@@ -55,6 +55,8 @@ export interface ClientSession extends GameSession {
   login?(password: string): Promise<void>;
   logout?(): Promise<void>;
   needsLogin?(): boolean;
+  /** true quand le serveur répond mais qu'aucune partie n'a encore été fondée. */
+  needsNewGame?(): boolean;
   clearNotice(): void;
   newGame(options: { seed: number; empireId: number }): Promise<void>;
   hasSave(): Promise<boolean>;

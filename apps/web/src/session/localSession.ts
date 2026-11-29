@@ -5,6 +5,7 @@ import {
   createWorld,
   DEFAULT_CONFIG,
   empirePlanets,
+  listEmpireChoices,
   Simulation,
   type GameMs,
   type World,
@@ -512,14 +513,6 @@ export class LocalGameSession implements GameSession {
   }
 
   listEmpires(seed: number): { id: number; name: string; personality: string }[] {
-    const world = createWorld(
-      { ...DEFAULT_CONFIG, seed, empireCount: 10, humanEmpireId: null },
-      catalog,
-    );
-    return world.empires.map((empire) => ({
-      id: empire.id,
-      name: empire.name,
-      personality: empire.personality,
-    }));
+    return listEmpireChoices(seed);
   }
 }

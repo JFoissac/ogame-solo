@@ -4,6 +4,8 @@ import {
   createWorld,
   DEFAULT_CONFIG,
   hashWorld,
+  isValidEmpireId,
+  isValidSeed,
   migrateWorld,
   Simulation,
   type PlayerCommand,
@@ -35,6 +37,8 @@ export interface StateSnapshot {
   seq: number;
   hash: string;
   gameMs: number;
+  /** false tant qu'aucune partie n'a été fondée explicitement (D57). */
+  started: boolean;
   world: World;
 }
 
@@ -50,6 +54,7 @@ export class GameService {
   private seq: number;
   private readonly now: () => number;
   private readonly timeScale: number;
+  private started: boolean;
   private lastWallMs: number;
   private lastSaveWallMs: number;
   private lastHash: string;
@@ -74,6 +79,10 @@ export class GameService {
       this.lastHash = hashWorld(this.world);
       this.sim = new Simulation(this.world, catalog);
       this.store.saveWorld(this.world, this.seq, this.lastWallMs);
+      // Monde d'attente : il existe pour que /api/world réponde, mais aucune
+      // partie n'est fondée tant que l'écran de nouvelle partie n'a pas parlé.
+      this.started = false;
+      this.store.setMeta('started', '0');
     } else {
       this.world = migrateWorld(loaded.world).world;
       if (this.world.catalogVersion !== catalog.version) {
@@ -85,6 +94,8 @@ export class GameService {
       this.lastWallMs = this.now();
       this.lastSaveWallMs = loaded.updatedAtWallMs;
       this.lastHash = loaded.hash;
+      // Une base antérieure à D57 n'a pas la clé : elle était jouée, donc started.
+      this.started = this.store.getMeta('started') !== '0';
       this.sim = new Simulation(this.world, catalog);
       const wallDelta = Math.max(0, this.lastWallMs - loaded.updatedAtWallMs);
       const catchup = Math.min(wallDelta * this.timeScale, MAX_CATCHUP_MS);
@@ -111,12 +122,17 @@ export class GameService {
     return this.lastHash;
   }
 
+  isStarted(): boolean {
+    return this.started;
+  }
+
   snapshot(): StateSnapshot {
     return {
       saveVersion: this.world.saveVersion,
       seq: this.seq,
       hash: this.lastHash,
       gameMs: this.world.nowMs,
+      started: this.started,
       world: this.world,
     };
   }
@@ -216,6 +232,32 @@ export class GameService {
   saveNow(wallNow = this.now()): void {
     this.store.saveWorld(this.world, this.seq, wallNow);
     this.lastSaveWallMs = wallNow;
+  }
+
+  /**
+   * Fonde une nouvelle partie explicite (D57). La séquence reste strictement
+   * croissante pour que les clients ignorent les snapshots de l'ancien monde,
+   * et le journal de commandes est purgé dans la même transaction.
+   */
+  newGame(options: { seed: number; empireId: number }, wallNow = this.now()): StateSnapshot {
+    if (!isValidSeed(options.seed)) throw new Error('Graine invalide.');
+    if (!isValidEmpireId(options.empireId)) throw new Error('Empire invalide.');
+    const world = createWorld(
+      { ...DEFAULT_CONFIG, seed: options.seed, humanEmpireId: options.empireId },
+      catalog,
+    );
+    world.plannedEndMs = 0;
+    const nextSeq = this.seq + 1;
+    this.store.startNewGame({ world, seq: nextSeq, wallNow });
+    this.world = world;
+    this.sim = new Simulation(world, catalog);
+    this.seq = nextSeq;
+    this.started = true;
+    this.lastWallMs = wallNow;
+    this.lastSaveWallMs = wallNow;
+    this.lastHash = hashWorld(world);
+    this.notify();
+    return this.snapshot();
   }
 
   close(): void {

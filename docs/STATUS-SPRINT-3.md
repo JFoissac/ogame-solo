@@ -40,8 +40,8 @@ au périmètre du sprint.
 
 ## Reste ouvert (hors sprint)
 
-1. Écran « nouvelle partie » côté serveur : le monde reste créé au premier démarrage avec la
-   graine 42 et l'empire 0. C'est le prochain chantier, pas une régression du sprint.
+1. « Remplacer la partie » depuis les réglages quand un monde est déjà fondé : l'écran de
+   nouvelle partie ne s'affiche que si aucune partie n'existe (D57).
 2. Sessions en mémoire : un redémarrage serveur déconnecte les clients (le monde persiste).
 3. Aucun déploiement VPS, aucun TLS/Caddy/DNS.
 4. Mémoire du serveur toujours non mesurée au profileur ; seul le temps de rattrapage est mesuré.
