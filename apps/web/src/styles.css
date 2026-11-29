@@ -1481,3 +1481,46 @@ html[data-density='compact'] .grid {
     flex-wrap: wrap;
   }
 }
+
+/* Visionneuse de combat : journal tir par tir, sans débordement horizontal. */
+.combat-viewer {
+  margin-top: var(--space-3);
+}
+.combat-round {
+  margin-top: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+}
+.combat-round summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.combat-events {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  max-height: 22rem;
+  overflow: auto;
+}
+.combat-events li {
+  margin-bottom: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.combat-event--kill {
+  font-weight: 600;
+}
+.tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+.tag--atk {
+  color: var(--cyan, #58c7d8);
+}
+.tag--def {
+  color: var(--amber, #e0a94a);
+}

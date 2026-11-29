@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useState, type JSX } from 'react';
 import { SessionContext, useGame } from './gameContext.ts';
 import { ToastProvider } from './components/Toast.tsx';
 import { Shell, type Route } from './components/Shell.tsx';
@@ -8,11 +8,13 @@ import { Empire } from './screens/Empire.tsx';
 import { Buildings } from './screens/Buildings.tsx';
 import { Research } from './screens/Research.tsx';
 import { Shipyard } from './screens/Shipyard.tsx';
-import { Fleet } from './screens/Fleet.tsx';
-import { Galaxy } from './screens/Galaxy.tsx';
-import { Reports } from './screens/Reports.tsx';
-import { Diplomacy } from './screens/Diplomacy.tsx';
-import { Settings } from './screens/Settings.tsx';
+
+const Moon = lazy(() => import('./screens/Moon.tsx'));
+const Reports = lazy(() => import('./screens/Reports.tsx').then((m) => ({ default: m.Reports })));
+const Fleet = lazy(() => import('./screens/Fleet.tsx').then((m) => ({ default: m.Fleet })));
+const Galaxy = lazy(() => import('./screens/Galaxy.tsx').then((m) => ({ default: m.Galaxy })));
+const Diplomacy = lazy(() => import('./screens/Diplomacy.tsx').then((m) => ({ default: m.Diplomacy })));
+const Settings = lazy(() => import('./screens/Settings.tsx').then((m) => ({ default: m.Settings })));
 import type { ClientSession } from './session/types.ts';
 import { ErrorState, ProgressBar } from './components/ui.tsx';
 import { Illustration } from './components/Illustration.tsx';
@@ -28,6 +30,7 @@ const ROUTES: readonly Route[] = [
   'shipyard',
   'fleet',
   'galaxy',
+  'moon',
   'reports',
   'diplomacy',
   'settings',
@@ -317,7 +320,9 @@ function LoginScreen({
 function GameShell({ route, navigate }: { route: Route; navigate: (route: Route) => void }): JSX.Element {
   return (
     <Shell route={route} navigate={navigate}>
-      <Screen route={route} navigate={navigate} />
+      <Suspense fallback={<p className="muted">Chargement de l’écran…</p>}>
+        <Screen route={route} navigate={navigate} />
+      </Suspense>
     </Shell>
   );
 }
@@ -342,6 +347,8 @@ function Screen({ route, navigate }: { route: Route; navigate: (route: Route) =>
       return <Fleet navigate={navigate} />;
     case 'galaxy':
       return <Galaxy navigate={navigate} />;
+    case 'moon':
+      return <Moon navigate={navigate} />;
     case 'reports':
       return <Reports />;
     case 'diplomacy':

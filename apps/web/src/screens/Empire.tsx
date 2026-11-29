@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { catalog } from '@ogame/data';
-import { computePlanetEconomy } from '@ogame/sim';
+import { computePlanetEconomy, totalFields } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
@@ -72,7 +72,7 @@ export function Empire(): JSX.Element {
                     {planet.coord.galaxy}:{planet.coord.system}:{planet.coord.position}
                   </td>
                   <td className="num">
-                    {used}/{planet.fields}
+                    {used}/{totalFields(planet)}
                   </td>
                   <td className="num">{planet.maxTemp} °C</td>
                   <td className={`num ${economy.energyProduced < economy.energyConsumed ? 'warn' : ''}`}>

@@ -154,6 +154,40 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     aliases: ['espionnage'],
   },
   {
+    id: 'moon',
+    term: 'Lune',
+    definition: 'Un satellite qui se forme parfois après un combat, à la même position que sa planète.',
+    aliases: ['lune', 'lunes'],
+  },
+  {
+    id: 'lunarBase',
+    term: 'Base lunaire',
+    definition: 'Le bâtiment qui ajoute 3 champs par niveau sur une lune et débloque la phalange et la porte spatiale.',
+  },
+  {
+    id: 'phalanx',
+    term: 'Phalange de capteurs',
+    definition: 'Un bâtiment lunaire qui observe les flottes en vol dans un rayon de L²−1 systèmes, pour 5 000 deutérium par scan.',
+    aliases: ['phalange', 'scan phalange'],
+  },
+  {
+    id: 'jumpGate',
+    term: 'Porte spatiale',
+    definition: 'Un bâtiment lunaire qui déplace instantanément des vaisseaux entre deux lunes, avec une recharge d’une heure.',
+    aliases: ['porte spatiale', 'saut'],
+  },
+  {
+    id: 'moonDestruction',
+    term: 'Destruction de lune',
+    definition: 'Une attaque d’étoiles de la mort peut détruire une lune ; la chance dépend du diamètre et du nombre d’étoiles.',
+  },
+  {
+    id: 'combatJournal',
+    term: 'Journal de combat',
+    definition: 'Le détail tir par tir d’un combat : round, tireur, cible, bouclier, coque, explosion et tir rapide.',
+    aliases: ['journal de combat', 'visionneuse'],
+  },
+  {
     id: 'seed',
     term: 'Graine',
     definition: 'Le nombre qui fixe le monde : même graine et mêmes actions donnent le même univers.',

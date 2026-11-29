@@ -14,6 +14,7 @@ const ROUTES = [
   ['fleet', 'fleet'],
   ['reports', 'reports'],
   ['galaxy', 'galaxy'],
+  ['moon', 'moon'],
   ['diplomacy', 'diplomacy'],
   ['settings', 'settings'],
 ] as const;

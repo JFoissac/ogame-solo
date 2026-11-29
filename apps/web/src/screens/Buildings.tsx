@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import { totalFields } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
@@ -44,7 +45,7 @@ export function Buildings(): JSX.Element {
         <div>
           <h1>Bâtiments</h1>
           <p>
-            {planet.name} · {previews.usedFields}/{planet.fields}{' '}
+            {planet.name} · {previews.usedFields}/{totalFields(planet)}{' '}
             <GlossaryTerm id="fields">champs</GlossaryTerm> utilisés ·{' '}
             <GlossaryTerm id="laboratory">laboratoire</GlossaryTerm> {previews.laboratoryLevel}
           </p>

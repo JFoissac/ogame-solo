@@ -11,6 +11,7 @@ export const ROUTES: readonly Route[] = [
   'shipyard',
   'fleet',
   'galaxy',
+  'moon',
   'reports',
   'diplomacy',
   'settings',
@@ -190,6 +191,16 @@ export function routeLock(view: ViewState, route: Route): RouteLock {
       };
     }
 
+    case 'moon': {
+      if (ownedPlanets(view).some((planet) => planet.isMoon)) return UNLOCKED;
+      return {
+        locked: true,
+        requirement: 'Première lune : un combat doit laisser assez de débris',
+        path: planet.buildings.shipyard >= 1 ? 'fleet' : 'buildings',
+        pathLabel: planet.buildings.shipyard >= 1 ? 'Aller à Flotte' : 'Aller à Bâtiments',
+      };
+    }
+
     case 'reports': {
       if (hasReports(view) || hasFleetActivity(view)) return UNLOCKED;
       return {
@@ -233,6 +244,7 @@ export const UNLOCK_GUIDE: readonly UnlockGuideEntry[] = [
   { route: 'shipyard', requirement: 'Usine robotique 2', where: 'buildings' },
   { route: 'fleet', requirement: 'Chantier spatial 1 (après Usine robotique 2)', where: 'buildings' },
   { route: 'galaxy', requirement: 'Premier vaisseau construit', where: 'shipyard' },
+  { route: 'moon', requirement: 'Première lune issue des débris d’un combat', where: 'reports' },
   { route: 'reports', requirement: 'Première mission envoyée', where: 'fleet' },
   {
     route: 'diplomacy',
@@ -266,6 +278,8 @@ export function routeLabel(route: Route): string {
       return 'Flotte';
     case 'galaxy':
       return 'Galaxie';
+    case 'moon':
+      return 'Lune';
     case 'reports':
       return 'Rapports';
     case 'diplomacy':

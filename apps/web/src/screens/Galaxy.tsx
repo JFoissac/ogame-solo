@@ -132,9 +132,10 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                     ? undefined
                     : view.world.empires[player]?.relations[String(owner.id)];
                 return (
-                  <tr key={`${coord.system}-${coord.position}`}>
+                  <tr key={`${coord.system}-${coord.position}-${planet?.id ?? 'free'}`}>
                     <td className="mono">
                       {coord.galaxy}:{coord.system}:{coord.position}
+                      {planet?.isMoon === true ? ' (lune)' : ''}
                     </td>
                     <td>{owner?.name ?? 'libre'}</td>
                     <td>{relationLabel(relation?.state)}</td>

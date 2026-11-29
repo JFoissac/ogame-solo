@@ -33,7 +33,7 @@ describe('déblocage progressif', () => {
   it('ne laisse au départ que Tableau de bord, Empire, Bâtiments et Recherche', async () => {
     const view = await freshView();
     expect(unlockedRoutes(view)).toEqual(['today', 'empire', 'buildings', 'research']);
-    for (const route of ['shipyard', 'fleet', 'galaxy', 'reports', 'diplomacy', 'settings'] as const) {
+    for (const route of ['shipyard', 'fleet', 'galaxy', 'moon', 'reports', 'diplomacy', 'settings'] as const) {
       const lock = routeLock(view, route);
       expect(lock.locked, route).toBe(true);
       expect(lock.requirement, route).toBeTruthy();
@@ -96,6 +96,16 @@ describe('déblocage progressif', () => {
     capital.buildings.shipyard = 1;
     capital.ships.lightFighter = 1;
     view.world.fleets.push({ id: 9, ownerId: view.playerEmpireId, targetPlanetId: null } as never);
+    view.world.planets.push({
+      ...capital,
+      id: 999_002,
+      name: 'Lune test',
+      isMoon: true,
+      moonDiameter: 8_366,
+      buildings: { ...capital.buildings, lunarBase: 1 },
+      buildingQueue: [],
+      shipyardQueue: [],
+    });
     const empire = view.world.empires[view.playerEmpireId];
     if (empire === undefined) throw new Error('empire absent');
     empire.research.computerTechnology = 1;
@@ -180,6 +190,7 @@ describe('déblocage progressif', () => {
       'shipyard',
       'fleet',
       'galaxy',
+      'moon',
       'reports',
       'diplomacy',
       'settings',

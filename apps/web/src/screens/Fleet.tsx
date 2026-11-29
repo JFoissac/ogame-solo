@@ -323,6 +323,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                       <option key={item.id} value={item.id}>
                         {item.coord.galaxy}:{item.coord.system}:{item.coord.position} ·{' '}
                         {view.world.empires[item.ownerId]?.name ?? 'inconnu'}
+                        {item.isMoon ? ' (lune)' : ''}
                         {item.ownerId === view.playerEmpireId ? ' (vous)' : ''}
                       </option>
                     ))}

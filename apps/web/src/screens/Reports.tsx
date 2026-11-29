@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX } from 'react';
+import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
 import { formatGameDate, formatResource } from '../format.ts';
@@ -6,6 +6,8 @@ import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts'
 import { Illustration } from '../components/Illustration.tsx';
 import { missionIllustration } from '../illustration.ts';
 import { screenIllustration } from '../illustration.ts';
+
+const CombatViewer = lazy(() => import('../components/CombatViewer.tsx'));
 
 type Tab = 'journal' | 'combats' | 'missions';
 type JournalFilter = 'mine' | 'all' | 'combat' | 'colony' | 'construction' | 'research' | 'raid' | 'shortage' | 'incident' | 'alliance' | 'milestone';
@@ -235,7 +237,7 @@ export function Reports(): JSX.Element {
           )}
         </Panel>
       ) : (
-        <Panel title="Combats du joueur" subtitle="Détail par type ; pas de tir par tir (non implémenté)." tour="reports-list">
+        <Panel title="Combats du joueur" subtitle="Détail par type et journal tir par tir des combats du joueur." tour="reports-list">
           {combats.length === 0 ? (
             <EmptyState title="Aucun combat">Lancez une flotte ou subissez un raid.</EmptyState>
           ) : (
@@ -353,6 +355,26 @@ export function Reports(): JSX.Element {
             <dt>Graine du combat</dt>
             <dd className="mono">{open.seed}</dd>
           </dl>
+          {(() => {
+            const journal = view.world.combatJournals.find(
+              (entry) => entry.combatId === open.id,
+            )?.journal;
+            if (journal === undefined) {
+              return (
+                <p className="muted small">
+                  Journal tir par tir non conservé pour ce combat (combat IA ou ancien).
+                </p>
+              );
+            }
+            return (
+              <>
+                <h3>Journal détaillé</h3>
+                <Suspense fallback={<p className="muted small">Chargement de la visionneuse…</p>}>
+                  <CombatViewer journal={journal} record={open} />
+                </Suspense>
+              </>
+            );
+          })()}
         </Panel>
       )}
     </div>

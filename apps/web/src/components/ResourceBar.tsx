@@ -85,6 +85,7 @@ export function PlanetSelector(): JSX.Element {
         {planets.map((planet) => (
           <option key={planet.id} value={planet.id}>
             {planet.name} · {planet.coord.galaxy}:{planet.coord.system}:{planet.coord.position}
+            {planet.isMoon ? ' (lune)' : ''}
           </option>
         ))}
       </select>

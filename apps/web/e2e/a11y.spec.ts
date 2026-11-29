@@ -20,10 +20,11 @@ const ROUTES = [
   ['reports', 'Rapports'],
   ['settings', 'Réglages'],
   ['galaxy', 'Galaxie'],
+  ['moon', 'Lune'],
   ['diplomacy', 'Diplomatie'],
 ] as const;
 
-test('accessibilité : aucune violation critical/serious sur 9 écrans', async ({ page }) => {
+test('accessibilité : aucune violation critical/serious sur 10 écrans', async ({ page }) => {
   await newGame(page);
   await grantFullUnlocks(page);
   for (const [route, heading] of ROUTES) {

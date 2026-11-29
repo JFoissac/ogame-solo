@@ -80,6 +80,24 @@ export async function grantFullUnlocks(page: Page): Promise<void> {
         lastBetrayalAt: null,
       };
     }
+    const moon = JSON.parse(JSON.stringify(planet)) as typeof planet;
+    moon.id = planet.id + 100_000;
+    moon.name = 'Lune de test';
+    moon.isMoon = true;
+    moon.moonDiameter = 8_366;
+    moon.fields = 40;
+    moon.buildings = { ...planet.buildings, lunarBase: 1, sensorPhalanx: 1, jumpGate: 1 };
+    moon.defenses = Object.fromEntries(
+      Object.keys(planet.defenses).map((key) => [key, 0]),
+    ) as typeof planet.defenses;
+    moon.ships = Object.fromEntries(
+      Object.keys(planet.ships).map((key) => [key, 0]),
+    ) as typeof planet.ships;
+    moon.resources = { metal: 0, crystal: 0, deuterium: 10_000_000 };
+    moon.buildingQueue = [];
+    moon.shipyardQueue = [];
+    moon.jumpGateReadyAt = 0;
+    view.world.planets.push(moon);
     view.world.fleets.push({
       id: 999_001,
       ownerId: view.playerEmpireId,

@@ -1,4 +1,4 @@
-import { availableFields } from '@ogame/sim';
+import { availableFields, totalFields } from '@ogame/sim';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
@@ -20,6 +20,7 @@ export type Route =
   | 'shipyard'
   | 'fleet'
   | 'galaxy'
+  | 'moon'
   | 'reports'
   | 'diplomacy'
   | 'settings';
@@ -32,6 +33,7 @@ const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string
   { id: 'shipyard', label: 'Chantier', icon: 'shipyard', key: '5', tour: 'nav-shipyard' },
   { id: 'fleet', label: 'Flotte', icon: 'fleet', key: '6', tour: 'nav-fleet' },
   { id: 'galaxy', label: 'Galaxie', icon: 'galaxy', key: '7', tour: 'nav-galaxy' },
+  { id: 'moon', label: 'Lune', icon: 'galaxy', key: '0', tour: 'nav-moon' },
   { id: 'reports', label: 'Rapports', icon: 'reports', key: '8', tour: 'nav-reports' },
   { id: 'diplomacy', label: 'Diplomatie', icon: 'diplomacy', key: '9', tour: 'nav-diplomacy' },
   { id: 'settings', label: 'Réglages', icon: 'settings', key: 's', tour: 'nav-settings' },
@@ -226,7 +228,7 @@ export function Shell({
                 <p className="strong">{planet.name}</p>
                 <p className="muted">
                   {planet.coord.galaxy}:{planet.coord.system}:{planet.coord.position} ·{' '}
-                  {planet.fields} champs ({availableFields(planet)} libres)
+                  {totalFields(planet)} champs ({availableFields(planet)} libres)
                 </p>
                 <p className="muted">Tmax {planet.maxTemp} °C</p>
               </>
@@ -260,7 +262,7 @@ export function Shell({
         </div>
         <h3>Raccourcis clavier</h3>
         <dl className="kv">
-          <dt>1 – 9</dt>
+          <dt>1 – 9, 0</dt>
           <dd>Écrans de gauche, dans l’ordre où ils se débloquent</dd>
           <dt>S</dt>
           <dd>Réglages</dd>
