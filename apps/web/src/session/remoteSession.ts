@@ -104,6 +104,9 @@ export class RemoteGameSession implements ClientSession {
   }
 
   async load(): Promise<LoadResult> {
+    // Après un logout, la session peut se reconnecter sans rechargement de
+    // page : le drapeau d'arrêt ne doit pas rester armé et bloquer la WebSocket.
+    this.stopped = false;
     const response = await fetch('/api/world', { credentials: 'same-origin' });
     if (response.status === 401) {
       this.authRequired = true;

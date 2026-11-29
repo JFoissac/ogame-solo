@@ -72,6 +72,27 @@ describe('RemoteGameSession', () => {
     expect(session.needsLogin()).toBe(true);
   });
 
+  it('se reconnecte après logout puis login sans recharger la page', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const fetchMock = vi.fn((input: unknown) => {
+      const url = String(input);
+      if (url.includes('/api/logout')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(state()), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const session = new RemoteGameSession();
+    await session.load();
+    expect(FakeSocket.instances).toHaveLength(1);
+    await session.logout();
+    expect(session.needsLogin()).toBe(true);
+    await session.load();
+    expect(session.needsLogin()).toBe(false);
+    expect(FakeSocket.instances).toHaveLength(2);
+    expect(session.isConnected()).toBe(true);
+  });
+
   it('réclame une nouvelle partie quand le monde serveur n’est pas fondé', async () => {
     vi.stubGlobal('WebSocket', FakeSocket);
     vi.stubGlobal(

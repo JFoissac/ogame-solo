@@ -361,3 +361,11 @@ Le serveur ne fait plus semblant d'avoir une partie. Au premier démarrage il cr
 `POST /api/newgame {seed, empireId}` est authentifié, limité à 120 requêtes/minute/IP, et valide les entrées avec `packages/sim/src/newgame.ts` — la même liste d'empires que l'écran, pour qu'un choix affiché ne soit jamais refusé ensuite. La création est transactionnelle : purge de la table `command`, écriture du monde, `started = 1`, puis **séquence + 1** pour que les clients ignorent les snapshots de l'ancien monde, et broadcast WebSocket forcé (le throttle d'1 s ne doit pas retarder la bascule).
 
 Le drapeau est en base : un redémarrage ne redemande pas de partie, et une base antérieure à D57 (sans clé `started`) est considérée comme jouée. Remplacer une partie déjà fondée depuis les réglages reste un item de backlog.
+
+### D58 — Garde-fous serveur issus de la revue Sprint 3
+
+- `GameService.newGame` refuse de remplacer un monde déjà fondé sans `replace: true` ; la route HTTP répond `409 GAME_EXISTS`. Aucun client n'expose cet opt-in tant que « remplacer la partie » reste B7.
+- Avant d'appliquer une commande, le service persiste le tick courant. Une commande refusée recharge SQLite sans faire reculer `world.nowMs` ; coût assumé d'une écriture supplémentaire par commande.
+- Une ressource statique manquante (chemin avec extension) répond `404` et ne retombe plus sur `index.html`.
+- La porte E2E serveur utilise `E2E_SERVER_PORT` (défaut 8790) et `E2E_WEB_PORT` (défaut 5174), avec `VITE_PROXY_TARGET`. Le port 8787 reste celui de la production et n'est pas touché.
+- Les timeouts de tests sont portés à 90 s pour les gros rattrapages sous charge ; les assertions de performance restent dans `pnpm bench` et `pnpm verify:decade`, qui rapportent leurs mesures réelles.

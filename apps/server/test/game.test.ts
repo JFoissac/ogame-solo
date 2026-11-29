@@ -93,6 +93,38 @@ describe('GameService', () => {
     reopened.close();
   });
 
+  it('refuse de remplacer une partie fondée sans opt-in explicite', () => {
+    const dbPath = tempDb();
+    const now = 1_000_000;
+    const service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    const created = service.newGame({ seed: 7, empireId: 3 }, now);
+    expect(created.started).toBe(true);
+    const seq = service.getSeq();
+    const worldBefore = JSON.stringify(service.getWorld());
+
+    expect(() => service.newGame({ seed: 8, empireId: 4 }, now)).toThrow(/déjà fondée/i);
+    expect(service.getWorld().seed).toBe(7);
+    expect(service.getWorld().humanEmpireId).toBe(3);
+    expect(service.getSeq()).toBe(seq);
+    expect(JSON.stringify(service.getWorld())).toBe(worldBefore);
+    service.close();
+  });
+
+  it('une commande refusée ne fait pas reculer le temps déjà avancé', () => {
+    const dbPath = tempDb();
+    let now = 1_000_000;
+    const service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    now += 5_000;
+    const result = service.command(
+      '77777777-7777-4777-8777-777777777777',
+      { type: 'enqueueResearch', researchId: 'gravitonTechnology' },
+      now,
+    );
+    expect(result.ok).toBe(false);
+    expect(service.getWorld().nowMs).toBe(5_000);
+    service.close();
+  });
+
   it('refuse une graine ou un empire hors bornes sans toucher au monde', () => {
     const service = new GameService({ dbPath: tempDb(), seed: 42, humanEmpireId: 0, now: () => 1_000 });
     expect(() => service.newGame({ seed: -1, empireId: 0 })).toThrow();
@@ -104,6 +136,18 @@ describe('GameService', () => {
   });
 
   it('rattrape 30 jours en moins de 2 secondes sans tick par seconde', () => {
+    // Warm-up séparé (JIT, caches de formules) : même principe que `pnpm bench`.
+    // La mesure porte sur le rattrapage lui-même, pas sur le premier appel JIT
+    // d'un processus de test chargé.
+    const warm = new GameService({
+      dbPath: tempDb(),
+      seed: 42,
+      humanEmpireId: 0,
+      now: () => 1_000_000,
+    });
+    warm.tick(1_000_000 + 5 * 86_400_000);
+    warm.close();
+
     const dbPath = tempDb();
     let now = 1_000_000;
     const service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });

@@ -196,12 +196,19 @@ export class GameService {
         message: 'La séquence du client est périmée ; resynchronisez.',
       };
     }
+    // Le tick a pu avancer le monde sans être persisté. Sans cette sauvegarde,
+    // un refus de commande rechargerait un état antérieur et ferait reculer
+    // l'horloge de jeu. On persiste donc le tick avant toute mutation de commande.
+    this.saveNow(wallNow);
     const result = applyCommand(this.world, catalog, this.world.humanEmpireId ?? 0, command);
     if (!result.ok) {
       // Une commande refusée ne doit pas laisser de mutation partielle en
-      // mémoire : l'état autoritaire reste celui du dernier commit.
+      // mémoire : l'état autoritaire reste celui du dernier commit, tick inclus.
       const reloaded = this.store.loadWorld();
-      if (reloaded !== null) this.world = reloaded.world;
+      if (reloaded !== null) {
+        this.world = reloaded.world;
+        this.lastHash = reloaded.hash;
+      }
       this.sim = new Simulation(this.world, catalog);
       return { ok: false, seq: this.seq, code: result.code, message: result.message };
     }
@@ -239,9 +246,17 @@ export class GameService {
    * croissante pour que les clients ignorent les snapshots de l'ancien monde,
    * et le journal de commandes est purgé dans la même transaction.
    */
-  newGame(options: { seed: number; empireId: number }, wallNow = this.now()): StateSnapshot {
+  newGame(
+    options: { seed: number; empireId: number; replace?: boolean },
+    wallNow = this.now(),
+  ): StateSnapshot {
     if (!isValidSeed(options.seed)) throw new Error('Graine invalide.');
     if (!isValidEmpireId(options.empireId)) throw new Error('Empire invalide.');
+    if (this.started && options.replace !== true) {
+      throw new Error(
+        'Une partie est déjà fondée : le remplacement exige un opt-in explicite (replace: true).',
+      );
+    }
     const world = createWorld(
       { ...DEFAULT_CONFIG, seed: options.seed, humanEmpireId: options.empireId },
       catalog,

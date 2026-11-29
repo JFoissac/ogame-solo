@@ -158,6 +158,29 @@ describe('protocole HTTP', () => {
     expect(after.started).toBe(true);
     expect(after.seq).toBe(body.seq);
     expect(after.world.seed).toBe(7);
+
+    const replacement = await fetch(`${base}/api/newgame`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ seed: 8, empireId: 2 }),
+    });
+    expect(replacement.status).toBe(409);
+    expect((await replacement.json()) as { code: string }).toMatchObject({ code: 'GAME_EXISTS' });
+    const unchanged = (await (
+      await fetch(`${base}/api/world`, { headers: { Cookie: cookie } })
+    ).json()) as { started: boolean; seq: number; world: { seed: number } };
+    expect(unchanged.world.seed).toBe(7);
+    expect(unchanged.seq).toBe(body.seq);
+  });
+
+  it('répond 404 à une ressource statique manquante au lieu du fallback HTML', async () => {
+    const { base } = await start();
+    const missing = await fetch(`${base}/assets/absent-${Date.now()}.js`);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('content-type')).toContain('application/json');
+    const missingSvg = await fetch(`${base}/favicon-absent-${Date.now()}.svg`);
+    expect(missingSvg.status).toBe(404);
+    expect(missingSvg.headers.get('content-type')).toContain('application/json');
   });
 
   it('refuse le mauvais mot de passe et invalide le cookie au logout', async () => {

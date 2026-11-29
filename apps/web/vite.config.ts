@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 
 const r = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const apiTarget = process.env.VITE_PROXY_TARGET ?? 'http://127.0.0.1:8787';
+const wsTarget = apiTarget.replace(/^http/, 'ws');
 
 export default defineConfig({
   plugins: [react()],
@@ -15,8 +17,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:8787',
-      '/ws': { target: 'ws://127.0.0.1:8787', ws: true },
+      '/api': apiTarget,
+      '/ws': { target: wsTarget, ws: true },
     },
   },
   build: { sourcemap: false },

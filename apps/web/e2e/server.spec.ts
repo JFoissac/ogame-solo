@@ -34,15 +34,30 @@ test('serveur : connexion, commande, rechargement et reconnexion sans divergence
 
   const first = await page.evaluate(async () => {
     const response = await fetch('/api/world');
-    return (await response.json()) as { seq: number; hash: string };
+    return (await response.json()) as { seq: number; gameMs: number; hash: string };
   });
   await page.reload();
   await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.locator('.queue-line').filter({ hasText: 'Mine de métal' }).first(),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const game = window.__game;
+        return game !== undefined && 'isConnected' in game && game.isConnected();
+      }),
+    )
+    .toBe(true);
   const second = await page.evaluate(async () => {
     const response = await fetch('/api/world');
-    return (await response.json()) as { seq: number; hash: string };
+    return (await response.json()) as { seq: number; gameMs: number; hash: string };
   });
   expect(second.seq).toBeGreaterThanOrEqual(first.seq);
-  expect(second.hash).toBe(first.hash);
+  // Le monde avance en temps réel : le hash change à chaque tick. Ce qui doit
+  // rester vrai après rechargement, c'est la séquence (aucune commande perdue),
+  // l'horloge croissante et la file de construction toujours présente.
+  expect(second.gameMs).toBeGreaterThanOrEqual(first.gameMs);
+  expect(second.hash.length).toBeGreaterThan(8);
   expect(errors).toEqual([]);
 });

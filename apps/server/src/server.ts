@@ -218,6 +218,14 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
+          if (service.isStarted()) {
+            sendJson(res, 409, {
+              ok: false,
+              code: 'GAME_EXISTS',
+              message: 'Une partie existe déjà ; le remplacement est une action explicite hors périmètre.',
+            });
+            return;
+          }
           const snapshot = service.newGame(
             { seed: record.seed, empireId: record.empireId },
             Date.now(),
@@ -293,6 +301,14 @@ export function createGameServer(config: ServerConfig): GameServer {
         return;
       }
       if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+        // Une route applicative sans extension retombe sur la SPA. Une
+        // ressource statique manquante (favicon, script, image) doit répondre
+        // 404 : renvoyer index.html avec un content-type HTML masquerait
+        // l'absence et casserait les icônes ou les imports.
+        if (extname(pathname) !== '') {
+          sendJson(res, 404, { ok: false, code: 'NOT_FOUND', message: 'Ressource inconnue.' });
+          return;
+        }
         filePath = join(distDir, 'index.html');
       }
       if (!existsSync(filePath)) {
