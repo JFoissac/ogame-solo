@@ -38,6 +38,7 @@ restent valides : économie déterministe, flottes, serveur autoritaire, tutorie
 | `pnpm verify:moons` | **PASS**, 30 j × 2 runs, hash `f4b426cac031d776`, 0 slot perdu, 0 événement orphelin |
 | `pnpm test:e2e` | **9 passés**, 2 captures ignorées hors `SCREENSHOTS` |
 | `pnpm test:e2e:server` | **3/3** |
+| Captures déployées 1440/390 | 10 captures, 0 débordement, axe 0 critical/serious |
 
 Chunks séparés mesurés : `Moon` 2,42 Ko gzip, `Reports` 2,73 Ko,
 `CombatViewer` 1,23 Ko. La base ne les inclut pas.

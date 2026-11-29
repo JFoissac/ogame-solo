@@ -131,15 +131,31 @@ inconnues refusées) et `store.test.ts` (enveloppe v4 acceptée et migrée).
 
 ## 8. Déploiement
 
-Déploiement dans `/opt/apps/ogame-solo` : sauvegarde préalable de
-`world.sqlite`, rsync hors `data/`, `.env`, `out/`, `node_modules/`, `.git`,
-`docker compose build && docker compose up -d`. Vérifications en ligne :
-`/` 200, `/api/world` 200, `/favicon.ico` 200 `image/x-icon`, conteneur
-`healthy`, bundle servi = dernier build.
+Déploiement dans `/opt/apps/ogame-solo` le 29/11/2026 à 23:47 UTC :
 
-Monde de Donwar : `started` vérifié avant toute action. Aucune remise à zéro
-d'une partie jouée. Si `started=false`, remise à zéro unique en fin de passe
-après sauvegarde, pour conserver l'accueil, les quatre menus et le tutoriel.
+1. `started=false`, `seq=28`, `saveVersion=4` vérifié sur `/api/world`.
+2. Conteneur arrêté proprement, WAL checkpointé, sauvegarde
+   `data/world.sqlite.bak-20261129-234731` (471 040 octets) avant toute écriture.
+3. `rsync` du dépôt hors `data/`, `.env*`, `out/`, `node_modules/`, `.git`
+   (sans `--delete`, pour ne pas toucher aux fichiers d'exploitation voisins).
+4. `docker compose build && docker compose up -d`.
+5. Migration v4 → v5 au démarrage : `/api/world` répond 200 en `saveVersion=5`,
+   `started=false`, `seq=28`, hash `905df6277f1b6b1b`.
+6. Bundle servi = dernier build (`assets/index-DyFItVvl.js` dans le HTML,
+   identique à la sortie Docker), conteneur `healthy`.
+
+Captures sur la version déployée (`out/preuves-sprint5`) : accueil, tableau de
+bord, bâtiments, recherche et empire en 1440 px et 390 px. Aucun débordement
+(`scrollWidth === innerWidth` partout) ; axe sans violation
+critical/serious sur les dix captures.
+
+La capture a créé une partie temporaire (`started=true`, `seq=29`) pour voir les
+écrans de jeu. Le monde a ensuite été remis à zéro **une seule fois** via
+`POST /api/replace`, qui a écrit sa propre sauvegarde
+`world.sqlite.bak-20261129-225146-880` : retour à `started=false`, `seq=30`,
+`saveVersion=5`. Donwar retrouve l'accueil, les quatre menus et le tutoriel.
+Aucune partie jouée n'a été écrasée : le contrôle `started=false` a été fait
+avant la capture et avant la remise à zéro.
 
 ## 9. Limites assumées
 
