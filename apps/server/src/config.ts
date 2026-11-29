@@ -4,6 +4,8 @@ export interface ServerConfig {
   dataDir: string;
   dbPath: string;
   password: string;
+  /** GAME_OPEN_ACCESS=1 : acces public temporaire sans mot de passe (Donwar). */
+  openAccess: boolean;
   timeScale: number;
   /** Origines autorisées pour le WebSocket ; le développement Vite est inclus. */
   allowedOrigins: string[];
@@ -30,6 +32,7 @@ function integer(env: NodeJS.ProcessEnv, key: string, fallback: number): number 
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const password = required(env, 'GAME_PASSWORD');
+  const openAccess = env['GAME_OPEN_ACCESS'] === '1';
   const port = integer(env, 'PORT', 8787);
   const dataDir = env['DATA_DIR']?.trim() || 'data';
   const dbPath = env['DB_PATH']?.trim() || `${dataDir}/world.sqlite`;
@@ -50,6 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     dataDir,
     dbPath,
     password,
+    openAccess,
     timeScale,
     allowedOrigins,
     secureCookie:

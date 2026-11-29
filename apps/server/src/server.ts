@@ -179,7 +179,7 @@ export function createGameServer(config: ServerConfig): GameServer {
         sendJson(res, 200, { ok: true });
         return;
       }
-      if (!auth.authenticate(req) && url.pathname.startsWith('/api/')) {
+      if (!config.openAccess && !auth.authenticate(req) && url.pathname.startsWith('/api/')) {
         sendJson(res, 401, { ok: false, code: 'AUTH', message: 'Authentification requise.' });
         return;
       }
@@ -344,7 +344,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       return;
     }
     const origin = req.headers.origin;
-    if (!isAllowedOrigin(origin, config) || !auth.authenticate(req)) {
+    if (!isAllowedOrigin(origin, config) || (!config.openAccess && !auth.authenticate(req))) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
