@@ -121,8 +121,10 @@ export function checkBuilding(
   const def = cat.buildings[id];
   const missing = missingRequirement(cat, empire, planet, def.prerequisites);
   if (missing !== null) return { ok: false, reason: missing };
-  const queued = queuedBuildingLevels(planet, id);
-  const target = planet.buildings[id] + queued + 1;
+  if (queuedBuildingLevels(planet, id) > 0) {
+    return { ok: false, reason: 'amélioration déjà en file' };
+  }
+  const target = planet.buildings[id] + 1;
   const extraField = id === 'terraformer' ? 4 : 0;
   if (usedFields(planet) + planet.buildingQueue.length + 1 > planet.fields + 5 * planet.buildings.terraformer + extraField) {
     return { ok: false, reason: 'champs insuffisants' };

@@ -28,6 +28,33 @@ describe('files de construction, recherche et chantier', () => {
     expect(planet.buildingQueue).toHaveLength(0);
   });
 
+  it('interdit de relancer la même amélioration tant qu’elle est en file', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    clearBuildings(planet);
+    setResources(planet, 1_000_000, 1_000_000, 0);
+    planet.lastAccrualMs = 0;
+    enqueueBuilding(world, catalog, planet, 'metalMine');
+    expect(checkBuilding(world, catalog, planet, 'metalMine').ok).toBe(false);
+    expect(() => enqueueBuilding(world, catalog, planet, 'metalMine')).toThrow(/file/);
+    expect(planet.buildingQueue).toHaveLength(1);
+  });
+
+  it('durée réelle : niveau 1 autour de la minute et croissante avec le niveau', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    clearBuildings(planet);
+    setResources(planet, 1_000_000_000, 1_000_000_000, 0);
+    planet.lastAccrualMs = 0;
+    const level1 = checkBuilding(world, catalog, planet, 'metalMine').durationMs ?? 0;
+    expect(level1).toBeGreaterThanOrEqual(60_000);
+    expect(level1).toBeLessThan(5 * 60_000);
+    const first = enqueueBuilding(world, catalog, planet, 'metalMine');
+    sim(world).advanceTo(first.finishAt);
+    const level2 = checkBuilding(world, catalog, planet, 'metalMine').durationMs ?? 0;
+    expect(level2).toBeGreaterThan(level1);
+  });
+
   it('annulation : remboursement intégral et file vidée', () => {
     const world = testWorld(1);
     const planet = home(world);

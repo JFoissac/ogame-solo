@@ -18,6 +18,7 @@ function buildOption(overrides: Partial<BuildOption> = {}): BuildOption {
     name: 'Mine de métal',
     effect: '+30·L·1,1^L métal/h',
     level: 4,
+    targetLevel: 5,
     cost: { metal: 202_000, crystal: 50_000, deuterium: 0 },
     durationMs: 108_000,
     affordable: true,
@@ -34,6 +35,7 @@ function techOption(overrides: Partial<TechOption> = {}): TechOption {
     name: 'Technologie Énergie',
     effect: '+2 % production',
     level: 1,
+    targetLevel: 2,
     cost: { metal: 0, crystal: 800_000, deuterium: 400_000 },
     durationMs: 2_880_000,
     affordable: true,
@@ -80,7 +82,7 @@ describe('cartes de construction', () => {
       />,
     );
     expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toBeDisabled();
-    expect(screen.getByText('Ressources insuffisantes')).toBeInTheDocument();
+    expect(screen.getByText(/Ressources insuffisantes/)).toBeInTheDocument();
   });
 
   it('appelle onBuild quand la carte est disponible', () => {
@@ -100,6 +102,35 @@ describe('cartes de construction', () => {
     render(<TechCard option={techOption({ labOk: false })} onResearch={() => undefined} />);
     expect(screen.getByText('Temps : — (labo 1 requis)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rechercher Technologie Énergie' })).toBeDisabled();
+  });
+
+  it('n’anime que le bouton cliqué, sans état partagé entre les cartes', async () => {
+    let resolveFirst: () => void = () => undefined;
+    const first = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+    render(
+      <>
+        <BuildCard option={buildOption()} onBuild={() => first} />
+        <BuildCard
+          option={buildOption({ id: 'crystalMine', name: 'Mine de cristal' })}
+          onBuild={() => undefined}
+        />
+      </>,
+    );
+    const metal = screen.getByRole('button', { name: /Améliorer Mine de métal/ });
+    const crystal = screen.getByRole('button', { name: /Améliorer Mine de cristal/ });
+    fireEvent.click(metal);
+    await waitFor(() => {
+      expect(metal).toHaveTextContent('Envoi…');
+    });
+    expect(metal).toHaveAttribute('aria-busy', 'true');
+    expect(crystal).toHaveTextContent('Améliorer');
+    expect(crystal).not.toHaveAttribute('aria-busy', 'true');
+    resolveFirst();
+    await waitFor(() => {
+      expect(metal).toHaveTextContent('Améliorer');
+    });
   });
 });
 

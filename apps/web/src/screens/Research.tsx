@@ -83,13 +83,13 @@ export function Research(): JSX.Element {
                 <TechCard
                   key={option.id}
                   option={option}
-                  onResearch={() => {
-                    void runCommand(
+                  onResearch={() =>
+                    runCommand(
                       session,
                       { type: 'enqueueResearch', researchId: option.id },
                       notify,
-                    );
-                  }}
+                    )
+                  }
                 />
               ))}
             </div>

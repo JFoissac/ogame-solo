@@ -80,7 +80,10 @@ export interface BuildOption {
   id: BuildingId;
   name: string;
   effect: string;
+  /** Niveau actuellement acquis (jamais optimiste). */
   level: number;
+  /** Niveau visé par l'amélioration proposée. */
+  targetLevel: number;
   cost: ResourcesMilli;
   durationMs: number;
   affordable: boolean;
@@ -93,7 +96,10 @@ export interface TechOption {
   id: ResearchId;
   name: string;
   effect: string;
+  /** Niveau actuellement acquis. */
   level: number;
+  /** Niveau visé par la recherche proposée. */
+  targetLevel: number;
   cost: ResourcesMilli;
   durationMs: number;
   affordable: boolean;

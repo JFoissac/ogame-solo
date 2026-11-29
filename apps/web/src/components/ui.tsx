@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatDuration, formatExactResource, formatResource } from '../format.ts';
 import type { BuildOption, TechOption, UnitOption } from '../session/types.ts';
 import { Icon } from './icons.tsx';
@@ -105,18 +105,35 @@ export function BuildCard({
   option,
   onBuild,
   actionLabel = 'Améliorer',
+  tour,
 }: {
   option: BuildOption;
-  onBuild: () => void;
+  onBuild: () => void | Promise<unknown>;
   actionLabel?: string;
+  tour?: string;
 }): JSX.Element {
+  const [pending, setPending] = useState(false);
   const blocked = option.blockers.length > 0;
+  const lockLabel = !option.requirementsMet
+    ? 'Verrouillé'
+    : !option.fieldsOk
+      ? 'Champs insuffisants'
+      : 'Indisponible';
+  const run = (): void => {
+    if (pending) return;
+    setPending(true);
+    void Promise.resolve(onBuild()).finally(() => {
+      setPending(false);
+    });
+  };
   return (
-    <article className={`card ${blocked ? 'card--locked' : ''}`}>
+    <article className={`card ${blocked ? 'card--locked' : ''}`} data-tour={tour}>
       <Illustration src={buildingIllustration(option.id)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
-        <span className="badge">→ Niv. {option.level}</span>
+        <span className="badge">
+          Niv. {option.level} → {option.targetLevel}
+        </span>
       </header>
       <p className="card__effect">{option.effect}</p>
       <CostLine cost={option.cost} />
@@ -128,15 +145,21 @@ export function BuildCard({
             ? ' · dont +15/h de base'
             : ''}
       </div>
-      {blocked ? <p className="card__blocked">{option.blockers.join(' · ')}</p> : null}
+      {blocked ? (
+        <p className="card__blocked">
+          <b>{lockLabel}</b> — {option.blockers.join(' · ')}
+        </p>
+      ) : null}
       <button
         type="button"
         className="btn"
-        onClick={onBuild}
-        disabled={blocked}
-        aria-label={`${actionLabel} ${option.name}, niveau ${option.level}`}
+        onClick={run}
+        disabled={blocked || pending}
+        aria-busy={pending}
+        data-tour={tour === undefined ? undefined : `${tour}-btn`}
+        aria-label={`${actionLabel} ${option.name}, niveau ${option.targetLevel}`}
       >
-        {actionLabel}
+        {pending ? 'Envoi…' : actionLabel}
       </button>
     </article>
   );
@@ -145,17 +168,30 @@ export function BuildCard({
 export function TechCard({
   option,
   onResearch,
+  tour,
 }: {
   option: TechOption;
-  onResearch: () => void;
+  onResearch: () => void | Promise<unknown>;
+  tour?: string;
 }): JSX.Element {
+  const [pending, setPending] = useState(false);
   const blocked = option.blockers.length > 0;
+  const lockLabel = !option.requirementsMet || !option.labOk ? 'Verrouillé' : 'Indisponible';
+  const run = (): void => {
+    if (pending) return;
+    setPending(true);
+    void Promise.resolve(onResearch()).finally(() => {
+      setPending(false);
+    });
+  };
   return (
-    <article className={`card ${blocked ? 'card--locked' : ''}`}>
+    <article className={`card ${blocked ? 'card--locked' : ''}`} data-tour={tour}>
       <Illustration src={buildingIllustration('researchLab')} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
-        <span className="badge">→ Niv. {option.level}</span>
+        <span className="badge">
+          Niv. {option.level} → {option.targetLevel}
+        </span>
       </header>
       <p className="card__effect">{option.effect}</p>
       <CostLine cost={option.cost} />
@@ -164,15 +200,21 @@ export function TechCard({
           ? `Temps : ${formatDuration(option.durationMs)} · Labo ${option.laboratory}`
           : `Temps : — (labo ${option.laboratory} requis)`}
       </div>
-      {blocked ? <p className="card__blocked">{option.blockers.join(' · ')}</p> : null}
+      {blocked ? (
+        <p className="card__blocked">
+          <b>{lockLabel}</b> — {option.blockers.join(' · ')}
+        </p>
+      ) : null}
       <button
         type="button"
         className="btn"
-        onClick={onResearch}
-        disabled={blocked}
+        onClick={run}
+        disabled={blocked || pending}
+        aria-busy={pending}
+        data-tour={tour === undefined ? undefined : `${tour}-btn`}
         aria-label={`Rechercher ${option.name}`}
       >
-        Rechercher
+        {pending ? 'Envoi…' : 'Rechercher'}
       </button>
     </article>
   );
@@ -184,16 +226,29 @@ export function UnitCard({
   onCount,
   onBuild,
   stats,
+  tour,
 }: {
   option: UnitOption;
   count: number;
   onCount: (value: number) => void;
-  onBuild: () => void;
+  onBuild: () => void | Promise<unknown>;
   stats?: { structure: number; shield: number; attack: number; cargo: number; speed: number; fuel: number };
+  tour?: string;
 }): JSX.Element {
+  const [pending, setPending] = useState(false);
   const blocked = option.blockers.length > 0;
+  const lockedByRequirement = option.blockers.some(
+    (blocker) => blocker.startsWith('Prérequis') || blocker.startsWith('Chantier'),
+  );
+  const run = (): void => {
+    if (pending) return;
+    setPending(true);
+    void Promise.resolve(onBuild()).finally(() => {
+      setPending(false);
+    });
+  };
   return (
-    <article className={`card ${blocked ? 'card--locked' : ''}`}>
+    <article className={`card ${blocked ? 'card--locked' : ''}`} data-tour={tour}>
       <Illustration src={unitIllustration(option.unitId)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
@@ -244,9 +299,20 @@ export function UnitCard({
       </div>
       <CostLine cost={option.cost} />
       <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
-      {blocked ? <p className="card__blocked">{option.blockers.join(' · ')}</p> : null}
-      <button type="button" className="btn" onClick={onBuild} disabled={blocked}>
-        Construire
+      {blocked ? (
+        <p className="card__blocked">
+          <b>{lockedByRequirement ? 'Verrouillé' : 'Indisponible'}</b> — {option.blockers.join(' · ')}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        className="btn"
+        onClick={run}
+        disabled={blocked || pending}
+        aria-busy={pending}
+        data-tour={tour === undefined ? undefined : `${tour}-btn`}
+      >
+        {pending ? 'Envoi…' : 'Construire'}
       </button>
     </article>
   );

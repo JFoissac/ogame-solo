@@ -25,8 +25,44 @@ describe('session locale', () => {
     expect(planet?.buildingQueue).toHaveLength(1);
   });
 
-  it('commandement refusé : aucune mutation de file', async () => {
+  it('le niveau ne change qu’à la fin du minuteur, et la relance est refusée', async () => {
     const wall = { value: 1_700_000_000_000 };
+    const session = sessionAt(new MemorySaveStore(), wall);
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    const initialLevel = planet.buildings.metalMine;
+    const result = await session.command({
+      type: 'enqueueBuilding',
+      planetId: planet.id,
+      buildingId: 'metalMine',
+    });
+    expect(result.ok).toBe(true);
+    const order = planet.buildingQueue[0];
+    if (order === undefined) throw new Error('file vide');
+    expect(order.durationMs).toBeGreaterThanOrEqual(60_000);
+    expect(planet.buildings.metalMine).toBe(initialLevel);
+    const preview = session.getPreviews().buildings.find((option) => option.id === 'metalMine');
+    expect(preview?.level).toBe(initialLevel);
+    expect(preview?.targetLevel).toBe(initialLevel + 1);
+    expect(preview?.blockers).toContain('Déjà en file de construction');
+
+    const second = await session.command({
+      type: 'enqueueBuilding',
+      planetId: planet.id,
+      buildingId: 'metalMine',
+    });
+    expect(second.ok).toBe(false);
+    expect(planet.buildingQueue).toHaveLength(1);
+
+    await session.advanceBy(order.durationMs - 1);
+    expect(planet.buildings.metalMine).toBe(initialLevel);
+    await session.advanceBy(1);
+    expect(planet.buildings.metalMine).toBe(initialLevel + 1);
+  });
+
+  it('commandement refusé : aucune mutation de file', async () => {    const wall = { value: 1_700_000_000_000 };
     const session = sessionAt(new MemorySaveStore(), wall);
     await session.newGame({ seed: 42, empireId: 0 });
     const view = session.getView();

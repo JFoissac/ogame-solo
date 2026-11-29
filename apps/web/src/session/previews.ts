@@ -24,9 +24,9 @@ import {
   debrisValue,
   laboratoryLevel,
   meetsRequirements,
-  nextBuildingLevel,
   planetCapacity,
   previewFlight,
+  queuedBuildingLevels,
   researchCost,
   researchTimeMs,
   shipEffectiveStats,
@@ -110,8 +110,8 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       // Le laboratoire n'est utile que sur la capitale pour cette version.
       continue;
     }
-    const level = nextBuildingLevel(planet, id);
-    const cost = buildingCost(catalog, id, level);
+    const targetLevel = planet.buildings[id] + 1;
+    const cost = buildingCost(catalog, id, targetLevel);
     const costMilliValue = costMilli(cost);
     const requirementsMet = meetsRequirements(catalog, empire, planet, def.prerequisites);
     const extraField = id === 'terraformer' ? 4 : 0;
@@ -119,20 +119,22 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     const durationMs = buildingTimeMs(
       catalog,
       id,
-      level,
+      targetLevel,
       planet.buildings.roboticsFactory,
       planet.buildings.naniteFactory,
     );
     const blockers: string[] = [];
     const missing = missingRequirementLabels(def, planet, empire);
     if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
+    if (queuedBuildingLevels(planet, id) > 0) blockers.push('Déjà en file de construction');
     if (!fieldsOk) blockers.push('Champs insuffisants');
     if (!has(planet.resources, costMilliValue)) blockers.push('Ressources insuffisantes');
     options.push({
       id,
       name: def.name,
       effect: def.effect,
-      level,
+      level: planet.buildings[id],
+      targetLevel,
       cost: costMilliValue,
       durationMs,
       affordable: has(planet.resources, costMilliValue),
@@ -166,7 +168,8 @@ export function techOptions(world: World, empireId: number): TechOption[] {
       id,
       name: def.name,
       effect: def.effect,
-      level,
+      level: empire.research[id],
+      targetLevel: level,
       cost: costMilliValue,
       durationMs: researchTimeMs(catalog, id, level, labLevel),
       affordable: has(capital.resources, costMilliValue),

@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import type { JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
@@ -20,21 +20,17 @@ const RESOURCE_IDS = new Set([
 export function Resources(): JSX.Element {
   const { view, previews, session } = useGame();
   const { notify } = useToast();
-  const [busy, setBusy] = useState(false);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const empire = view.world.empires[view.playerEmpireId];
   if (planet === undefined || empire === undefined) return <EmptyState title="Planète absente" />;
   const options = previews.buildings.filter((option) => RESOURCE_IDS.has(option.id));
 
-  const build = async (id: (typeof options)[number]['id']): Promise<void> => {
-    setBusy(true);
-    await runCommand(
+  const build = (id: (typeof options)[number]['id']): Promise<boolean> =>
+    runCommand(
       session,
       { type: 'enqueueBuilding', planetId: planet.id, buildingId: id },
       notify,
     );
-    setBusy(false);
-  };
 
   return (
     <div>
@@ -96,10 +92,7 @@ export function Resources(): JSX.Element {
             <BuildCard
               key={option.id}
               option={option}
-              onBuild={() => {
-                void build(option.id);
-              }}
-              actionLabel={busy ? 'Envoi…' : 'Améliorer'}
+              onBuild={() => build(option.id)}
             />
           ))}
         </div>

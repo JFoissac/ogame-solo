@@ -67,9 +67,7 @@ export function Shipyard(): JSX.Element {
                 option={merged}
                 count={count}
                 onCount={(value) => setCounts((current) => ({ ...current, [option.unitId]: value }))}
-                onBuild={() => {
-                  void build(option.unitId);
-                }}
+                onBuild={() => build(option.unitId)}
                 stats={stats}
               />
             );
