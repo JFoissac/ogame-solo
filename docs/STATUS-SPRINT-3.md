@@ -35,8 +35,12 @@ au périmètre du sprint.
   healthcheck Docker `healthy`, `/api/health` 200, `/` 200.
 - Auth réelle dans le conteneur : `/api/world` 401 sans cookie, 200 après `POST /api/login`,
   en-têtes CSP et compagnie présents.
-- Persistance : `docker stop` (SIGTERM, sauvegarde finale) puis `docker start` ; `gameMs` repart
-  de la valeur sauvegardée et `world.sqlite` est présent dans le volume.
+- Persistance : `docker stop` puis `docker start` ; `gameMs` repart de la valeur sauvegardée
+  et `world.sqlite` est présent dans le volume.
+- Arrêt propre : `docker stop` affiche `[serveur] arrêt propre, monde sauvegardé.` et le
+  conteneur sort en **code 0**. Le `CMD` lance Node directement (`node --import tsx
+  apps/server/src/main.ts`) : avec `pnpm start` en PID 1, SIGTERM n'arrivait pas au serveur et
+  le conteneur sortait en code 1 sans sauvegarde finale.
 - Écran de nouvelle partie prouvé dans le conteneur : volume neuf → `/api/world` renvoie
   `started: false`, `POST /api/newgame {seed: 7, empireId: 2}` répond `started: true` avec la
   séquence 1, et un redémarrage du conteneur conserve `started: true`, graine 7, empire 2.
@@ -52,6 +56,6 @@ au périmètre du sprint.
 
 ## État des processus
 
-- Conteneurs de test créés pour la preuve Docker : `ogame-solo-test` et `ogame-solo-newgame`
-  (tous deux arrêtés), image `ogame-solo:sprint3`.
+- Conteneurs de test créés pour les preuves Docker : `ogame-solo-test`, `ogame-solo-newgame`,
+  `ogame-solo-sigterm`, `ogame-solo-final` (tous arrêtés), image `ogame-solo:sprint3`.
 - Aucun serveur de développement ni build Docker laissé en cours ; port 8790 libéré.

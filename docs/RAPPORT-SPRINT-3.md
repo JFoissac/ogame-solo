@@ -46,6 +46,8 @@ Le port `GameSession` n'a pas bougé. `ClientSession` ajoute les méthodes d'éc
 | Conteneur `ogame-solo:sprint3` | healthcheck Docker `healthy`, `/api/health` 200, `/` 200 |
 | Auth dans le conteneur | `/api/world` 401 sans cookie, 200 après `POST /api/login` |
 | Persistance conteneur | `docker stop` puis `start` : `gameMs` repart de la valeur sauvegardée, `world.sqlite` dans le volume |
+| Arrêt conteneur | `docker stop` : `[serveur] arrêt propre, monde sauvegardé.`, code de sortie 0 (Node en PID 1) |
+| Nouvelle partie conteneur | volume neuf : `started: false`, puis `started: true` après `POST /api/newgame` (graine 7, empire 2), conservé au redémarrage |
 
 Le test 30 jours du serveur (`GameService.tick`, aucun tick par seconde) s'exécute en **1,4 s** (< 2 s demandé). La mémoire du processus n'a pas été mesurée avec un profileur ; c'est une limite signalée.
 
