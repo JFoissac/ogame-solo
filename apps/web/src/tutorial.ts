@@ -43,7 +43,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'buildings',
     target: '[data-tour="build-roboticsFactory"]',
     title: 'Montez l’usine robotique',
-    text: 'L’usine robotique niveau 2 débloque le Chantier spatial. Améliorez-la deux fois et attendez chaque niveau.',
+    text: 'L’usine robotique 2 débloque le Chantier spatial ; améliorez-la deux fois et, si le deutérium manque, construisez un synthétiseur.',
     done: (view) => (playerPlanet(view)?.buildings.roboticsFactory ?? 0) >= 2,
   },
   {
@@ -67,7 +67,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'research',
     target: '[data-tour="research-energyTechnology"]',
     title: 'Recherchez la technologie Énergie',
-    text: 'La technologie Énergie ouvre la voie au moteur à combustion. Recherchez-la au laboratoire.',
+    text: 'La technologie Énergie ouvre le moteur à combustion ; recherchez-la au laboratoire et, s’il manque du deutérium, construisez un synthétiseur.',
     done: (view) => (view.world.empires[view.playerEmpireId]?.research.energyTechnology ?? 0) >= 1,
   },
   {

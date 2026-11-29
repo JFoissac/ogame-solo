@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
-import { ROUTES, routeLock, unlockedRoutes, visibleRoutes } from '../src/unlocks.ts';
+import {
+  ROUTES,
+  routeLock,
+  routeLabel,
+  UNLOCK_GUIDE,
+  unlockedRoutes,
+  visibleRoutes,
+} from '../src/unlocks.ts';
 import type { GameView } from '../src/session/types.ts';
 
 const WALL = 1_700_000_000_000;
@@ -101,6 +108,66 @@ describe('déblocage progressif', () => {
       lastBetrayalAt: null,
     };
     expect(unlockedRoutes(view)).toEqual([...ROUTES]);
+  });
+
+  it('garde la galaxie débloquée après le départ du premier vaisseau', async () => {
+    const view = await freshView();
+    const capital = planet(view);
+    const empire = view.world.empires[view.playerEmpireId];
+    if (empire === undefined) throw new Error('empire absent');
+    empire.stats.shipsBuilt = 1;
+    capital.ships.lightFighter = 0;
+    expect(routeLock(view, 'galaxy').locked).toBe(false);
+  });
+
+  it('garde les réglages débloqués après la première action terminée', async () => {
+    const view = await freshView();
+    const capital = planet(view);
+    capital.buildingQueue.length = 0;
+    view.world.nextOrderId = 2;
+    expect(routeLock(view, 'settings').locked).toBe(false);
+  });
+
+  it('garde la diplomatie débloquée après une mission vers une planète étrangère', async () => {
+    const view = await freshView();
+    const foreign = view.world.planets.find((item) => item.ownerId !== view.playerEmpireId);
+    if (foreign === undefined) throw new Error('planète étrangère absente');
+    view.world.missionReports.push({
+      id: 1,
+      at: 0,
+      empireId: view.playerEmpireId,
+      fleetId: 1,
+      mission: 'transport',
+      originPlanetId: view.selectedPlanetId,
+      targetCoord: foreign.coord,
+      outcome: 'success',
+      title: 'Transport',
+      text: 'Livraison effectuée.',
+      resources: { metal: 0, crystal: 0, deuterium: 0 },
+      shipsLost: {},
+      shipsGained: {},
+    });
+    expect(view.world.fleets).toHaveLength(0);
+    expect(routeLock(view, 'diplomacy').locked).toBe(false);
+  });
+
+  it('rend chaque seuil de Q39 lisible, avec l’écran où le remplir', async () => {
+    expect(UNLOCK_GUIDE.map((entry) => entry.route)).toEqual([
+      'shipyard',
+      'fleet',
+      'galaxy',
+      'reports',
+      'diplomacy',
+      'settings',
+    ]);
+    const view = await freshView();
+    for (const entry of UNLOCK_GUIDE) {
+      expect(entry.requirement.length).toBeGreaterThan(3);
+      expect(routeLabel(entry.where).length).toBeGreaterThan(0);
+      // Le seuil affiché n'est jamais un simple renvoi au nom de l'écran.
+      expect(entry.requirement).not.toBe(routeLabel(entry.route));
+      expect(routeLock(view, entry.route).locked).toBe(true);
+    }
   });
 
   it('expose toutes les routes connues une seule fois', async () => {

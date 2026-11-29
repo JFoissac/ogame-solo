@@ -65,6 +65,10 @@ function hasReports(view: ViewState): boolean {
   );
 }
 
+function coordKey(coord: { galaxy: number; system: number; position: number }): string {
+  return `${coord.galaxy}:${coord.system}:${coord.position}`;
+}
+
 function hasEncounter(view: ViewState): boolean {
   const empire = playerEmpire(view);
   if (
@@ -83,6 +87,17 @@ function hasEncounter(view: ViewState): boolean {
     return true;
   }
   // Une mission vers une planète étrangère constitue la première rencontre.
+  // Le rapport reste après le retour de la flotte : l'écran ne doit pas se
+  // reverrouiller une fois la rencontre faite.
+  const ownCoords = new Set(ownedPlanets(view).map((planet) => coordKey(planet.coord)));
+  const foreignMission = view.world.missionReports.some(
+    (report) =>
+      report.empireId === view.playerEmpireId &&
+      (report.mission === 'attack' ||
+        report.mission === 'espionage' ||
+        !ownCoords.has(coordKey(report.targetCoord))),
+  );
+  if (foreignMission) return true;
   return view.world.fleets.some((fleet) => {
     if (fleet.ownerId !== view.playerEmpireId || fleet.targetPlanetId === null) return false;
     const target = view.world.planets.find((planet) => planet.id === fleet.targetPlanetId);
@@ -92,8 +107,15 @@ function hasEncounter(view: ViewState): boolean {
 
 function hasProgress(view: ViewState): boolean {
   if (hasFleetActivity(view) || hasReports(view) || totalShips(view) > 0) return true;
+  // nextOrderId part de 1 et n'augmente qu'à la première commande (bâtiment,
+  // recherche ou chantier) : c'est la trace persistante d'une première action,
+  // même une fois la file terminée.
+  if (view.world.nextOrderId > 1) return true;
   const empire = playerEmpire(view);
-  if (empire !== undefined && empire.researchOrder !== null) return true;
+  if (empire !== undefined) {
+    if (empire.researchOrder !== null) return true;
+    if (Object.values(empire.research).some((level) => level > 0)) return true;
+  }
   return ownedPlanets(view).some((planet) => planet.buildingQueue.length > 0);
 }
 
@@ -137,7 +159,11 @@ export function routeLock(view: ViewState, route: Route): RouteLock {
     }
 
     case 'galaxy': {
-      if (totalShips(view) > 0) return UNLOCKED;
+      // Un vaisseau construit reste une preuve même s'il est en mission ou a
+      // été détruit : la galaxie ne se reverrouille pas après son départ.
+      if (totalShips(view) > 0 || (playerEmpire(view)?.stats.shipsBuilt ?? 0) > 0) {
+        return UNLOCKED;
+      }
       return {
         locked: true,
         requirement: 'Construire un premier vaisseau',
@@ -175,6 +201,28 @@ export function routeLock(view: ViewState, route: Route): RouteLock {
       return UNLOCKED;
   }
 }
+
+export interface UnlockGuideEntry {
+  route: Route;
+  /** Seuil lisible, sans niveau courant, pour l'écran verrouillé et l'aide. */
+  requirement: string;
+  /** Écran où remplir le prérequis. */
+  where: Route;
+}
+
+/** Q39 : les seuils restent des hypothèses, rendues explicites au joueur. */
+export const UNLOCK_GUIDE: readonly UnlockGuideEntry[] = [
+  { route: 'shipyard', requirement: 'Usine robotique 2', where: 'buildings' },
+  { route: 'fleet', requirement: 'Chantier spatial 1 (après Usine robotique 2)', where: 'buildings' },
+  { route: 'galaxy', requirement: 'Premier vaisseau construit', where: 'shipyard' },
+  { route: 'reports', requirement: 'Première mission envoyée', where: 'fleet' },
+  {
+    route: 'diplomacy',
+    requirement: 'Première rencontre : mission vers une planète étrangère',
+    where: 'fleet',
+  },
+  { route: 'settings', requirement: 'Première amélioration ou recherche', where: 'buildings' },
+];
 
 export function visibleRoutes(view: ViewState): UnlockEntry[] {
   return ROUTES.map((route) => ({ route, ...routeLock(view, route) }));

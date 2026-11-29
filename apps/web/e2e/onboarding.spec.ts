@@ -116,6 +116,8 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   await page.getByRole('button', { name: 'Envoyer la flotte' }).click();
   await expect(tour.getByText('Étape 10 / 10')).toBeVisible();
 
+  // Le seul vaisseau est en vol : la galaxie reste débloquée.
+  await expect(nav.getByRole('button', { name: /Galaxie/ })).toBeVisible();
   await expect(nav.getByRole('button', { name: /Rapports/ })).toBeVisible();
   await nav.getByRole('button', { name: /Rapports/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Rapports' })).toBeVisible();

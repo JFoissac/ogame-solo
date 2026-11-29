@@ -1,5 +1,5 @@
 import { availableFields } from '@ogame/sim';
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import { eventLabel, buildingName, playerEvents, researchName } from '../labels.ts';
@@ -10,7 +10,7 @@ import { GlossaryList } from './Glossary.tsx';
 import { NextStep } from './NextStep.tsx';
 import { Tutorial } from './Tutorial.tsx';
 import { useToast } from './Toast.tsx';
-import { routeLabel, routeLock } from '../unlocks.ts';
+import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 
 export type Route =
   | 'today'
@@ -269,6 +269,25 @@ export function Shell({
           <dt>Échap</dt>
           <dd>Fermer cette fenêtre</dd>
         </dl>
+        <h3>Déblocage des écrans</h3>
+        <dl className="kv" data-tour="unlock-guide">
+          {UNLOCK_GUIDE.map((entry) => {
+            const locked = routeLock(view, entry.route).locked;
+            return (
+              <Fragment key={entry.route}>
+                <dt>{routeLabel(entry.route)}</dt>
+                <dd>
+                  {entry.requirement} — {locked ? 'verrouillé' : 'débloqué'} · à faire dans{' '}
+                  {routeLabel(entry.where)}
+                </dd>
+              </Fragment>
+            );
+          })}
+        </dl>
+        <p className="muted small">
+          Ces seuils sont des hypothèses de conception, pas une règle confirmée : ils sont
+          identiques sur l’écran verrouillé.
+        </p>
         <h3>Glossaire</h3>
         <GlossaryList />
       </Modal>
