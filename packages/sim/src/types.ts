@@ -217,6 +217,8 @@ export interface Planet {
   name: string;
   coord: Coord;
   isMoon: boolean;
+  /** Diamètre de la lune en km ; null pour une planète (v5). */
+  moonDiameter: number | null;
   fields: number;
   maxTemp: number;
   minTemp: number;
@@ -232,6 +234,8 @@ export interface Planet {
   buildingQueue: BuildingOrder[];
   shipyardQueue: ShipyardOrder[];
   colonizedAt: GameMs;
+  /** Instant de disponibilité de la porte spatiale (v5). 0 = prête. */
+  jumpGateReadyAt: GameMs;
 }
 
 export type Mission =
@@ -363,6 +367,10 @@ export interface GlobalMetrics {
   storageFullEvents: number;
   energyCrises: number;
   aiDecisionErrors: number;
+  /** Lunes apparues après un combat (v5). */
+  moonsCreated: number;
+  /** Lunes détruites par une attaque d'étoiles de la mort (v5). */
+  moonsDestroyed: number;
 }
 
 /** Journal structuré d'un combat, rejouable avec sa graine et ses entrées. */
@@ -386,6 +394,81 @@ export interface CombatRecord {
   debris: { metal: number; crystal: number };
   loot: ResourcesMilli;
   lootCredited: ResourcesMilli;
+}
+
+/**
+ * Un tir du journal. Chaque événement décrit exactement ce que le moteur a
+ * appliqué, sans dépendre d'un re-calcul : le journal se rejoue seul.
+ * `attack`, `shieldAbsorbed` et `hullDamage` sont en milli-unités.
+ */
+export interface CombatEvent {
+  round: number;
+  /** Camp du tireur. */
+  side: 'attacker' | 'defender';
+  /** Type de l'unité qui tire. */
+  shooter: UnitId;
+  /** Type de l'unité ciblée. */
+  target: UnitId;
+  /** Puissance d'attaque effective (arme + technologie) au moment du tir. */
+  attack: number;
+  /** Dégâts absorbés par le bouclier restant. */
+  shieldAbsorbed: number;
+  /** Dégâts réellement appliqués à la coque. */
+  hullDamage: number;
+  /** L'unité cible est détruite par ce tir ou par le jet d'explosion. */
+  killed: boolean;
+  /** Jet d'explosion tenté et réussi. */
+  exploded: boolean;
+  /** Tir de suivi obtenu par tir rapide (pas le tir initial). */
+  rapid: boolean;
+}
+
+/**
+ * Journal complet d'un combat. `events` est borné ; si la borne est atteinte,
+ * `truncated` est vrai et le journal ne prétend plus rejouer le combat.
+ */
+export interface CombatJournal {
+  version: 1;
+  events: CombatEvent[];
+  truncated: boolean;
+  /** Nombre total de tirs résolus, même au-delà de la borne. */
+  totalShots: number;
+  rounds: number;
+  winner: 'attacker' | 'defender' | 'draw';
+  attackerShipsBefore: ShipCounts;
+  defenderShipsBefore: ShipCounts;
+  defenderDefensesBefore: DefenseCounts;
+  defensesRebuilt: DefenseCounts;
+}
+
+/** Journal conservé pour un combat humain, borné dans le monde. */
+export interface CombatJournalRecord {
+  combatId: number;
+  at: GameMs;
+  journal: CombatJournal;
+}
+
+/** Flotte observée par une phalange. */
+export interface PhalanxFleetEntry {
+  fleetId: FleetId;
+  ownerId: EmpireId;
+  mission: Mission;
+  status: FleetStatus;
+  from: Coord;
+  to: Coord;
+  departAt: GameMs;
+  arriveAt: GameMs;
+}
+
+/** Résultat d'un scan phalange, stocké et affiché par l'écran Lune. */
+export interface PhalanxReport {
+  id: number;
+  at: GameMs;
+  moonId: PlanetId;
+  galaxy: number;
+  system: number;
+  range: number;
+  fleets: PhalanxFleetEntry[];
 }
 
 export interface World {
@@ -414,8 +497,12 @@ export interface World {
   journal: JournalEntry[];
   /** Dernier millier de combats, pour le rapport et le futur replay 3D. */
   combats: CombatRecord[];
+  /** Journaux de combat détaillés (combats du joueur), bornés (v5). */
+  combatJournals: CombatJournalRecord[];
   /** Champs de débris cumulés par coordonnée. */
   debrisFields: DebrisField[];
+  /** Scans phalange du joueur, bornés (v5). */
+  phalanxReports: PhalanxReport[];
   /** Rapports de mission, bornés, visibles dans l'écran Rapports. */
   missionReports: MissionReport[];
   /** Jalons atteints, pour le rapport. */

@@ -1,8 +1,22 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { catalog } from '@ogame/data';
-import { buildReport, simulate } from '@ogame/sim';
+import { catalog, DEFENSE_IDS, RESEARCH_IDS, SHIP_IDS, type DefenseId } from '@ogame/data';
+import {
+  buildReport,
+  combatOutcomeHash,
+  createCombatJournal,
+  createRng,
+  nextInt,
+  replayCombatJournal,
+  resolveCombat,
+  simulate,
+  zeroShips,
+  zeroDefenses,
+  type DefenseCounts,
+  type ResearchLevels,
+  type ShipCounts,
+} from '@ogame/sim';
 
 interface CliOptions {
   seed: number;
@@ -13,6 +27,7 @@ interface CliOptions {
   player: number | null;
   aiPerception: 'estimated' | 'full';
   aiDirector: boolean;
+  battle: boolean;
 }
 
 function parseNumber(name: string, raw: string | undefined, fallback: number, min: number, max: number): number {
@@ -35,6 +50,7 @@ function parseCli(): CliOptions {
       'ai-perception': { type: 'string' },
       'no-director': { type: 'boolean', default: false },
       quiet: { type: 'boolean', short: 'q', default: false },
+      battle: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
     allowPositionals: false,
@@ -64,6 +80,7 @@ function parseCli(): CliOptions {
     player,
     aiPerception: perceptionRaw,
     aiDirector: values['no-director'] !== true,
+    battle: values.battle === true,
   };
 }
 
@@ -80,6 +97,7 @@ function printHelp(): void {
       '  --no-director  désactive le directeur anti-stagnation',
       '  --out      fichier JSON de sortie (défaut out/run-<seed>.json)',
       '  --quiet    n’affiche pas le rapport, écrit seulement le fichier',
+      '  --battle   rejoue le combat de référence et 10 000 batailles seedées',
       '',
     ].join('\n'),
   );
@@ -87,6 +105,10 @@ function printHelp(): void {
 
 async function main(): Promise<void> {
   const options = parseCli();
+  if (options.battle) {
+    runBattleHarness(options.seed);
+    return;
+  }
   const started = performance.now();
   const run = simulate({
     seed: options.seed,
@@ -145,3 +167,104 @@ main().catch((error: unknown) => {
   process.stderr.write(`Erreur : ${message}\n`);
   process.exit(1);
 });
+
+function research(levels: Partial<Record<string, number>> = {}): ResearchLevels {
+  const out = {} as ResearchLevels;
+  for (const id of RESEARCH_IDS) out[id] = levels[id] ?? 0;
+  return out;
+}
+
+function defenses(counts: Partial<Record<DefenseId, number>> = {}): DefenseCounts {
+  const out = zeroDefenses();
+  for (const [id, value] of Object.entries(counts)) out[id as DefenseId] = value;
+  return out;
+}
+
+function outcomeHash(result: ReturnType<typeof resolveCombat>): string {
+  return combatOutcomeHash({
+    winner: result.winner,
+    rounds: result.rounds,
+    attackerSurvivors: result.attackerSurvivors,
+    defenderShipSurvivors: result.defenderShipSurvivors,
+    defenderDefenseSurvivors: result.defenderDefenseSurvivors,
+    debris: result.debris,
+  });
+}
+
+function runBattleHarness(seed: number): void {
+  const reference = resolveCombat(
+    catalog,
+    { ships: { ...zeroShips(), cruiser: 1 }, research: research() },
+    {
+      ships: zeroShips(),
+      defenses: defenses({ rocketLauncher: 2, heavyLaser: 1 }),
+      research: research(),
+    },
+    createRng(1),
+  );
+  const gen = createRng(seed ^ 0xba771e);
+  let divergent = 0;
+  let truncated = 0;
+  for (let i = 0; i < 10_000; i += 1) {
+    const attacker: ShipCounts = zeroShips();
+    const defenderShips: ShipCounts = zeroShips();
+    const defenderDefenses: DefenseCounts = zeroDefenses();
+    const attackerKinds = 1 + nextInt(gen, 4);
+    for (let k = 0; k < attackerKinds; k += 1) {
+      const id = SHIP_IDS[nextInt(gen, SHIP_IDS.length)];
+      if (id !== undefined) attacker[id] += nextInt(gen, 20);
+    }
+    const defenderKinds = 1 + nextInt(gen, 3);
+    for (let k = 0; k < defenderKinds; k += 1) {
+      const id = SHIP_IDS[nextInt(gen, SHIP_IDS.length)];
+      if (id !== undefined) defenderShips[id] += nextInt(gen, 12);
+    }
+    const defenseKinds = nextInt(gen, 4);
+    for (let k = 0; k < defenseKinds; k += 1) {
+      const id = DEFENSE_IDS[nextInt(gen, DEFENSE_IDS.length)];
+      if (id !== undefined) defenderDefenses[id] += nextInt(gen, 20);
+    }
+    attacker.lightFighter += 1;
+    defenderDefenses.rocketLauncher += 1;
+    const journal = createCombatJournal();
+    const result = resolveCombat(
+      catalog,
+      {
+        ships: attacker,
+        research: research({
+          weaponsTechnology: nextInt(gen, 12),
+          shieldingTechnology: nextInt(gen, 12),
+          armourTechnology: nextInt(gen, 12),
+        }),
+      },
+      {
+        ships: defenderShips,
+        defenses: defenderDefenses,
+        research: research({
+          weaponsTechnology: nextInt(gen, 12),
+          shieldingTechnology: nextInt(gen, 12),
+          armourTechnology: nextInt(gen, 12),
+        }),
+      },
+      createRng(0x5eed + i),
+      { journal },
+    );
+    if (journal.truncated) truncated += 1;
+    else if (combatOutcomeHash(replayCombatJournal(catalog, journal)) !== outcomeHash(result)) {
+      divergent += 1;
+    }
+  }
+  process.stdout.write(
+    [
+      `Combat de référence : ${reference.winner}, ${reference.rounds} rounds, ${reference.shots} tirs`,
+      `10 000 batailles : ${divergent === 0 ? 'OK' : `${divergent} divergence(s)`}`,
+      `Journaux tronqués : ${truncated}`,
+      '',
+    ].join('\n'),
+  );
+  if (divergent > 0 || reference.winner !== 'attacker' || reference.rounds !== 3 || reference.shots !== 11) {
+    process.exit(1);
+  }
+}
+
+void 0;

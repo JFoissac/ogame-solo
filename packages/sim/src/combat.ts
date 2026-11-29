@@ -19,9 +19,16 @@
 
 import type { Catalog, Cost, DefenseId, ShipId, UnitId } from '@ogame/data';
 import { DEFENSE_IDS, SHIP_IDS } from '@ogame/data';
+import { canonical } from './canonical.ts';
+import { hashString } from './hash.ts';
 import { nextU32, weightedIndex } from './rng.ts';
 import type { RngState } from './rng.ts';
-import type { DefenseCounts, ResearchLevels, ShipCounts } from './types.ts';
+import type {
+  CombatJournal,
+  DefenseCounts,
+  ResearchLevels,
+  ShipCounts,
+} from './types.ts';
 
 /** Nombre de rounds maximum (MECANIQUES §7.1). */
 const MAX_ROUNDS = 6;
@@ -29,6 +36,12 @@ const MAX_ROUNDS = 6;
 const MAX_CHAIN_SHOTS = 1_000;
 /** Plafond global de tirs par combat, garde-fou anti-boucle. */
 const MAX_TOTAL_SHOTS = 1_000_000;
+/**
+ * Nombre maximal d'événements conservés pour un journal de combat. Le combat
+ * continue au-delà ; le journal marque alors `truncated` et ne prétend plus
+ * être rejouable à l'identique.
+ */
+export const MAX_JOURNAL_EVENTS = 6_000;
 /** Probabilité de reconstruction d'une défense détruite (Q17). */
 const REBUILD_PERCENT = 70;
 /** Échelle des tirages 32 bits : `nextU32 / 2^32` donne une probabilité. */
@@ -113,7 +126,7 @@ export function resolveCombat(
   attacker: CombatAttacker,
   defender: CombatDefender,
   rng: RngState,
-  options?: { defenseReconstruction?: boolean },
+  options?: { defenseReconstruction?: boolean; journal?: CombatJournal },
 ): CombatResult {
   assertCounts(attacker.ships, cat.ships, 'vaisseau', 'attaquant');
   assertCounts(defender.ships, cat.ships, 'vaisseau', 'défenseur');
@@ -126,6 +139,19 @@ export function resolveCombat(
   const atkRapidFire = buildRapidFire(atk.types, def.types);
   const defRapidFire = buildRapidFire(def.types, atk.types);
   const counter: ShotCounter = { shots: 0 };
+  const journal = options?.journal;
+  if (journal !== undefined) {
+    journal.version = 1;
+    journal.events = [];
+    journal.truncated = false;
+    journal.totalShots = 0;
+    journal.rounds = 0;
+    journal.winner = 'draw';
+    journal.attackerShipsBefore = copyShips(attacker.ships);
+    journal.defenderShipsBefore = copyShips(defender.ships);
+    journal.defenderDefensesBefore = copyDefenses(defender.defenses);
+    journal.defensesRebuilt = zeroDefenses();
+  }
 
   const atkStart = sideTotal(atk);
   const defStart = sideTotal(def);
@@ -144,8 +170,8 @@ export function resolveCombat(
         type.shield.fill(type.shieldMax, 0, type.count);
       }
 
-      runPhase(rng, counter, atk, def, atkRapidFire);
-      runPhase(rng, counter, def, atk, defRapidFire);
+      runPhase(rng, counter, atk, def, atkRapidFire, 'attacker', round, journal);
+      runPhase(rng, counter, def, atk, defRapidFire, 'defender', round, journal);
       rounds = round;
 
       const atkAlive = sideTotal(atk);
@@ -216,6 +242,14 @@ export function resolveCombat(
       debrisMetal += debrisOf(type.cost.metal) * lost;
       debrisCrystal += debrisOf(type.cost.crystal) * lost;
     }
+  }
+
+  if (journal !== undefined) {
+    journal.totalShots = counter.shots;
+    journal.rounds = rounds;
+    journal.winner = winner;
+    journal.defensesRebuilt = defensesRebuilt;
+    if (counter.shots > journal.events.length) journal.truncated = true;
   }
 
   return {
@@ -384,6 +418,9 @@ function runPhase(
   shooters: CombatSide,
   targets: CombatSide,
   rapidFire: readonly (readonly number[])[],
+  side: 'attacker' | 'defender',
+  round: number,
+  journal: CombatJournal | undefined,
 ): void {
   for (let typeIndex = 0; typeIndex < shooters.types.length; typeIndex += 1) {
     const shooter = shooters.types[typeIndex];
@@ -394,8 +431,25 @@ function runPhase(
       if (targetIndex < 0) return;
       let chain = 0;
       for (;;) {
-        resolveShot(rng, shooter.attack, targets, targetIndex);
+        const outcome = resolveShot(rng, shooter.attack, targets, targetIndex);
         counter.shots += 1;
+        if (journal !== undefined && journal.events.length < MAX_JOURNAL_EVENTS) {
+          const target = targets.types[targetIndex];
+          if (target !== undefined) {
+            journal.events.push({
+              round,
+              side,
+              shooter: shooter.id,
+              target: target.id,
+              attack: shooter.attack,
+              shieldAbsorbed: outcome.shieldAbsorbed,
+              hullDamage: outcome.hullDamage,
+              killed: outcome.killed,
+              exploded: outcome.exploded,
+              rapid: chain > 0,
+            });
+          }
+        }
         chain += 1;
         if (counter.shots >= MAX_TOTAL_SHOTS) return;
         if (chain >= MAX_CHAIN_SHOTS) break;
@@ -409,13 +463,20 @@ function runPhase(
   }
 }
 
+interface ShotOutcome {
+  shieldAbsorbed: number;
+  hullDamage: number;
+  killed: boolean;
+  exploded: boolean;
+}
+
 /** Applique un tir sur un exemplaire tiré au hasard dans le type ciblé. */
 function resolveShot(
   rng: RngState,
   attack: number,
   targets: CombatSide,
   typeIndex: number,
-): void {
+): ShotOutcome {
   const target = targets.types[typeIndex];
   if (target === undefined || target.count <= 0) {
     throw new Error('resolveCombat: cible absente du champ de bataille');
@@ -423,25 +484,38 @@ function resolveShot(
   const unitIndex = Math.floor((nextU32(rng) / U32_SCALE) * target.count);
   const shield = target.shield[unitIndex] ?? 0;
 
-  if (attack * 100 < shield) return; // ricochet : moins de 1 % du bouclier
+  if (attack * 100 < shield) {
+    return { shieldAbsorbed: 0, hullDamage: 0, killed: false, exploded: false };
+  }
 
+  let shieldAbsorbed = 0;
+  let hullDamage = 0;
   if (attack < shield) {
+    shieldAbsorbed = attack;
     target.shield[unitIndex] = shield - attack;
   } else {
-    const remaining = (target.hull[unitIndex] ?? 0) - (attack - shield);
+    shieldAbsorbed = shield;
+    const hullBefore = target.hull[unitIndex] ?? 0;
+    const raw = attack - shield;
+    hullDamage = Math.min(hullBefore, raw);
+    const remaining = hullBefore - raw;
     target.shield[unitIndex] = 0;
     target.hull[unitIndex] = remaining;
     if (remaining <= 0) {
       removeUnit(targets, typeIndex, unitIndex);
-      return;
+      return { shieldAbsorbed, hullDamage, killed: true, exploded: false };
     }
   }
 
   const hull = target.hull[unitIndex] ?? 0;
   if (hull * 10 < target.hullMax * 7) {
     const p = 1 - hull / target.hullMax;
-    if (nextU32(rng) / U32_SCALE < p) removeUnit(targets, typeIndex, unitIndex);
+    if (nextU32(rng) / U32_SCALE < p) {
+      removeUnit(targets, typeIndex, unitIndex);
+      return { shieldAbsorbed, hullDamage, killed: true, exploded: true };
+    }
   }
+  return { shieldAbsorbed, hullDamage, killed: false, exploded: false };
 }
 
 /** Retire un exemplaire mort : échange avec le dernier vivant du type. */
@@ -455,4 +529,120 @@ function removeUnit(side: CombatSide, typeIndex: number, unitIndex: number): voi
   }
   type.count = last;
   side.weights[typeIndex] = last;
+}
+
+function copyShips(source: ShipCounts): ShipCounts {
+  const copy = zeroShips();
+  for (const id of SHIP_IDS) copy[id] = source[id] ?? 0;
+  return copy;
+}
+
+function copyDefenses(source: DefenseCounts): DefenseCounts {
+  const copy = zeroDefenses();
+  for (const id of DEFENSE_IDS) copy[id] = source[id] ?? 0;
+  return copy;
+}
+
+/**
+ * Rejoue un journal sans le RNG ni les statistiques d'origine : seuls les
+ * événements de tir comptent. Les survivants valent l'effectif initial moins
+ * les destructions enregistrées. Un journal tronqué est refusé.
+ */
+export function replayCombatJournal(cat: Catalog, journal: CombatJournal): {
+  attackerSurvivors: ShipCounts;
+  defenderShipSurvivors: ShipCounts;
+  defenderDefenseSurvivors: DefenseCounts;
+  attackerShipsLost: ShipCounts;
+  defenderShipsLost: ShipCounts;
+  defenderDefensesLost: DefenseCounts;
+  debris: { metal: number; crystal: number };
+  winner: CombatJournal['winner'];
+  rounds: number;
+} {
+  if (journal.truncated) throw new Error('replayCombatJournal: journal tronqué, rejeu impossible');
+  const attackerShipsLost = zeroShips();
+  const defenderShipsLost = zeroShips();
+  const defenderDefensesLost = zeroDefenses();
+  const isShip = (id: UnitId): id is ShipId => (SHIP_IDS as readonly string[]).includes(id);
+  const isDefense = (id: UnitId): id is DefenseId => (DEFENSE_IDS as readonly string[]).includes(id);
+  for (const event of journal.events) {
+    if (!event.killed) continue;
+    if (event.side === 'defender') {
+      if (isShip(event.target)) attackerShipsLost[event.target] += 1;
+    } else if (isShip(event.target)) {
+      defenderShipsLost[event.target] += 1;
+    } else if (isDefense(event.target)) {
+      defenderDefensesLost[event.target] += 1;
+    }
+  }
+  const attackerSurvivors = zeroShips();
+  const defenderShipSurvivors = zeroShips();
+  const defenderDefenseSurvivors = zeroDefenses();
+  for (const id of SHIP_IDS) {
+    attackerSurvivors[id] = journal.attackerShipsBefore[id] - attackerShipsLost[id];
+    defenderShipSurvivors[id] = journal.defenderShipsBefore[id] - defenderShipsLost[id];
+  }
+  for (const id of DEFENSE_IDS) {
+    defenderDefenseSurvivors[id] =
+      journal.defenderDefensesBefore[id] -
+      defenderDefensesLost[id] +
+      journal.defensesRebuilt[id];
+  }
+  let debrisMetal = 0;
+  let debrisCrystal = 0;
+  for (const id of SHIP_IDS) {
+    const cost = cat.ships[id].cost;
+    debrisMetal += debrisOf(cost.metal) * attackerShipsLost[id];
+    debrisCrystal += debrisOf(cost.crystal) * attackerShipsLost[id];
+    debrisMetal += debrisOf(cost.metal) * defenderShipsLost[id];
+    debrisCrystal += debrisOf(cost.crystal) * defenderShipsLost[id];
+  }
+  return {
+    attackerSurvivors,
+    defenderShipSurvivors,
+    defenderDefenseSurvivors,
+    attackerShipsLost,
+    defenderShipsLost,
+    defenderDefensesLost,
+    debris: { metal: debrisMetal, crystal: debrisCrystal },
+    winner: journal.winner,
+    rounds: journal.rounds,
+  };
+}
+
+/** Empreinte stable du résultat, pour comparer un combat et son rejeu. */
+export function combatOutcomeHash(input: {
+  winner: string;
+  rounds: number;
+  attackerSurvivors: ShipCounts;
+  defenderShipSurvivors: ShipCounts;
+  defenderDefenseSurvivors: DefenseCounts;
+  debris: { metal: number; crystal: number };
+}): string {
+  return hashString(
+    canonical({
+      winner: input.winner,
+      rounds: input.rounds,
+      attackerSurvivors: input.attackerSurvivors,
+      defenderShipSurvivors: input.defenderShipSurvivors,
+      defenderDefenseSurvivors: input.defenderDefenseSurvivors,
+      debris: input.debris,
+    }),
+  );
+}
+
+/** Journal vide prêt à être rempli par `resolveCombat`. */
+export function createCombatJournal(): CombatJournal {
+  return {
+    version: 1,
+    events: [],
+    truncated: false,
+    totalShots: 0,
+    rounds: 0,
+    winner: 'draw',
+    attackerShipsBefore: zeroShips(),
+    defenderShipsBefore: zeroShips(),
+    defenderDefensesBefore: zeroDefenses(),
+    defensesRebuilt: zeroDefenses(),
+  };
 }
