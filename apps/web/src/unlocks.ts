@@ -1,3 +1,4 @@
+import { DEFAULT_CONFIG } from '@ogame/sim';
 import type { GameView } from './session/types.ts';
 import type { Route } from './components/Shell.tsx';
 
@@ -105,12 +106,19 @@ function hasEncounter(view: ViewState): boolean {
   });
 }
 
+function hasBuildingProgress(view: ViewState): boolean {
+  // Comparer aux niveaux de départ (D15), et non à nextOrderId : ce dernier
+  // est global au monde et les IA l'incrémentent sans action du joueur.
+  return ownedPlanets(view).some((planet) =>
+    (Object.keys(planet.buildings) as (keyof typeof planet.buildings)[]).some(
+      (id) => planet.buildings[id] > (DEFAULT_CONFIG.start.buildings[id] ?? 0),
+    ),
+  );
+}
+
 function hasProgress(view: ViewState): boolean {
   if (hasFleetActivity(view) || hasReports(view) || totalShips(view) > 0) return true;
-  // nextOrderId part de 1 et n'augmente qu'à la première commande (bâtiment,
-  // recherche ou chantier) : c'est la trace persistante d'une première action,
-  // même une fois la file terminée.
-  if (view.world.nextOrderId > 1) return true;
+  if (hasBuildingProgress(view)) return true;
   const empire = playerEmpire(view);
   if (empire !== undefined) {
     if (empire.researchOrder !== null) return true;

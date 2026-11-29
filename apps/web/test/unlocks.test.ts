@@ -65,9 +65,10 @@ describe('déblocage progressif', () => {
   it('ouvre les rapports après une mission, la diplomatie après une rencontre, les réglages après une action', async () => {
     const view = await freshView();
     const capital = planet(view);
+    expect(routeLock(view, 'settings').locked).toBe(true);
     capital.buildings.shipyard = 1;
     expect(routeLock(view, 'reports').locked).toBe(true);
-    expect(routeLock(view, 'settings').locked).toBe(true);
+    expect(routeLock(view, 'settings').locked).toBe(false);
 
     view.world.fleets.push({
       id: 1,
@@ -124,8 +125,16 @@ describe('déblocage progressif', () => {
     const view = await freshView();
     const capital = planet(view);
     capital.buildingQueue.length = 0;
-    view.world.nextOrderId = 2;
+    capital.buildings.roboticsFactory = 1;
     expect(routeLock(view, 'settings').locked).toBe(false);
+  });
+
+  it('ne débloque pas les réglages à cause des ordres des empires IA', async () => {
+    const view = await freshView();
+    // nextOrderId est global au monde : les IA l'incrémentent sans que le
+    // joueur ait rien fait.
+    view.world.nextOrderId = 999;
+    expect(routeLock(view, 'settings').locked).toBe(true);
   });
 
   it('garde la diplomatie débloquée après une mission vers une planète étrangère', async () => {
