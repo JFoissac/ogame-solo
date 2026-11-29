@@ -41,16 +41,13 @@
 
 ### B5 — Flottes : rappel, stationnement, recyclage, expédition, lune
 
-- **État** : **fait pour les missions sans lune** au Sprint 4. `attack`, `transport`, `colonize`, `espionage`, `station`, `recycle`, `expedition` ; rappel avec remboursement de la portion non parcourue ; stationnement allié/personnel ; recyclage des débris ; expédition position 16 ; rapports structurés dans l'onglet Missions.
-- **Reste hors périmètre** : lunes, phalange, porte spatiale, destruction de lune (phase 3).
-- **Preuve** : `missions.test.ts` (10 tests dont rappel aux bornes, stationnement, recyclage, expédition, 30 jours sans slot perdu), E2E `missions.spec.ts`, `verify:long` 18/18, `verify:decade` PASS. D60–D66, `RAPPORT-SPRINT-4.md`.
+- **État** : **fait au Sprint 5**, y compris les lunes. `attack`, `transport`, `colonize`, `espionage`, `station`, `recycle`, `expedition`, `phalanxScan`, `jumpGate` ; rappel, stationnement, recyclage, expédition, lunes, phalange, porte spatiale et destruction de lune.
+- **Preuve** : `missions.test.ts` (10 tests), `moon.test.ts` (7 tests : chance, taille, base lunaire, phalange, porte, destruction, missions depuis une lune), E2E `missions.spec.ts`, `pnpm verify:moons` (30 j, 2 runs, hash stable, 0 slot perdu, 0 événement orphelin), `verify:long` 18/18, `verify:decade` PASS. D60–D66, D69–D71, `RAPPORT-SPRINT-5.md`.
 
 ### B6 — Journal de combat détaillé
 
-- **État** : `CombatRecord` agrège les pertes par type et le nombre de rounds ; pas de tir par tir.
-- **Impact** : le viewer 3D de la phase 8 ne peut pas rejouer les lasers et les cibles.
-- **Cible** : sprint pré-3D. Contrat : événements de combat sérialisés (round, tireur, cible, dégâts, explosion), taille bornée, replay identique.
-- **Preuve** : le journal rejoue le combat à l'identique, 500 unités, sans dépasser le budget mémoire.
+- **État** : **fait au Sprint 5**. `CombatEvent` par tir (round, camp, tireur, cible, attaque, bouclier absorbé, coque, destruction, explosion, tir rapide), `CombatJournal` borné à 6 000 événements, 20 derniers journaux de combats du joueur. `replayCombatJournal` et `combatOutcomeHash` vérifient le rejeu.
+- **Preuve** : `combat-journal.test.ts` (10 000 batailles rejouées à l'identique, table de tirs rapides exhaustive), `pnpm verify:combat` (10 000 OK, 0 tronqué), visionneuse UI en chunk séparé (1,23 Ko gzip), D68.
 
 ### B7 — Serveur et persistance 24/7
 
@@ -82,7 +79,7 @@
 
 ### B11 — Migration de sauvegarde
 
-- **Sprint 2** : migration v2 → v3 faite (`migrateWorld`), enveloppe UI v2 acceptée et migrée, v1/99 refusées. La migration publique (v1 → v2) reste hors périmètre.
+- **Sprint 5** : sauvegarde v5 ; `migrateWorld` accepte v2, v3, v4 et v5 sans perte (D72). L'enveloppe UI accepte 2..5. Les versions 1 et 99 restent refusées.
 
 - **État** : `saveVersion = 1` (le sprint 1 passe à 2), `catalogVersion = ruleset-1` ; aucun migrateur.
 - **Impact** : une sauvegarde de plusieurs mois cassera à la première évolution incompatible.

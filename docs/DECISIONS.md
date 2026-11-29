@@ -472,3 +472,76 @@ le client Réglages propose donc l'export avant la confirmation, puis revient à
 Côté client, `ClientSession.replaceGame()` est optionnel et implémenté par
 `RemoteGameSession` ; le mode local conserve `reset()`. Le bouton « Remplacer la partie » et sa
 modale ne sont affichés qu'en mode serveur.
+
+## 7. Sprint 5 — combat détaillé et lunes
+
+### D68 — Journal de combat borné, rejouable depuis les événements
+
+`resolveCombat` accepte un `CombatJournal` optionnel. Chaque tir produit un
+`CombatEvent` : round, camp, type du tireur, type de la cible, attaque effective,
+dégâts absorbés par le bouclier, dégâts de coque, destruction, explosion et tir
+rapide. Le journal est rempli sans consommer de RNG supplémentaire : il ne change
+jamais le résultat du combat.
+
+Le journal est borné à `MAX_JOURNAL_EVENTS = 6 000` événements. Au-delà, le combat
+continue, `totalShots` reste exact et `truncated = true` interdit le rejeu. Le
+monde ne conserve que les **20 derniers journaux de combats du joueur** (jamais
+les combats IA), pour ne pas faire grossir la sauvegarde ni le snapshot serveur.
+
+`replayCombatJournal(cat, journal)` reconstruit les survivants à partir des seuls
+événements « killed » et des effectifs initiaux du journal ; `combatOutcomeHash`
+compare ce rejeu au résultat. Un journal non tronqué doit produire le même hash.
+Preuve : `packages/sim/test/combat-journal.test.ts` (10 000 batailles rejouées) et
+`pnpm verify:combat`.
+
+### D69 — Lune : chance, taille et champs (hypothèse)
+
+La seule formule fournie par `MECANIQUES-OGAME.md` §7.5/9.3 est la chance
+`min(débris / 100 000, 20) %` et le minimum de 8 366 km lorsque 20 % est atteint.
+Les autres valeurs sont des hypothèses nommées :
+
+- diamètre : tirage uniforme 2 000–8 944 km, puis `max(diamètre, 8 366)` si la
+  chance vaut 20 % ;
+- champs initiaux : `max(1, floor(diamètre / 100))` ;
+- une seule lune par coordonnée ; une lune ne produit pas de ressources ;
+- flux RNG dédié `deriveRng(seed, 700 + planetId, combatId)`, donc aucune
+  perturbation du flux du monde ni des autres combats.
+
+La base lunaire ajoute 3 champs par niveau et en occupe 1 (`totalFields`). Ce
+point est testé. Ces valeurs sont marquées `TODO(source)` en Q42.
+
+### D70 — Destruction de lune : formule hypothèse
+
+La doc ne donne pas la formule (« à base d'étoiles de la mort et du diamètre »).
+Hypothèse D70, consignée en Q41 :
+
+```text
+chance % = min(100, round((100 − √diamètre_km) × √étoiles_de_la_mort_survivantes))
+```
+
+Le jet n'a lieu qu'après une attaque gagnante contre une lune, avec au moins une
+étoile de la mort survivante. En cas de succès, la lune est retirée :
+les flottes en vol dont l'origine ou la cible est la lune sont redirigées vers la
+planète parente ; les flottes stationnées sur la lune sont détruites avec elle.
+Aucun événement de file ne référence alors une lune disparue. Ce n'est pas une
+règle OGame vérifiée.
+
+### D71 — Phalange et porte spatiale : coûts et recharge
+
+- Phalange : niveau ≥ 1, portée `L² − 1` systèmes, galaxie de la lune uniquement,
+  5 000 deutérium par scan. Le rapport est borné à 50 entrées et liste les
+  flottes en vol dont l'origine ou la cible est dans la portée.
+- Porte spatiale : niveau ≥ 1 sur les deux lunes, même propriétaire, flotte non
+  vide, transfert instantané, recharge d'une heure sur les deux lunes.
+- Aucune de ces actions ne modifie le déterminisme : elles sont des commandes
+  serveur comme les autres, et la recharge est stockée dans `jumpGateReadyAt`.
+
+### D72 — Sauvegarde v5 et migration v2/v3/v4 → v5
+
+`World.saveVersion` passe à 5. Le monde gagne `combatJournals`,
+`phalanxReports`, `moonDiameter`, `jumpGateReadyAt` et les compteurs
+`moonsCreated` / `moonsDestroyed`. `migrateWorld` accepte 2, 3, 4 et 5 :
+une v2 traverse les étapes IA puis v4 puis v5, une v3 reçoit les champs v4 puis
+v5, une v4 reçoit les listes vides et les champs de lune sans toucher aux
+planètes, files, flottes, combats ni rapports. Aucune partie n'est remise à
+zéro par la migration.
