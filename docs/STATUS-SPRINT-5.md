@@ -31,7 +31,7 @@ restent valides : économie déterministe, flottes, serveur autoritaire, tutorie
 |---|---|
 | `pnpm verify` | **vert**, 296 tests / 34 fichiers |
 | `pnpm build` | **vert**, base JS **127,99 Ko gzip** (< 130 Ko), CSS 5,13 Ko |
-| `pnpm bench` | **4 697 ms** de médiane, hash `a34a4df4dfdd3b38` (< 5 s) |
+| `pnpm bench` | **4 626 ms** de médiane, hash `a34a4df4dfdd3b38` (< 5 s) |
 | `pnpm verify:long` | **18/18** rattrapages identiques |
 | `pnpm verify:decade` | **PASS** graines 7 et 42, `2c90489c38cc5c68` / `dc30638bfc58812f`, 62 054 / 59 255 ms |
 | `pnpm verify:combat` | **OK**, 10 000 batailles, 0 divergence, 0 journal tronqué |

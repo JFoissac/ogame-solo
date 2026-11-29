@@ -125,7 +125,7 @@ inconnues refusées) et `store.test.ts` (enveloppe v4 acceptée et migrée).
 | `pnpm verify` | 296 tests / 34 fichiers |
 | `pnpm verify:long` | 18/18 |
 | `pnpm verify:decade` | PASS, 2 570 / 2 414 combats, deltas directeur inchangés |
-| `pnpm bench` | 4 697 ms pour 365 j / 10 empires |
+| `pnpm bench` | 4 626 ms pour 365 j / 10 empires |
 | `pnpm test:e2e` | 9 passés, 2 captures ignorées |
 | `pnpm test:e2e:server` | 3/3 |
 
