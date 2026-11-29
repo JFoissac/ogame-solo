@@ -1,11 +1,10 @@
 import { useEffect, useState, type JSX } from 'react';
-import { SessionContext } from './gameContext.ts';
+import { SessionContext, useGame } from './gameContext.ts';
 import { ToastProvider } from './components/Toast.tsx';
 import { Shell, type Route } from './components/Shell.tsx';
 import { NewGame } from './screens/NewGame.tsx';
 import { Today } from './screens/Today.tsx';
 import { Empire } from './screens/Empire.tsx';
-import { Resources } from './screens/Resources.tsx';
 import { Buildings } from './screens/Buildings.tsx';
 import { Research } from './screens/Research.tsx';
 import { Shipyard } from './screens/Shipyard.tsx';
@@ -18,11 +17,12 @@ import type { ClientSession } from './session/types.ts';
 import { ErrorState, ProgressBar } from './components/ui.tsx';
 import { Illustration } from './components/Illustration.tsx';
 import { screenIllustration } from './illustration.ts';
+import { LockedScreen } from './components/LockedScreen.tsx';
+import { routeLock } from './unlocks.ts';
 
 const ROUTES: readonly Route[] = [
   'today',
   'empire',
-  'resources',
   'buildings',
   'research',
   'shipyard',
@@ -33,12 +33,16 @@ const ROUTES: readonly Route[] = [
   'settings',
 ];
 
+const LEGACY_ROUTES: Record<string, Route> = {
+  resources: 'buildings',
+};
+
 let lockRequested = false;
 
 function parseRoute(): Route {
-  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
+  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] ?? '';
   const match = ROUTES.find((route) => route === raw);
-  return match ?? 'today';
+  return match ?? LEGACY_ROUTES[raw] ?? 'today';
 }
 
 export function App({ session }: { session: ClientSession }): JSX.Element {
@@ -319,13 +323,15 @@ function GameShell({ route, navigate }: { route: Route; navigate: (route: Route)
 }
 
 function Screen({ route, navigate }: { route: Route; navigate: (route: Route) => void }): JSX.Element {
+  const { view } = useGame();
+  if (routeLock(view, route).locked) {
+    return <LockedScreen route={route} navigate={navigate} />;
+  }
   switch (route) {
     case 'today':
       return <Today navigate={navigate} />;
     case 'empire':
       return <Empire />;
-    case 'resources':
-      return <Resources />;
     case 'buildings':
       return <Buildings />;
     case 'research':

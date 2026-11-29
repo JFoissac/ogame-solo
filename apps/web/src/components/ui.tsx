@@ -43,7 +43,7 @@ export function Stat({
   sub,
   tone = 'default',
 }: {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   sub?: ReactNode;
   tone?: 'default' | 'good' | 'warn' | 'bad';

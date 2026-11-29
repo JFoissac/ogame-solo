@@ -1,5 +1,5 @@
 import { availableFields } from '@ogame/sim';
-import { useEffect, useMemo, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import { eventLabel, buildingName, playerEvents, researchName } from '../labels.ts';
@@ -9,11 +9,12 @@ import { Modal, ProgressBar } from './ui.tsx';
 import { GlossaryList } from './Glossary.tsx';
 import { NextStep } from './NextStep.tsx';
 import { Tutorial } from './Tutorial.tsx';
+import { useToast } from './Toast.tsx';
+import { routeLabel, routeLock } from '../unlocks.ts';
 
 export type Route =
   | 'today'
   | 'empire'
-  | 'resources'
   | 'buildings'
   | 'research'
   | 'shipyard'
@@ -26,14 +27,13 @@ export type Route =
 const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string }[] = [
   { id: 'today', label: 'Tableau de bord', icon: 'today', key: '1', tour: 'nav-today' },
   { id: 'empire', label: 'Empire', icon: 'empire', key: '2', tour: 'nav-empire' },
-  { id: 'resources', label: 'Ressources', icon: 'resources', key: '3', tour: 'nav-resources' },
-  { id: 'buildings', label: 'Bâtiments', icon: 'buildings', key: '4', tour: 'nav-buildings' },
-  { id: 'research', label: 'Recherche', icon: 'research', key: '5', tour: 'nav-research' },
-  { id: 'shipyard', label: 'Chantier', icon: 'shipyard', key: '6', tour: 'nav-shipyard' },
-  { id: 'fleet', label: 'Flotte', icon: 'fleet', key: '7', tour: 'nav-fleet' },
-  { id: 'galaxy', label: 'Galaxie', icon: 'galaxy', key: '8', tour: 'nav-galaxy' },
-  { id: 'reports', label: 'Rapports', icon: 'reports', key: '9', tour: 'nav-reports' },
-  { id: 'diplomacy', label: 'Diplomatie', icon: 'diplomacy', key: '0', tour: 'nav-diplomacy' },
+  { id: 'buildings', label: 'Bâtiments', icon: 'buildings', key: '3', tour: 'nav-buildings' },
+  { id: 'research', label: 'Recherche', icon: 'research', key: '4', tour: 'nav-research' },
+  { id: 'shipyard', label: 'Chantier', icon: 'shipyard', key: '5', tour: 'nav-shipyard' },
+  { id: 'fleet', label: 'Flotte', icon: 'fleet', key: '6', tour: 'nav-fleet' },
+  { id: 'galaxy', label: 'Galaxie', icon: 'galaxy', key: '7', tour: 'nav-galaxy' },
+  { id: 'reports', label: 'Rapports', icon: 'reports', key: '8', tour: 'nav-reports' },
+  { id: 'diplomacy', label: 'Diplomatie', icon: 'diplomacy', key: '9', tour: 'nav-diplomacy' },
   { id: 'settings', label: 'Réglages', icon: 'settings', key: 's', tour: 'nav-settings' },
 ];
 
@@ -47,9 +47,28 @@ export function Shell({
   children: ReactNode;
 }): JSX.Element {
   const { view, session } = useGame();
+  const { notify } = useToast();
   const [helpOpen, setHelpOpen] = useState(false);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
+  const visibleNav = NAV.filter((item) => !routeLock(view, item.id).locked);
+  const visibleKeys = visibleNav.map((item) => item.id).join(',');
+  const knownUnlocks = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const nowUnlocked = new Set(visibleNav.map((item) => item.id));
+    if (knownUnlocks.current === null) {
+      // Partie reprise : on retrouve les menus sans rejouer les notifications.
+      knownUnlocks.current = nowUnlocked;
+      return;
+    }
+    for (const item of NAV) {
+      if (nowUnlocked.has(item.id) && knownUnlocks.current.has(item.id) === false) {
+        notify(`${routeLabel(item.id)} déverrouillé`, 'success');
+      }
+    }
+    knownUnlocks.current = nowUnlocked;
+  }, [visibleKeys, notify, visibleNav]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -66,7 +85,7 @@ export function Shell({
         setHelpOpen(false);
         return;
       }
-      const match = NAV.find((item) => item.key === event.key.toLowerCase());
+      const match = visibleNav.find((item) => item.key === event.key.toLowerCase());
       if (match !== undefined) {
         event.preventDefault();
         navigate(match.id);
@@ -74,7 +93,7 @@ export function Shell({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navigate]);
+  }, [navigate, visibleNav]);
 
   const nextEvents = useMemo(() => {
     return playerEvents(view.world, view.playerEmpireId, 3);
@@ -85,7 +104,16 @@ export function Shell({
       <a className="skip-link" href="#main">
         Aller au contenu
       </a>
-      <ResourceBar onOpenSettings={() => navigate('settings')} />
+      <ResourceBar
+        onOpenSettings={() => {
+          const lock = routeLock(view, 'settings');
+          if (lock.locked) {
+            notify(`Réglages verrouillés — ${lock.requirement ?? 'prérequis manquant'}`, 'info');
+            return;
+          }
+          navigate('settings');
+        }}
+      />
       <div className="layout">
         <nav className="nav" aria-label="Navigation principale">
           <div className="nav__brand">
@@ -96,7 +124,7 @@ export function Shell({
             <PlanetSelector />
           </div>
           <ul className="nav__list">
-            {NAV.map((item) => (
+            {visibleNav.map((item) => (
               <li key={item.id}>
                 <button
                   type="button"
@@ -232,8 +260,8 @@ export function Shell({
         </div>
         <h3>Raccourcis clavier</h3>
         <dl className="kv">
-          <dt>1 – 9, 0</dt>
-          <dd>Tableau de bord, Empire, Ressources, Bâtiments, Recherche, Chantier, Flotte, Galaxie, Rapports, Diplomatie</dd>
+          <dt>1 – 9</dt>
+          <dd>Écrans de gauche, dans l’ordre où ils se débloquent</dd>
           <dt>S</dt>
           <dd>Réglages</dd>
           <dt>?</dt>

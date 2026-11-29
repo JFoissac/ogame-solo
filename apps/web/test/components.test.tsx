@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SessionContext } from '../src/gameContext.ts';
 import { LocalGameSession } from '../src/session/localSession.ts';
@@ -6,7 +6,7 @@ import { MemorySaveStore } from '../src/session/save.ts';
 import { BuildCard, TechCard, UnitCard } from '../src/components/ui.tsx';
 import { ResourceBar } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
-import { Resources } from '../src/screens/Resources.tsx';
+import { Buildings } from '../src/screens/Buildings.tsx';
 import { Reports } from '../src/screens/Reports.tsx';
 import type { BuildOption, TechOption, UnitOption } from '../src/session/types.ts';
 
@@ -164,7 +164,7 @@ describe('avertissements et filtres', () => {
     await session.command({ type: 'selectPlanet', planetId: planet.id });
     render(
       <SessionContext.Provider value={session}>
-        <Resources />
+        <Buildings />
       </SessionContext.Provider>,
     );
     expect(screen.getByRole('status')).toHaveTextContent(/Nanite avant la saturation/);
@@ -180,10 +180,10 @@ describe('avertissements et filtres', () => {
     planet.buildings.metalMine = 10;
     render(
       <SessionContext.Provider value={session}>
-        <Resources />
+        <Buildings />
       </SessionContext.Provider>,
     );
-    expect(screen.getByText(/Production réduite à \d+ % tant que/)).toBeInTheDocument();
+    expect(screen.getByText(/Production réduite à \d+ %/)).toBeInTheDocument();
   });
 
   it('expose les filtres Incident et Alliance dans Rapports', async () => {
@@ -215,13 +215,48 @@ describe('shell', () => {
       </SessionContext.Provider>,
     );
     fireEvent.keyDown(window, { key: '3' });
-    expect(navigate).toHaveBeenCalledWith('resources');
+    expect(navigate).toHaveBeenCalledWith('buildings');
     fireEvent.keyDown(window, { key: '?' });
     expect(screen.getByRole('dialog', { name: 'Aide et glossaire' })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Aide et glossaire' })).not.toBeInTheDocument();
     });
+  });
+
+  it('cache les menus verrouillés au lieu de les griser', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const { unmount } = render(
+      <SessionContext.Provider value={session}>
+        <Shell route="today" navigate={() => undefined}>
+          <p>Aujourd’hui</p>
+        </Shell>
+      </SessionContext.Provider>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    for (const label of ['Tableau de bord', 'Empire', 'Bâtiments', 'Recherche']) {
+      expect(within(nav).getByRole('button', { name: new RegExp(label) })).toBeInTheDocument();
+    }
+    for (const hidden of ['Chantier', 'Flotte', 'Galaxie', 'Rapports', 'Diplomatie', 'Réglages']) {
+      expect(within(nav).queryByText(hidden)).not.toBeInTheDocument();
+    }
+
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.buildings.roboticsFactory = 2;
+    unmount();
+    render(
+      <SessionContext.Provider value={session}>
+        <Shell route="today" navigate={() => undefined}>
+          <p>Aujourd’hui</p>
+        </Shell>
+      </SessionContext.Provider>,
+    );
+    const nav2 = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(within(nav2).getByRole('button', { name: /Chantier/ })).toBeInTheDocument();
+    expect(within(nav2).queryByText('Flotte')).not.toBeInTheDocument();
   });
 
   it('ignore les raccourcis dans un champ de saisie', async () => {

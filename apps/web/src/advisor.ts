@@ -38,7 +38,7 @@ export function recommendedAction(view: GameView, previews: Previews): Advice {
     return {
       title: 'Manque d’énergie',
       text: 'Vos mines produisent moins que possible. Une centrale solaire rétablit le rendement.',
-      route: 'resources',
+      route: 'buildings',
       action: 'Construire une centrale',
       tone: 'warn',
     };
@@ -48,7 +48,7 @@ export function recommendedAction(view: GameView, previews: Previews): Advice {
     return {
       title: 'Produire plus de métal',
       text: 'La mine de métal est la base de tout : bâtiments, vaisseaux et défenses.',
-      route: 'resources',
+      route: 'buildings',
       action: 'Améliorer la mine',
       tone: 'normal',
     };

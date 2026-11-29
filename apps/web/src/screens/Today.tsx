@@ -102,7 +102,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         <div>
           <Panel title="Actions rapides" subtitle="Une seule action principale : celle conseillée ci-dessus.">
             <div className="chips">
-              <button type="button" className="btn" onClick={() => navigate('resources')}>
+              <button type="button" className="btn" onClick={() => navigate('buildings')}>
                 Produire
               </button>
               <button type="button" className="btn" onClick={() => navigate('research')}>
