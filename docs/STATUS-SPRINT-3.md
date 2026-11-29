@@ -15,7 +15,7 @@ au périmètre du sprint.
 
 | Commande | Résultat |
 |---|---|
-| `pnpm verify` (typecheck + lint + test) | 0 erreur, 238 tests / 28 fichiers |
+| `pnpm verify` (typecheck + lint + test) | 0 erreur, 244 tests / 28 fichiers |
 | `pnpm bench` | 2 440 ms de médiane, hash `858e6eedfc40d4e1` |
 | `pnpm verify:long` | 18/18 rattrapages identiques |
 | `pnpm verify:decade` | PASS, `3e4e9c14dc73eb18` / `66f7c9224afb6106` |
@@ -37,6 +37,9 @@ au périmètre du sprint.
   en-têtes CSP et compagnie présents.
 - Persistance : `docker stop` (SIGTERM, sauvegarde finale) puis `docker start` ; `gameMs` repart
   de la valeur sauvegardée et `world.sqlite` est présent dans le volume.
+- Écran de nouvelle partie prouvé dans le conteneur : volume neuf → `/api/world` renvoie
+  `started: false`, `POST /api/newgame {seed: 7, empireId: 2}` répond `started: true` avec la
+  séquence 1, et un redémarrage du conteneur conserve `started: true`, graine 7, empire 2.
 
 ## Reste ouvert (hors sprint)
 
@@ -49,5 +52,6 @@ au périmètre du sprint.
 
 ## État des processus
 
-- Conteneur de test `ogame-solo-test` créé pour la preuve Docker, image `ogame-solo:sprint3`.
-- Aucun serveur de développement ni build Docker laissé en cours.
+- Conteneurs de test créés pour la preuve Docker : `ogame-solo-test` et `ogame-solo-newgame`
+  (tous deux arrêtés), image `ogame-solo:sprint3`.
+- Aucun serveur de développement ni build Docker laissé en cours ; port 8790 libéré.
