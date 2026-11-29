@@ -324,3 +324,32 @@ L'A/B décennal reste mitigé : années 4–10, graine 7 = 1 908 combats avec di
 ### D48 — Retouches UI ciblées (corrections F5-F10)
 
 Le ticker place la date dans un élément non rétrécissable et les entrées dans un viewport `overflow: hidden` séparé ; la date et les entrées ne peuvent plus se recouvrir, à 1440 px comme à 390 px. Le libellé est francisé (« Fil d’actualité »). Les cartes de bâtiment et de recherche exposent un nom accessible contextualisé (`Améliorer Mine de métal, niveau 4`, `Rechercher Technologie Énergie`) sans changer le libellé visible. Les compteurs de rapports sont libellés (`N / 2 000 combats`, `N / 30 000 entrées de journal`), la production de base des mines est affichée, un temps de recherche n'est plus affiché quand le laboratoire manque, la réduction énergétique est expliquée, et les raccourcis de navigation portent `title`/`aria-label` et un style de touche, pas de badge.
+
+
+### D51 — SQLite `node:sqlite`, WAL, mono-écrivain
+
+Le serveur utilise `node:sqlite` (`DatabaseSync`), module intégré à Node ≥ 22.18, plutôt qu'une dépendance native (`better-sqlite3`). Avantages : zéro dépendance runtime, pas de compilation native Windows/Linux, même binaire dans Docker. Le module est encore marqué expérimental par Node ; la version cible est Node 22.18+ et le build Docker utilise la même version. La base est un seul fichier `DATA_DIR/world.sqlite`, `journal_mode=WAL`, `busy_timeout=5000`, `synchronous=NORMAL`, accès sérialisé par le processus Node unique (aucun second écrivain).
+
+Les tables `world` et `command` sont créées au démarrage. `world` contient une seule ligne (`id=1`) avec `state_json`, le hash, la séquence et l'horloge murale de sauvegarde ; `command` stocke l'identifiant client, la séquence, la commande et le résultat. Les secrets ne sont jamais stockés en base.
+
+### D52 — Serveur autoritaire, commit avant réponse, idempotence
+
+Le serveur possède l'horloge et le monde. Une commande valide est appliquée en mémoire, puis `world` et `command` sont écrits dans **la même transaction SQLite** avant que la réponse HTTP ne soit envoyée. Si le commit échoue, le monde mémoire est rechargé depuis SQLite et la réponse est une erreur. Une commande invalide ne consomme pas de séquence et recharge l'état précédent.
+
+`commandId` est la clé primaire de `command` : un doublon renvoie le `result_json` mémorisé sans réappliquer la commande. Un `baseSeq` périmé renvoie `409 STALE_SEQ` et le client doit faire `GET /api/world`. `selectPlanet` est refusé par le serveur : c'est un état d'interface local.
+
+### D53 — Authentification single-user
+
+`GAME_PASSWORD` est obligatoire et lu uniquement dans l'environnement. Le serveur dérive un hash `scrypt` avec un sel aléatoire au démarrage et compare les candidats en temps constant. Une session est un token aléatoire de 32 octets, stocké **haché** en mémoire, valable 30 jours, transmis dans un cookie `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` en production. Aucun token dans le localStorage, l'URL ou le bundle. Rate limit login : 5 tentatives/minute/IP puis verrouillage temporaire ; limite commande : 120/minute/IP.
+
+### D54 — Temps serveur et rattrapage
+
+Une boucle de 1 s appelle `Simulation.advanceTo(world.nowMs + deltaWall × GAME_TIME_SCALE)`. Le client ne peut pas avancer le temps ; `RemoteGameSession.advanceBy` rejette et l'échelle debug est masquée en mode serveur. Le serveur sauvegarde à chaque commande et au plus toutes les 15 s pour les ticks ; `SIGTERM`/`SIGINT` déclenchent une sauvegarde finale. Au démarrage, il recharge `game_ms` et rattrape `(now - updated_at) × scale`, borné à 10 ans et journalisé.
+
+### D55 — Client `RemoteGameSession` et mode explicite
+
+`VITE_GAME_MODE=local|server` choisit le mode ; défaut `local`. Le port `GameSession` reste inchangé ; `ClientSession` ajoute les méthodes d'écran (chargement, login, sauvegarde locale) et `RemoteGameSession` les implémente sans réécrire les écrans. En mode serveur, `selectPlanet` reste local, les previews restent des calculs purs du client, la WebSocket se reconnecte en backoff 1/2/4/8/16/30 s, et une coupure affiche « Reconnexion au serveur… » avec actions bloquées. Aucune bascule automatique vers IndexedDB.
+
+### D56 — Empaquetage Docker et procédure
+
+Le `Dockerfile` multi-étapes construit le client avec `VITE_GAME_MODE=server`, monte `/data`, tourne en utilisateur `node`, publie uniquement `127.0.0.1:8787` via compose et expose `/api/health` en healthcheck. `.env.example` documente les variables ; `.env` est ignoré. `docs/DEPLOIEMENT-SERVEUR.md` décrit Caddy, sauvegarde `VACUUM INTO`, restauration et rollback avec des placeholders VPS ; aucun déploiement réel n'est effectué.

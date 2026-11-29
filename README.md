@@ -4,7 +4,7 @@ Jeu de gestion spatiale solo inspiré d'OGame : simulation persistante lente, me
 
 Nom de travail. Projet local dans `C:\Bureau\Dev\ogame-solo`.
 
-État : **Sprint 2 livré** — IA v1 (perception estimée, mémoire bornée, directeur, alliances, logistique) et long game prouvé sur 10 ans, interface de gestion locale conservée (React/Vite, sauvegarde IndexedDB, exports/imports). Pas encore de serveur, de 3D ni de LLM (phases suivantes du DEV-PLAN).
+État : **Sprint 3 livré** — serveur Node autoritaire + SQLite, client serveur par `RemoteGameSession`, mode local conservé, paquet Docker et procédure de déploiement écrite (non déployée). Pas encore de 3D ni de LLM (phases suivantes du DEV-PLAN).
 
 ## Démarrage
 
@@ -19,7 +19,10 @@ pnpm lint
 pnpm verify         # porte locale : typecheck + lint + tests
 pnpm bench          # 3 mesures 365 j + médiane, échec si > 6 s ou hash instable
 pnpm verify:long    # rattrapage 18/18 (3 graines × 6/10 empires × 3 découpages)
-pnpm verify:decade  # graines 7 et 42 sur 10 ans, porte B, ~40 s par graine
+pnpm verify:decade  # graines 7 et 42 sur 10 ans, porte B, ~55 s par graine
+pnpm dev:server     # API + WebSocket sur 127.0.0.1:8787
+pnpm test:server    # tests serveur (SQLite, protocole, auth, crash)
+pnpm test:e2e:server # E2E client branché sur le serveur
 pnpm test:e2e       # Playwright : nouvelle partie, flotte/rapport, axe
 pnpm build          # typecheck + build Vite dans apps/web/dist
 pnpm sim --seed 42 --days 365 --empires 10 --out out/run-42.json
@@ -30,7 +33,7 @@ pnpm sim --no-director --seed 7 --days 365 --empires 10           # A/B directeu
 
 Le CLI affiche un rapport lisible et écrit un JSON complet (état final, séries journalières, guerres, colonies, journal, métriques). L'interface se crée une partie (graine + empire), construit, recherche, produit des vaisseaux/défenses, envoie des flottes, lit les rapports et rattrape le temps hors ligne. Elle ne dépend d'aucun serveur.
 
-La CI hébergée n'existe pas : le dépôt est local, sans remote. `pnpm verify` est la porte locale, `pnpm bench` la porte de performance (à lancer seul, jamais en parallèle de typecheck/lint). Le rattrapage long se prouve avec `pnpm verify:long`, reproductible depuis un clone (`scripts/verify-catchup.ts`).
+La CI hébergée n'existe pas : le dépôt est local, sans remote. `pnpm verify` est la porte locale, `pnpm bench` la porte de performance (à lancer seul, jamais en parallèle de typecheck/lint). Le rattrapage long se prouve avec `pnpm verify:long`, reproductible depuis un clone (`scripts/verify-catchup.ts`). Le serveur utilise SQLite intégré (`node:sqlite`) et le mode serveur se choisit avec `VITE_GAME_MODE=server`.
 
 ## Interface locale
 
@@ -80,7 +83,8 @@ npx tsx scripts/verify-catchup.ts   # 18/18 depuis le dépôt
 
 ## Limites connues
 
-- Sauvegarde **locale uniquement** (IndexedDB) ; vider les données du site la supprime. Export/import JSON disponible. Pas de serveur, pas de synchronisation.
+- Sauvegarde **locale** (IndexedDB) en mode local ; vider les données du site la supprime. Export/import JSON disponible. En mode serveur, c'est SQLite côté serveur qui fait foi (voir `docs/DEPLOIEMENT-SERVEUR.md`).
+- Le serveur local est mono-utilisateur, mono-monde ; pas de TLS, pas de Caddy, pas de déploiement VPS dans ce sprint. La procédure est dans `docs/DEPLOIEMENT-SERVEUR.md`.
 - Pas de 3D, pas de LLM, pas de rétention (cadeau, série, ordres). Le backlog détaille les sprints cibles.
 - IA **estimée** : les rivales lisent le public et leurs observations, pas les défenses/ressources exactes ; `full` est un mode debug. Pas de rapport d'espionnage joueur (B3), combat **agrégé** (B6).
 - Sauvegarde **v3** : les v2 sont migrées ; mémoire et intel commencent vides.

@@ -55,10 +55,9 @@
 
 ### B7 — Serveur et persistance 24/7
 
-- **État** : tout est local ; aucun serveur, aucune base, aucun WebSocket, aucune auth.
-- **Impact** : le monde ne tourne pas quand l'onglet est fermé, sauf rattrapage au chargement ; la sauvegarde vit dans IndexedDB.
-- **Cible** : phase 5 du DEV-PLAN, après le sprint UI local. Le port `GameSession` du sprint 1 est la couture.
-- **Preuve** : redémarrage sans perte, 30 jours de rattrapage < 2 s, reconnexion client, aucun secret côté client.
+- **État** : **fait localement au Sprint 3**. Serveur Node autoritaire, SQLite WAL, auth single-user, HTTP + WebSocket, `RemoteGameSession`, Docker et procédure. Rien n'est déployé sur le VPS.
+- **Preuves** : tests serveur (protocole, idempotence, auth, migration), `verify:server:crash` (kill -9 sans commande perdue), rattrapage 30 j < 2 s, E2E serveur. Détail `docs/RAPPORT-SPRINT-3.md`.
+- **Reste** : TLS/Caddy/DNS, déploiement réel, supervision, multi-utilisateur (hors périmètre).
 
 ### B8 — Rétention
 
