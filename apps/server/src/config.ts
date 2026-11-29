@@ -5,7 +5,7 @@ export interface ServerConfig {
   dbPath: string;
   password: string;
   /** GAME_OPEN_ACCESS=1 : acces public temporaire sans mot de passe (Donwar). */
-  openAccess: boolean;
+  openAccess?: boolean;
   timeScale: number;
   /** Origines autorisées pour le WebSocket ; le développement Vite est inclus. */
   allowedOrigins: string[];
