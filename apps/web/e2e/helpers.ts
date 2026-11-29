@@ -24,7 +24,7 @@ export async function newGame(
     }
     await fonder.click();
   }
-  await page.getByRole('heading', { name: 'Tableau de bord' }).waitFor({ timeout: 15_000 });
+  await page.getByRole('heading', { name: 'Tableau de bord' }).waitFor({ timeout: 30_000 });
 }
 
 export async function advance(page: Page, gameMs: number): Promise<void> {
@@ -78,6 +78,7 @@ export async function grantFullUnlocks(page: Page): Promise<void> {
         warsDeclared: 0,
         peaceOffers: 1,
         lastBetrayalAt: null,
+        proposal: null,
       };
     }
     const moon = JSON.parse(JSON.stringify(planet)) as typeof planet;

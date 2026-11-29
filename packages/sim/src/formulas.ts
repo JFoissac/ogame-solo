@@ -32,23 +32,42 @@ function assertLevel(level: number, what: string): void {
   }
 }
 
-const costCache = new Map<string, Cost>();
-const costTables = new Map<string, (Cost | undefined)[]>();
+const buildingTables = new WeakMap<Catalog, Map<BuildingId, (Cost | undefined)[]>>();
+const researchTables = new WeakMap<Catalog, Map<ResearchId, (Cost | undefined)[]>>();
 const rateCache = new Map<string, number>();
 const rateTables = new Map<string, (number | undefined)[]>();
+
+/**
+ * Table de coûts par catalogue et par identifiant. Une `WeakMap` évite une clé
+ * de chaîne reconstruite à chaque appel : `buildingCost` est appelée des
+ * millions de fois dans une décennie simulée et la concaténation dominait le
+ * profil CPU.
+ */
+function costTable<T extends string>(
+  tables: WeakMap<Catalog, Map<T, (Cost | undefined)[]>>,
+  cat: Catalog,
+  id: T,
+): (Cost | undefined)[] {
+  let byId = tables.get(cat);
+  if (byId === undefined) {
+    byId = new Map();
+    tables.set(cat, byId);
+  }
+  let table = byId.get(id);
+  if (table === undefined) {
+    table = [];
+    byId.set(id, table);
+  }
+  return table;
+}
 
 /** Coût d'un bâtiment au niveau cible (niveau 1 = coût de base). */
 export function buildingCost(cat: Catalog, id: BuildingId, targetLevel: number): Cost {
   assertLevel(targetLevel, `buildingCost(${id})`);
-  const def = cat.buildings[id];
-  const key = `${def.cost.metal}|${def.cost.crystal}|${def.cost.deuterium}|${def.factor[0]}|${def.factor[1]}`;
-  let table = costTables.get(key);
-  if (table === undefined) {
-    table = [];
-    costTables.set(key, table);
-  }
+  const table = costTable(buildingTables, cat, id);
   const cached = table[targetLevel];
   if (cached !== undefined) return cached;
+  const def = cat.buildings[id];
   const exp = targetLevel - 1;
   const cost: Cost = {
     metal: powRatFloor(def.cost.metal, def.factor[0], def.factor[1], exp),
@@ -62,10 +81,10 @@ export function buildingCost(cat: Catalog, id: BuildingId, targetLevel: number):
 /** Coût d'une recherche au niveau cible, avec arrondi éventuel (astrophysique). */
 export function researchCost(cat: Catalog, id: ResearchId, targetLevel: number): Cost {
   assertLevel(targetLevel, `researchCost(${id})`);
-  const def = cat.research[id];
-  const key = `r|${def.cost.metal}|${def.cost.crystal}|${def.cost.deuterium}|${def.factor[0]}|${def.factor[1]}|${targetLevel}|${def.roundCostTo ?? 1}`;
-  const cached = costCache.get(key);
+  const table = costTable(researchTables, cat, id);
+  const cached = table[targetLevel];
   if (cached !== undefined) return cached;
+  const def = cat.research[id];
   const exp = targetLevel - 1;
   const round = def.roundCostTo ?? 1;
   const adjust = (base: number): number => {
@@ -78,7 +97,7 @@ export function researchCost(cat: Catalog, id: ResearchId, targetLevel: number):
     crystal: adjust(def.cost.crystal),
     deuterium: adjust(def.cost.deuterium),
   };
-  costCache.set(key, cost);
+  table[targetLevel] = cost;
   return cost;
 }
 

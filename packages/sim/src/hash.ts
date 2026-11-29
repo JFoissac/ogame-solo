@@ -33,6 +33,10 @@ export function hashWorld(world: World): string {
     seed: world.seed,
     catalogVersion: world.catalogVersion,
     saveVersion: world.saveVersion,
+    // `humanEmpireId` change le futur (l'empire joueur ne reçoit pas d'IA) ;
+    // il est omis quand il vaut null pour ne pas changer les hashes des runs
+    // 100 % IA (bench, décennie, verrous historiques).
+    ...(world.humanEmpireId === null ? {} : { humanEmpireId: world.humanEmpireId }),
     nowMs: world.nowMs,
     nextEntityId: world.nextEntityId,
     nextOrderId: world.nextOrderId,

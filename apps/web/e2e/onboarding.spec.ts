@@ -62,10 +62,17 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   const duration = await buildingDuration(page);
   expect(duration).toBeGreaterThanOrEqual(60_000);
   await expect(queueLine.locator('.progress')).toBeVisible();
-  const before = Number(await queueLine.locator('.progress').getAttribute('aria-valuenow'));
-  await page.waitForTimeout(2_200);
-  const after = Number(await queueLine.locator('.progress').getAttribute('aria-valuenow'));
-  expect(after).toBeGreaterThan(before);
+  // La barre expose une largeur décimale : elle prouve un minuteur réel même
+  // quand `aria-valuenow`, arrondi au pour cent, vaut encore 0 sur une
+  // construction de plusieurs minutes. On sonde au lieu de parier sur un délai.
+  const fill = queueLine.locator('.progress__fill');
+  const beforeWidth = await fill.evaluate((element) => (element as HTMLElement).style.width);
+  await expect
+    .poll(() => fill.evaluate((element) => (element as HTMLElement).style.width), {
+      timeout: 10_000,
+      intervals: [250, 500, 1_000],
+    })
+    .not.toBe(beforeWidth);
   await advance(page, duration);
   await expect(tour.getByText('Étape 3 / 10')).toBeVisible();
 

@@ -69,27 +69,73 @@ interface EconomyCore {
  * dépend des ressources exactes et est recalculé à chaque appel.
  * Le cache est hors état et ne change aucun résultat.
  */
-const economyCache = new WeakMap<Planet, { key: string; core: EconomyCore }>();
+interface EconomyInputs {
+  cat: Catalog;
+  version: string;
+  metalMine: number;
+  crystalMine: number;
+  deuteriumSynthesizer: number;
+  solarPlant: number;
+  fusionReactor: number;
+  metalStorage: number;
+  crystalStorage: number;
+  deuteriumTank: number;
+  maxTemp: number;
+  solarSatellite: number;
+  crawler: number;
+  energyTechnology: number;
+  plasmaTechnology: number;
+  hasDeuterium: boolean;
+}
 
-function economyKey(cat: Catalog, planet: Planet, research: ResearchLevels): string {
+const economyCache = new WeakMap<Planet, { inputs: EconomyInputs; core: EconomyCore }>();
+
+function economyInputs(cat: Catalog, planet: Planet, research: ResearchLevels): EconomyInputs {
   const b = planet.buildings;
-  return [
-    cat.version,
-    b.metalMine,
-    b.crystalMine,
-    b.deuteriumSynthesizer,
-    b.solarPlant,
-    b.fusionReactor,
-    b.metalStorage,
-    b.crystalStorage,
-    b.deuteriumTank,
-    planet.maxTemp,
-    planet.ships.solarSatellite,
-    planet.ships.crawler,
-    research.energyTechnology,
-    research.plasmaTechnology,
-    planet.resources.deuterium > 0 ? 1 : 0,
-  ].join('|');
+  return {
+    cat,
+    version: cat.version,
+    metalMine: b.metalMine,
+    crystalMine: b.crystalMine,
+    deuteriumSynthesizer: b.deuteriumSynthesizer,
+    solarPlant: b.solarPlant,
+    fusionReactor: b.fusionReactor,
+    metalStorage: b.metalStorage,
+    crystalStorage: b.crystalStorage,
+    deuteriumTank: b.deuteriumTank,
+    maxTemp: planet.maxTemp,
+    solarSatellite: planet.ships.solarSatellite,
+    crawler: planet.ships.crawler,
+    energyTechnology: research.energyTechnology,
+    plasmaTechnology: research.plasmaTechnology,
+    hasDeuterium: planet.resources.deuterium > 0,
+  };
+}
+
+/**
+ * Comparaison champ par champ plutôt qu'une clé de chaîne : `computePlanetEconomy`
+ * est appelée à chaque accrual et la concaténation de 15 valeurs était un
+ * poste CPU mesurable sur une décennie.
+ */
+function sameEconomyInputs(a: EconomyInputs, b: EconomyInputs): boolean {
+  return (
+    a.cat === b.cat &&
+    a.version === b.version &&
+    a.metalMine === b.metalMine &&
+    a.crystalMine === b.crystalMine &&
+    a.deuteriumSynthesizer === b.deuteriumSynthesizer &&
+    a.solarPlant === b.solarPlant &&
+    a.fusionReactor === b.fusionReactor &&
+    a.metalStorage === b.metalStorage &&
+    a.crystalStorage === b.crystalStorage &&
+    a.deuteriumTank === b.deuteriumTank &&
+    a.maxTemp === b.maxTemp &&
+    a.solarSatellite === b.solarSatellite &&
+    a.crawler === b.crawler &&
+    a.energyTechnology === b.energyTechnology &&
+    a.plasmaTechnology === b.plasmaTechnology &&
+    a.hasDeuterium === b.hasDeuterium
+  );
 }
 
 function computeEconomyCore(
@@ -158,14 +204,14 @@ export function computePlanetEconomy(
   planet: Planet,
   research: ResearchLevels,
 ): PlanetEconomy {
-  const key = economyKey(cat, planet, research);
+  const inputs = economyInputs(cat, planet, research);
   const cached = economyCache.get(planet);
   let core: EconomyCore;
-  if (cached !== undefined && cached.key === key) {
+  if (cached !== undefined && sameEconomyInputs(cached.inputs, inputs)) {
     core = cached.core;
   } else {
     core = computeEconomyCore(cat, planet, research);
-    economyCache.set(planet, { key, core });
+    economyCache.set(planet, { inputs, core });
   }
 
   const capacities = planetCapacity(cat, planet);

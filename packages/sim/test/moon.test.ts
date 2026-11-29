@@ -141,6 +141,31 @@ describe('lunes — phalange et porte spatiale', () => {
 });
 
 describe('lunes — destruction', () => {
+  it('détruit les flottes stationnées avec la lune et compte leurs pertes', () => {
+    const world = testWorld(2);
+    const planet = home(world, 0);
+    const moon = forceMoon(world, planet);
+    setResources(planet, 10_000_000, 10_000_000, 10_000_000);
+    planet.lastAccrualMs = 0;
+    planet.ships.lightFighter = 2;
+    const fleet = launchFleet(
+      world,
+      catalog,
+      0,
+      planet.id,
+      { planetId: moon.id, coord: moon.coord },
+      'station',
+      { lightFighter: 2 },
+    );
+    sim(world).advanceTo(fleet.arriveAt);
+    expect(fleet.status).toBe('stationed');
+    const before = world.empires[0]?.stats.shipsLost ?? 0;
+    const destruction = maybeDestroyMoon(world, moon, 1_000, 1);
+    expect(destruction.destroyed).toBe(true);
+    expect(world.fleets.some((item) => item.id === fleet.id)).toBe(false);
+    expect(world.empires[0]?.stats.shipsLost).toBe(before + 2);
+  });
+
   it('détruit une lune avec assez d’étoiles de la mort et redirige les flottes', () => {
     const world = testWorld(2);
     const planet = home(world, 0);

@@ -145,7 +145,21 @@ export function maybeDestroyMoon(
   const surviving: World['fleets'] = [];
   for (const fleet of world.fleets) {
     if (fleet.status === 'stationed' && fleet.targetPlanetId === moon.id) {
-      // Une flotte stationnée sur la lune est détruite avec elle.
+      // Une flotte stationnée sur la lune est détruite avec elle : les pertes
+      // doivent être comptées, sinon le rapport d'empire sous-estime la flotte.
+      const owner = world.empires[fleet.ownerId];
+      if (owner !== undefined) {
+        let lost = 0;
+        for (const id of SHIP_IDS) lost += fleet.ships[id] ?? 0;
+        owner.stats.shipsLost += lost;
+        log(
+          world,
+          world.nowMs,
+          'combat',
+          `${lost} vaisseau(x) de ${owner.name} détruits avec la lune de ${parent?.name ?? 'la planète'}.`,
+          { empireId: owner.id, planetId: parent?.id },
+        );
+      }
       continue;
     }
     if (fleet.targetPlanetId === moon.id) {
