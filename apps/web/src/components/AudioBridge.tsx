@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { audio } from '../audio.ts';
 import { useGame } from '../gameContext.ts';
 import { retentionOf } from '@ogame/sim';
@@ -46,20 +46,36 @@ function grew(previous: Map<string, number>, current: Map<string, number>): bool
  * Traduit les transitions d'état en sons discrets. Le premier rendu ne joue
  * rien (rattrapage initial), et `audio.play` est silencieux avant geste.
  */
-export function AudioBridge(): null {
+export function AudioBridge(): JSX.Element {
   const { view } = useGame();
   const previous = useRef<Snapshot | null>(null);
+  const [announcement, setAnnouncement] = useState('');
 
   useEffect(() => {
     const current = capture(view.world, view.playerEmpireId);
     const before = previous.current;
     previous.current = current;
     if (before === null) return;
-    if (current.claims > before.claims) audio.play('reward');
-    if (current.combats > before.combats) audio.play('combat');
-    if (grew(before.research, current.research)) audio.play('research');
-    else if (grew(before.buildings, current.buildings)) audio.play('build');
+    if (current.claims > before.claims) {
+      audio.play('reward');
+      setAnnouncement('Récompense réclamée.');
+    }
+    if (current.combats > before.combats) {
+      audio.play('combat');
+      setAnnouncement('Nouveau rapport de combat.');
+    }
+    if (grew(before.research, current.research)) {
+      audio.play('research');
+      setAnnouncement('Recherche terminée.');
+    } else if (grew(before.buildings, current.buildings)) {
+      audio.play('build');
+      setAnnouncement('Construction terminée.');
+    }
   }, [view]);
 
-  return null;
+  return (
+    <p className="sr-only" aria-live="polite" aria-atomic="true">
+      {announcement}
+    </p>
+  );
 }

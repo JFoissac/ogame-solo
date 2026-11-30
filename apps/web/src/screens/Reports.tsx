@@ -277,14 +277,14 @@ export function Reports(): JSX.Element {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>Date</th>
-                  <th>Rôle</th>
-                  <th>Issue</th>
-                  <th className="num">Rounds</th>
-                  <th className="num">Débris</th>
-                  <th className="num">Butin crédité</th>
-                  <th />
+                  <th scope="col">#</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Rôle</th>
+                  <th scope="col">Issue</th>
+                  <th scope="col" className="num">Rounds</th>
+                  <th scope="col" className="num">Débris</th>
+                  <th scope="col" className="num">Butin crédité</th>
+                  <th scope="col" />
                 </tr>
               </thead>
               <tbody>

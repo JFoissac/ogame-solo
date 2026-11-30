@@ -914,3 +914,31 @@ animations existantes restent globalement neutralisées par
 `prefers-reduced-motion: reduce` et par le réglage « Réduire les animations ».
 Aucun bouton n'est animé en boucle : le seul état animé d'un bouton reste son
 passage local à « Envoi… » pendant l'appel, conformément à UX-3.
+
+### D98 — Mesure de performance reproductible
+
+Le chargement initial est mesuré sur le build de production (pas le serveur de
+développement), cache froid, réseau 4G bridé par le protocole DevTools
+(1,6 Mbps descendant, 750 kbps montant, 150 ms RTT) et CPU ×4. La mesure
+s'arrête quand l'écran jouable est visible (titre du Tableau de bord). Le
+script `pnpm verify:perf` imprime les chiffres et applique le seuil de 5 s.
+C'est une hypothèse Q64, pas une garantie matérielle universelle.
+
+### D99 — Budget mémoire et soak
+
+Le script de fuite navigue 30 minutes entre écrans, carte 3D et visionneuse de
+combat, force les ramasse-miettes quand le navigateur l'expose et compare la
+mémoire JS après stabilisation. Le seuil de croissance est de 64 Mo. Le soak
+accéléré simule 7 jours avec un joueur scripté et un redémarrage serveur ; il
+est toujours présenté comme **7 jours simulés**, jamais comme 7 jours réels. Un
+soak temps réel de 2 h tourne en parallèle avec surveillance mémoire et erreurs
+console. Hypothèse Q65.
+
+### D100 — Contraste : corriger les tokens, pas de thème parallèle
+
+Les tokens de `UI.md` §13 dépassent déjà 4,5:1 sur les trois fonds ; la
+vérification est automatisée (`pnpm verify:contrast`). Les états désactivés ne
+réduisent plus l'opacité du texte (l'ancien `opacity: 0.4` tombait sous le
+seuil) et ajoutent un repère non coloré (bordure pointillée). Un bloc
+`prefers-contrast: more` renforce `--muted` et les lignes sans changer
+l'identité. Aucun nouveau menu ni thème séparé. Hypothèse Q66.

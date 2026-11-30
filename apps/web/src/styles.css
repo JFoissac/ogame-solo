@@ -259,7 +259,6 @@ a {
   border: 0;
   background: transparent;
   padding: 0;
-  opacity: 0.55;
 }
 .nav__item:hover {
   color: var(--text);
@@ -563,8 +562,18 @@ a {
   color: var(--cyan);
 }
 .btn:disabled {
-  opacity: 0.4;
+  /* Le texte reste lisible : 4,5:1 minimum, repère non coloré en pointillés. */
+  opacity: 1;
+  color: var(--muted);
+  border-color: var(--line-strong);
+  border-style: dashed;
+  background: rgba(139, 163, 191, 0.1);
   cursor: not-allowed;
+}
+.btn--primary:disabled {
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--line-strong);
 }
 .btn--primary {
   border-color: var(--cyan);
@@ -1052,6 +1061,14 @@ input[type='checkbox'] {
   .data-table {
     display: block;
     overflow-x: auto;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #b7c8dd;
+    --line: rgba(180, 225, 255, 0.38);
+    --line-strong: rgba(180, 225, 255, 0.62);
   }
 }
 

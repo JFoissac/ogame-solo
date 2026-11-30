@@ -167,14 +167,14 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
           <table className="data-table">
             <thead>
               <tr>
-                <th>Coordonnée</th>
-                <th>Propriétaire</th>
-                <th>Relation</th>
-                <th className="num">Temp.</th>
-                <th className="num">Puissance</th>
-                <th>Renseignements</th>
-                <th className="num">Colonisée</th>
-                <th>Action</th>
+                <th scope="col">Coordonnée</th>
+                <th scope="col">Propriétaire</th>
+                <th scope="col">Relation</th>
+                <th scope="col" className="num">Temp.</th>
+                <th scope="col" className="num">Puissance</th>
+                <th scope="col">Renseignements</th>
+                <th scope="col" className="num">Colonisée</th>
+                <th scope="col">Action</th>
               </tr>
             </thead>
             <tbody>

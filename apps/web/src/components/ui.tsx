@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { formatDuration, formatExactResource, formatResource } from '../format.ts';
 import type { BuildOption, TechOption, UnitOption } from '../session/types.ts';
 import { Icon } from './icons.tsx';
@@ -328,7 +328,7 @@ export function EmptyState({
   art?: string;
 }): JSX.Element {
   return (
-    <div className="empty">
+    <div className="empty" role="status">
       <Illustration src={art ?? screenIllustration('emptyQueue')} alt="" size="thumb" />
       <h3>{title}</h3>
       {children === undefined ? null : <p>{children}</p>}
@@ -359,16 +359,42 @@ export function Tabs<T extends string>({
   active: T;
   onChange: (id: T) => void;
 }): JSX.Element {
+  const move = (delta: number): void => {
+    const index = tabs.findIndex((tab) => tab.id === active);
+    if (index < 0) return;
+    const next = tabs[(index + delta + tabs.length) % tabs.length];
+    if (next === undefined) return;
+    onChange(next.id);
+    document.getElementById(`tab-${next.id}`)?.focus();
+  };
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      move(1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      move(-1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      move(-tabs.findIndex((tab) => tab.id === active));
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      move(tabs.length - 1 - tabs.findIndex((tab) => tab.id === active));
+    }
+  };
   return (
     <div className="tabs" role="tablist">
       {tabs.map((tab) => (
         <button
           key={tab.id}
+          id={`tab-${tab.id}`}
           type="button"
           role="tab"
           aria-selected={tab.id === active}
+          tabIndex={tab.id === active ? 0 : -1}
           className={`tab ${tab.id === active ? 'tab--active' : ''}`}
           onClick={() => onChange(tab.id)}
+          onKeyDown={onKeyDown}
         >
           {tab.label}
         </button>
@@ -389,6 +415,7 @@ export function Modal({
   onClose: () => void;
 }): JSX.Element | null {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -403,6 +430,26 @@ export function Modal({
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const container = containerRef.current;
+      if (container === null) return;
+      const focusable = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.getClientRects().length > 0);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first?.focus();
       }
     };
     document.addEventListener('keydown', onKey);
@@ -416,6 +463,7 @@ export function Modal({
   return (
     <div className="modal-backdrop" role="presentation">
       <div
+        ref={containerRef}
         className="modal"
         role="dialog"
         aria-modal="true"

@@ -404,9 +404,24 @@ Typographie : sans-serif condensée pour les chiffres, sans-serif lisible pour l
 
 ## 15. Accessibilité
 
-- Contraste minimum 4,5:1.
-- Focus visible.
-- Navigation clavier complète.
-- `prefers-reduced-motion` : pas de secousse, transitions courtes.
-- Alternatives textuelles aux icônes.
+- Contraste minimum 4,5:1, vérifié automatiquement par `pnpm verify:contrast`
+  sur les tokens de la section 13 (`--text`, `--muted`, `--cyan`, `--amber`,
+  `--red`, `--green` sur `--bg-950`, `--bg-900`, `--bg-800`). Les états
+  désactivés conservent un texte lisible et ajoutent une bordure pointillée ;
+  les états verrouillés portent le mot « Verrouillé » en plus de la couleur.
+- Focus visible sur tous les contrôles.
+- Navigation clavier complète : lien d'évitement vers `main`, ordre de
+  tabulation logique, piège de focus dans les dialogues, `Échap` pour fermer
+  et restitution du focus au déclencheur.
+- Raccourcis `1`–`9`, `0`, `s` et `?` actifs uniquement hors champ de saisie,
+  sans modificateur, et jamais derrière un dialogue.
+- `prefers-reduced-motion` : pas de secousse, transitions courtes ; la secousse
+  du toast d'erreur est neutralisée comme les autres animations.
+- Alternatives textuelles aux icônes ; les icônes décoratives sont
+  `aria-hidden`.
+- Les minuteries de file ne sont pas annoncées chaque seconde : une région
+  `aria-live="polite"` annonce les fins de construction, de recherche, les
+  nouveaux rapports de combat et les récompenses réclamées.
+- `prefers-contrast: more` renforce les gris et les lignes sans changer la
+  palette d'identité.
 - Les couleurs ne sont jamais le seul indicateur.

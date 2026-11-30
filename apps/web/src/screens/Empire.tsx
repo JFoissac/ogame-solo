@@ -32,16 +32,16 @@ export function Empire(): JSX.Element {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Planète</th>
-              <th>Coordonnée</th>
-              <th className="num">Champs</th>
-              <th className="num">Temp.</th>
-              <th className="num">Énergie</th>
-              <th className="num">Métal</th>
-              <th className="num">Cristal</th>
-              <th className="num">Deut.</th>
-              <th className="num">Vaisseaux</th>
-              <th>File</th>
+              <th scope="col">Planète</th>
+              <th scope="col">Coordonnée</th>
+              <th scope="col" className="num">Champs</th>
+              <th scope="col" className="num">Temp.</th>
+              <th scope="col" className="num">Énergie</th>
+              <th scope="col" className="num">Métal</th>
+              <th scope="col" className="num">Cristal</th>
+              <th scope="col" className="num">Deut.</th>
+              <th scope="col" className="num">Vaisseaux</th>
+              <th scope="col">File</th>
             </tr>
           </thead>
           <tbody>

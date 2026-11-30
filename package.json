@@ -30,7 +30,8 @@
     "verify:server:crash": "tsx scripts/verify-server-crash.ts",
     "verify:server:backup": "tsx scripts/verify-server-backup.ts",
     "verify:combat": "tsx scripts/verify-combat.ts",
-    "verify:moons": "tsx scripts/verify-moons.ts"
+    "verify:moons": "tsx scripts/verify-moons.ts",
+    "verify:contrast": "tsx scripts/verify-contrast.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

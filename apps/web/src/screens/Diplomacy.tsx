@@ -105,14 +105,14 @@ export function Diplomacy(): JSX.Element {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Empire</th>
-              <th>Relation</th>
-              <th>Proposition</th>
-              <th className="num">Score</th>
-              <th className="num">Rancune</th>
-              <th className="num">Puissance</th>
-              <th className="num">Distance</th>
-              <th>Actions</th>
+              <th scope="col">Empire</th>
+              <th scope="col">Relation</th>
+              <th scope="col">Proposition</th>
+              <th scope="col" className="num">Score</th>
+              <th scope="col" className="num">Rancune</th>
+              <th scope="col" className="num">Puissance</th>
+              <th scope="col" className="num">Distance</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>

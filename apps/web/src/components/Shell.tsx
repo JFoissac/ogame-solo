@@ -77,7 +77,21 @@ export function Shell({
     const onKey = (event: KeyboardEvent): void => {
       if (event.target instanceof HTMLElement) {
         const tag = event.target.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          event.target.isContentEditable
+        ) {
+          return;
+        }
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.querySelector('[role="dialog"]') !== null) {
+        // Une fenêtre modale capture déjà Échap ; les raccourcis de navigation
+        // ne doivent pas agir derrière elle.
+        if (event.key === 'Escape') setHelpOpen(false);
+        return;
       }
       if (event.key === '?') {
         event.preventDefault();
@@ -105,7 +119,14 @@ export function Shell({
   return (
     <div className="app">
       <AudioBridge />
-      <a className="skip-link" href="#main">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+      >
         Aller au contenu
       </a>
       <ResourceBar

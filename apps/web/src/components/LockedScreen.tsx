@@ -16,7 +16,7 @@ export function LockedScreen({
   const lock = routeLock(view, route);
   const guide = UNLOCK_GUIDE.find((entry) => entry.route === route);
   return (
-    <div className="empty">
+    <div className="empty" role="status">
       <Illustration src={screenIllustration('emptyQueue')} alt="" size="thumb" />
       <h1>{routeLabel(route)} verrouillé</h1>
       <p>
