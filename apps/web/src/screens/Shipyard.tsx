@@ -7,6 +7,7 @@ import { EmptyState, Panel, ProgressBar, Tabs, UnitCard } from '../components/ui
 import { formatDuration } from '../format.ts';
 import { unitName } from '../labels.ts';
 import { shipStats } from '../session/previews.ts';
+import { tutorialAssistActive } from '../tutorial.ts';
 
 type Kind = 'ships' | 'defenses';
 
@@ -23,7 +24,7 @@ export function Shipyard(): JSX.Element {
     const count = counts[unitId] ?? 1;
     await runCommand(
       session,
-      { type: 'enqueueUnit', planetId: planet.id, unitId, count },
+      { type: 'enqueueUnit', planetId: planet.id, unitId, count, assist: tutorialAssistActive() },
       notify,
     );
   };

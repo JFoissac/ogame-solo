@@ -35,7 +35,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'buildings',
     target: '[data-tour="build-metalMine"]',
     title: 'Améliorez la mine de métal',
-    text: 'Cliquez sur « Améliorer » : la construction prend un vrai temps et le niveau n’arrive qu’à la fin du minuteur.',
+    text: 'Cliquez sur « Améliorer ». Pendant le tutoriel les chantiers sont accélérés : le niveau arrive en quelques secondes.',
     done: (view) => (playerPlanet(view)?.buildings.metalMine ?? 0) > 3,
   },
   {
@@ -43,7 +43,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'buildings',
     target: '[data-tour="build-roboticsFactory"]',
     title: 'Montez l’usine robotique',
-    text: 'L’usine robotique 2 débloque le Chantier spatial ; améliorez-la deux fois et, si le deutérium manque, construisez un synthétiseur.',
+    text: 'L’usine robotique 2 débloque le Chantier spatial : améliorez-la deux fois de suite, c’est immédiat pendant le tutoriel.',
     done: (view) => (playerPlanet(view)?.buildings.roboticsFactory ?? 0) >= 2,
   },
   {
@@ -75,7 +75,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'research',
     target: '[data-tour="research-combustionDrive"]',
     title: 'Recherchez le moteur à combustion',
-    text: 'Le moteur à combustion niveau 1 débloque le chasseur léger. Lancez la recherche et attendez le minuteur.',
+    text: 'Le moteur à combustion niveau 1 débloque le chasseur léger. Lancez la recherche, elle aboutit en quelques secondes pendant le tutoriel.',
     done: (view) => (view.world.empires[view.playerEmpireId]?.research.combustionDrive ?? 0) >= 1,
   },
   {
@@ -83,7 +83,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'shipyard',
     target: '[data-tour="unit-lightFighter"]',
     title: 'Construisez un chasseur léger',
-    text: 'Le Chantier assemble maintenant votre premier vaisseau. Lancez la file et attendez la livraison.',
+    text: 'Le Chantier assemble maintenant votre premier vaisseau. Lancez la file : la livraison est immédiate pendant le tutoriel.',
     done: (view) => {
       const planet = playerPlanet(view);
       return (
@@ -112,6 +112,17 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     manual: true,
   },
 ];
+
+/** Vrai tant que le tutoriel guide le joueur : les files sont alors accelerees. */
+let assistActive = false;
+
+export function setTutorialAssist(active: boolean): void {
+  assistActive = active;
+}
+
+export function tutorialAssistActive(): boolean {
+  return assistActive;
+}
 
 export function tutorialKey(seed: number, empireId: number): string {
   return `${KEY_PREFIX}-${seed}-${empireId}`;

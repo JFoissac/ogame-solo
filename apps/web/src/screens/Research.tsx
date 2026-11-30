@@ -6,6 +6,7 @@ import { useToast } from '../components/Toast.tsx';
 import { EmptyState, Panel, ProgressBar, TechCard } from '../components/ui.tsx';
 import { formatDuration } from '../format.ts';
 import { researchName } from '../labels.ts';
+import { tutorialAssistActive } from '../tutorial.ts';
 
 const GROUPS: { title: string; ids: ResearchId[] }[] = [
   {
@@ -86,7 +87,7 @@ export function Research(): JSX.Element {
                   onResearch={() =>
                     runCommand(
                       session,
-                      { type: 'enqueueResearch', researchId: option.id },
+                      { type: 'enqueueResearch', researchId: option.id, assist: tutorialAssistActive() },
                       notify,
                     )
                   }

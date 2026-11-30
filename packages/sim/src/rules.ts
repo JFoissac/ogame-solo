@@ -110,6 +110,9 @@ export function nextBuildingLevel(planet: Planet, id: BuildingId): number {
   return planet.buildings[id] + queuedBuildingLevels(planet, id) + 1;
 }
 
+/** Plafond de duree applique aux commandes passees pendant le tutoriel. */
+export const TUTORIAL_ASSIST_MS = 6_000;
+
 export interface BuildCheck {
   ok: boolean;
   reason?: string;
@@ -157,6 +160,7 @@ export function enqueueBuilding(
   cat: Catalog,
   planet: Planet,
   id: BuildingId,
+  assist = false,
 ): BuildingOrder {
   const check = checkBuilding(world, cat, planet, id);
   if (!check.ok || check.cost === undefined || check.durationMs === undefined) {
@@ -168,13 +172,14 @@ export function enqueueBuilding(
   subtractResources(planet.resources, toMilli(check.cost));
   const last = planet.buildingQueue[planet.buildingQueue.length - 1];
   const startAt = last === undefined ? world.nowMs : last.finishAt;
+  const durationMs = assist ? Math.min(check.durationMs, TUTORIAL_ASSIST_MS) : check.durationMs;
   const order: BuildingOrder = {
     id: nextOrderId(world),
     buildingId: id,
     targetLevel: target,
     startedAt: startAt,
-    finishAt: startAt + check.durationMs,
-    durationMs: check.durationMs,
+    finishAt: startAt + durationMs,
+    durationMs,
     costPaid: toMilli(check.cost),
   };
   planet.buildingQueue.push(order);
@@ -253,6 +258,7 @@ export function enqueueResearch(
   cat: Catalog,
   empire: Empire,
   id: ResearchId,
+  assist = false,
 ): ResearchOrder {
   const check = checkResearch(world, cat, empire, id);
   if (!check.ok || check.cost === undefined || check.durationMs === undefined) {
@@ -260,13 +266,14 @@ export function enqueueResearch(
   }
   const capital = capitalPlanet(world, empire.id);
   subtractResources(capital.resources, toMilli(check.cost));
+  const durationMs = assist ? Math.min(check.durationMs, TUTORIAL_ASSIST_MS) : check.durationMs;
   const order: ResearchOrder = {
     id: nextOrderId(world),
     researchId: id,
     targetLevel: empire.research[id] + 1,
     startedAt: world.nowMs,
-    finishAt: world.nowMs + check.durationMs,
-    durationMs: check.durationMs,
+    finishAt: world.nowMs + durationMs,
+    durationMs,
     costPaid: toMilli(check.cost),
   };
   empire.researchOrder = order;
@@ -329,6 +336,7 @@ export function enqueueUnit(
   planet: Planet,
   id: UnitId,
   count: number,
+  assist = false,
 ): ShipyardOrder {
   const check = checkUnit(world, cat, planet, id, count);
   if (!check.ok || check.cost === undefined) throw new Error(`enqueueUnit(${id}): ${check.reason ?? 'refusé'}`);
@@ -336,7 +344,7 @@ export function enqueueUnit(
   subtractResources(planet.resources, toMilli(check.cost));
   const last = planet.shipyardQueue[planet.shipyardQueue.length - 1];
   const startAt = last === undefined ? world.nowMs : last.finishAt;
-  const duration = perUnit * count;
+  const duration = assist ? Math.min(perUnit * count, TUTORIAL_ASSIST_MS) : perUnit * count;
   const order: ShipyardOrder = {
     id: nextOrderId(world),
     unitId: id,

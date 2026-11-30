@@ -7,6 +7,7 @@ import { BuildCard, EmptyState, Panel, ProgressBar, Stat } from '../components/u
 import { formatDuration, formatRate, formatResource } from '../format.ts';
 import { buildingName } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
+import { tutorialAssistActive } from '../tutorial.ts';
 
 const MINES = new Set([
   'metalMine',
@@ -37,7 +38,11 @@ export function Buildings(): JSX.Element {
   const infra = previews.buildings.filter((option) => INFRA.has(option.id));
 
   const build = (id: (typeof mines)[number]['id']): Promise<boolean> =>
-    runCommand(session, { type: 'enqueueBuilding', planetId: planet.id, buildingId: id }, notify);
+    runCommand(
+      session,
+      { type: 'enqueueBuilding', planetId: planet.id, buildingId: id, assist: tutorialAssistActive() },
+      notify,
+    );
 
   return (
     <div>

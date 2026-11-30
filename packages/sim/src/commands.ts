@@ -32,11 +32,11 @@ export type CommandErrorCode =
 
 export type PlayerCommand =
   | { type: 'selectPlanet'; planetId: number }
-  | { type: 'enqueueBuilding'; planetId: number; buildingId: BuildingId }
+  | { type: 'enqueueBuilding'; planetId: number; buildingId: BuildingId; assist?: boolean }
   | { type: 'cancelBuilding'; planetId: number; orderId: number }
-  | { type: 'enqueueResearch'; researchId: ResearchId }
+  | { type: 'enqueueResearch'; researchId: ResearchId; assist?: boolean }
   | { type: 'cancelResearch' }
-  | { type: 'enqueueUnit'; planetId: number; unitId: UnitId; count: number }
+  | { type: 'enqueueUnit'; planetId: number; unitId: UnitId; count: number; assist?: boolean }
   | { type: 'cancelUnit'; planetId: number; orderId: number }
   | {
       type: 'launchFleet';
@@ -119,7 +119,13 @@ export function applyCommand(
       case 'selectPlanet':
         return { ok: true, at: world.nowMs };
       case 'enqueueBuilding':
-        enqueueBuilding(world, cat, requirePlanet(world, playerEmpireId, command.planetId), command.buildingId);
+        enqueueBuilding(
+          world,
+          cat,
+          requirePlanet(world, playerEmpireId, command.planetId),
+          command.buildingId,
+          command.assist === true,
+        );
         break;
       case 'cancelBuilding':
         cancelBuilding(
@@ -130,7 +136,13 @@ export function applyCommand(
         );
         break;
       case 'enqueueResearch':
-        enqueueResearch(world, cat, requirePlayer(world, playerEmpireId), command.researchId);
+        enqueueResearch(
+          world,
+          cat,
+          requirePlayer(world, playerEmpireId),
+          command.researchId,
+          command.assist === true,
+        );
         break;
       case 'cancelResearch':
         cancelResearch(world, cat, requirePlayer(world, playerEmpireId));
@@ -142,6 +154,7 @@ export function applyCommand(
           requirePlanet(world, playerEmpireId, command.planetId),
           command.unitId,
           command.count,
+          command.assist === true,
         );
         break;
       case 'cancelUnit':

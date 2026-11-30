@@ -49,6 +49,7 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         type: 'enqueueBuilding',
         planetId: value['planetId'],
         buildingId: value['buildingId'] as BuildingId,
+        assist: value['assist'] === true,
       };
     case 'cancelBuilding':
     case 'cancelUnit':
@@ -63,6 +64,7 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
       return {
         type: 'enqueueResearch',
         researchId: value['researchId'] as ResearchId,
+        assist: value['assist'] === true,
       };
     case 'cancelResearch':
       return { type: 'cancelResearch' };
@@ -75,6 +77,7 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         planetId: value['planetId'],
         unitId: value['unitId'] as UnitId,
         count: value['count'],
+        assist: value['assist'] === true,
       };
     case 'launchFleet': {
       const target = value['target'];

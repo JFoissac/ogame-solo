@@ -8,6 +8,7 @@ import {
   nextStepIndex,
   resetTutorial,
   saveTutorial,
+  setTutorialAssist,
   tutorialDisabledByQuery,
   type TutorialProgress,
 } from '../tutorial.ts';
@@ -61,6 +62,10 @@ export function Tutorial({
   }, [progress, seed, empireId]);
 
   const disabled = progress.done || progress.skipped || tutorialDisabledByQuery();
+  useEffect(() => {
+    setTutorialAssist(!disabled);
+    return () => setTutorialAssist(false);
+  }, [disabled]);
   const hidden = disabled || progress.step >= TUTORIAL_STEPS.length;
   const stepIndex = Math.min(progress.step, TUTORIAL_STEPS.length);
   const step = hidden ? undefined : TUTORIAL_STEPS[stepIndex];
