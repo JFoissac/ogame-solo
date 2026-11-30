@@ -245,8 +245,9 @@ combat toutes les dix minutes. Aucun jeu n'a été lancé sur la production.
 - **Sauvegardes froides de la phase 11** :
   `.bak-20261130-122049` (lot A), `.bak-20261130-123933` (lot B),
   `.bak-20261130-135143` (lots C/D + F8/F9),
-  `.bak-20261130-154252` (release candidate), toutes avec `sha256` vérifié
-  à l'arrêt. Les sauvegardes S10 restent présentes.
+  `.bak-20261130-154252` (release candidate) et
+  `.bak-20261130-154804` (déploiement de clôture), toutes avec `sha256`
+  vérifié à l'arrêt. Les sauvegardes S10 restent présentes.
 
 ## 5. Limites et reste à faire
 
