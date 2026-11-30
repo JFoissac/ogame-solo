@@ -321,10 +321,6 @@ export function Shell({
             );
           })}
         </dl>
-        <p className="muted small">
-          Ces seuils sont des hypothèses de conception, pas une règle confirmée : ils sont
-          identiques sur l’écran verrouillé.
-        </p>
         <h3>Glossaire</h3>
         <GlossaryList />
       </Modal>

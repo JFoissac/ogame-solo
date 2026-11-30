@@ -25,6 +25,14 @@ function buildOption(overrides: Partial<BuildOption> = {}): BuildOption {
     requirementsMet: true,
     fieldsOk: true,
     blockers: [],
+    requirements: [],
+    gain: {
+      headline: '+42 métal/h',
+      detail: '205/h → 247/h',
+      tone: 'good',
+    },
+    readyInMs: 0,
+    lockDepth: 0,
     ...overrides,
   };
 }
@@ -44,6 +52,11 @@ function techOption(overrides: Partial<TechOption> = {}): TechOption {
     laboratory: 1,
     laboratoryLevel: 0,
     blockers: ['Laboratoire 1 requis'],
+    requirements: [
+      { key: 'lab:1', label: 'Labo 1', met: true, route: 'buildings' },
+    ],
+    readyInMs: 0,
+    lockDepth: 0,
     ...overrides,
   };
 }
@@ -58,7 +71,12 @@ function unitOption(overrides: Partial<UnitOption> = {}): UnitOption {
     durationMs: 1_800_000,
     affordable: true,
     unlocked: true,
+    requirementsMet: true,
     blockers: [],
+    requirements: [],
+    readyInMs: 0,
+    lockDepth: 0,
+    maxCount: 10,
     ...overrides,
   };
 }
@@ -92,16 +110,27 @@ describe('cartes de construction', () => {
     expect(onBuild).toHaveBeenCalledTimes(1);
   });
 
-  it('nomme le bouton par bâtiment et affiche la production de base', () => {
+  it('affiche le gain concret et réserve la formule à l’info-bulle', () => {
     render(<BuildCard option={buildOption()} onBuild={() => undefined} />);
     expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toBeInTheDocument();
-    expect(screen.getByText(/dont \+30\/h de base/)).toBeInTheDocument();
+    expect(screen.getByText('+42 métal/h')).toBeInTheDocument();
+    expect(screen.getByText('205/h → 247/h')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Voir la formule exacte' })).toBeInTheDocument();
   });
 
-  it('n’affiche pas un temps de recherche quand le laboratoire manque', () => {
-    render(<TechCard option={techOption({ labOk: false })} onResearch={() => undefined} />);
+  it('cache le bouton de recherche quand le laboratoire manque', () => {
+    render(
+      <TechCard
+        option={techOption({
+          labOk: false,
+          requirements: [{ key: 'lab:1', label: 'Labo 1', met: false, route: 'buildings' }],
+        })}
+        onResearch={() => undefined}
+      />,
+    );
     expect(screen.getByText('Temps : — (labo 1 requis)')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rechercher Technologie Énergie' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Rechercher Technologie Énergie' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Labo 1/)).toBeInTheDocument();
   });
 
   it('n’anime que le bouton cliqué, sans état partagé entre les cartes', async () => {
@@ -143,8 +172,8 @@ describe('barre de ressources', () => {
         <ResourceBar onOpenSettings={() => undefined} />
       </SessionContext.Provider>,
     );
-    expect(screen.getByText('2,0 k')).toBeInTheDocument();
-    expect(screen.getByText('+149/h')).toBeInTheDocument();
+    expect(screen.getByText('5,0 k')).toBeInTheDocument();
+    expect(screen.getByText('+239/h')).toBeInTheDocument();
     expect(screen.getByText('79/63')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'énergie' })).toBeInTheDocument();
   });
@@ -167,7 +196,7 @@ describe('avertissements et filtres', () => {
         <Buildings />
       </SessionContext.Provider>,
     );
-    expect(screen.getByRole('status')).toHaveTextContent(/Nanite avant la saturation/);
+    expect(screen.getByText(/Nanite avant la saturation/)).toBeInTheDocument();
   });
 
   it('explique la réduction énergétique quand la consommation dépasse la production', async () => {

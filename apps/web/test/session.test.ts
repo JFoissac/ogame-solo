@@ -41,7 +41,7 @@ describe('session locale', () => {
     expect(result.ok).toBe(true);
     const order = planet.buildingQueue[0];
     if (order === undefined) throw new Error('file vide');
-    expect(order.durationMs).toBeGreaterThanOrEqual(60_000);
+    expect(order.durationMs).toBeGreaterThanOrEqual(30_000);
     expect(planet.buildings.metalMine).toBe(initialLevel);
     const preview = session.getPreviews().buildings.find((option) => option.id === 'metalMine');
     expect(preview?.level).toBe(initialLevel);

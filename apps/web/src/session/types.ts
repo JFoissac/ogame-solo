@@ -106,6 +106,24 @@ export interface ClientSession extends GameSession {
   getCommandLog(): { at: number; command: PlayerCommand }[];
 }
 
+export type RequirementRoute = 'buildings' | 'research';
+
+/** Prérequis affiché en badge compact sur une carte. */
+export interface RequirementStatus {
+  key: string;
+  label: string;
+  met: boolean;
+  route: RequirementRoute;
+}
+
+/** Gain concret du prochain niveau, sans formule brute. */
+export interface BuildGain {
+  headline: string;
+  detail?: string;
+  side?: { text: string; tone: 'good' | 'warn' | 'default' };
+  tone: 'good' | 'warn' | 'default';
+}
+
 export interface BuildOption {
   id: BuildingId;
   name: string;
@@ -120,6 +138,12 @@ export interface BuildOption {
   requirementsMet: boolean;
   fieldsOk: boolean;
   blockers: string[];
+  requirements: RequirementStatus[];
+  gain: BuildGain | null;
+  /** Délai estimé avant de pouvoir payer, null si incalculable. */
+  readyInMs: number | null;
+  /** Nombre de paliers manquants avant déblocage (0 = débloqué). */
+  lockDepth: number;
 }
 
 export interface TechOption {
@@ -138,6 +162,11 @@ export interface TechOption {
   laboratory: number;
   laboratoryLevel: number;
   blockers: string[];
+  requirements: RequirementStatus[];
+  /** Délai estimé avant de pouvoir payer depuis la capitale. */
+  readyInMs: number | null;
+  /** Nombre de paliers manquants avant déblocage (0 = débloqué). */
+  lockDepth: number;
 }
 
 export interface UnitPreview {
@@ -147,7 +176,13 @@ export interface UnitPreview {
   durationMs: number;
   affordable: boolean;
   unlocked: boolean;
+  requirementsMet: boolean;
   blockers: string[];
+  requirements: RequirementStatus[];
+  readyInMs: number | null;
+  lockDepth: number;
+  /** Quantité maximale finançable avec les ressources actuelles. */
+  maxCount: number;
 }
 
 export interface UnitOption extends UnitPreview {

@@ -5,11 +5,24 @@ import type { Route } from '../components/Shell.tsx';
 import { EmptyState, Panel, ProgressBar, Stat } from '../components/ui.tsx';
 import { buildingName, eventLabel, playerEvents, researchName } from '../labels.ts';
 import { recommendedAction } from '../advisor.ts';
-import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
-import { screenIllustration } from '../illustration.ts';
+import { Icon, type IconName } from '../components/icons.tsx';
 import { LlmFeed } from '../components/LlmFeed.tsx';
 import { Ritual } from '../components/Ritual.tsx';
+
+const ADVICE_ICONS: Record<Route, IconName> = {
+  today: 'today',
+  empire: 'empire',
+  buildings: 'buildings',
+  research: 'research',
+  shipyard: 'shipyard',
+  fleet: 'fleet',
+  galaxy: 'galaxy',
+  moon: 'galaxy',
+  reports: 'reports',
+  diplomacy: 'diplomacy',
+  settings: 'settings',
+};
 
 export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
@@ -71,7 +84,9 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
       <Ritual />
 
       <section className="objective" data-tour="today-objective" aria-label="Objectif conseillé">
-        <Illustration src={screenIllustration('welcome')} alt="" size="thumb" />
+        <span className="objective__icon" aria-hidden="true">
+          <Icon name={ADVICE_ICONS[advice.route]} width={30} height={30} />
+        </span>
         <div className="objective__text">
           <span className="next-step__label">Prochaine étape conseillée</span>
           <h2>{advice.title}</h2>

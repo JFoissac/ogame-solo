@@ -1,12 +1,22 @@
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import type { ResearchId } from '@ogame/data';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
-import { EmptyState, Panel, ProgressBar, TechCard } from '../components/ui.tsx';
+import {
+  CardFilterToggle,
+  EmptyState,
+  FutureCards,
+  Panel,
+  ProgressBar,
+  TechCard,
+  type CardFilter,
+} from '../components/ui.tsx';
 import { formatDurationPrecise } from '../format.ts';
 import { researchName } from '../labels.ts';
 import { tutorialAssistActive } from '../tutorial.ts';
+import type { Route } from '../components/Shell.tsx';
+import type { TechOption } from '../session/types.ts';
 
 const GROUPS: { title: string; ids: ResearchId[] }[] = [
   {
@@ -32,9 +42,13 @@ const GROUPS: { title: string; ids: ResearchId[] }[] = [
   },
 ];
 
-export function Research(): JSX.Element {
+const isFuture = (option: TechOption): boolean =>
+  (!option.requirementsMet || !option.labOk) && option.lockDepth > 2;
+
+export function Research({ navigate }: { navigate?: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
   const { notify } = useToast();
+  const [filter, setFilter] = useState<CardFilter>('available');
   const empire = view.world.empires[view.playerEmpireId];
   if (empire === undefined) return <EmptyState title="Empire absent" />;
   const order = empire.researchOrder;
@@ -44,16 +58,38 @@ export function Research(): JSX.Element {
     return { value: 1 - remainingMs / order.durationMs, remainingMs };
   };
 
+  const visible = (option: TechOption): boolean => filter === 'all' || !isFuture(option);
+  const futureOptions = previews.research.filter(isFuture);
+  const researchSpeed = 1 + previews.laboratoryLevel;
+
+  const renderCard = (option: TechOption): JSX.Element => (
+    <TechCard
+      key={option.id}
+      option={option}
+      tour={`research-${option.id}`}
+      queue={queueFor(option.id)}
+      onResearch={() =>
+        runCommand(
+          session,
+          { type: 'enqueueResearch', researchId: option.id, assist: tutorialAssistActive() },
+          notify,
+        )
+      }
+      onNavigate={navigate}
+    />
+  );
+
   return (
     <div>
       <div className="screen-head">
         <div>
           <h1>Recherche</h1>
           <p>
-            Laboratoire effectif {previews.laboratoryLevel} (meilleur labo de l’empire). Le coût est
-            payé sur la capitale.
+            Laboratoire effectif : Niv. {previews.laboratoryLevel} — Bonus vitesse ×{researchSpeed}.
+            Le coût est payé sur la capitale.
           </p>
         </div>
+        <CardFilterToggle value={filter} onChange={setFilter} />
       </div>
 
       {order !== null ? (
@@ -81,29 +117,22 @@ export function Research(): JSX.Element {
       ) : null}
 
       {GROUPS.map((group) => {
-        const options = previews.research.filter((option) => group.ids.includes(option.id));
+        const options = previews.research
+          .filter((option) => group.ids.includes(option.id))
+          .filter(visible);
+        if (options.length === 0) return null;
         return (
           <Panel key={group.title} title={group.title} tour={group.title === 'Économie' ? 'research-list' : undefined}>
-            <div className="grid">
-              {options.map((option) => (
-                <TechCard
-                  key={option.id}
-                  option={option}
-                  tour={`research-${option.id}`}
-                  queue={queueFor(option.id)}
-                  onResearch={() =>
-                    runCommand(
-                      session,
-                      { type: 'enqueueResearch', researchId: option.id, assist: tutorialAssistActive() },
-                      notify,
-                    )
-                  }
-                />
-              ))}
-            </div>
+            <div className="grid grid--four">{options.map(renderCard)}</div>
           </Panel>
         );
       })}
+
+      {filter === 'available' ? (
+        <FutureCards count={futureOptions.length} label="Voir les technologies futures">
+          {futureOptions.map(renderCard)}
+        </FutureCards>
+      ) : null}
     </div>
   );
 }

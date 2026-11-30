@@ -1,8 +1,22 @@
 import type { JSX } from 'react';
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { formatDuration, formatDurationPrecise, formatExactResource, formatResource } from '../format.ts';
-import type { BuildOption, TechOption, UnitOption } from '../session/types.ts';
-import { Icon } from './icons.tsx';
+import type {
+  BuildGain,
+  BuildOption,
+  RequirementRoute,
+  RequirementStatus,
+  TechOption,
+  UnitOption,
+} from '../session/types.ts';
+import { Icon, type IconName } from './icons.tsx';
 import { Illustration } from './Illustration.tsx';
 import {
   buildingIllustration,
@@ -125,36 +139,179 @@ export function CostLine({
   );
 }
 
+export type CardFilter = 'available' | 'all';
+
+export function CardFilterToggle({
+  value,
+  onChange,
+}: {
+  value: CardFilter;
+  onChange: (value: CardFilter) => void;
+}): JSX.Element {
+  return (
+    <div className="filter-toggle" role="group" aria-label="Filtrer les cartes">
+      <button
+        type="button"
+        className={`filter-toggle__btn ${value === 'available' ? 'filter-toggle__btn--active' : ''}`}
+        aria-pressed={value === 'available'}
+        onClick={() => onChange('available')}
+      >
+        Disponibles
+      </button>
+      <button
+        type="button"
+        className={`filter-toggle__btn ${value === 'all' ? 'filter-toggle__btn--active' : ''}`}
+        aria-pressed={value === 'all'}
+        onClick={() => onChange('all')}
+      >
+        Tout afficher
+      </button>
+    </div>
+  );
+}
+
+function InfoTip({ text }: { text: string }): JSX.Element {
+  const id = useId();
+  return (
+    <span className="info-tip">
+      <button
+        type="button"
+        className="info-tip__btn"
+        aria-label="Voir la formule exacte"
+        aria-describedby={id}
+      >
+        i
+      </button>
+      <span className="info-tip__bubble" role="tooltip" id={id}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
+function RequirementBadges({
+  items,
+  onNavigate,
+}: {
+  items: RequirementStatus[];
+  onNavigate?: (route: RequirementRoute) => void;
+}): JSX.Element | null {
+  if (items.length === 0) return null;
+  return (
+    <div className="reqs" aria-label="Prérequis">
+      {items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          className={`req ${item.met ? 'req--met' : 'req--missing'}`}
+          onClick={() => onNavigate?.(item.route)}
+          title={
+            item.met
+              ? `${item.label} : acquis`
+              : `${item.label} : manquant — aller à l’écran concerné`
+          }
+        >
+          {item.met ? '✓' : '✕'} {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function BuildGainView({ gain }: { gain: BuildGain }): JSX.Element {
+  return (
+    <div className="card__gain">
+      <span className={`gain gain--${gain.tone}`}>{gain.headline}</span>
+      {gain.detail === undefined ? null : <span className="gain__detail">{gain.detail}</span>}
+      {gain.side === undefined ? null : (
+        <span className={`gain__side gain__side--${gain.side.tone}`}>{gain.side.text}</span>
+      )}
+    </div>
+  );
+}
+
+type CardState = 'available' | 'waiting' | 'locked';
+
+function cardState(locked: boolean, affordable: boolean, blockers: string[], queued: boolean): CardState {
+  if (locked) return 'locked';
+  if (queued) return 'waiting';
+  if (affordable && blockers.length === 0) return 'available';
+  return 'waiting';
+}
+
+function waitingLabel(blockers: string[], readyInMs: number | null): string {
+  const resourceBlocked = blockers.some((blocker) => blocker.startsWith('Ressources'));
+  if (resourceBlocked || blockers.length === 0) {
+    return readyInMs === null || readyInMs <= 0
+      ? 'Ressources insuffisantes'
+      : `Prêt dans ${formatDurationPrecise(readyInMs)}`;
+  }
+  return blockers[0] ?? 'Indisponible';
+}
+
+function nonRequirementBlockers(blockers: string[]): string[] {
+  return blockers.filter(
+    (blocker) =>
+      !blocker.startsWith('Prérequis') &&
+      !blocker.startsWith('Laboratoire niveau') &&
+      !blocker.startsWith('Ressources'),
+  );
+}
+
+export function FutureCards({
+  count,
+  label,
+  children,
+}: {
+  count: number;
+  label: string;
+  children: ReactNode;
+}): JSX.Element | null {
+  if (count === 0) return null;
+  return (
+    <details className="future-cards">
+      <summary>
+        {label} ({count} verrouillée{count > 1 ? 's' : ''})
+      </summary>
+      <div className="grid future-cards__grid">{children}</div>
+    </details>
+  );
+}
+
 export function BuildCard({
   option,
   onBuild,
   actionLabel = 'Améliorer',
   tour,
   queue,
+  onNavigate,
 }: {
   option: BuildOption;
   onBuild: () => void | Promise<unknown>;
   actionLabel?: string;
   tour?: string;
   queue?: CardQueue;
+  onNavigate?: (route: RequirementRoute) => void;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
-  const blocked = option.blockers.length > 0;
   const locked = !option.requirementsMet || !option.fieldsOk;
-  const lockLabel = !option.requirementsMet
-    ? 'Verrouillé'
-    : !option.fieldsOk
-      ? 'Champs insuffisants'
-      : 'Indisponible';
+  const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
+  const otherBlockers = nonRequirementBlockers(option.blockers);
+  const buttonLabel = pending
+    ? 'Envoi…'
+    : state === 'available'
+      ? actionLabel
+      : waitingLabel(option.blockers, option.readyInMs);
+  const actionName = `${actionLabel} ${option.name}, niveau ${option.targetLevel}`;
   const run = (): void => {
-    if (pending) return;
+    if (pending || state !== 'available') return;
     setPending(true);
     void Promise.resolve(onBuild()).finally(() => {
       setPending(false);
     });
   };
   return (
-    <article className={`card ${locked ? 'card--locked' : ''}`} data-tour={tour}>
+    <article className={`card card--${state}`} data-tour={tour}>
       <Illustration src={buildingIllustration(option.id)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
@@ -162,35 +319,36 @@ export function BuildCard({
           Niv. {option.level} → {option.targetLevel}
         </span>
       </header>
-      <p className="card__effect">{option.effect}</p>
-      <CostLine cost={option.cost} />
-      <div className="card__meta">
-        Temps : {formatDuration(option.durationMs)}
-        {option.id === 'metalMine'
-          ? ' · dont +30/h de base'
-          : option.id === 'crystalMine'
-            ? ' · dont +15/h de base'
-            : ''}
+      <div className="card__gain-row">
+        {option.gain === null ? (
+          <p className="card__effect">{option.effect}</p>
+        ) : (
+          <BuildGainView gain={option.gain} />
+        )}
+        <InfoTip text={option.effect} />
       </div>
-      {blocked && queue === undefined ? (
-        <p className="card__blocked">
-          <b>{lockLabel}</b> — {option.blockers.join(' · ')}
-        </p>
+      <CostLine cost={option.cost} />
+      <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
+      <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
+      {otherBlockers.length > 0 && queue === undefined ? (
+        <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
       {queue === undefined ? null : (
         <QueueProgress label="Amélioration en cours" queue={queue} />
       )}
-      <button
-        type="button"
-        className="btn"
-        onClick={run}
-        disabled={blocked || pending}
-        aria-busy={pending}
-        data-tour={tour === undefined ? undefined : `${tour}-btn`}
-        aria-label={`${actionLabel} ${option.name}, niveau ${option.targetLevel}`}
-      >
-        {pending ? 'Envoi…' : actionLabel}
-      </button>
+      {state === 'locked' || queue !== undefined ? null : (
+        <button
+          type="button"
+          className={`btn ${state === 'available' ? 'btn--primary' : ''}`}
+          onClick={run}
+          disabled={state !== 'available' || pending}
+          aria-busy={pending}
+          data-tour={tour === undefined ? undefined : `${tour}-btn`}
+          aria-label={buttonLabel === actionLabel ? actionName : `${buttonLabel} — ${actionName}`}
+        >
+          {buttonLabel}
+        </button>
+      )}
     </article>
   );
 }
@@ -200,25 +358,32 @@ export function TechCard({
   onResearch,
   tour,
   queue,
+  onNavigate,
 }: {
   option: TechOption;
   onResearch: () => void | Promise<unknown>;
   tour?: string;
   queue?: CardQueue;
+  onNavigate?: (route: RequirementRoute) => void;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
-  const blocked = option.blockers.length > 0;
   const locked = !option.requirementsMet || !option.labOk;
-  const lockLabel = !option.requirementsMet || !option.labOk ? 'Verrouillé' : 'Indisponible';
+  const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
+  const otherBlockers = nonRequirementBlockers(option.blockers);
+  const buttonLabel = pending
+    ? 'Envoi…'
+    : state === 'available'
+      ? 'Rechercher'
+      : waitingLabel(option.blockers, option.readyInMs);
   const run = (): void => {
-    if (pending) return;
+    if (pending || state !== 'available') return;
     setPending(true);
     void Promise.resolve(onResearch()).finally(() => {
       setPending(false);
     });
   };
   return (
-    <article className={`card ${locked ? 'card--locked' : ''}`} data-tour={tour}>
+    <article className={`card card--${state}`} data-tour={tour}>
       <Illustration src={researchIllustration(option.id)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
@@ -226,30 +391,38 @@ export function TechCard({
           Niv. {option.level} → {option.targetLevel}
         </span>
       </header>
-      <p className="card__effect">{option.effect}</p>
+      <div className="card__gain-row">
+        <p className="card__effect">{option.effect}</p>
+        <InfoTip text={option.effect} />
+      </div>
       <CostLine cost={option.cost} />
       <div className="card__meta">
         {option.labOk
           ? `Temps : ${formatDuration(option.durationMs)} · Labo ${option.laboratory}`
           : `Temps : — (labo ${option.laboratory} requis)`}
       </div>
-      {blocked && queue === undefined ? (
-        <p className="card__blocked">
-          <b>{lockLabel}</b> — {option.blockers.join(' · ')}
-        </p>
+      <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
+      {otherBlockers.length > 0 && queue === undefined ? (
+        <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
       {queue === undefined ? null : <QueueProgress label="Recherche en cours" queue={queue} />}
-      <button
-        type="button"
-        className="btn"
-        onClick={run}
-        disabled={blocked || pending}
-        aria-busy={pending}
-        data-tour={tour === undefined ? undefined : `${tour}-btn`}
-        aria-label={`Rechercher ${option.name}`}
-      >
-        {pending ? 'Envoi…' : 'Rechercher'}
-      </button>
+      {state === 'locked' || queue !== undefined ? null : (
+        <button
+          type="button"
+          className={`btn ${state === 'available' ? 'btn--primary' : ''}`}
+          onClick={run}
+          disabled={state !== 'available' || pending}
+          aria-busy={pending}
+          data-tour={tour === undefined ? undefined : `${tour}-btn`}
+          aria-label={
+            buttonLabel === 'Rechercher'
+              ? `Rechercher ${option.name}`
+              : `${buttonLabel} — Rechercher ${option.name}`
+          }
+        >
+          {buttonLabel}
+        </button>
+      )}
     </article>
   );
 }
@@ -262,6 +435,7 @@ export function UnitCard({
   stats,
   tour,
   queue,
+  onNavigate,
 }: {
   option: UnitOption;
   count: number;
@@ -270,27 +444,27 @@ export function UnitCard({
   stats?: { structure: number; shield: number; attack: number; cargo: number; speed: number; fuel: number };
   tour?: string;
   queue?: CardQueue;
+  onNavigate?: (route: RequirementRoute) => void;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
-  const blocked = option.blockers.length > 0;
-  const lockedByRequirement = option.blockers.some(
-    (blocker) => blocker.startsWith('Prérequis') || blocker.startsWith('Chantier'),
-  );
+  const locked = !option.requirementsMet;
+  const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
+  const otherBlockers = nonRequirementBlockers(option.blockers);
   const run = (): void => {
-    if (pending) return;
+    if (pending || state !== 'available') return;
     setPending(true);
     void Promise.resolve(onBuild()).finally(() => {
       setPending(false);
     });
   };
   return (
-    <article className={`card ${lockedByRequirement ? 'card--locked' : ''}`} data-tour={tour}>
+    <article className={`card card--${state}`} data-tour={tour}>
       <Illustration src={unitIllustration(option.unitId)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
         <span className="badge">{option.kind === 'ship' ? 'Vaisseau' : 'Défense'}</span>
       </header>
-      {stats === undefined ? null : (
+      {locked || stats === undefined ? null : (
         <dl className="stats-grid">
           <div>
             <dt>Structure</dt>
@@ -318,39 +492,63 @@ export function UnitCard({
           </div>
         </dl>
       )}
-      <div className="qty">
-        <button type="button" className="btn btn--ghost" onClick={() => onCount(Math.max(1, count - 1))} aria-label="Diminuer">
-          −
-        </button>
-        <input
-          aria-label={`Quantité de ${option.name}`}
-          type="number"
-          min={1}
-          value={count}
-          onChange={(event) => onCount(Math.max(1, Math.floor(Number(event.target.value) || 1)))}
-        />
-        <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 1)} aria-label="Augmenter">
-          +
-        </button>
-      </div>
-      <CostLine cost={option.cost} />
-      <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
-      {blocked && queue === undefined ? (
-        <p className="card__blocked">
-          <b>{lockedByRequirement ? 'Verrouillé' : 'Indisponible'}</b> — {option.blockers.join(' · ')}
-        </p>
+      {locked ? null : (
+        <>
+          <div className="qty">
+            <button type="button" className="btn btn--ghost" onClick={() => onCount(Math.max(1, count - 1))} aria-label="Diminuer">
+              −
+            </button>
+            <input
+              aria-label={`Quantité de ${option.name}`}
+              type="number"
+              min={1}
+              value={count}
+              onChange={(event) => onCount(Math.max(1, Math.floor(Number(event.target.value) || 1)))}
+            />
+            <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 1)} aria-label="Augmenter">
+              +
+            </button>
+          </div>
+          <div className="qty qty--quick">
+            <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 10)}>
+              +10
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 100)}>
+              +100
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => onCount(Math.max(1, option.maxCount))}
+            >
+              Max
+            </button>
+          </div>
+          <CostLine cost={option.cost} />
+          <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
+        </>
+      )}
+      <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
+      {otherBlockers.length > 0 && queue === undefined && !locked ? (
+        <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
       {queue === undefined ? null : <QueueProgress label="Construction en cours" queue={queue} />}
-      <button
-        type="button"
-        className="btn"
-        onClick={run}
-        disabled={blocked || pending}
-        aria-busy={pending}
-        data-tour={tour === undefined ? undefined : `${tour}-btn`}
-      >
-        {pending ? 'Envoi…' : 'Construire'}
-      </button>
+      {locked || queue !== undefined ? null : (
+        <button
+          type="button"
+          className={`btn ${state === 'available' ? 'btn--primary' : ''}`}
+          onClick={run}
+          disabled={state !== 'available' || pending}
+          aria-busy={pending}
+          data-tour={tour === undefined ? undefined : `${tour}-btn`}
+        >
+          {pending
+            ? 'Envoi…'
+            : state === 'available'
+              ? 'Construire'
+              : waitingLabel(option.blockers, option.readyInMs)}
+        </button>
+      )}
     </article>
   );
 }
@@ -359,16 +557,24 @@ export function EmptyState({
   title,
   children,
   art,
+  icon,
   action,
 }: {
   title: string;
   children?: ReactNode;
   art?: string;
+  icon?: IconName;
   action?: ReactNode;
 }): JSX.Element {
   return (
     <div className="empty" role="status">
-      <Illustration src={art ?? screenIllustration('emptyQueue')} alt="" size="thumb" />
+      {icon === undefined ? (
+        <Illustration src={art ?? screenIllustration('emptyQueue')} alt="" size="thumb" />
+      ) : (
+        <span className="empty__icon" aria-hidden="true">
+          <Icon name={icon} width={32} height={32} />
+        </span>
+      )}
       <h3>{title}</h3>
       {children === undefined ? null : <p>{children}</p>}
       {action === undefined ? null : <div className="chips empty__action">{action}</div>}

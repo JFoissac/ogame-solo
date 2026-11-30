@@ -338,11 +338,11 @@ function Screen({ route, navigate }: { route: Route; navigate: (route: Route) =>
     case 'empire':
       return <Empire />;
     case 'buildings':
-      return <Buildings />;
+      return <Buildings navigate={navigate} />;
     case 'research':
-      return <Research />;
+      return <Research navigate={navigate} />;
     case 'shipyard':
-      return <Shipyard />;
+      return <Shipyard navigate={navigate} />;
     case 'fleet':
       return <Fleet navigate={navigate} />;
     case 'galaxy':

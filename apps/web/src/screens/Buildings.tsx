@@ -1,13 +1,23 @@
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { totalFields } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
-import { BuildCard, EmptyState, Panel, ProgressBar, Stat } from '../components/ui.tsx';
-import { formatDurationPrecise, formatRate, formatResource } from '../format.ts';
+import {
+  BuildCard,
+  CardFilterToggle,
+  EmptyState,
+  FutureCards,
+  Panel,
+  ProgressBar,
+  type CardFilter,
+} from '../components/ui.tsx';
+import { formatDurationPrecise, formatResource } from '../format.ts';
 import { buildingName } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { tutorialAssistActive } from '../tutorial.ts';
+import type { Route } from '../components/Shell.tsx';
+import type { BuildOption } from '../session/types.ts';
 
 const MINES = new Set([
   'metalMine',
@@ -19,37 +29,64 @@ const MINES = new Set([
 
 const STORAGE = new Set(['metalStorage', 'crystalStorage', 'deuteriumTank']);
 
-const INFRA = new Set([
-  'roboticsFactory',
-  'naniteFactory',
-  'shipyard',
-  'researchLab',
-  'terraformer',
-  'allianceDepot',
-]);
+const INFRA = new Set(['roboticsFactory', 'naniteFactory', 'shipyard', 'researchLab', 'terraformer']);
 
-export function Buildings(): JSX.Element {
+const isFuture = (option: BuildOption): boolean =>
+  (!option.requirementsMet || !option.fieldsOk) && option.lockDepth > 2;
+
+export function Buildings({ navigate }: { navigate?: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
   const { notify } = useToast();
+  const [filter, setFilter] = useState<CardFilter>('available');
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   if (planet === undefined) return <EmptyState title="Planète absente" />;
-  const mines = previews.buildings.filter((option) => MINES.has(option.id));
-  const storage = previews.buildings.filter((option) => STORAGE.has(option.id));
-  const infra = previews.buildings.filter((option) => INFRA.has(option.id));
 
-  const build = (id: (typeof mines)[number]['id']): Promise<boolean> =>
+  const build = (id: BuildOption['id']): Promise<boolean> =>
     runCommand(
       session,
       { type: 'enqueueBuilding', planetId: planet.id, buildingId: id, assist: tutorialAssistActive() },
       notify,
     );
 
-  const queueFor = (id: (typeof mines)[number]['id']): { value: number; remainingMs: number } | undefined => {
+  const queueFor = (id: BuildOption['id']): { value: number; remainingMs: number } | undefined => {
     const order = planet.buildingQueue.find((item) => item.buildingId === id);
     if (order === undefined) return undefined;
     const remainingMs = Math.max(0, order.finishAt - view.world.nowMs);
     return { value: 1 - remainingMs / order.durationMs, remainingMs };
   };
+
+  const visible = (option: BuildOption): boolean => filter === 'all' || !isFuture(option);
+  const futureOptions = previews.buildings.filter(isFuture);
+
+  const renderCard = (option: BuildOption): JSX.Element => (
+    <BuildCard
+      key={option.id}
+      option={option}
+      tour={`build-${option.id}`}
+      queue={queueFor(option.id)}
+      onBuild={() => build(option.id)}
+      onNavigate={navigate}
+    />
+  );
+
+  const groups = [
+    {
+      title: 'Mines et énergie',
+      subtitle: 'Une seule amélioration à la fois. Chaque niveau consomme un champ.',
+      options: previews.buildings.filter((option) => MINES.has(option.id)),
+      tour: 'build-list',
+    },
+    {
+      title: 'Extensions de stockage',
+      subtitle: 'Augmente la capacité maximale de chaque ressource.',
+      options: previews.buildings.filter((option) => STORAGE.has(option.id)),
+    },
+    {
+      title: 'Infrastructure',
+      subtitle: 'Le laboratoire n’est proposé que sur la capitale ; le chantier débloque les vaisseaux.',
+      options: previews.buildings.filter((option) => INFRA.has(option.id)),
+    },
+  ];
 
   return (
     <div>
@@ -62,6 +99,7 @@ export function Buildings(): JSX.Element {
             <GlossaryTerm id="laboratory">laboratoire</GlossaryTerm> {previews.laboratoryLevel}
           </p>
         </div>
+        <CardFilterToggle value={filter} onChange={setFilter} />
       </div>
 
       {planet.buildings.naniteFactory === 0 && previews.availableFields <= 3 ? (
@@ -72,33 +110,12 @@ export function Buildings(): JSX.Element {
         </p>
       ) : null}
 
-      <div className="stats-row">
-        <Stat
-          label="Métal"
-          value={formatResource(planet.resources.metal)}
-          sub={formatRate(previews.production.metal)}
-        />
-        <Stat
-          label="Cristal"
-          value={formatResource(planet.resources.crystal)}
-          sub={formatRate(previews.production.crystal)}
-        />
-        <Stat
-          label="Deutérium"
-          value={formatResource(planet.resources.deuterium)}
-          sub={formatRate(previews.production.deuterium)}
-        />
-        <Stat
-          label={<GlossaryTerm id="energy">Énergie</GlossaryTerm>}
-          value={`${Math.round(previews.energy.ratio * 100)} %`}
-          sub={
-            previews.energy.ratio < 0.999
-              ? `Production réduite à ${Math.round(previews.energy.ratio * 100)} % : la consommation dépasse la production.`
-              : 'Production / consommation équilibrées'
-          }
-          tone={previews.energy.ratio < 0.999 ? 'warn' : 'good'}
-        />
-      </div>
+      {previews.energy.ratio < 0.999 ? (
+        <p className="banner" role="status">
+          Production réduite à {Math.round(previews.energy.ratio * 100)} % : la consommation dépasse
+          la production.
+        </p>
+      ) : null}
 
       <Panel title="Stockage" subtitle="La production s’arrête quand la soute est pleine.">
         {(
@@ -120,54 +137,21 @@ export function Buildings(): JSX.Element {
         ))}
       </Panel>
 
-      <Panel
-        title="Mines et énergie"
-        subtitle="Une seule amélioration à la fois. Chaque niveau consomme un champ."
-        tour="build-list"
-      >
-        <div className="grid">
-          {mines.map((option) => (
-            <BuildCard
-              key={option.id}
-              option={option}
-              tour={`build-${option.id}`}
-              queue={queueFor(option.id)}
-              onBuild={() => build(option.id)}
-            />
-          ))}
-        </div>
-      </Panel>
+      {groups.map((group) => {
+        const options = group.options.filter(visible);
+        if (options.length === 0) return null;
+        return (
+          <Panel key={group.title} title={group.title} subtitle={group.subtitle} tour={group.tour}>
+            <div className="grid">{options.map(renderCard)}</div>
+          </Panel>
+        );
+      })}
 
-      <Panel title="Extensions de stockage" subtitle="Augmente la capacité maximale de chaque ressource.">
-        <div className="grid">
-          {storage.map((option) => (
-            <BuildCard
-              key={option.id}
-              option={option}
-              tour={`build-${option.id}`}
-              queue={queueFor(option.id)}
-              onBuild={() => build(option.id)}
-            />
-          ))}
-        </div>
-      </Panel>
-
-      <Panel
-        title="Infrastructure"
-        subtitle="Le laboratoire n’est proposé que sur la capitale ; le chantier débloque les vaisseaux."
-      >
-        <div className="grid">
-          {infra.map((option) => (
-            <BuildCard
-              key={option.id}
-              option={option}
-              tour={`build-${option.id}`}
-              queue={queueFor(option.id)}
-              onBuild={() => build(option.id)}
-            />
-          ))}
-        </div>
-      </Panel>
+      {filter === 'available' ? (
+        <FutureCards count={futureOptions.length} label="Voir les bâtiments futurs">
+          {futureOptions.map(renderCard)}
+        </FutureCards>
+      ) : null}
 
       {planet.buildingQueue.length > 0 ? (
         <Panel title="File de construction">

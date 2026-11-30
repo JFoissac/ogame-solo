@@ -106,6 +106,47 @@ export function researchName(id: string): string {
   return catalog.research[id as keyof typeof catalog.research]?.name ?? id;
 }
 
+const SHORT_NAMES: Record<string, string> = {
+  metalMine: 'Mine métal',
+  crystalMine: 'Mine cristal',
+  deuteriumSynthesizer: 'Deutérium',
+  solarPlant: 'Solaire',
+  fusionReactor: 'Fusion',
+  metalStorage: 'Stockage métal',
+  crystalStorage: 'Stockage cristal',
+  deuteriumTank: 'Tank deutérium',
+  roboticsFactory: 'Robotique',
+  shipyard: 'Chantier',
+  researchLab: 'Labo',
+  naniteFactory: 'Nanite',
+  terraformer: 'Terraformeur',
+  missileSilo: 'Silo',
+  lunarBase: 'Base lunaire',
+  sensorPhalanx: 'Phalange',
+  jumpGate: 'Porte spatiale',
+  energyTechnology: 'Énergie',
+  laserTechnology: 'Laser',
+  ionTechnology: 'Ion',
+  hyperspaceTechnology: 'Hyperespace',
+  plasmaTechnology: 'Plasma',
+  combustionDrive: 'Combustion',
+  impulseDrive: 'Impulsion',
+  hyperspaceDrive: 'Hyperespace',
+  espionageTechnology: 'Espionnage',
+  computerTechnology: 'Ordinateur',
+  astrophysics: 'Astrophysique',
+  intergalacticResearchNetwork: 'Réseau labo',
+  gravitonTechnology: 'Graviton',
+  weaponsTechnology: 'Armes',
+  shieldingTechnology: 'Bouclier',
+  armourTechnology: 'Blindage',
+};
+
+/** Nom compact pour les badges de prérequis (« Labo 3 », « Impulsion 3 »). */
+export function shortName(id: string): string {
+  return SHORT_NAMES[id] ?? buildingName(id);
+}
+
 export function unitName(id: string): string {
   const ship = catalog.ships[id as keyof typeof catalog.ships];
   if (ship !== undefined) return ship.name;

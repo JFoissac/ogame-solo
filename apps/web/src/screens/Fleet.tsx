@@ -171,14 +171,11 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
     return ownPlanets.some((item) => item.id === fleet.targetPlanetId);
   });
 
+  const totalSelected = Object.values(selectedShips).reduce((total, count) => total + count, 0);
+  const canLaunch = totalSelected > 0 && targetCoord !== null && !('error' in preview);
+
   return (
     <div>
-      <Illustration
-        src={screenIllustration('fleet')}
-        alt="Vaisseaux d’un empire en formation"
-        size="banner"
-        className="screen-banner"
-      />
       <div className="screen-head">
         <div>
           <h1>Flotte</h1>
@@ -198,14 +195,14 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
             {SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
               <EmptyState
                 title="Aucun vaisseau"
-                art={screenIllustration('emptyFleet')}
+                icon="fleet"
                 action={
                   <button type="button" className="btn btn--primary" onClick={() => navigate('shipyard')}>
-                    Ouvrir le Chantier
+                    Construire mon premier vaisseau
                   </button>
                 }
               >
-                Construisez des vaisseaux dans le Chantier spatial.
+                Le chantier spatial assemble votre première flotte.
               </EmptyState>
             ) : (
               SHIP_IDS.map((id) => {
@@ -470,7 +467,13 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                   <dd>{formatResource(preview.cargoCapacityMilli)}</dd>
                 </dl>
               )}
-              <button type="button" className="btn btn--primary" onClick={() => void launch()} data-tour="fleet-send">
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => void launch()}
+                disabled={!canLaunch}
+                data-tour="fleet-send"
+              >
                 Envoyer la flotte
               </button>
             </div>
@@ -479,7 +482,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
           <Panel title="Sélection">
             <Stat
               label="Vaisseaux sélectionnés"
-              value={Object.values(selectedShips).reduce((a, b) => a + b, 0)}
+              value={totalSelected}
             />
             <p className="muted small">
               Une flotte en vol ou stationnée occupe un <GlossaryTerm id="slot">emplacement</GlossaryTerm>{' '}

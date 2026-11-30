@@ -243,9 +243,10 @@ export function checkResearch(
   const capital = capitalPlanet(world, empire.id);
   accruePlanetWithRetention(world, cat, capital, empire.research, world.nowMs);
   if (id === 'gravitonTechnology') {
-    const energy = computePlanetEconomy(cat, capital, empire.research).energyProduced;
-    if (energy < 300_000) {
-      return { ok: false, reason: '300 000 énergie produite requise' };
+    const eco = computePlanetEconomy(cat, capital, empire.research);
+    const net = eco.energyProduced - eco.energyConsumed;
+    if (net < 100_000) {
+      return { ok: false, reason: '100 000 énergie nette requise' };
     }
   }
   if (!assist && !resourcesAtLeast(capital.resources, toMilli(cost))) {

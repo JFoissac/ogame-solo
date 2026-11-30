@@ -65,16 +65,16 @@ Quatre valeurs :
 - Deutérium : carburant, recherche avancée, vaisseaux lourds.
 - Énergie : ce n'est pas une ressource stockable ; c'est un flux produit et consommé en permanence. Une mine sans énergie ralentit.
 
-Il existe aussi la production de base : environ 30 métal/h et 15 cristal/h même sans mine (univers redesign). Elle n'est pas coupée par le manque d'énergie.
+Il existe aussi la production de base : 60 métal/h et 30 cristal/h même sans mine (univers redesign). Elle n'est pas coupée par le manque d'énergie.
 
 ### 2.2 Production des mines
 
 Formules par heure, avant bonus :
 
 ```text
-Métal    = 30 × L × 1,1^L
-Cristal  = 20 × L × 1,1^L
-Deut     = 10 × L × 1,1^L × (1,44 − 0,004 × Tmax)
+Métal    = 45 × L × 1,1^L
+Cristal  = 30 × L × 1,1^L
+Deut     = 15 × L × 1,1^L × (1,44 − 0,004 × Tmax)
 ```
 
 `L` est le niveau de la mine, `Tmax` la température maximale de la planète en °C. Le facteur deutérium est la version redesign ; certains univers utilisent encore `1,28 − 0,002 × T`. Le froid augmente le deutérium.
@@ -104,7 +104,7 @@ Production :
 ```text
 Centrale solaire : 20 × L × 1,1^L
 Réacteur fusion  : 30 × L × (1,05 + 0,01 × Énergie)^L
-Satellite solaire: floor((Tmax + 140) / 6)   // redesign
+Satellite solaire: floor((Tmax + 140) / 5)   // redesign
 ```
 
 Le réacteur à fusion consomme aussi `10 × L × 1,1^L` deutérium par heure. S'il n'y a plus de deutérium, il s'arrête.
@@ -116,7 +116,7 @@ rendement = énergie_produite / énergie_consommée
 production_mine = production_nominale × rendement
 ```
 
-La production de base (30 métal, 15 cristal) n'est pas affectée. Les crawlers consomment 50 énergie chacun.
+La production de base (60 métal, 30 cristal) n'est pas affectée. Les crawlers consomment 50 énergie chacun.
 
 ### 2.4 Coûts
 
@@ -132,17 +132,17 @@ Facteurs :
 - 1,6 : mine de cristal.
 - 1,8 : réacteur à fusion.
 - 2,0 : la plupart des bâtiments, recherches, vaisseaux et défenses.
-- 1,75 : astrophysique, arrondie au multiple de 100 le plus proche.
+- 1,5 : astrophysique, arrondie au multiple de 100 le plus proche.
 - 3,0 : graviton.
 
 ### 2.5 Temps de construction
 
 ```text
-Bâtiment (heures) = (métal + cristal) / (2500 × (1 + Robotique) × 2^Nanites) / vitesse_univers
+Bâtiment (heures) = (métal + cristal) / (4000 × (1 + Robotique) × 2^Nanites) / vitesse_univers, 12000 sous le niveau 8
 
-Vaisseau/défense (heures) = structure / (2500 × (1 + Chantier) × 2^Nanites) / vitesse_univers
+Vaisseau/défense (heures) = structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse_univers
 
-Recherche (heures) = (métal + cristal) / (1000 × (1 + niveau_labo_total)) / vitesse_univers
+Recherche (heures) = (métal + cristal) / (1800 × (1 + niveau_labo_total)) / vitesse_univers
 ```
 
 Le deutérium ne compte pas dans le temps. Le réseau de laboratoires (IRN) ajoute les niveaux des labos reliés.
@@ -219,9 +219,9 @@ Notes :
 | Hyperdrive | 10 000 / 20 000 / 6 000 | 7 | Hyperespace 3 | +30 % vitesse des vaisseaux hyperespace/niveau |
 | Espionnage | 200 / 1 000 / 200 | 3 | — | Rapport d'espionnage plus précis |
 | Ordinateur | 0 / 400 / 600 | 1 | — | +1 slot de flotte/niveau |
-| Astrophysique | 4 000 / 8 000 / 4 000 | 3 | Espionnage 4, Impulsion 3 | Colonies et expéditions |
+| Astrophysique | 4 000 / 8 000 / 4 000 | 2 | Espionnage 4, Impulsion 3 | Colonies et expéditions |
 | Réseau IRN | 240 000 / 400 000 / 160 000 | 10 | Ordinateur 8, Hyperespace 8 | Relie les labos |
-| Graviton | 0 / 0 / 0 | 12 | 300 000 énergie | Débloque l'Étoile de la mort |
+| Graviton | 0 / 0 / 0 | 12 | 100 000 énergie nette | Débloque l'Étoile de la mort |
 | Armes | 800 / 200 / 0 | 4 | — | +10 % attaque/niveau |
 | Bouclier | 200 / 600 / 0 | 6 | Énergie 3 | +10 % bouclier/niveau |
 | Blindage | 1 000 / 0 / 0 | 2 | — | +10 % coque/niveau |

@@ -188,7 +188,7 @@ describe('règles dures du moteur', () => {
     const first = enqueueBuilding(world, catalog, planet, 'metalMine');
     const second = enqueueBuilding(world, catalog, planet, 'crystalMine');
     const firstFinish = first.finishAt;
-    sim(world).advanceTo(54_000);
+    sim(world).advanceTo(10_000);
     // Retire la seconde commande : la première ne doit pas repartir de zéro.
     cancelBuilding(world, catalog, planet, second.id);
     expect(planet.buildingQueue[0]?.finishAt).toBe(firstFinish);

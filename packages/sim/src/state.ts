@@ -86,13 +86,14 @@ export const DEFAULT_CONFIG: SimConfig = {
   galaxySystems: 250,
   positions: 15,
   start: {
-    metal: 2_000,
-    crystal: 1_000,
-    deuterium: 500,
+    metal: 5_000,
+    crystal: 3_000,
+    deuterium: 1_000,
     buildings: {
       metalMine: 3,
       crystalMine: 2,
       solarPlant: 3,
+      roboticsFactory: 1,
     },
   },
   humanEmpireId: null,

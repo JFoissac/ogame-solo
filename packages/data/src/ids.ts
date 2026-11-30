@@ -18,7 +18,6 @@ export const BUILDING_IDS = [
   'naniteFactory',
   'terraformer',
   'missileSilo',
-  'allianceDepot',
   'lunarBase',
   'sensorPhalanx',
   'jumpGate',

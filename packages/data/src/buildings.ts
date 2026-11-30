@@ -2,7 +2,7 @@ import type { BuildingId } from './ids.ts';
 import type { BuildingDef } from './types.ts';
 
 /**
- * Les 18 bâtiments planétaires et lunaires.
+ * Les 17 bâtiments planétaires et lunaires.
  *
  * Source : `docs/DATA-ITEMS.md` §2 (coûts, facteurs) et
  * `docs/MECANIQUES-OGAME.md` §3 (prérequis). `DATA-ITEMS.md` fait foi pour les
@@ -20,20 +20,20 @@ export const buildings = {
     factor: [3, 2],
     prerequisites: [],
     fields: 1,
-    production: { resource: 'metal', base: 30, tempFactor: false },
+    production: { resource: 'metal', base: 45, tempFactor: false },
     energyUse: { base: 10, tempFactor: false },
-    effect: '+30·L·1,1^L métal/h',
+    effect: '+45·L·1,1^L métal/h',
   },
   crystalMine: {
     id: 'crystalMine',
     name: 'Mine de cristal',
     cost: { metal: 48, crystal: 24, deuterium: 0 },
-    factor: [8, 5],
+    factor: [31, 20],
     prerequisites: [],
     fields: 1,
-    production: { resource: 'crystal', base: 20, tempFactor: false },
+    production: { resource: 'crystal', base: 30, tempFactor: false },
     energyUse: { base: 10, tempFactor: false },
-    effect: '+20·L·1,1^L cristal/h',
+    effect: '+30·L·1,1^L cristal/h',
   },
   deuteriumSynthesizer: {
     id: 'deuteriumSynthesizer',
@@ -42,10 +42,10 @@ export const buildings = {
     factor: [3, 2],
     prerequisites: [],
     fields: 1,
-    production: { resource: 'deuterium', base: 10, tempFactor: true },
+    production: { resource: 'deuterium', base: 15, tempFactor: true },
     // La consommation d'énergie ne dépend pas de la température (MECANIQUES §2.3).
     energyUse: { base: 20, tempFactor: false },
-    effect: '+10·L·1,1^L·(1,44−0,004·Tmax) deut/h',
+    effect: '+15·L·1,1^L·(1,44−0,004·Tmax) deut/h',
   },
   solarPlant: {
     id: 'solarPlant',
@@ -161,15 +161,6 @@ export const buildings = {
     prerequisites: [{ kind: 'building', id: 'shipyard', level: 1 }],
     fields: 1,
     effect: 'Stocke les missiles interplanétaires et anti-balistiques',
-  },
-  allianceDepot: {
-    id: 'allianceDepot',
-    name: "Dépôt d'alliance",
-    cost: { metal: 20_000, crystal: 40_000, deuterium: 0 },
-    factor: [2, 1],
-    prerequisites: [{ kind: 'building', id: 'shipyard', level: 2 }],
-    fields: 1,
-    effect: 'Ravitaillement des flottes alliées (hors solo)',
   },
   lunarBase: {
     id: 'lunarBase',
