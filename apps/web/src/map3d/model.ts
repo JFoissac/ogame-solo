@@ -2,6 +2,7 @@ import { type DefenseId, type ShipId } from '@ogame/data';
 import {
   DEFAULT_CONFIG,
   playerObservationForPlanet,
+  sumDefenses,
   type Coord,
   type Empire,
   type Fleet,
@@ -209,10 +210,14 @@ export function galaxySystems(world: World): SystemNode[] {
     const control = ownerIds
       .map((ownerId) => ({ ownerId, planets: counts.get(ownerId) ?? 0 }))
       .sort((a, b) => b.planets - a.planets || a.ownerId - b.ownerId);
-    const power = control.reduce((total, entry) => {
-      const empire = world.empires[entry.ownerId];
-      return total + (empire?.lastPower ?? 0) * entry.planets;
-    }, 0);
+    // D81/Q47 : la puissance d'un système est la somme des `lastPower`
+    // publiques de ses propriétaires, chaque propriétaire compté une fois.
+    // Le nombre de planètes ne sert qu'au contrôle (présence), pas à pondérer
+    // la puissance.
+    const power = ownerIds.reduce(
+      (total, ownerId) => total + (world.empires[ownerId]?.lastPower ?? 0),
+      0,
+    );
     result.push({
       system,
       coord: { galaxy: 1, system, position: 1 },
@@ -319,6 +324,23 @@ export function planetKnowledge(
     ageMs: observation.ageMs,
     label: 'Sonde d’espionnage',
   };
+}
+
+/**
+ * Nombre de défenses que le joueur peut légitimement afficher : vision directe
+ * pour ses propres planètes, capture de la dernière sonde pour une planète
+ * étrangère, zéro si elle n'a jamais été observée. Ne lit jamais les défenses
+ * vivantes d'une planète étrangère (D74/D81).
+ */
+export function knownDefenseCount(
+  world: World,
+  playerEmpireId: number,
+  planet: Planet,
+  nowMs: number = world.nowMs,
+): number {
+  const knowledge = planetKnowledge(world, playerEmpireId, planet, nowMs);
+  if (knowledge.kind === 'unknown') return 0;
+  return sumDefenses(knowledge.defenses ?? {});
 }
 
 export interface RelationLink {

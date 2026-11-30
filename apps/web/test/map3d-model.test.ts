@@ -14,6 +14,7 @@ import {
   fleetView,
   fleetVisible,
   galaxySystems,
+  knownDefenseCount,
   planetKnowledge,
   planetPosition,
   relationLinks,
@@ -126,6 +127,27 @@ describe('modèle de carte 3D (phase 7)', () => {
     expect(knowledge.label).toBe('Jamais observée');
   });
 
+  it('n’expose pas les défenses construites après la dernière observation', () => {
+    const world = makeWorld();
+    const target = foreignPlanet(world);
+    target.defenses.rocketLauncher = 2;
+    observe(world);
+    expect(knownDefenseCount(world, 0, target)).toBe(2);
+
+    // La planète se renforce sans nouvelle sonde : la carte doit rester sur la
+    // capture datée, pas lire les défenses vivantes (D74/D81).
+    target.defenses.rocketLauncher = 50;
+    target.defenses.lightLaser = 10;
+    expect(knownDefenseCount(world, 0, target)).toBe(2);
+
+    const neverObserved = {
+      ...target,
+      id: target.id + 10_000,
+      defenses: { ...target.defenses, rocketLauncher: 99 },
+    };
+    expect(knownDefenseCount(world, 0, neverObserved)).toBe(0);
+  });
+
   it('affiche la vision directe pour ses propres planètes', () => {
     const world = makeWorld();
     const own = ownPlanet(world);
@@ -190,6 +212,27 @@ describe('modèle de carte 3D (phase 7)', () => {
     const missing = systemHeatmap(empty);
     expect(missing.available).toBe(false);
     expect(missing.reason).toBeTruthy();
+  });
+
+  it('compte la puissance d’un propriétaire une seule fois par système (Q47/D81)', () => {
+    const world = makeWorld();
+    const base = world.planets.find((planet) => planet.ownerId === 1 && !planet.isMoon);
+    if (base === undefined) throw new Error('planète étrangère absente');
+    const twin = {
+      ...base,
+      id: base.id + 1_000,
+      coord: {
+        ...base.coord,
+        position: base.coord.position >= 15 ? base.coord.position - 1 : base.coord.position + 1,
+      },
+    };
+    world.planets.push(twin);
+    for (const empire of world.empires) empire.lastPower = 0;
+    world.empires[1]!.lastPower = 1_234;
+    const node = galaxySystems(world).find((item) => item.system === base.coord.system);
+    if (node === undefined) throw new Error('système absent');
+    expect(node.control.find((entry) => entry.ownerId === 1)?.planets).toBeGreaterThanOrEqual(2);
+    expect(node.power).toBe(1_234);
   });
 
   it('construit les liens de relation du joueur avec des couleurs distinctes', () => {

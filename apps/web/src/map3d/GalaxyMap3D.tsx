@@ -15,6 +15,7 @@ import {
   fleetView,
   fleetVisible,
   galaxySystems,
+  knownDefenseCount,
   maxSystemPower,
   planetKnowledge,
   planetPosition,
@@ -52,6 +53,10 @@ export interface Map3DInfo {
   system: number | null;
   planets: number;
   fleets: number;
+  /** Temps de jeu interpolé affiché par la carte (ms). */
+  gameMs: number;
+  /** Ratio de rendu effectif (0,5 en basse qualité). */
+  pixelRatio: number;
 }
 
 export interface GalaxyMap3DProps {
@@ -80,9 +85,14 @@ function disposeMaterial(material: THREE.Material | THREE.Material[]): void {
   material.dispose();
 }
 
-function disposeObject(root: THREE.Object3D): void {
+export function disposeObject(root: THREE.Object3D): void {
   root.traverse((object: THREE.Object3D) => {
     const mesh = object as THREE.Mesh;
+    // Les buffers `instanceMatrix` / `instanceColor` d'un InstancedMesh ne
+    // sont pas libérés par `geometry.dispose()` : sans `dispose()`, ils
+    // restent sur le contexte WebGL à chaque reconstruction de scène.
+    const instanced = object as THREE.InstancedMesh;
+    if (instanced.isInstancedMesh === true) instanced.dispose();
     if (mesh.geometry !== undefined) mesh.geometry.dispose();
     if (mesh.material !== undefined) disposeMaterial(mesh.material);
   });
@@ -182,6 +192,7 @@ export function GalaxyMap3D({
   const pickablesRef = useRef<{ object: THREE.Object3D; kind: 'system' | 'planet'; ids: number[] }[]>([]);
   const rtRef = useRef<THREE.WebGLRenderTarget | null>(null);
   const postRef = useRef<{ scene: THREE.Scene; camera: THREE.Camera; material: THREE.ShaderMaterial } | null>(null);
+  const resizeRef = useRef<(() => void) | null>(null);
   const fancyRef = useRef(false);
   const statsRef = useRef({
     frames: 0,
@@ -198,10 +209,13 @@ export function GalaxyMap3D({
 
   worldRef.current = world;
   stateRef.current = { mode, system, filters, paused, heatmap, effectiveQuality, reducedMotion };
+  // En mode local, le monde est avancé en place : `world.nowMs` change à chaque
+  // tick mais la référence reste la même. L'horloge doit donc être rebasée sur
+  // le temps serveur, pas sur l'identité de l'objet.
+  const worldNowMs = world.nowMs;
   useEffect(() => {
-    clockRef.current = { serverNow: world.nowMs, at: performance.now(), scale: timeScale };
-    if (pausedAtRef.current !== null) pausedAtRef.current = world.nowMs;
-  }, [world, timeScale]);
+    clockRef.current = { serverNow: worldNowMs, at: performance.now(), scale: timeScale };
+  }, [worldNowMs, timeScale]);
 
   useEffect(() => {
     const onVisibility = (): void => {
@@ -213,7 +227,6 @@ export function GalaxyMap3D({
           at: performance.now(),
           scale: timeScale,
         };
-        if (pausedAtRef.current !== null) pausedAtRef.current = worldRef.current.nowMs;
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -280,6 +293,17 @@ export function GalaxyMap3D({
     canvas.style.height = '100%';
     canvas.style.touchAction = 'none';
 
+    // Une perte de contexte GPU (reset pilote, contexte récupéré par le
+    // navigateur) laisse sinon un canvas figé sans explication. On arrête la
+    // boucle et on propose le repli 2D, déjà complet.
+    const onContextLost = (event: Event): void => {
+      event.preventDefault();
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+      queueMicrotask(() => setError('contexte WebGL perdu'));
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x04070f);
     scene.fog = new THREE.FogExp2(0x04070f, 0.0016);
@@ -318,6 +342,7 @@ export function GalaxyMap3D({
       }
     };
     onResize();
+    resizeRef.current = onResize;
     const observer = new ResizeObserver(onResize);
     observer.observe(host);
     window.addEventListener('resize', onResize);
@@ -425,6 +450,8 @@ export function GalaxyMap3D({
         system: stateRef.current.system,
         planets: worldRef.current.planets.length,
         fleets: worldRef.current.fleets.length,
+        gameMs: currentGameMs(),
+        pixelRatio: renderer.getPixelRatio(),
       }),
       setMode: (next: ViewMode) => setMode(next),
       setSystem: (next: number) => {
@@ -444,6 +471,7 @@ export function GalaxyMap3D({
       window.removeEventListener('resize', onResize);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       controls.dispose();
       const root = rootRef.current;
       if (root !== null) disposeObject(root);
@@ -466,11 +494,18 @@ export function GalaxyMap3D({
       sceneRef.current = null;
       controlsRef.current = null;
       rootRef.current = null;
+      resizeRef.current = null;
     };
     // `updateFleets` ne lit que des refs stables ; l'effet de setup n'est
     // volontairement créé qu'une fois.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Un changement de qualité doit aussi changer le ratio de rendu (0,5 en
+  // basse qualité), pas seulement la scène et le post-processing.
+  useEffect(() => {
+    resizeRef.current?.();
+  }, [effectiveQuality]);
 
   // --- Reconstruction de la scène quand la structure change ----------------
   const planetSig = world.planets
@@ -482,6 +517,12 @@ export function GalaxyMap3D({
     const fleetSig = world.fleets
       .map((fleet) => `${fleet.id}:${fleet.ownerId}:${fleet.status}:${fleet.originPlanetId}:${fleet.targetPlanetId}:${fleet.targetCoord.system}`)
       .join(',');
+  // Les marqueurs de défense dépendent de la vision directe (planète du joueur)
+  // ou de la dernière sonde : ce signal les reconstruit quand l'une ou l'autre
+  // change, sans lire les défenses vivantes d'une planète étrangère.
+  const defenseSig = world.planets
+    .map((planet) => knownDefenseCount(world, playerEmpireId, planet))
+    .join(',');
   const playerEmpire = world.empires[playerEmpireId];
   const relationSig =
     playerEmpire === undefined
@@ -500,6 +541,7 @@ export function GalaxyMap3D({
     planetSig,
     empireSig,
     fleetSig,
+    defenseSig,
     relationSig,
   ].join('|');
 
@@ -703,7 +745,7 @@ export function GalaxyMap3D({
     mode === 'system' && system !== null
       ? world.fleets
           .filter((fleet) => fleetIsVisibleToPlayer(world, playerEmpireId, fleet))
-          .map((fleet) => ({ fleet, view: fleetView(world, fleet, world.nowMs) }))
+          .map((fleet) => ({ fleet, view: fleetView(world, fleet, currentGameMs()) }))
           .filter((entry) => entry.view.originSystem === system || entry.view.targetSystem === system)
           .sort((a, b) => (a.view.etaMs ?? 0) - (b.view.etaMs ?? 0))
       : [];
@@ -1279,9 +1321,9 @@ function buildSystem(
   let markerIndex = 0;
   for (const planet of planets) {
     if (!options.filters.military) break;
-    const knowledge = planetKnowledge(world, playerId, planet);
-    const knowsDefenses = knowledge.kind !== 'unknown';
-    const count = knowsDefenses ? totalDefensesOf(planet.defenses) : 0;
+    // Vision directe ou capture de sonde uniquement ; jamais les défenses
+    // vivantes d'une planète étrangère (D74/D81).
+    const count = knownDefenseCount(world, playerId, planet);
     if (count <= 0) continue;
     const position = planetPosition(planet);
     TMP.position.set(position.x, position.y + 3.2, position.z);

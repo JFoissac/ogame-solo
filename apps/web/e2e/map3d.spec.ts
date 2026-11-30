@@ -8,6 +8,8 @@ interface MapInfo {
   sceneCalls: number;
   quality: 'high' | 'low';
   mode: 'galaxy' | 'system';
+  gameMs: number;
+  pixelRatio: number;
 }
 
 function mapInfo(): MapInfo | null {
@@ -143,6 +145,68 @@ test('carte 3D : brouillard, picking, panneaux, filtres et budget de draw calls'
   await expect(page.getByRole('heading', { name: 'Systèmes habités' })).toBeVisible();
 });
 
+test('carte 3D : l’horloge de jeu continue d’avancer sans nouvelle référence de monde', async ({ page }) => {
+  test.setTimeout(120_000);
+  await newGame(page);
+  await grantFullUnlocks(page);
+  await page.locator('nav').getByRole('button', { name: /^Galaxie/ }).click();
+  await page.locator('[data-map-mode="3d"] canvas').waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => {
+    const map = (window as unknown as { __map3d?: { info(): MapInfo } }).__map3d;
+    return map !== undefined && map.info().fps > 0;
+  }, null, { timeout: 30_000 });
+
+  // En mode local, le monde est avancé en place : la référence ne change pas,
+  // seul `world.nowMs` bouge. On dépasse la fenêtre d'extrapolation de 2 s pour
+  // prouver que l'horloge continue de suivre les ticks du serveur.
+  await page.waitForTimeout(2_500);
+  const first = await page.evaluate(mapInfo);
+  await page.waitForTimeout(2_500);
+  const second = await page.evaluate(mapInfo);
+  if (first === null || second === null) throw new Error('__map3d absent');
+  expect(second.gameMs - first.gameMs).toBeGreaterThan(1_500);
+});
+
+test('carte 3D : une perte de contexte WebGL propose le repli 2D', async ({ page }) => {
+  test.setTimeout(120_000);
+  await newGame(page);
+  await grantFullUnlocks(page);
+  await page.locator('nav').getByRole('button', { name: /^Galaxie/ }).click();
+  const canvas = page.locator('[data-map-mode="3d"] canvas');
+  await canvas.waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => {
+    const map = (window as unknown as { __map3d?: { info(): MapInfo } }).__map3d;
+    return map !== undefined && map.info().fps > 0;
+  }, null, { timeout: 30_000 });
+
+  await canvas.evaluate((element) => {
+    element.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  });
+  await expect(page.getByRole('alert')).toContainText(/WebGL/i);
+  await page.getByRole('button', { name: 'Revenir à la vue 2D' }).click();
+  await expect(page.locator('[data-map-mode="2d"]')).toBeVisible();
+});
+
+test('carte 3D : la basse qualité applique le sous-échantillonnage 0,5', async ({ page }) => {
+  test.setTimeout(120_000);
+  await newGame(page);
+  await grantFullUnlocks(page);
+  await page.locator('nav').getByRole('button', { name: /^Galaxie/ }).click();
+  await page.locator('[data-map-mode="3d"] canvas').waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => {
+    const map = (window as unknown as { __map3d?: { info(): MapInfo } }).__map3d;
+    return map !== undefined && map.info().fps > 0;
+  }, null, { timeout: 30_000 });
+
+  await page.getByLabel('Haute qualité').uncheck();
+  await page.waitForFunction(() => {
+    const map = (window as unknown as { __map3d?: { info(): MapInfo } }).__map3d;
+    return map !== undefined && map.info().quality === 'low' && map.info().pixelRatio === 0.5;
+  }, null, { timeout: 5_000 });
+  const info = await page.evaluate(mapInfo);
+  expect(info?.pixelRatio).toBe(0.5);
+});
+
 test('mobile 390 px : repli 2D par défaut puis 3D basse qualité sans débordement', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -165,6 +229,7 @@ test('mobile 390 px : repli 2D par défaut puis 3D basse qualité sans débordem
   }, null, { timeout: 30_000 });
   const info = await page.evaluate(mapInfo);
   expect(info?.quality).toBe('low');
+  expect(info?.pixelRatio).toBe(0.5);
   overflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
