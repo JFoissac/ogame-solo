@@ -300,6 +300,22 @@ Règle : chaque asset externe est noté dans `assets/LICENSES.md` avec source, a
 - Les modèles low-poly CC0 de Kenney/Quaternius restent pertinents pour la phase
   8 (combat 3D) et les silhouettes détaillées, pas pour cette carte.
 
+## 9ter. Combat 3D du Sprint 8 (procédural, sans asset externe)
+
+- La phase 8 n'ajoute **aucun GLB, aucune texture raster, aucun spritesheet** :
+  les escadrons sont des `InstancedMesh` (cône, cylindre, boîte, octaèdre), les
+  lasers des segments, les boucliers des sphères transparentes et les
+  explosions des particules. Les silhouettes sont déduites des catégories du
+  catalogue (`kind` civil/combat, `role` écran/ligne/capitale/siège) ; aucune
+  unité ni règle n'est inventée.
+- `three` 0.187.0 (MIT) est partagé avec la carte 3D dans un chunk à la demande
+  (`three.module`, 136,47 Ko gzip au build de mesure). Le chunk `CombatScene`
+  pèse 9,70 Ko gzip ; la base reste sous 130 Ko gzip. `@types/three` reste en
+  développement seulement.
+- Aucune licence d'asset à ajouter. Les modèles low-poly CC0 restent une
+  possibilité pour une passe graphique ultérieure, pas une dépendance du
+  Sprint 8.
+
 ## 10. Prochaines étapes
 
 1. Débloquer la génération raster (crédits image) ou générer les six images sur un autre outil.

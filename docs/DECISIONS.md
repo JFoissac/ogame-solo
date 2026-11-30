@@ -691,3 +691,35 @@ Règles de présentation (hypothèses nommées, pas des règles OGame) :
 - **Performance** : 5 à 7 draw calls par vue mesurés via `renderer.info` ;
   le 60 fps n'a pas pu être prouvé sur ce VPS sans GPU (rendu logiciel
   SwiftShader), voir `RAPPORT-SPRINT-7.md`.
+
+### D82 — La visionneuse de combat 3D est une présentation en lecture seule du journal
+
+La visionneuse (`apps/web/src/combat3d/`) lit le `CombatJournal`, le
+`CombatRecord` et le catalogue. Elle n'importe aucun `applyCommand`, ne mute ni
+le journal ni le rapport, et ne change pas `hashWorld`. Le test
+`combat3d-reel.test.ts` compare le journal et le rapport avant/après.
+
+Règles de présentation (hypothèses nommées, pas des règles OGame) :
+
+- **Événements** : chaque événement du journal est rejoué dans l'ordre. Un
+  événement de round supérieur recharge les boucliers, comme le moteur. Aucun
+  événement n'est inventé ; un journal `truncated` s'arrête au dernier
+  événement conservé.
+- **Effectifs et pertes** : les survivants suivent strictement les événements
+  `killed` et sont comparés au rejeu de référence `replayCombatJournal`. Les
+  pertes finales affichées viennent du rapport (vaisseaux, défenses,
+  reconstructions), jamais d'un recalcul de la présentation.
+- **Coques et boucliers** : les statistiques maximales viennent du catalogue et
+  des recherches du rapport (mêmes formules que le moteur : bouclier
+  `round(base × 100) × (10 + boucliers)`, coque `structure × (10 + blindage) ×
+  10`). Le journal ne nomme pas l'exemplaire touché ; la répartition des dégâts
+  sur un exemplaire est donc une convention d'affichage déterministe. Elle ne
+  prétend pas reconstruire l'exemplaire exact du moteur. Voir Q48.
+- **Catégories et silhouettes** : `kind` (civil/combat) et `role` du catalogue
+  existant déterminent la forme ; aucune unité, aucun type ni aucune règle de
+  combat n'est ajouté.
+- **Modes** : cinématique = lecture automatique à caméra fixe ; analyse =
+  pause, pas-à-pas, sélection d'une unité. `prefers-reduced-motion` démarre en
+  pause et coupe les particules.
+- **Repli** : si WebGL échoue ou si le contexte est perdu, le journal 2D
+  existant est affiché et une alerte explique le repli.

@@ -278,9 +278,27 @@ Chaque carte montre : niveau, production, bonus, consommation, coût, temps, bou
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Le viewer est synchronisé sur le journal de combat.
-- Les barres de force évoluent round par round.
-- Le mode analyse permet de sélectionner une unité et de voir ses tirs.
+- Le viewer est synchronisé sur le journal de combat : chaque `CombatEvent`
+  (round, camp, tireur, cible, attaque, bouclier absorbé, coque, destruction,
+  explosion, tir rapide) est rejoué dans l'ordre. La visionneuse ne fabrique
+  aucun événement ; un journal tronqué s'arrête au dernier tir et l'indique.
+- Les barres de force évoluent round par round ; la timeline permet de revenir
+  au début, de choisir un round ou de faire round précédent/suivant.
+- Commandes : lecture/pause, vitesses 0,5×, 1×, 2×, 4×, curseur de position
+  dans le journal. Quitter puis rouvrir reprend au même round.
+- Le mode analyse met en pause et permet de sélectionner une unité (liste
+  accessible ou clic dans la scène) avec une fiche camp, type, coque,
+  bouclier, tirs émis et dernière cible. Le mode cinématique lit
+  automatiquement avec une caméra stable.
+- Les pertes finales affichées (vaisseaux, défenses, reconstructions, débris)
+  viennent du rapport de combat, pas d'un recalcul de la présentation.
+- Clavier : `Espace` lecture/pause, `←`/`→` round précédent/suivant,
+  `Maj+←`/`Maj+→` pas-à-pas en analyse, `Échap` ferme la visionneuse.
+- `prefers-reduced-motion` démarre en pause, coupe les particules et garde une
+  caméra fixe. En mobile 390 px, la scène passe en une colonne sans
+  débordement.
+- Le journal 2D existant reste affiché sous la visionneuse et sert de repli si
+  WebGL échoue ou si le contexte est perdu.
 
 ---
 

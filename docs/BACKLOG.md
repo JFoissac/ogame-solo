@@ -43,8 +43,8 @@
 
 ### B6 — Journal de combat détaillé
 
-- **État** : **fait au Sprint 5**. `CombatEvent` par tir (round, camp, tireur, cible, attaque, bouclier absorbé, coque, destruction, explosion, tir rapide), `CombatJournal` borné à 6 000 événements, 20 derniers journaux de combats du joueur. `replayCombatJournal` et `combatOutcomeHash` vérifient le rejeu.
-- **Preuve** : `combat-journal.test.ts` (10 000 batailles rejouées à l'identique, table de tirs rapides exhaustive), `pnpm verify:combat` (10 000 OK, 0 tronqué), visionneuse UI en chunk séparé (1,23 Ko gzip), D68.
+- **État** : **fait au Sprint 5 ; visionneuse 3D au Sprint 8**. `CombatEvent` par tir (round, camp, tireur, cible, attaque, bouclier absorbé, coque, destruction, explosion, tir rapide), `CombatJournal` borné à 6 000 événements, 20 derniers journaux de combats du joueur. `replayCombatJournal` et `combatOutcomeHash` vérifient le rejeu. La visionneuse 3D rejoue le journal dans l'ordre, affiche barres de force/timeline/rounds, modes cinématique et analyse, lecture/pause/vitesses, et conserve la visionneuse 2D en repli.
+- **Preuve** : `combat-journal.test.ts` (10 000 batailles rejouées à l'identique), `pnpm verify:combat` (10 000 OK, 0 tronqué), `combat3d-reel.test.ts` (synchronisation événement par événement contre `replayCombatJournal`, troncature), `combat3d.spec.ts` (4 E2E), `verify-combat3d.ts` (mesures réelles), `RAPPORT-SPRINT-8.md`, D68/D82.
 
 ### B7 — Serveur et persistance 24/7
 
@@ -89,9 +89,9 @@
 
 ### B13 — 3D, LLM, contenu
 
-- **État** : carte 3D (phase 7) livrée au Sprint 7 : galaxie 250 systèmes du modèle, vue système, flottes interpolées, picking, panneaux, filtres, heatmap, basse qualité et repli 2D. `three` en chunk séparé (148,76 Ko gzip), base JS 129,76 Ko gzip. Le combat 3D (phase 8) reste à faire ; aucun LLM, aucun asset raster, aucun nid pirate.
-- **Preuve** : `apps/web/test/map3d-model.test.ts` (13 tests dont brouillard, heatmap et hash inchangé), `map3d-dispose.test.ts`, E2E `map3d.spec.ts` (5 tests), `scripts/verify-map3d.ts`, `RAPPORT-SPRINT-7.md`, `REVIEW-SPRINT-7.md`.
-- **Cible restante** : phases 8 à 10 du DEV-PLAN. Ne pas mélanger le combat 3D au sprint carte.
+- **État** : carte 3D (phase 7) livrée au Sprint 7 ; combat 3D (phase 8) livré au Sprint 8 : replay du journal, escadrons, lasers, boucliers, explosions, barres de force, timeline, modes cinématique/analyse, repli 2D. `three` est dans un chunk partagé à la demande ; la base JS reste sous 130 Ko gzip. Aucun LLM, aucun asset raster, aucun nid pirate.
+- **Preuve** : `map3d-model.test.ts` (13 tests), `map3d-dispose.test.ts`, E2E `map3d.spec.ts` (5 tests), `combat3d-reel.test.ts` (8 tests), `combat3d-dispose.test.ts`, `combat3d-layout.test.ts`, E2E `combat3d.spec.ts` (4 tests), `scripts/verify-map3d.ts`, `scripts/verify-combat3d.ts`, `RAPPORT-SPRINT-7.md`, `REVIEW-SPRINT-7.md`, `RAPPORT-SPRINT-8.md`.
+- **Cible restante** : phases 9 et 10 du DEV-PLAN. Les objectifs 60/30 fps du combat restent à mesurer sur un desktop avec GPU.
 
 ### B14 — Support navigateur et multi-onglets
 
