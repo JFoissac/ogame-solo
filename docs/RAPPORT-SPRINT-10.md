@@ -113,6 +113,14 @@ servi en production pèse 374 868 octets (index-pMbcfrrq.js, gzip `-9`
 5. La partie de Donwar n'a pas été remise à zéro : la rétention a été
    initialisée au jour courant, sans cadeau ni pack rétroactif.
 
+### 4.1 Note de porte E2E
+
+Une première exécution E2E après l'ajout de la chronique a produit un timeout
+transitoire dans `espionage.spec.ts` (helper de nouvelle partie), alors que le
+test isolé passait. La suite complète relancée donne **21 passés, 2 ignorés**.
+Le timeout n'est pas reproduit et n'est pas masqué : il est signalé ici comme
+une fragilité de charge de la suite parallèle, pas comme un échec produit.
+
 ## 5. Limites
 
 - Les effets de production du décret et de la balise sont appliqués au
