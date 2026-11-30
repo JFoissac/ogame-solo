@@ -8,6 +8,10 @@ Commits de ce run :
 
 | Commit | Contenu |
 |---|---|
+| `4e2d420` | Tests E2E adaptés aux constructions gratuites et instantanées du tutoriel |
+| `678460a` | Tutoriel : constructions et recherches gratuites, plafonnées à 6 s |
+| `1f9bda9` | Tests : plafond de durée des commandes pendant le tutoriel |
+| `47145c0` | Déploiement : exclure `.ops/` de rsync |
 | `e5a27d2` | Refonte visuelle : illustrations uniques par bâtiment, recherche, vaisseau, défense, mission et objet |
 | `0461bfb` | Durcissement CSRF, rate limit derrière proxy, sauvegardes vérifiables, déploiement sans perte |
 | `b987048` | WIP phase 12 repris : sauvegardes, supervision, déploiement, sécurité |
@@ -154,11 +158,30 @@ suppression des sidecars vides, redémarrage ; la partie est restée
 désormais dans l'image avec l'utilisateur du conteneur. Le déploiement suivant
 a réussi, et les sidecars appartiennent à nouveau à l'utilisateur du serveur.
 
+## 3 bis — Passe finale : tutoriel gratuit et instantané
+
+Les quatre fichiers restés non commités après la passe précédente terminaient
+l'assistance du tutoriel : pendant que le tutoriel guide le joueur, les
+constructions, recherches et vaisseaux sont **gratuits** et leur durée est
+plafonnée à 6 s (`TUTORIAL_ASSIST_MS`). Le coût payé enregistré dans l'ordre
+est nul, l'accrual de ressources reste inchangé, et les aperçus
+(`buildOptions`, `techOptions`, `unitPreview`) ne bloquent plus sur
+« ressources insuffisantes » tant que l'assistance est active. Le texte des
+étapes dit désormais « gratuit et immédiat ».
+
+Ce comportement est une décision d'interface, pas une règle de simulation
+(D110) : l'IA et le jeu hors tutoriel ne le voient jamais. Les tests unitaires
+couvrent les trois files (gratuit, plafond, `costPaid` nul). Deux E2E
+supposaient l'ancien comportement (durée ≥ 60 s dans le tutoriel, file encore
+présente après 3,5 s côté serveur) : ils ont été corrigés pour vérifier le
+nouveau contrat, et les E2E serveur passent le tutoriel avant de mesurer des
+durées réelles. Aucune assertion n'a été supprimée sans remplacement.
+
 ## 4. Portes exécutées
 
 | Porte | Résultat |
 |---|---|
-| `pnpm verify` (typecheck + lint + tests) | **419 tests / 52 fichiers**, PASS |
+| `pnpm verify` (typecheck + lint + tests) | **425 tests / 53 fichiers**, PASS |
 | `pnpm test:server` | **57 tests / 9 fichiers**, PASS |
 | `pnpm build` | PASS |
 | `pnpm test:e2e` | **27 passés + 2 ignorés** (un premier passage a eu un flake de 30 s sur `keyboard.spec.ts`, rejoué seul puis en série complète : PASS) |
@@ -174,8 +197,12 @@ a réussi, et les sidecars appartiennent à nouveau à l'utilisateur du serveur.
 ## 5. Production finale
 
 - `/` 200, `/api/world` 200, `/favicon.ico` 200 `image/x-icon`.
-- `/api/world` : `started=true`, `seq=36`, `seed=42`, `humanEmpireId=0`,
+- `/api/world` : `started=true`, `seq=37`, `seed=42`, `humanEmpireId=0`,
   **10 empires, 10 planètes**, `saveVersion=7`, **aucun champ `llm`**.
+  Le `seq` est passé de 36 à 37 par une action de Donwar avant cette passe ;
+  le déploiement final ne l'a pas fait reculer et aucune action de jeu n'a été
+  déclenchée par les scripts. Déploiement final réussi
+  (`2026-11-30T18:43:33Z deploy déploiement réussi stamp=20261130-193622`).
 - Aucune action de jeu déclenchée sur la production ; les tests E2E et les
   essais CSRF/staging ont tourné sur staging ou sur des copies locales.
 - Timers `ogame-backup.timer` et `ogame-watchdog.timer` actifs ; une

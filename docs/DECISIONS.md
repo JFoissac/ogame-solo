@@ -1057,3 +1057,20 @@ proxy privées (loopback et ponts Docker), pas seulement la loopback : c'est
 l'adresse réelle du client qui est limitée et journalisée (empreinte), sans
 permettre à un client Internet de forger l'en-tête puisque le port 8787 n'est
 pas exposé publiquement.
+
+### D110 — Assistance du tutoriel : gratuité et plafond de 6 s
+
+Tant que le tutoriel guide le joueur (`setTutorialAssist(true)`), les
+constructions, recherches et commandes de chantier sont **gratuites** et leur
+durée est **plafonnée à 6 s** (`TUTORIAL_ASSIST_MS`). Le coût enregistré dans
+l'ordre est `{ metal: 0, crystal: 0, deuterium: 0 }`, les ressources ne sont pas
+débitées, et les aperçus ne signalent plus « ressources insuffisantes ».
+L'accrual de ressources, les prérequis, les champs, les laboratoires et les
+plafonds de file restent inchangés.
+
+Motif : Donwar veut un tutoriel qui montre le geste sans attendre ni bloquer un
+débutant sans ressources. C'est de l'aide d'interface, pas une règle de jeu :
+le drapeau est porté par la commande (`assist`), jamais déduit du monde, et il
+n'entre ni dans `World` ni dans le hash. Hors tutoriel et pour l'IA, le
+comportement normal (coût et durée réels) est strictement identique. Les textes
+des étapes annoncent « gratuit et immédiat » pour ne pas mentir au joueur.
