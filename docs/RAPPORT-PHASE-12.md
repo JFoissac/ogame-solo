@@ -122,7 +122,8 @@ local pour chaque SVG.
   `/api/health=200`, `/api/world=200`, `/=200`, `/favicon.ico=200`, monde
   `started=false seq=0`, puis `down` sans toucher la prod.
 - `deploy.sh` a été exécuté avec succès après les correctifs :
-  `2026-11-30T16:47:54Z info deploy déploiement réussi stamp=20261130-174337`.
+  `2026-11-30T17:45:10Z info deploy déploiement réussi stamp=20261130-184057`
+  (passe finale sur `14d60f8`).
 
 ### LOT D — sécurité et exploitation
 
