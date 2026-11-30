@@ -127,3 +127,17 @@
 - **Preuves** : tests `llm-worker`, `llm-http` (faux serveur HTTP local), `llm-prompt`, `llm-collection`, `packages/sim/test/llm.test.ts` ; `pnpm verify` ; E2E ; déploiement public. Voir `docs/RAPPORT-SPRINT-9.md`, `docs/STATUS-SPRINT-9.md`, D83, Q49–Q51.
 - **Non vérifié** : aucun appel payant réel, aucune clé de production, aucun prix/quota officiel. `TODO(source)` Q49–Q51.
 - **Cible restante** : phase 10 (contenu et rétention), hors de ce sprint.
+
+## 5. Phase 11 — finition et QA
+
+- **F7 — sources d'objets expédition/épave** : reste hors périmètre (documenté).
+  DATA-ITEMS §6.1 n'est pas branché ; aucune règle de combat ajoutée.
+- **F8 — `totalResourcesClaimed` avant plafonnement** : **corrigé**. Il compte
+  désormais le delta réellement crédité ; test
+  `retention.test.ts > F8 — totalResourcesClaimed après plafonnement`.
+- **F9 — libellés d'ordres** : **corrigé**. Les ordres qui progressent à la fin
+  ou à l'arrivée sont renommés ; test `retention.test.ts > F9 — libellés`.
+- **B14 — support navigateur et multi-onglets** : non rouvert par la phase 11.
+- **B17 — audio, contrastes, perf et soak** : ajoutés et testés.
+  `pnpm verify:contrast`, `verify:perf`, `verify:memory`, `verify:soak` et
+  `verify:soak:realtime`. Aucun playtest externe n'a été réalisé.

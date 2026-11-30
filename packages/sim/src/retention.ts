@@ -76,12 +76,12 @@ const LEGENDARY: readonly ItemId[] = ['mercenaryContract'];
 
 export const ORDER_LABELS: Record<RetentionOrderKind, string> = {
   buildBuilding: 'Construire ou améliorer un bâtiment',
-  launchResearch: 'Lancer une recherche',
+  launchResearch: 'Terminer une recherche',
   buildShip: 'Construire un vaisseau',
   espionage: 'Espionner une planète',
-  launchFleet: 'Lancer une flotte',
+  launchFleet: 'Obtenir un rapport de mission',
   winCombat: 'Gagner un combat',
-  expedition: 'Lancer une expédition',
+  expedition: 'Ramener une expédition',
   recycle: 'Recycler un champ de débris',
 };
 
@@ -189,12 +189,19 @@ function empireOf(world: World, empireId: number): Empire {
   return empire;
 }
 
-function clampResources(planet: Planet, cat: Catalog, reward: ResourcesMilli): void {
+function clampResources(planet: Planet, cat: Catalog, reward: ResourcesMilli): ResourcesMilli {
   const caps = planetCapacity(cat, planet);
+  const before = { ...planet.resources };
   addResources(planet.resources, reward);
   planet.resources.metal = Math.min(planet.resources.metal, caps.metal);
   planet.resources.crystal = Math.min(planet.resources.crystal, caps.crystal);
   planet.resources.deuterium = Math.min(planet.resources.deuterium, caps.deuterium);
+  // F8 : on ne compte que le delta réellement crédité, plafonnement inclus.
+  return {
+    metal: planet.resources.metal - before.metal,
+    crystal: planet.resources.crystal - before.crystal,
+    deuterium: planet.resources.deuterium - before.deuterium,
+  };
 }
 
 /** Production nette positive pendant `minutes`, en milli-unités. */
@@ -269,8 +276,8 @@ export function grantReward(
     deuterium: reward.deuterium ?? 0,
   };
   if (rewardSum(resources) > 0) {
-    clampResources(planet, cat, resources);
-    state.totalResourcesClaimed += rewardSum(resources);
+    const credited = clampResources(planet, cat, resources);
+    state.totalResourcesClaimed += rewardSum(credited);
   }
   if ((reward.fragments ?? 0) > 0) grantItem(state, 'blueprintFragment', reward.fragments ?? 0);
   if ((reward.relics ?? 0) > 0) state.relics += reward.relics ?? 0;

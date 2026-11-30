@@ -425,3 +425,11 @@ Typographie : sans-serif condensée pour les chiffres, sans-serif lisible pour l
 - `prefers-contrast: more` renforce les gris et les lignes sans changer la
   palette d'identité.
 - Les couleurs ne sont jamais le seul indicateur.
+
+---
+
+## 16. Aide, états vides, audio
+
+- L'aide et le glossaire restent dans une fenêtre ouverte depuis n'importe quel écran ; les termes affichés dans les écrans (énergie, champs, file, carburant, verrouillage) ouvrent une définition courte sans quitter la page.
+- Chaque état vide propose une action : ouvrir le Chantier depuis Flotte, composer une flotte depuis Rapports, ouvrir les rapports depuis Lune, réinitialiser les filtres depuis Galaxie.
+- L'audio est synthétisé, discret et jamais indispensable : la coupure et le volume vivent dans le panneau « Affichage » des Réglages. Aucun nouveau menu de gauche.

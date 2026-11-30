@@ -4,6 +4,7 @@ import {
   ACHIEVEMENTS,
   DAY_MS,
   DEFAULT_CONFIG,
+  ORDER_LABELS,
   Simulation,
   achievementMet,
   achievementMetrics,
@@ -15,10 +16,12 @@ import {
   chooseDecree,
   createWorld,
   grantItem,
+  grantReward,
   hashWorld,
   launchFleet,
   migrateWorld,
   orderProgress,
+  planetCapacity,
   productionForMinutes,
   raidPirateNest,
   replaceOrders,
@@ -438,5 +441,37 @@ describe('revue indépendante S10 — régressions', () => {
     value.journal.push({ at: 5_000, kind: 'war', text: 'Guerre déclarée.' });
     settleRetention(value, catalog, 5_000);
     expect(state(value).chronicle.some((entry) => entry.text === 'Guerre déclarée.')).toBe(true);
+  });
+});
+
+describe('F8 — totalResourcesClaimed après plafonnement', () => {
+  it('ne compte que les ressources réellement créditées', () => {
+    const value = world();
+    const planet = value.planets.find((item) => item.ownerId === 0);
+    if (planet === undefined) throw new Error('capitale absente');
+    const caps = planetCapacity(catalog, planet);
+    const retention = retentionOf(value);
+    if (retention === null) throw new Error('rétention absente');
+    retention.totalResourcesClaimed = 0;
+
+    planet.resources = {
+      metal: caps.metal,
+      crystal: caps.crystal,
+      deuterium: caps.deuterium,
+    };
+    grantReward(value, catalog, retention, planet, { metal: 1_000_000, crystal: 0, deuterium: 0 });
+    expect(retention.totalResourcesClaimed).toBe(0);
+
+    planet.resources.metal = caps.metal - 500;
+    grantReward(value, catalog, retention, planet, { metal: 1_000, crystal: 0, deuterium: 0 });
+    expect(retention.totalResourcesClaimed).toBe(500);
+  });
+});
+
+describe('F9 — libellés d’ordres alignés sur la condition réelle', () => {
+  it('nomme la fin de recherche et le rapport de mission, pas le départ', () => {
+    expect(ORDER_LABELS.launchResearch).toBe('Terminer une recherche');
+    expect(ORDER_LABELS.launchFleet).toBe('Obtenir un rapport de mission');
+    expect(ORDER_LABELS.expedition).toBe('Ramener une expédition');
   });
 });

@@ -942,3 +942,22 @@ réduisent plus l'opacité du texte (l'ancien `opacity: 0.4` tombait sous le
 seuil) et ajoutent un repère non coloré (bordure pointillée). Un bloc
 `prefers-contrast: more` renforce `--muted` et les lignes sans changer
 l'identité. Aucun nouveau menu ni thème séparé. Hypothèse Q66.
+
+### D101 — États vides actionnables, aide sans navigation
+
+Chaque état vide d'un écran principal offre une action vers l'écran qui le
+débloque (Chantier, Flotte, Rapports, réinitialisation de filtre). Les écrans
+d'aide et le glossaire restent accessibles depuis la navigation sans quitter
+l'écran courant ; le glossaire couvre les mots réellement affichés. Aucune
+règle de jeu n'est ajoutée, aucun menu de gauche n'est créé. Les quatre menus
+d'une partie neuve restent Tableau de bord, Empire, Bâtiments et Recherche.
+
+### D102 — F8 et F9 corrigés localement
+
+F8 : `grantReward` ne compte plus la récompense demandée mais le delta
+réellement crédité après `clampResources`, donc `totalResourcesClaimed` ne
+surestime plus le garde-fou D94. F9 : les ordres qui progressent à la fin ou à
+l'arrivée sont nommés en conséquence (« Terminer une recherche », « Obtenir un
+rapport de mission », « Ramener une expédition ») au lieu de « Lancer… ». Les
+conditions de progression et les récompenses ne changent pas. F7 (sources
+expédition/épave de DATA-ITEMS §6.1) reste documenté hors périmètre.
