@@ -261,17 +261,20 @@ function nonRequirementBlockers(blockers: string[]): string[] {
 export function FutureCards({
   count,
   label,
+  lockedLabel = 'verrouillés',
   children,
 }: {
   count: number;
   label: string;
+  lockedLabel?: 'verrouillés' | 'verrouillées';
   children: ReactNode;
 }): JSX.Element | null {
   if (count === 0) return null;
+  const agreement = count > 1 ? lockedLabel : lockedLabel.replace(/s$/, '');
   return (
     <details className="future-cards">
       <summary>
-        {label} ({count} verrouillée{count > 1 ? 's' : ''})
+        {label} ({count} {agreement})
       </summary>
       <div className="grid future-cards__grid">{children}</div>
     </details>

@@ -129,7 +129,11 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
       })}
 
       {filter === 'available' ? (
-        <FutureCards count={futureOptions.length} label="Voir les technologies futures">
+        <FutureCards
+          count={futureOptions.length}
+          label="Voir les technologies futures"
+          lockedLabel="verrouillées"
+        >
           {futureOptions.map(renderCard)}
         </FutureCards>
       ) : null}
