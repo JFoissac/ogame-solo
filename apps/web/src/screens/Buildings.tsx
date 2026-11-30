@@ -44,6 +44,13 @@ export function Buildings(): JSX.Element {
       notify,
     );
 
+  const queueFor = (id: (typeof mines)[number]['id']): { value: number; remainingMs: number } | undefined => {
+    const order = planet.buildingQueue.find((item) => item.buildingId === id);
+    if (order === undefined) return undefined;
+    const remainingMs = Math.max(0, order.finishAt - view.world.nowMs);
+    return { value: 1 - remainingMs / order.durationMs, remainingMs };
+  };
+
   return (
     <div>
       <div className="screen-head">
@@ -124,6 +131,7 @@ export function Buildings(): JSX.Element {
               key={option.id}
               option={option}
               tour={`build-${option.id}`}
+              queue={queueFor(option.id)}
               onBuild={() => build(option.id)}
             />
           ))}
@@ -137,6 +145,7 @@ export function Buildings(): JSX.Element {
               key={option.id}
               option={option}
               tour={`build-${option.id}`}
+              queue={queueFor(option.id)}
               onBuild={() => build(option.id)}
             />
           ))}
@@ -153,6 +162,7 @@ export function Buildings(): JSX.Element {
               key={option.id}
               option={option}
               tour={`build-${option.id}`}
+              queue={queueFor(option.id)}
               onBuild={() => build(option.id)}
             />
           ))}

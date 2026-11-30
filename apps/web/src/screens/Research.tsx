@@ -38,6 +38,11 @@ export function Research(): JSX.Element {
   const empire = view.world.empires[view.playerEmpireId];
   if (empire === undefined) return <EmptyState title="Empire absent" />;
   const order = empire.researchOrder;
+  const queueFor = (id: ResearchId): { value: number; remainingMs: number } | undefined => {
+    if (order === null || order.researchId !== id) return undefined;
+    const remainingMs = Math.max(0, order.finishAt - view.world.nowMs);
+    return { value: 1 - remainingMs / order.durationMs, remainingMs };
+  };
 
   return (
     <div>
@@ -84,6 +89,8 @@ export function Research(): JSX.Element {
                 <TechCard
                   key={option.id}
                   option={option}
+                  tour={`research-${option.id}`}
+                  queue={queueFor(option.id)}
                   onResearch={() =>
                     runCommand(
                       session,

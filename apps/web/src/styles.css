@@ -466,9 +466,30 @@ a {
   font-family: var(--font-num);
   font-size: 12px;
 }
+.card__queue {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(120, 220, 255, 0.07);
+}
+.card__queue-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 11px;
+  color: var(--cyan);
+}
+.card__queue-head .mono {
+  color: var(--muted);
+}
 .card__blocked {
-  color: var(--amber);
+  color: var(--muted);
   font-size: 12px;
+}
+.card__blocked b {
+  color: var(--amber);
 }
 .badge {
   font-family: var(--font-num);
@@ -1139,15 +1160,10 @@ html[data-density='compact'] .grid {
   margin-bottom: var(--space-1);
 }
 .card--locked {
-  opacity: 0.9;
+  opacity: 0.5;
 }
 .card--locked .card__art {
-  filter: grayscale(0.45);
-}
-.card--locked .card__blocked::before {
-  content: 'Verrouillé — ';
-  color: var(--amber);
-  font-weight: 600;
+  filter: grayscale(0.7);
 }
 
 .welcome {

@@ -86,6 +86,25 @@ export function ProgressBar({
   );
 }
 
+export interface CardQueue {
+  /** Progression entre 0 et 1. */
+  value: number;
+  /** Temps restant en millisecondes. */
+  remainingMs: number;
+}
+
+function QueueProgress({ label, queue }: { label: string; queue: CardQueue }): JSX.Element {
+  return (
+    <div className="card__queue">
+      <div className="card__queue-head">
+        <span>{label}</span>
+        <span className="mono">{formatDuration(queue.remainingMs)}</span>
+      </div>
+      <ProgressBar value={queue.value} label={label} />
+    </div>
+  );
+}
+
 export function CostLine({
   cost,
 }: {
@@ -111,14 +130,17 @@ export function BuildCard({
   onBuild,
   actionLabel = 'Améliorer',
   tour,
+  queue,
 }: {
   option: BuildOption;
   onBuild: () => void | Promise<unknown>;
   actionLabel?: string;
   tour?: string;
+  queue?: CardQueue;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
   const blocked = option.blockers.length > 0;
+  const locked = !option.requirementsMet || !option.fieldsOk;
   const lockLabel = !option.requirementsMet
     ? 'Verrouillé'
     : !option.fieldsOk
@@ -132,7 +154,7 @@ export function BuildCard({
     });
   };
   return (
-    <article className={`card ${blocked ? 'card--locked' : ''}`} data-tour={tour}>
+    <article className={`card ${locked ? 'card--locked' : ''}`} data-tour={tour}>
       <Illustration src={buildingIllustration(option.id)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
@@ -150,11 +172,14 @@ export function BuildCard({
             ? ' · dont +15/h de base'
             : ''}
       </div>
-      {blocked ? (
+      {blocked && queue === undefined ? (
         <p className="card__blocked">
           <b>{lockLabel}</b> — {option.blockers.join(' · ')}
         </p>
       ) : null}
+      {queue === undefined ? null : (
+        <QueueProgress label="Amélioration en cours" queue={queue} />
+      )}
       <button
         type="button"
         className="btn"
@@ -174,13 +199,16 @@ export function TechCard({
   option,
   onResearch,
   tour,
+  queue,
 }: {
   option: TechOption;
   onResearch: () => void | Promise<unknown>;
   tour?: string;
+  queue?: CardQueue;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
   const blocked = option.blockers.length > 0;
+  const locked = !option.requirementsMet || !option.labOk;
   const lockLabel = !option.requirementsMet || !option.labOk ? 'Verrouillé' : 'Indisponible';
   const run = (): void => {
     if (pending) return;
@@ -190,7 +218,7 @@ export function TechCard({
     });
   };
   return (
-    <article className={`card ${blocked ? 'card--locked' : ''}`} data-tour={tour}>
+    <article className={`card ${locked ? 'card--locked' : ''}`} data-tour={tour}>
       <Illustration src={researchIllustration(option.id)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
@@ -205,11 +233,12 @@ export function TechCard({
           ? `Temps : ${formatDuration(option.durationMs)} · Labo ${option.laboratory}`
           : `Temps : — (labo ${option.laboratory} requis)`}
       </div>
-      {blocked ? (
+      {blocked && queue === undefined ? (
         <p className="card__blocked">
           <b>{lockLabel}</b> — {option.blockers.join(' · ')}
         </p>
       ) : null}
+      {queue === undefined ? null : <QueueProgress label="Recherche en cours" queue={queue} />}
       <button
         type="button"
         className="btn"
@@ -232,6 +261,7 @@ export function UnitCard({
   onBuild,
   stats,
   tour,
+  queue,
 }: {
   option: UnitOption;
   count: number;
@@ -239,6 +269,7 @@ export function UnitCard({
   onBuild: () => void | Promise<unknown>;
   stats?: { structure: number; shield: number; attack: number; cargo: number; speed: number; fuel: number };
   tour?: string;
+  queue?: CardQueue;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
   const blocked = option.blockers.length > 0;
@@ -253,7 +284,7 @@ export function UnitCard({
     });
   };
   return (
-    <article className={`card ${blocked ? 'card--locked' : ''}`} data-tour={tour}>
+    <article className={`card ${lockedByRequirement ? 'card--locked' : ''}`} data-tour={tour}>
       <Illustration src={unitIllustration(option.unitId)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
@@ -304,11 +335,12 @@ export function UnitCard({
       </div>
       <CostLine cost={option.cost} />
       <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
-      {blocked ? (
+      {blocked && queue === undefined ? (
         <p className="card__blocked">
           <b>{lockedByRequirement ? 'Verrouillé' : 'Indisponible'}</b> — {option.blockers.join(' · ')}
         </p>
       ) : null}
+      {queue === undefined ? null : <QueueProgress label="Construction en cours" queue={queue} />}
       <button
         type="button"
         className="btn"

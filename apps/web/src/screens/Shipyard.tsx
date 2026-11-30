@@ -29,6 +29,13 @@ export function Shipyard(): JSX.Element {
     );
   };
 
+  const queueFor = (unitId: UnitId): { value: number; remainingMs: number } | undefined => {
+    const order = planet.shipyardQueue.find((item) => item.unitId === unitId);
+    if (order === undefined) return undefined;
+    const remainingMs = Math.max(0, order.finishAt - view.world.nowMs);
+    return { value: 1 - remainingMs / order.durationMs, remainingMs };
+  };
+
   return (
     <div>
       <div className="screen-head">
@@ -67,6 +74,7 @@ export function Shipyard(): JSX.Element {
                 key={option.unitId}
                 option={merged}
                 tour={`unit-${option.unitId}`}
+                queue={queueFor(option.unitId)}
                 count={count}
                 onCount={(value) => setCounts((current) => ({ ...current, [option.unitId]: value }))}
                 onBuild={() => build(option.unitId)}
