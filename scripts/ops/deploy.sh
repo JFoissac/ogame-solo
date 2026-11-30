@@ -99,6 +99,7 @@ if [ "$SOURCE" != "$TARGET" ]; then
     --exclude='data-staging/' \
     --exclude='backups/' \
     --exclude='logs/' \
+    --exclude='.ops/' \
     --exclude='out/' \
     --exclude='dist/' \
     --exclude='test-results/' \
