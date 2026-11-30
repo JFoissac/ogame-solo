@@ -772,3 +772,106 @@ autoritaire.
 - **Bornes de texte.** Les limites (message 200, titre 160) sont comptées en
   caractères Unicode (points de code), pas en octets ni en unités UTF-16.
 
+
+## 10. Sprint 10 — contenu et rétention (phase 10)
+
+### D84 — Jour métier à 04:00 sur l'horloge de jeu
+
+Le jour métier est `floor((nowMs + 20 h) / 24 h)` : la frontière tombe à
+04:00 de l'horloge de jeu, jamais sur `Date.now()`. Les tests injectent
+`nowMs`. Aucun fuseau système ni changement d'heure n'entre dans la
+simulation : l'horloge de jeu est absolue, donc un passage à l'heure d'été ne
+peut pas décaler une réclamation. `DAY_START_OFFSET_MS` est nommé et exporté.
+
+### D85 — Rétention additive, sauvegarde v7, migration sans rétroactif
+
+`World.retention` est un record clé = id d'empire, rempli uniquement pour
+l'empire joueur. `saveVersion` passe à 7. La migration v2→v7 conserve
+planètes, files, flottes, ressources, bâtiments et recherches ; elle initialise
+`lastClaimedDay = null`, `packAnchorDay = jour courant`, calendrier vide et
+compteurs à zéro. Aucun cadeau ni pack d'absence rétroactif. Les champs
+narratifs (chronique) et cosmétiques (titres, succès) sont exclus du hash comme
+le journal ; les récompenses qui changent les ressources restent hashées.
+
+### D86 — Série, sceaux et calendrier
+
+Paliers 3/7/14/30/60/100/180/365. Récompenses : fragments aux paliers 3 et 30,
+sceau au jour 7 et au jour 14, reliques ensuite, titres aux seuils 7/14/30/100/
+365. Un sceau couvre un jour manqué ; maximum 2 en stock, un par mois après le
+jour 14. Le calendrier de 28 cases est indépendant : il marque les jours
+réclamés et ne se réinitialise pas quand la série tombe. Aucun bonus de
+production permanent. `TODO(source)` sur le contenu exact des paliers.
+
+### D87 — Trois ordres du jour, sans points de commandement
+
+Trois ordres distincts tirés par `deriveRng(seed, 702, jour)`, progression
+calculée par différence sur les compteurs existants. Récompense de base :
+10 min de production de la capitale réparties sur les trois ordres, 1 à 2
+fragments, 10 % de relique. Remplacement une fois par jour. Les « points de
+commandement » de GAME-DESIGN §10.3 n'ont aucun puits défini : ils sont
+remplacés par des fragments, hypothèse nommée Q55. `TODO(source)`.
+
+### D88 — Décret du jour : trois buffs de 24 h, sans cumul
+
+- production : +10 % de production au règlement du moteur ;
+- recherche : −20 % de durée à la mise en file ;
+- carburant : −20 % de carburant au départ d'une flotte.
+Un seul décret actif ; un second choix est refusé avant expiration. Les
+valeurs, absentes des docs, sont des hypothèses Q56. Le bonus de production est
+appliqué aux intervalles réglés par `Simulation.settle` ; un intervalle clos par
+une commande ne le reçoit pas, écart borné documenté.
+
+### D89 — Secteur du jour : bonus d'expédition seul
+
+Un système est désigné par graine + jour ; une expédition du joueur dans ce
+système (position 16) reçoit +50 % de butin. Aucune nouvelle règle de vol, de
+position ou de combat. Le bonus est une hypothèse Q57.
+
+### D90 — Packs de retour et protection
+
+Paliers 3–6 j, 7–29 j, 30 j+ avec 2 h / 6 h / 12 h de production, 1 / 2 / 1
+objet et 48 h / 72 h / 168 h de protection. Le pack est ancré sur
+`packAnchorDay`, avancé seulement quand aucune absence n'est due, donc une
+réclamation de cadeau ne détruit pas un pack. La protection bloque les raids
+IA contre le joueur en annulant l'attaque à l'arrivée, sans toucher aux autres
+règles. Le pack long accorde une balise de retour (+10 % de production 48 h).
+`TODO(source)` sur les objets exacts par palier.
+
+### D91 — Objets, piles, drops et reliques
+
+Catalogue DATA-ITEMS §6 : 13 objets, piles maximales, valeurs de reliques.
+Drops bornés : 10 % d'objet complet au cadeau, raretés 60/30/9/1, fragments
+garantis. Doublons convertis en reliques. Aucune caisse, aucun paiement. Les
+effets réels sont limités au sceau, aux fragments (10 = blueprint cosmétique)
+et à la balise ; les autres objets restent des données sans effet de combat.
+
+### D92 — Succès, titres et chronique
+
+55 succès data-driven, chacun défini par une métrique et un seuil, testé au
+déverrouillage. Les succès ne sont jamais retirés. Les titres viennent de la
+série. La chronique reprend les entrées structurées existantes (`war`, `peace`,
+`combat`, `colony`, `milestone`, `incident`, `alliance`) et reste autonome,
+sans appel LLM.
+
+### D93 — Événements et nids pirates déterministes
+
+Catalogue `graine + jour` : calme, convoi, réfugiés, tempête de débris, percée,
+nid pirate. Le nid fournit une flotte et un butin ; le raid utilise
+`resolveCombat` et les pertes normales. Le directeur peut transformer une
+journée calme en nid pirate en cas de stagnation, sans créditer de ressource
+et sans apparaître dans l'interface. Aucune triche sur les ressources IA.
+`TODO(source)` sur la composition et les taux.
+
+### D94 — Seuil économique des récompenses
+
+La simulation de 30 jours vérifie que les ressources réclamées restent sous
+**10 %** de la production de 30 jours de la capitale. C'est un garde-fou de
+test, pas une règle affichée. Les récompenses restent modestes et plafonnées au
+stockage.
+
+### D95 — Rituel dans le Tableau de bord, pas de nouveau menu
+
+Le rituel vit dans le Tableau de bord. Les quatre menus visibles d'une partie
+neuve (Tableau de bord, Empire, Bâtiments, Recherche) restent la règle ; aucun
+menu de gauche n'est ajouté. Les actions sont des boutons natifs accessibles au
+clavier, avec états vides et verrouillés lisibles.

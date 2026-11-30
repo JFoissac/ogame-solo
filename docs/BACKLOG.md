@@ -54,10 +54,11 @@
 
 ### B8 — Rétention
 
-- **État** : aucun cadeau, série, ordre, décret, secteur, objet, relique, blueprint, titre.
-- **Impact** : pas de raison quotidienne de revenir au-delà du rapport de retour.
-- **Cible** : phase 10, après le serveur. Contrats : cadeau quotidien, série avec gel, 3 ordres, décret, secteur, packs de retour, drops bornés.
-- **Preuve** : 30 jours de rétention simulée, rituel < 90 s, aucune récompense ne casse l'économie, pas de punition double.
+- **État** : **fait et déployé** (Sprint 10, commit `1249759`). Cadeau, série, calendrier, sceaux, 3 ordres, décret, secteur, packs de retour, 13 objets, reliques, blueprints, titres, 55 succès, chronique, événements et nids pirates.
+- **Impact** : raison quotidienne de revenir ; l'absence ne détruit ni bâtiment ni recherche.
+- **Cible** : phase 10, après le serveur.
+- **Preuve** : `pnpm verify` 395 tests / 50 fichiers, 17 tests de rétention, simulation de 30 jours avec récompenses < 10 % de la production, migration v6 → v7 testée sur copie de prod, partie de Donwar intacte (`seq=36`). Détail `docs/RAPPORT-SPRINT-10.md`.
+- **Reste** : objets hors sceau/fragment/balise sans effet de combat, mesure humaine du rituel en phase 11.
 
 ### B9 — Élimination et condition de défaite
 

@@ -110,6 +110,16 @@ Règles :
 
 ---
 
+### 3.1 Implémentation du rituel (Sprint 10)
+
+Le rituel est rendu dans le **Tableau de bord**, sans nouveau menu à gauche.
+Il regroupe en cartes le cadeau, le rapport de retour, le décret, les ordres,
+le secteur, l'événement et la collection. Toutes les actions sont des boutons
+natifs accessibles au clavier ; les états « déjà réclamé », « ordre non
+terminé » et « pack indisponible » sont lisibles. Les quatre menus d'une partie
+neuve restent Tableau de bord, Empire, Bâtiments, Recherche ; les autres
+écrans se débloquent selon Q39.
+
 ## 4. Ressources
 
 ```text
