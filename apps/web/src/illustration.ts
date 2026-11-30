@@ -1,6 +1,8 @@
 import type { BuildingId, DefenseId, ShipId } from '@ogame/data';
 
 const BASE = '/assets/illustrations';
+// Version de cache des illustrations : change quand les SVG changent.
+const V = '?v=20261130';
 
 const BUILDING_FILES: Partial<Record<BuildingId, string>> = {
   metalMine: 'building-metal-mine',
@@ -18,9 +20,28 @@ const BUILDING_FILES: Partial<Record<BuildingId, string>> = {
   terraformer: 'building-terraformer',
   missileSilo: 'building-missile-silo',
   allianceDepot: 'building-alliance-depot',
-  lunarBase: 'building-storage',
-  sensorPhalanx: 'building-laboratory',
-  jumpGate: 'building-shipyard',
+  lunarBase: 'building-lunar-base',
+  sensorPhalanx: 'building-sensor-phalanx',
+  jumpGate: 'building-jump-gate',
+};
+
+const RESEARCH_FILES: Record<string, string> = {
+  energyTechnology: 'research-energyTechnology',
+  laserTechnology: 'research-laserTechnology',
+  ionTechnology: 'research-ionTechnology',
+  hyperspaceTechnology: 'research-hyperspaceTechnology',
+  plasmaTechnology: 'research-plasmaTechnology',
+  combustionDrive: 'research-combustionDrive',
+  impulseDrive: 'research-impulseDrive',
+  hyperspaceDrive: 'research-hyperspaceDrive',
+  espionageTechnology: 'research-espionageTechnology',
+  computerTechnology: 'research-computerTechnology',
+  astrophysics: 'research-astrophysics',
+  intergalacticResearchNetwork: 'research-intergalacticResearchNetwork',
+  gravitonTechnology: 'research-gravitonTechnology',
+  weaponsTechnology: 'research-weaponsTechnology',
+  shieldingTechnology: 'research-shieldingTechnology',
+  armourTechnology: 'research-armourTechnology',
 };
 
 const SHIP_FILES: Partial<Record<ShipId, string>> = {
@@ -46,12 +67,28 @@ const SHIP_FILES: Partial<Record<ShipId, string>> = {
 const DEFENSE_FILES: Partial<Record<DefenseId, string>> = {
   rocketLauncher: 'defense-rocket',
   lightLaser: 'defense-laser',
-  heavyLaser: 'defense-laser',
+  heavyLaser: 'defense-heavy-laser',
   ionCannon: 'defense-ion',
   gaussCannon: 'defense-gauss',
   plasmaTurret: 'defense-plasma',
   smallShieldDome: 'defense-dome',
-  largeShieldDome: 'defense-dome',
+  largeShieldDome: 'defense-large-dome',
+};
+
+const ITEM_FILES: Record<string, string> = {
+  fuelCell: 'item-fuelCell',
+  repairKit: 'item-repairKit',
+  stealthProbe: 'item-stealthProbe',
+  terraformSeed: 'item-terraformSeed',
+  researchCatalyst: 'item-researchCatalyst',
+  mercenaryContract: 'item-mercenaryContract',
+  expeditionRelic: 'item-expeditionRelic',
+  jumpCell: 'item-jumpCell',
+  colonialPack: 'item-colonialPack',
+  decryptionKey: 'item-decryptionKey',
+  continuitySeal: 'item-continuitySeal',
+  blueprintFragment: 'item-blueprintFragment',
+  returnBeacon: 'item-returnBeacon',
 };
 
 export type MissionVisual =
@@ -95,27 +132,35 @@ const SCREEN_FILES: Record<ScreenVisual, string> = {
 };
 
 export function buildingIllustration(id: string): string {
-  return `${BASE}/${BUILDING_FILES[id as BuildingId] ?? 'building-storage'}.svg`;
+  return `${BASE}/${BUILDING_FILES[id as BuildingId] ?? 'building-storage'}.svg${V}`;
+}
+
+export function researchIllustration(id: string): string {
+  return `${BASE}/${RESEARCH_FILES[id] ?? 'research-energyTechnology'}.svg${V}`;
 }
 
 export function shipIllustration(id: string): string {
-  return `${BASE}/${SHIP_FILES[id as ShipId] ?? 'ship-light-fighter'}.svg`;
+  return `${BASE}/${SHIP_FILES[id as ShipId] ?? 'ship-light-fighter'}.svg${V}`;
 }
 
 export function unitIllustration(id: string): string {
   if (id in SHIP_FILES) return shipIllustration(id);
-  if (id in DEFENSE_FILES) return `${BASE}/${DEFENSE_FILES[id as DefenseId] ?? 'defense-dome'}.svg`;
-  return `${BASE}/ui-fleet.svg`;
+  if (id in DEFENSE_FILES) return `${BASE}/${DEFENSE_FILES[id as DefenseId] ?? 'defense-dome'}.svg${V}`;
+  return `${BASE}/ui-fleet.svg${V}`;
+}
+
+export function itemIllustration(id: string): string {
+  return `${BASE}/${ITEM_FILES[id] ?? 'item-expeditionRelic'}.svg${V}`;
 }
 
 export function missionIllustration(id: MissionVisual): string {
-  return `${BASE}/${MISSION_FILES[id]}.svg`;
+  return `${BASE}/${MISSION_FILES[id]}.svg${V}`;
 }
 
 export function screenIllustration(id: ScreenVisual): string {
-  return `${BASE}/${SCREEN_FILES[id]}.svg`;
+  return `${BASE}/${SCREEN_FILES[id]}.svg${V}`;
 }
 
 export function resourceIllustration(id: 'metal' | 'crystal' | 'deuterium' | 'energy'): string {
-  return `${BASE}/resource-${id}.svg`;
+  return `${BASE}/resource-${id}.svg${V}`;
 }

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="title">
+<title id="title">Technologie Énergie</title>
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#040812"/><stop offset="1" stop-color="#0a1828"/></linearGradient>
+<radialGradient id="neb" cx="50%" cy="45%" r="72%"><stop offset="0" stop-color="#ffb547" stop-opacity="0.20"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient>
+<linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5378"/><stop offset="1" stop-color="#12243d"/></linearGradient>
+<linearGradient id="accent" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb547"/><stop offset="1" stop-color="#ffb547" stop-opacity="0.25"/></linearGradient>
+<radialGradient id="planet" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#4a7fae"/><stop offset="0.55" stop-color="#1b3a5c"/><stop offset="1" stop-color="#081120"/></radialGradient>
+<radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.38"/></radialGradient>
+<filter id="blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+</defs>
+<rect width="320" height="200" fill="url(#sky)"/>
+<ellipse cx="160" cy="108" rx="190" ry="100" fill="url(#neb)"/>
+<circle cx="38" cy="60" r="0.56" fill="#e6f1ff" opacity="0.53"/><circle cx="15" cy="97" r="0.50" fill="#e6f1ff" opacity="0.70"/><circle cx="265" cy="7" r="0.38" fill="#e6f1ff" opacity="0.31"/><circle cx="105" cy="31" r="1.18" fill="#e6f1ff" opacity="0.44"/><circle cx="267" cy="84" r="0.71" fill="#e6f1ff" opacity="0.50"/><circle cx="7" cy="112" r="0.92" fill="#e6f1ff" opacity="0.58"/><circle cx="196" cy="38" r="0.45" fill="#e6f1ff" opacity="0.53"/><circle cx="39" cy="120" r="0.54" fill="#e6f1ff" opacity="0.37"/><circle cx="222" cy="10" r="0.97" fill="#e6f1ff" opacity="0.49"/><circle cx="268" cy="89" r="1.00" fill="#e6f1ff" opacity="0.63"/><circle cx="320" cy="78" r="0.89" fill="#e6f1ff" opacity="0.52"/><circle cx="310" cy="10" r="1.00" fill="#e6f1ff" opacity="0.69"/><circle cx="14" cy="6" r="0.96" fill="#e6f1ff" opacity="0.56"/><circle cx="264" cy="0" r="0.75" fill="#e6f1ff" opacity="0.59"/><circle cx="146" cy="71" r="1.04" fill="#e6f1ff" opacity="0.73"/><circle cx="55" cy="92" r="1.02" fill="#e6f1ff" opacity="0.40"/><circle cx="306" cy="17" r="1.22" fill="#e6f1ff" opacity="0.32"/><circle cx="162" cy="73" r="0.78" fill="#e6f1ff" opacity="0.67"/><circle cx="274" cy="35" r="1.04" fill="#e6f1ff" opacity="0.49"/><circle cx="286" cy="72" r="0.67" fill="#e6f1ff" opacity="0.67"/><circle cx="256" cy="81" r="1.16" fill="#e6f1ff" opacity="0.63"/><circle cx="211" cy="33" r="0.69" fill="#e6f1ff" opacity="0.40"/><circle cx="32" cy="13" r="0.63" fill="#e6f1ff" opacity="0.64"/><circle cx="101" cy="77" r="1.24" fill="#e6f1ff" opacity="0.44"/><circle cx="161" cy="103" r="0.56" fill="#e6f1ff" opacity="0.45"/><circle cx="247" cy="62" r="1.14" fill="#e6f1ff" opacity="0.74"/>
+
+<path d="M0 150 Q80 137 160 146 T320 141 V200 H0 Z" fill="#07101d"/>
+<path d="M0 150 Q80 137 160 146 T320 141" fill="none" stroke="#ffb547" stroke-opacity="0.20" stroke-width="2"/>
+
+<ellipse cx="160" cy="110" rx="70" ry="26" fill="none" stroke="#ffb547" stroke-width="1" opacity="0.25" transform="rotate(-12 160 110)"/><ellipse cx="160" cy="110" rx="54" ry="54" fill="none" stroke="#ffb547" stroke-width="1" opacity="0.15"/><polygon points="160,64 202,88 202,132 160,156 118,132 118,88" fill="url(#hull)" stroke="#ffb547" stroke-width="2"/><polygon points="160,74 192,92 192,128 160,146 128,128 128,92" fill="#0a1626" stroke="#ffb547" stroke-width="1" opacity="0.5"/><path d="M160,76 L142,112 L156,112 L150,144 L178,104 L163,104 Z" fill="#ffb547" /><circle cx="118" cy="170" r="1.5" fill="#ffb547" opacity="0.5"/><circle cx="146" cy="170" r="1.5" fill="#ffb547" opacity="0.5"/><circle cx="174" cy="170" r="1.5" fill="#ffb547" opacity="0.5"/><circle cx="202" cy="170" r="1.5" fill="#ffb547" opacity="0.5"/>
+<rect width="320" height="200" fill="url(#vig)"/>
+</svg>

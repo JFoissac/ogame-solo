@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="title">
+<title id="title">Technologie Laser</title>
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#040812"/><stop offset="1" stop-color="#0a1828"/></linearGradient>
+<radialGradient id="neb" cx="50%" cy="45%" r="72%"><stop offset="0" stop-color="#ff6b5e" stop-opacity="0.20"/><stop offset="1" stop-color="#ff6b5e" stop-opacity="0"/></radialGradient>
+<linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5378"/><stop offset="1" stop-color="#12243d"/></linearGradient>
+<linearGradient id="accent" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b5e"/><stop offset="1" stop-color="#ff6b5e" stop-opacity="0.25"/></linearGradient>
+<radialGradient id="planet" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#4a7fae"/><stop offset="0.55" stop-color="#1b3a5c"/><stop offset="1" stop-color="#081120"/></radialGradient>
+<radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.38"/></radialGradient>
+<filter id="blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+</defs>
+<rect width="320" height="200" fill="url(#sky)"/>
+<ellipse cx="160" cy="108" rx="190" ry="100" fill="url(#neb)"/>
+<circle cx="55" cy="55" r="1.07" fill="#e6f1ff" opacity="0.63"/><circle cx="2" cy="27" r="0.63" fill="#e6f1ff" opacity="0.49"/><circle cx="83" cy="35" r="0.51" fill="#e6f1ff" opacity="0.38"/><circle cx="45" cy="65" r="1.12" fill="#e6f1ff" opacity="0.65"/><circle cx="277" cy="39" r="0.68" fill="#e6f1ff" opacity="0.63"/><circle cx="255" cy="24" r="0.91" fill="#e6f1ff" opacity="0.55"/><circle cx="266" cy="39" r="0.68" fill="#e6f1ff" opacity="0.63"/><circle cx="109" cy="103" r="0.37" fill="#e6f1ff" opacity="0.41"/><circle cx="261" cy="119" r="1.10" fill="#e6f1ff" opacity="0.48"/><circle cx="224" cy="92" r="0.40" fill="#e6f1ff" opacity="0.44"/><circle cx="123" cy="102" r="1.24" fill="#e6f1ff" opacity="0.66"/><circle cx="78" cy="49" r="1.14" fill="#e6f1ff" opacity="0.55"/><circle cx="1" cy="30" r="0.87" fill="#e6f1ff" opacity="0.52"/><circle cx="141" cy="118" r="0.57" fill="#e6f1ff" opacity="0.38"/><circle cx="210" cy="7" r="0.36" fill="#e6f1ff" opacity="0.65"/><circle cx="297" cy="50" r="0.88" fill="#e6f1ff" opacity="0.38"/><circle cx="239" cy="57" r="0.63" fill="#e6f1ff" opacity="0.51"/><circle cx="301" cy="36" r="0.99" fill="#e6f1ff" opacity="0.58"/><circle cx="293" cy="15" r="0.97" fill="#e6f1ff" opacity="0.51"/><circle cx="111" cy="13" r="0.38" fill="#e6f1ff" opacity="0.68"/><circle cx="13" cy="45" r="1.03" fill="#e6f1ff" opacity="0.58"/><circle cx="192" cy="66" r="0.86" fill="#e6f1ff" opacity="0.49"/><circle cx="138" cy="118" r="0.37" fill="#e6f1ff" opacity="0.27"/><circle cx="5" cy="95" r="0.59" fill="#e6f1ff" opacity="0.46"/><circle cx="130" cy="10" r="0.74" fill="#e6f1ff" opacity="0.61"/><circle cx="160" cy="56" r="0.51" fill="#e6f1ff" opacity="0.49"/>
+
+<path d="M0 150 Q80 137 160 146 T320 141 V200 H0 Z" fill="#07101d"/>
+<path d="M0 150 Q80 137 160 146 T320 141" fill="none" stroke="#ff6b5e" stroke-opacity="0.20" stroke-width="2"/>
+
+<ellipse cx="160" cy="110" rx="70" ry="26" fill="none" stroke="#ff6b5e" stroke-width="1" opacity="0.25" transform="rotate(-12 160 110)"/><ellipse cx="160" cy="110" rx="54" ry="54" fill="none" stroke="#ff6b5e" stroke-width="1" opacity="0.15"/><polygon points="160,64 202,88 202,132 160,156 118,132 118,88" fill="url(#hull)" stroke="#ff6b5e" stroke-width="2"/><polygon points="160,74 192,92 192,128 160,146 128,128 128,92" fill="#0a1626" stroke="#ff6b5e" stroke-width="1" opacity="0.5"/><line x1="126" y1="110" x2="194" y2="110" stroke="#ff6b5e" stroke-width="3" /><circle cx="160" cy="110" r="12" fill="none" stroke="#ff6b5e" stroke-width="2"/><circle cx="160" cy="110" r="4" fill="#ff6b5e" /><circle cx="118" cy="170" r="1.5" fill="#ff6b5e" opacity="0.5"/><circle cx="146" cy="170" r="1.5" fill="#ff6b5e" opacity="0.5"/><circle cx="174" cy="170" r="1.5" fill="#ff6b5e" opacity="0.5"/><circle cx="202" cy="170" r="1.5" fill="#ff6b5e" opacity="0.5"/>
+<rect width="320" height="200" fill="url(#vig)"/>
+</svg>

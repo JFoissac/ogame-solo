@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="title">
 <title id="title">Métal</title>
 <defs>
-<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#08111f"/><stop offset="1" stop-color="#050a14"/></linearGradient>
-<radialGradient id="glow" cx="50%" cy="42%" r="65%"><stop offset="0" stop-color="#4fd8ff" stop-opacity="0.16"/><stop offset="1" stop-color="#4fd8ff" stop-opacity="0"/></radialGradient>
-<linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3a5c"/><stop offset="1" stop-color="#12243d"/></linearGradient>
-<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9d8ea"/><stop offset="1" stop-color="#6f849c"/></linearGradient>
-<linearGradient id="crystal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8f0ff"/><stop offset="1" stop-color="#2f8fc4"/></linearGradient>
-<linearGradient id="deut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fffd2"/><stop offset="1" stop-color="#1f7a68"/></linearGradient>
-<radialGradient id="energy" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="#fff4c2"/><stop offset="0.5" stop-color="#ffb547"/><stop offset="1" stop-color="#a35d00"/></radialGradient>
-
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#040812"/><stop offset="1" stop-color="#0a1828"/></linearGradient>
+<radialGradient id="neb" cx="50%" cy="45%" r="72%"><stop offset="0" stop-color="#ffb547" stop-opacity="0.20"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></radialGradient>
+<linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5378"/><stop offset="1" stop-color="#12243d"/></linearGradient>
+<linearGradient id="accent" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb547"/><stop offset="1" stop-color="#ffb547" stop-opacity="0.25"/></linearGradient>
+<radialGradient id="planet" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#4a7fae"/><stop offset="0.55" stop-color="#1b3a5c"/><stop offset="1" stop-color="#081120"/></radialGradient>
+<radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.38"/></radialGradient>
+<filter id="blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
 </defs>
 <rect width="320" height="200" fill="url(#sky)"/>
-<rect width="320" height="200" fill="url(#glow)"/>
-<circle cx="22" cy="28" r="1.1" fill="#e6f1ff" opacity="0.55"/><circle cx="54" cy="16" r="0.7" fill="#e6f1ff" opacity="0.55"/><circle cx="86" cy="38" r="0.9" fill="#e6f1ff" opacity="0.55"/><circle cx="118" cy="18" r="0.6" fill="#e6f1ff" opacity="0.55"/><circle cx="148" cy="34" r="1" fill="#e6f1ff" opacity="0.55"/><circle cx="182" cy="14" r="0.7" fill="#e6f1ff" opacity="0.55"/><circle cx="214" cy="30" r="0.8" fill="#e6f1ff" opacity="0.55"/><circle cx="246" cy="18" r="0.6" fill="#e6f1ff" opacity="0.55"/><circle cx="278" cy="34" r="0.9" fill="#e6f1ff" opacity="0.55"/><circle cx="304" cy="20" r="0.7" fill="#e6f1ff" opacity="0.55"/><circle cx="38" cy="74" r="0.6" fill="#e6f1ff" opacity="0.55"/><circle cx="286" cy="78" r="0.7" fill="#e6f1ff" opacity="0.55"/><circle cx="16" cy="112" r="0.6" fill="#e6f1ff" opacity="0.55"/><circle cx="306" cy="116" r="0.6" fill="#e6f1ff" opacity="0.55"/><circle cx="70" cy="58" r="0.5" fill="#e6f1ff" opacity="0.55"/><circle cx="258" cy="56" r="0.5" fill="#e6f1ff" opacity="0.55"/><circle cx="128" cy="62" r="0.5" fill="#e6f1ff" opacity="0.55"/><circle cx="196" cy="58" r="0.6" fill="#e6f1ff" opacity="0.55"/>
-<path d="M0 150 Q70 134 150 144 T240 136 T320 146 V200 H0 Z" fill="#0a1423"/>
-<path d="M0 150 Q70 134 150 144 T240 136 T320 146" fill="none" stroke="#1c3a5e" stroke-width="2"/>
-<path d="M96 146 L120 128 L150 128 L126 146 Z" fill="url(#metal)" stroke="#e6f1ff" stroke-width="2"/>
-<path d="M128 122 L152 104 L182 104 L158 122 Z" fill="url(#metal)" stroke="#e6f1ff" stroke-width="2"/>
-<path d="M160 146 L184 128 L214 128 L190 146 Z" fill="url(#metal)" stroke="#e6f1ff" stroke-width="2"/>
-<path d="M108 140 L130 124 M140 116 L162 100 M172 140 L194 124" stroke="#12243d" stroke-width="2" opacity="0.5"/></svg>
+<ellipse cx="160" cy="108" rx="190" ry="100" fill="url(#neb)"/>
+<circle cx="233" cy="65" r="1.04" fill="#e6f1ff" opacity="0.53"/><circle cx="148" cy="32" r="0.87" fill="#e6f1ff" opacity="0.67"/><circle cx="60" cy="99" r="1.12" fill="#e6f1ff" opacity="0.73"/><circle cx="194" cy="74" r="0.83" fill="#e6f1ff" opacity="0.51"/><circle cx="1" cy="77" r="0.88" fill="#e6f1ff" opacity="0.52"/><circle cx="62" cy="113" r="1.10" fill="#e6f1ff" opacity="0.54"/><circle cx="237" cy="11" r="0.90" fill="#e6f1ff" opacity="0.43"/><circle cx="193" cy="47" r="0.67" fill="#e6f1ff" opacity="0.46"/><circle cx="22" cy="9" r="0.97" fill="#e6f1ff" opacity="0.42"/><circle cx="188" cy="22" r="0.35" fill="#e6f1ff" opacity="0.30"/><circle cx="140" cy="68" r="1.23" fill="#e6f1ff" opacity="0.50"/><circle cx="149" cy="79" r="0.42" fill="#e6f1ff" opacity="0.64"/><circle cx="173" cy="114" r="0.58" fill="#e6f1ff" opacity="0.75"/><circle cx="95" cy="35" r="0.61" fill="#e6f1ff" opacity="0.62"/><circle cx="124" cy="68" r="0.43" fill="#e6f1ff" opacity="0.52"/><circle cx="240" cy="117" r="0.70" fill="#e6f1ff" opacity="0.62"/><circle cx="74" cy="44" r="0.56" fill="#e6f1ff" opacity="0.62"/><circle cx="59" cy="94" r="0.53" fill="#e6f1ff" opacity="0.46"/><circle cx="7" cy="40" r="0.49" fill="#e6f1ff" opacity="0.73"/><circle cx="130" cy="102" r="1.12" fill="#e6f1ff" opacity="0.71"/><circle cx="293" cy="67" r="0.74" fill="#e6f1ff" opacity="0.71"/><circle cx="165" cy="101" r="0.49" fill="#e6f1ff" opacity="0.37"/><circle cx="206" cy="61" r="0.54" fill="#e6f1ff" opacity="0.63"/><circle cx="153" cy="89" r="0.79" fill="#e6f1ff" opacity="0.38"/><circle cx="74" cy="117" r="0.82" fill="#e6f1ff" opacity="0.31"/><circle cx="242" cy="35" r="1.09" fill="#e6f1ff" opacity="0.73"/>
+
+<path d="M0 150 Q80 137 160 146 T320 141 V200 H0 Z" fill="#07101d"/>
+<path d="M0 150 Q80 137 160 146 T320 141" fill="none" stroke="#ffb547" stroke-opacity="0.20" stroke-width="2"/>
+
+<polygon points="125,118 160,104 195,118 160,132" fill="#c9d8ea" /><polygon points="125,118 160,132 160,146 125,132" fill="#6f849c" /><polygon points="195,118 160,132 160,146 195,132" fill="#8ba3bf" /><polygon points="116,142 144,131 172,142 144,153" fill="#8ba3bf" /><polygon points="116,142 144,153 144,165 116,154" fill="#4a6580" /><polygon points="172,142 144,153 144,165 172,154" fill="#6f849c" /><polygon points="148,142 176,131 204,142 176,153" fill="#8ba3bf" /><polygon points="148,142 176,153 176,165 148,154" fill="#4a6580" /><polygon points="204,142 176,153 176,165 204,154" fill="#6f849c" /><line x1="140" y1="112" x2="180" y2="112" stroke="#ffffff" stroke-width="2" opacity="0.35"/><circle cx="200" cy="104" r="2.4" fill="#ffb547" opacity="0.7"/><circle cx="200" cy="104" r="5.76" fill="#ffb547" opacity="0.18"/>
+<rect width="320" height="200" fill="url(#vig)"/>
+</svg>

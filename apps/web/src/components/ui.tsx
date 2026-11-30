@@ -4,7 +4,12 @@ import { formatDuration, formatExactResource, formatResource } from '../format.t
 import type { BuildOption, TechOption, UnitOption } from '../session/types.ts';
 import { Icon } from './icons.tsx';
 import { Illustration } from './Illustration.tsx';
-import { buildingIllustration, screenIllustration, unitIllustration } from '../illustration.ts';
+import {
+  buildingIllustration,
+  researchIllustration,
+  screenIllustration,
+  unitIllustration,
+} from '../illustration.ts';
 
 export function Panel({
   title,
@@ -186,7 +191,7 @@ export function TechCard({
   };
   return (
     <article className={`card ${blocked ? 'card--locked' : ''}`} data-tour={tour}>
-      <Illustration src={buildingIllustration('researchLab')} alt="" size="thumb" className="card__art" />
+      <Illustration src={researchIllustration(option.id)} alt="" size="thumb" className="card__art" />
       <header className="card__head">
         <h3>{option.name}</h3>
         <span className="badge">

@@ -18,6 +18,8 @@ import { runCommand } from '../actions.ts';
 import { formatDuration, formatGameDate, formatResource } from '../format.ts';
 import { Panel } from './ui.tsx';
 import { GlossaryTerm } from './Glossary.tsx';
+import { Illustration } from './Illustration.tsx';
+import { itemIllustration } from '../illustration.ts';
 
 export function Ritual(): JSX.Element | null {
   const { view, session } = useGame();
@@ -255,6 +257,20 @@ export function Ritual(): JSX.Element | null {
               .map(([id, count]) => `${itemName(id)} ×${count}`)
               .join(', ') || 'aucun'}
           </p>
+          {Object.entries(retention.items).some(([, count]) => (count ?? 0) > 0) ? (
+            <ul className="ritual__items">
+              {Object.entries(retention.items)
+                .filter(([, count]) => (count ?? 0) > 0)
+                .map(([id, count]) => (
+                  <li key={id}>
+                    <Illustration src={itemIllustration(id)} alt="" size="thumb" />
+                    <span>
+                      {itemName(id)} ×{count}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          ) : null}
           <div>
             <h4>Chronique</h4>
             {retention.chronicle.length === 0 && (view.llm?.news.length ?? 0) === 0 ? (
