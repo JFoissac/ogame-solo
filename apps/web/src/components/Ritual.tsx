@@ -255,6 +255,25 @@ export function Ritual(): JSX.Element | null {
               .map(([id, count]) => `${itemName(id)} ×${count}`)
               .join(', ') || 'aucun'}
           </p>
+          <div>
+            <h4>Chronique</h4>
+            {retention.chronicle.length === 0 && (view.llm?.news.length ?? 0) === 0 ? (
+              <p className="muted">Les grands événements apparaîtront ici.</p>
+            ) : (
+              <ul className="ritual__chronicle">
+                {retention.chronicle.slice(-5).map((entry, index) => (
+                  <li key={`${entry.at}-${index}`}>
+                    <span className="muted">{formatGameDate(entry.at)}</span> · {entry.text}
+                  </li>
+                ))}
+                {(view.llm?.news ?? []).slice(-3).map((news) => (
+                  <li key={news.key}>
+                    <span className="muted">{formatGameDate(news.atGameMs)}</span> · {news.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
       </div>
       <p className="small muted" style={{ marginTop: 'var(--space-2)' }}>

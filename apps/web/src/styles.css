@@ -1996,3 +1996,11 @@ html[data-density='compact'] .grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.ritual__chronicle {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1, 4px);
+  font-size: 0.9rem;
+}

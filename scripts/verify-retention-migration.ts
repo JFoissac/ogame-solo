@@ -113,7 +113,7 @@ console.log(
             totalClaims: retention.totalClaims,
             calendarClaimed: retention.calendar.filter(Boolean).length,
           },
-      hashBefore: hashWorld({ ...raw, retention: {} } as World),
+      hashBefore: hashWorld({ ...raw, retention: {} }),
       hashAfter: hashWorld(migrated),
     },
     null,
