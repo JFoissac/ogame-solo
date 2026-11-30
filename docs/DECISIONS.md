@@ -763,3 +763,12 @@ autoritaire.
   combat.
 - **Messages du joueur.** Ils ne sont pas un canal d'instruction et ne sont
   envoyés au modèle ni au début ni dans cette phase.
+- **Timeout par fournisseur.** Chaque tentative du routage principal/secours a
+  son propre timeout : un timeout de DeepSeek ne consomme pas le délai de
+  Gemini. L'arrêt du serveur reste propagé à la tentative en cours.
+- **Rétention.** Les tables LLM sont bornées par une purge hors tick : jobs
+  terminés 30 j, usage 90 j (au-delà du mois budgétaire), cache 30 j, et les
+  1 000 messages les plus récents. Aucune décision due n'est supprimée.
+- **Bornes de texte.** Les limites (message 200, titre 160) sont comptées en
+  caractères Unicode (points de code), pas en octets ni en unités UTF-16.
+

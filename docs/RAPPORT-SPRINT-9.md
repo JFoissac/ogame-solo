@@ -1,15 +1,18 @@
 # Rapport Sprint 9 — LLM API (phase 9)
 
-Base : `c8d52d9` (master, arbre propre). Commit livré : `f8a1968`. Date : 30/11/2026.
+Base : `c8d52d9` (master, arbre propre). Commit livré : `f8a1968` (`862ab33`
+pour les docs). **Correctif de la revue indépendante : `74df4a4`** (voir
+`docs/REVIEW-SPRINT-9.md`). Date : 30/11/2026.
 Périmètre : infrastructure LLM, messages, actualités, diplomatie et choix
 stratégique parmi des options chiffrées. **La phase 10 n'est pas commencée.**
 
 ## 1. Ce qui est livré
 
 1. **Worker hors tick.** File d'attente asynchrone persistée dans SQLite,
-   timer séparé de 1 s, retries bornés, timeout par appel, backoff
-   exponentiel, arrêt propre qui remet les jobs `inflight` en `pending`.
-   Aucun `fetch` n'est appelé depuis `Simulation.advanceTo` ni depuis le tick.
+   timer séparé de 1 s, retries bornés, timeout **par fournisseur** (le secours
+   garde sa chance après un timeout du principal), backoff exponentiel, arrêt
+   propre qui remet les jobs `inflight` en `pending`. Aucun `fetch` n'est
+   appelé depuis `Simulation.advanceTo` ni depuis le tick.
 2. **Fournisseurs derrière une interface unique.** DeepSeek principal, Gemini
    Flash en secours, `fetch` natif. Clés lues uniquement dans
    `DEEPSEEK_API_KEY` / `GEMINI_API_KEY`. Sans clé, `enabled=false`, aucun
@@ -27,8 +30,10 @@ stratégique parmi des options chiffrées. **La phase 10 n'est pas commencée.**
 5. **Budget, tokens, logs, cache.** Compteurs de tokens et coût USD persistés ;
    plafond mensuel **désactivé par défaut** tant que `LLM_MONTHLY_BUDGET_USD`
    et les deux prix ne sont pas fournis (Q49, `TODO(source)`). Cache persistant
-   par `(kind, promptHash)` ; un même prompt n'est pas rappelé. Logs JSON
-   structurés sans clé ni message complet.
+   par `(kind, promptHash)` ; un même prompt n'est pas rappelé ; les hits de
+   cache ne consomment pas le plafond quotidien. Rétention bornée (jobs 30 j,
+   usage 90 j, cache 30 j, 1 000 messages). Logs JSON structurés sans clé ni
+   message complet.
 6. **Usage borné.** Messages diplomatiques sur guerre/paix/alliance réelles,
    actualités groupées une fois par jour de jeu, et directive stratégique
    choisie parmi 5 options chiffrées (`economy`, `military`, `expand`,
@@ -73,17 +78,21 @@ apps/web/src/components/LlmFeed.tsx messages et actualités, masqués si éteint
 
 | Commande | Résultat |
 |---|---|
-| `pnpm verify` (`typecheck` + `lint` + `test`) | **370 tests / 48 fichiers, vert** |
-| `pnpm test:server` | **43 tests / 8 fichiers, vert** |
-| `pnpm build` | vert ; base locale **130,27 Ko gzip**, CSS 6,20 Ko |
+| `pnpm verify` (`typecheck` + `lint` + `test`) | **378 tests / 49 fichiers, vert** |
+| `pnpm test:server` | **51 tests / 9 fichiers, vert** |
+| `pnpm build` | vert ; base locale **130,27 Ko gzip** (Vite ; `gzip -9` 128 506 octets), CSS 6,20 Ko |
 | `pnpm test:e2e` | **21 passés, 2 ignorés** (23) |
 | `pnpm test:e2e:server` | **3/3** |
 
-Nouveaux tests : **27**.
+Nouveaux tests : **35**.
 - `apps/server/test/llm-worker.test.ts` (13) : file, doublon de clé, reprise
   après redémarrage, retries bornés + backoff, timeout, JSON hors schéma,
   fournisseur lent vs tick, cache, budget, plafond quotidien, LLM sans clé,
   corpus JSON, schémas.
+- `apps/server/test/llm-review.test.ts` (8, revue) : secours après timeout du
+  principal, bornes Unicode 200/201 et 160/161, cache vs plafond quotidien,
+  collecte diplomatique sans perte, rétention, arrêt propre sans job perdu,
+  clé de cache complète.
 - `apps/server/test/llm-http.test.ts` (4) : faux serveur HTTP local, DeepSeek,
   bascule Gemini sur 503, absence de requête sans clé, directive appliquée au
   tick suivant.
@@ -125,12 +134,14 @@ Protection de la partie de Donwar : `/api/world` contrôlé avant toute action,
 Sauvegarde à froid (conteneur arrêté) :
 
 ```text
-data/world.sqlite.bak-20261130-084038  471 040 octets
+data/world.sqlite.bak-20261130-093900  471 040 octets
+sha256 identique à data/world.sqlite
 ```
 
 rsync du dépôt hors `data/`, `.env*`, `node_modules/`, `.git/`, `dist/`,
 `out/`, `test-results/`, `playwright-report/`, puis
-`docker compose build && docker compose up -d`.
+`docker compose build && docker compose up -d`. Le build déployé est celui du
+correctif de revue `74df4a4`.
 
 Après démarrage :
 
@@ -141,7 +152,8 @@ Après démarrage :
 | `/api/world` | `started=true`, `seq=36`, `seed=42`, `humanEmpireId=0`, **10 empires**, **10 planètes**, `nextEntityId=11`, `nextCombatId=1` |
 | Champ `llm` public | **absent** (aucune clé en production) |
 | Accueil `/` | **200**, favicon SVG **200** |
-| Build servi | `assets/index-B5IzyHKC.js`, **106 731 octets gzip** ; CSS `index-C3M2jH7E.css`, 6 185 octets gzip |
+| Build servi | `assets/index-BLZnxQzj.js`, 355 048 octets (gzip `-9` 106 488) ; CSS `index-C3M2jH7E.css`, 6 174 octets gzip |
+| Chunks | `CombatScene-CQTEaTY4.js` (9,85 Ko gzip), `three.module-rG8aavqY.js` (136,47 Ko gzip), séparés, aucun orphelin |
 | Variables LLM dans le conteneur | **aucune** (`DEEPSEEK`/`GEMINI`/`LLM_` absents) |
 | Logs serveur | aucun nom de clé, aucun secret |
 

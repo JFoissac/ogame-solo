@@ -49,7 +49,10 @@ Variables utiles : `LLM_PROVIDER` (`deepseek` par défaut, ou `gemini`),
 `LLM_TIMEOUT_MS`, `LLM_MAX_ATTEMPTS`, `LLM_BASE_BACKOFF_MS`,
 `LLM_MAX_CONTEXT_TOKENS`, `LLM_MAX_CALLS_PER_DAY`. Le plafond mensuel reste
 désactivé tant que les prix ne sont pas fournis (Q49). La file, les messages,
-le cache et les compteurs de tokens sont dans SQLite, à côté du monde.
+le cache et les compteurs de tokens sont dans SQLite, à côté du monde. Une
+purge hors tick borne ces tables (jobs terminés 30 j, usage 90 j, cache 30 j,
+1 000 messages) ; chaque fournisseur a son propre timeout, donc le secours est
+essayé même après un timeout du principal.
 
 Vérification : sans clé, `GET /api/world` ne contient pas de champ `llm` ; avec
 une clé, il expose seulement les messages et les compteurs, jamais les clés ni
