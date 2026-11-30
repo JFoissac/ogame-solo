@@ -72,7 +72,7 @@ const DEFENSE_FILES: Partial<Record<DefenseId, string>> = {
   gaussCannon: 'defense-gauss',
   plasmaTurret: 'defense-plasma',
   smallShieldDome: 'defense-dome',
-  largeShieldDome: 'defense-dome',
+  largeShieldDome: 'defense-large-dome',
 };
 
 const ITEM_FILES: Record<string, string> = {

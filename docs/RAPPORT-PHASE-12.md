@@ -16,15 +16,20 @@ Commits de ce run :
 
 ### Couverture
 
-91 SVG locaux dans `apps/web/public/assets/illustrations/` (708 Ko au total,
-< 12 Ko par fichier, aucun raster, aucune requête réseau) :
+92 sources SVG et 92 rendus WebP 304×228 dans
+`apps/web/public/assets/illustrations/` (424 Ko de SVG + 651 Ko de WebP,
+1,07 Mo au total, < 20 Ko par fichier, aucun raster lourd, aucune requête
+réseau). Les SVG sont la source génératrice et restent versionnés ; les WebP
+(rendus IA intégrés par le commit `476b1fd`) sont ce que l'interface sert,
+pour la richesse space-opera demandée. Un contrôle de test impose un WebP
+local pour chaque SVG.
 
-- 18 bâtiments, dont `lunarBase`, `sensorPhalanx`, `jumpGate` désormais
-  distincts (plus de réutilisation de `building-storage`/`laboratory`/`shipyard`) ;
-- 16 recherches, une par `ResearchId` (`research-*.svg`) ;
+- 18 bâtiments, dont `lunarBase`, `sensorPhalanx`, `jumpGate` distincts ;
+- 16 recherches, une par `ResearchId` (`research-*.webp`) ;
 - 17 vaisseaux ;
-- 8 défenses, dont `defense-heavy-laser.svg` et `defense-large-dome.svg`
-  (le grand dôme n'est plus confondu avec le petit) ;
+- 8 défenses, dont `defense-heavy-laser.webp` et `defense-large-dome.webp`
+  (le grand dôme n'est plus confondu avec le petit ; son WebP a été rendu
+  depuis le SVG source) ;
 - 8 missions ;
 - 4 ressources ;
 - 7 écrans/états vides ;
@@ -36,22 +41,23 @@ Commits de ce run :
 ### Intégration
 
 - `apps/web/src/illustration.ts` : mapping par identifiant, `researchIllustration`
-  et `itemIllustration`, version de cache `?v=20261130`.
+  et `itemIllustration`, version de cache `?v=20261130b`.
 - `apps/web/src/components/ui.tsx` : `TechCard` utilise
   `researchIllustration(option.id)` au lieu du laboratoire commun.
 - `apps/web/src/components/Ritual.tsx` : la collection affiche les objets
   possédés avec leur illustration (aucun nouvel écran).
 - `scripts/generate-illustrations.mjs` : générateur unique et reproductible,
   palette de `docs/UI.md`, vues 3/4, gradients, halos, ombres.
-- L'Étoile de la mort conserve une scène dédiée (sphère, faisceau, halo) et
-  reste la plus imposante des scènes de vaisseau.
+- L'Étoile de la mort a un rendu dédié (sphère massive, superlaser, halo) et
+  reste l'illustration la plus imposante du jeu.
 
 ### Vérifications visuelles
 
-- Aucun corps de SVG identique : contrôle par hash du contenu hors étoiles,
-  **0 doublon** sur 91 fichiers.
-- Test `apps/web/test/illustrations.test.ts` : `role="img"`, titre, viewBox
-  320×200, pas d'URL réseau, pas de `<script`, < 12 Ko.
+- Aucun corps de SVG identique et aucun WebP identique : contrôles par hash,
+  **0 doublon** sur 92 fichiers de chaque type.
+- Test `apps/web/test/illustrations.test.ts` : sources SVG (`role="img"`,
+  titre, viewBox 320×200, pas d'URL réseau, pas de `<script`, < 12 Ko) et un
+  WebP local de 0,5 à 20 Ko pour chaque SVG.
 - Planches de contact 300×86 et 300×187 générées et inspectées
   (`/home/deploy/illu-test/contact.png` et `cat-*.png`), aucune illustration
   confondable ; cartes à 1440 px et 390 px couvertes par les E2E existants

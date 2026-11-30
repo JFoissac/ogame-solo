@@ -6,10 +6,11 @@
 
 ## Fait et prouvé
 
-1. **Refonte visuelle livrée** : 91 SVG uniques, 18 bâtiments, 16 recherches,
+1. **Refonte visuelle livrée** : 92 sources SVG + 92 rendus WebP 304×228, 18 bâtiments, 16 recherches,
    17 vaisseaux, 8 défenses, 8 missions, 4 ressources, 7 écrans, 13 objets.
    Recherches et objets branchés dans l'UI, grand dôme distinct, aucune image
-   identique, total 708 Ko, < 12 Ko par fichier. Déployée et servie en public.
+   identique, total 1,07 Mo, aucun raster lourd, aucun doublon. SVG sources et
+   WebP servis localement ; déployée et vérifiée en public.
 2. **Sauvegardes** : timer quotidien actif (04:15), `VACUUM INTO` +
    `integrity_check`, rétention 14, première sauvegarde réelle contrôlée.
    Sauvegarde froide avant chaque déploiement par `VACUUM INTO` côté conteneur,
