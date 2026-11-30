@@ -25,6 +25,24 @@ describe('application', () => {
     expect(screen.queryByText('Aucune partie chargée')).not.toBeInTheDocument();
   });
 
+  it('affiche la progression sur la carte du bâtiment en cours', async () => {
+    const session = new LocalGameSession({
+      store: new MemorySaveStore(),
+      now: () => WALL,
+      autosave: false,
+    });
+    render(<App session={session} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Fonder mon empire' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: /^Bâtiments/ }));
+    await user.click(await screen.findByRole('button', { name: /Améliorer Mine de métal/ }));
+    expect(await screen.findByText('Amélioration en cours')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Amélioration en cours' })).toBeInTheDocument();
+  });
+
   it('affiche un message clair quand la sauvegarde est corrompue', async () => {
     const store = new MemorySaveStore();
     await store.set(
