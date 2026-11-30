@@ -18,6 +18,8 @@ export interface TutorialProgress {
   step: number;
   done: boolean;
   skipped: boolean;
+  /** Relecture depuis « Revoir le tutoriel » : les étapes défilent sans condition. */
+  replay?: boolean;
 }
 
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
@@ -35,7 +37,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'buildings',
     target: '[data-tour="build-metalMine"]',
     title: 'Améliorez la mine de métal',
-    text: 'Cliquez sur « Améliorer ». Pendant le tutoriel, les constructions sont gratuites et instantanées.',
+    text: 'Cliquez sur « Améliorer ». Pendant le tutoriel, les constructions sont gratuites et prennent 6 s au plus.',
     done: (view) => (playerPlanet(view)?.buildings.metalMine ?? 0) > 3,
   },
   {
@@ -43,7 +45,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'buildings',
     target: '[data-tour="build-roboticsFactory"]',
     title: 'Montez l’usine robotique',
-    text: 'L’usine robotique 2 débloque le Chantier spatial : améliorez-la deux fois de suite, c’est gratuit et immédiat pendant le tutoriel.',
+    text: 'L’usine robotique 2 débloque le Chantier spatial : améliorez-la deux fois de suite. Chaque ordre prend 6 s au plus et reste gratuit.',
     done: (view) => (playerPlanet(view)?.buildings.roboticsFactory ?? 0) >= 2,
   },
   {
@@ -67,7 +69,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'research',
     target: '[data-tour="research-energyTechnology"]',
     title: 'Recherchez la technologie Énergie',
-    text: 'La technologie Énergie ouvre le moteur à combustion ; recherchez-la au laboratoire et, s’il manque du deutérium, construisez un synthétiseur.',
+    text: 'La technologie Énergie ouvre le moteur à combustion. Recherchez-la au laboratoire : pendant le tutoriel, la recherche est gratuite et prend 6 s au plus.',
     done: (view) => (view.world.empires[view.playerEmpireId]?.research.energyTechnology ?? 0) >= 1,
   },
   {
@@ -75,7 +77,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'research',
     target: '[data-tour="research-combustionDrive"]',
     title: 'Recherchez le moteur à combustion',
-    text: 'Le moteur à combustion niveau 1 débloque le chasseur léger. Lancez la recherche : elle aboutit immédiatement et gratuitement pendant le tutoriel.',
+    text: 'Le moteur à combustion niveau 1 débloque le chasseur léger. Lancez la recherche : elle est gratuite et prend 6 s au plus pendant le tutoriel.',
     done: (view) => (view.world.empires[view.playerEmpireId]?.research.combustionDrive ?? 0) >= 1,
   },
   {
@@ -83,7 +85,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'shipyard',
     target: '[data-tour="unit-lightFighter"]',
     title: 'Construisez un chasseur léger',
-    text: 'Le Chantier assemble maintenant votre premier vaisseau. Lancez la file : la livraison est immédiate pendant le tutoriel.',
+    text: 'Le Chantier assemble maintenant votre premier vaisseau. Lancez la file : il sort en 6 s au plus pendant le tutoriel.',
     done: (view) => {
       const planet = playerPlanet(view);
       return (
@@ -99,15 +101,15 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'fleet',
     target: '[data-tour="fleet-form"]',
     title: 'Envoyez une première mission',
-    text: 'La Flotte déplace vos vaisseaux et vos ressources. Choisissez une cible, puis lancez la mission.',
+    text: 'Choisissez la mission « Transport », une planète voisine comme cible, puis 1 chasseur léger et « Envoyer la flotte ». Aucun combat n’est lancé.',
     done: (view) => view.world.fleets.some((fleet) => fleet.ownerId === view.playerEmpireId),
   },
   {
     id: 'reports',
     route: 'reports',
-    target: '[data-tour="reports-list"]',
+    target: '[data-tour="reports-tabs"]',
     title: 'Lisez le rapport de mission',
-    text: 'Chaque mission laisse une trace dans les Rapports. Vous y verrez le résultat et les pertes éventuelles.',
+    text: 'Le rapport de votre flotte arrive dans l’onglet Missions dès qu’elle termine son trajet (quelques minutes). Vous pouvez terminer le tutoriel maintenant.',
     done: () => false,
     manual: true,
   },
@@ -137,6 +139,7 @@ export function loadTutorial(seed: number, empireId: number): TutorialProgress {
       step: Number.isInteger(parsed.step) ? Math.max(0, parsed.step as number) : 0,
       done: parsed.done === true,
       skipped: parsed.skipped === true,
+      replay: parsed.replay === true,
     };
   } catch {
     return { step: 0, done: false, skipped: false };
@@ -160,7 +163,7 @@ export function clearTutorialSkip(): void {
 }
 
 export function resetTutorial(seed: number, empireId: number): TutorialProgress {
-  const progress: TutorialProgress = { step: 0, done: false, skipped: false };
+  const progress: TutorialProgress = { step: 0, done: false, skipped: false, replay: true };
   saveTutorial(seed, empireId, progress);
   return progress;
 }

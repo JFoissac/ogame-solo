@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { formatDuration, formatExactResource, formatResource } from '../format.ts';
+import { formatDuration, formatDurationPrecise, formatExactResource, formatResource } from '../format.ts';
 import type { BuildOption, TechOption, UnitOption } from '../session/types.ts';
 import { Icon } from './icons.tsx';
 import { Illustration } from './Illustration.tsx';
@@ -98,7 +98,7 @@ function QueueProgress({ label, queue }: { label: string; queue: CardQueue }): J
     <div className="card__queue">
       <div className="card__queue-head">
         <span>{label}</span>
-        <span className="mono">{formatDuration(queue.remainingMs)}</span>
+        <span className="mono">{formatDurationPrecise(queue.remainingMs)}</span>
       </div>
       <ProgressBar value={queue.value} label={label} />
     </div>

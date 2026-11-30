@@ -49,6 +49,14 @@ export function formatDuration(ms: number): string {
   return `${minutes} min`;
 }
 
+/** Durée courte : secondes sous la minute, puis format habituel. */
+export function formatDurationPrecise(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '0 s';
+  const totalSeconds = Math.ceil(ms / 1000);
+  if (totalSeconds < 60) return `${totalSeconds} s`;
+  return formatDuration(ms);
+}
+
 /** Âge d'une observation en ms de jeu, en langage court. */
 export function formatAge(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return 'date inconnue';

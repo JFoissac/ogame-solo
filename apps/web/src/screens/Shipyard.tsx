@@ -4,7 +4,7 @@ import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
 import { EmptyState, Panel, ProgressBar, Tabs, UnitCard } from '../components/ui.tsx';
-import { formatDuration } from '../format.ts';
+import { formatDurationPrecise } from '../format.ts';
 import { unitName } from '../labels.ts';
 import { shipStats } from '../session/previews.ts';
 import { tutorialAssistActive } from '../tutorial.ts';
@@ -91,7 +91,7 @@ export function Shipyard(): JSX.Element {
               <span>
                 {unitName(order.unitId)} × {order.count}
               </span>
-              <small>{formatDuration(Math.max(0, order.finishAt - view.world.nowMs))}</small>
+              <small>{formatDurationPrecise(Math.max(0, order.finishAt - view.world.nowMs))}</small>
               <ProgressBar
                 value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
                 label="chantier"

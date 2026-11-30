@@ -45,7 +45,10 @@ export function Tutorial({
     return () => window.removeEventListener('hs:tutorial-restart', onRestart);
   }, [seed, empireId]);
 
-  const next = useMemo(() => nextStepIndex(progress, view), [progress, view]);
+  const next = useMemo(
+    () => (progress.replay === true ? progress.step : nextStepIndex(progress, view)),
+    [progress, view],
+  );
   // Ajustement d'état pendant le rendu (pattern React documenté) : on avance
   // seulement vers l'avant. Une file terminée ne fait donc jamais régresser
   // le tutoriel vers une consigne déjà validée.
@@ -62,10 +65,15 @@ export function Tutorial({
   }, [progress, seed, empireId]);
 
   const disabled = progress.done || progress.skipped || tutorialDisabledByQuery();
+  const replay = progress.replay === true;
   useEffect(() => {
-    setTutorialAssist(!disabled);
-    return () => setTutorialAssist(false);
-  }, [disabled]);
+    setTutorialAssist(!disabled && !replay);
+    window.dispatchEvent(new CustomEvent('hs:tutorial-active', { detail: !disabled }));
+    return () => {
+      setTutorialAssist(false);
+      window.dispatchEvent(new CustomEvent('hs:tutorial-active', { detail: false }));
+    };
+  }, [disabled, replay]);
   const hidden = disabled || progress.step >= TUTORIAL_STEPS.length;
   const stepIndex = Math.min(progress.step, TUTORIAL_STEPS.length);
   const step = hidden ? undefined : TUTORIAL_STEPS[stepIndex];
@@ -116,7 +124,7 @@ export function Tutorial({
   };
 
   const finish = (): void => {
-    setProgress({ step: TUTORIAL_STEPS.length, done: true, skipped: false });
+    setProgress({ step: TUTORIAL_STEPS.length, done: true, skipped: false, replay: false });
   };
 
   const skip = (): void => {
@@ -127,7 +135,7 @@ export function Tutorial({
     ) {
       return;
     }
-    setProgress({ ...progress, skipped: true });
+    setProgress({ ...progress, skipped: true, replay: false });
   };
 
   return (
@@ -156,10 +164,12 @@ export function Tutorial({
               Aller à l’écran
             </button>
           )}
-          {step.manual && !last ? (
-            <button type="button" className="btn btn--primary" onClick={goNext}>
-              Suivant
-            </button>
+          {step.manual || replay ? (
+            !last ? (
+              <button type="button" className="btn btn--primary" onClick={goNext}>
+                Suivant
+              </button>
+            ) : null
           ) : null}
           {last ? (
             <button type="button" className="btn btn--primary" onClick={finish}>
@@ -171,9 +181,15 @@ export function Tutorial({
           </button>
         </div>
         <p className="tour__hint muted small">
-          {rect === null || !onRoute
-            ? 'Faites défiler la page : l’élément à utiliser est plus bas, il sera entouré en bleu.'
-            : 'L’élément entouré en bleu est à utiliser. Le tutoriel avance tout seul quand l’action est faite.'}
+          {replay
+            ? 'Relecture : avancez avec « Suivant », rien ne sera modifié.'
+            : !onRoute
+              ? 'Ouvrez l’écran de cette étape avec le bouton « Aller à l’écran ».'
+              : rect === null
+                ? 'Recherche de l’élément à utiliser sur cet écran…'
+                : step.manual
+                  ? 'Lisez cette étape, puis utilisez le bouton ci-dessous.'
+                  : 'L’élément entouré en bleu est à utiliser. Le tutoriel avance tout seul quand l’action est faite.'}
         </p>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { availableFields, totalFields } from '@ogame/sim';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { formatDuration, formatGameDate } from '../format.ts';
+import { formatDuration, formatDurationPrecise, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import { eventLabel, buildingName, playerEvents, researchName } from '../labels.ts';
 import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
@@ -52,6 +52,14 @@ export function Shell({
   const { view, session } = useGame();
   const { notify } = useToast();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [tutorialActive, setTutorialActive] = useState(false);
+  useEffect(() => {
+    const onTutorial = (event: Event): void => {
+      setTutorialActive((event as CustomEvent<boolean>).detail === true);
+    };
+    window.addEventListener('hs:tutorial-active', onTutorial);
+    return () => window.removeEventListener('hs:tutorial-active', onTutorial);
+  }, []);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
   const visibleNav = NAV.filter((item) => !routeLock(view, item.id).locked);
@@ -191,7 +199,7 @@ export function Shell({
               </button>
             </p>
           )}
-          {route === 'today' ? null : <NextStep navigate={navigate} />}
+          {route === 'today' || tutorialActive ? null : <NextStep navigate={navigate} />}
           {children}
         </main>
         <aside className="context" aria-label="Panneau de contexte">
@@ -205,7 +213,7 @@ export function Shell({
                   <span>
                     {buildingName(order.buildingId)} → {order.targetLevel}
                   </span>
-                  <small>{formatDuration(Math.max(0, order.finishAt - view.world.nowMs))}</small>
+                  <small>{formatDurationPrecise(Math.max(0, order.finishAt - view.world.nowMs))}</small>
                   <ProgressBar
                     value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
                     label={`${buildingName(order.buildingId)} ${order.targetLevel}`}
@@ -223,7 +231,7 @@ export function Shell({
                 <span>
                   {researchName(research.researchId)} → {research.targetLevel}
                 </span>
-                <small>{formatDuration(Math.max(0, research.finishAt - view.world.nowMs))}</small>
+                <small>{formatDurationPrecise(Math.max(0, research.finishAt - view.world.nowMs))}</small>
                 <ProgressBar
                   value={1 - Math.max(0, research.finishAt - view.world.nowMs) / research.durationMs}
                   label="recherche"

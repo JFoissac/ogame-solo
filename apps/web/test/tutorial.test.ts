@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
-import { TUTORIAL_STEPS, nextStepIndex, saveTutorial, loadTutorial } from '../src/tutorial.ts';
+import { TUTORIAL_STEPS, nextStepIndex, loadTutorial, resetTutorial, saveTutorial } from '../src/tutorial.ts';
 
 const WALL = 1_700_000_000_000;
 
@@ -45,6 +45,11 @@ describe('tutoriel de première partie', () => {
 
   it('sauvegarde et reprend la progression', () => {
     saveTutorial(42, 0, { step: 3, done: false, skipped: false });
-    expect(loadTutorial(42, 0)).toEqual({ step: 3, done: false, skipped: false });
+    expect(loadTutorial(42, 0)).toEqual({ step: 3, done: false, skipped: false, replay: false });
+  });
+
+  it('relit toutes les étapes après « Revoir le tutoriel »', () => {
+    expect(resetTutorial(42, 0)).toEqual({ step: 0, done: false, skipped: false, replay: true });
+    expect(loadTutorial(42, 0).replay).toBe(true);
   });
 });

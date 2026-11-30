@@ -99,15 +99,17 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
           </p>
         </div>
       </div>
-      <Tabs
-        tabs={[
-          { id: 'missions', label: 'Missions' },
-          { id: 'combats', label: 'Combats' },
-          { id: 'journal', label: 'Journal' },
-        ]}
-        active={tab}
-        onChange={setTab}
-      />
+      <div data-tour="reports-tabs">
+        <Tabs
+          tabs={[
+            { id: 'missions', label: 'Missions' },
+            { id: 'combats', label: 'Combats' },
+            { id: 'journal', label: 'Journal' },
+          ]}
+          active={tab}
+          onChange={setTab}
+        />
+      </div>
       {tab === 'missions' ? (
         <Panel
           title="Rapports de mission"

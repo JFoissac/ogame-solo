@@ -38,7 +38,7 @@ describe('application', () => {
       expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument();
     });
     await user.click(screen.getByRole('button', { name: /^Bâtiments/ }));
-    await user.click(await screen.findByRole('button', { name: /Améliorer Mine de métal/ }));
+    await user.click(await screen.findByRole('button', { name: /Améliorer Mine de métal/ }, { timeout: 5000 }));
     expect(await screen.findByText('Amélioration en cours')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Amélioration en cours' })).toBeInTheDocument();
   });

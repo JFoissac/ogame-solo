@@ -4,7 +4,7 @@ import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
 import { BuildCard, EmptyState, Panel, ProgressBar, Stat } from '../components/ui.tsx';
-import { formatDuration, formatRate, formatResource } from '../format.ts';
+import { formatDurationPrecise, formatRate, formatResource } from '../format.ts';
 import { buildingName } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { tutorialAssistActive } from '../tutorial.ts';
@@ -176,7 +176,7 @@ export function Buildings(): JSX.Element {
               <span>
                 {buildingName(order.buildingId)} → niveau {order.targetLevel}
               </span>
-              <small>{formatDuration(Math.max(0, order.finishAt - view.world.nowMs))}</small>
+              <small>{formatDurationPrecise(Math.max(0, order.finishAt - view.world.nowMs))}</small>
               <ProgressBar
                 value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
                 label="construction"
