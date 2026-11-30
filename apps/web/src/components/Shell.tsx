@@ -11,6 +11,7 @@ import { NextStep } from './NextStep.tsx';
 import { Tutorial } from './Tutorial.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
+import { loadTutorial, tutorialDisabledByQuery } from '../tutorial.ts';
 import { AudioBridge } from './AudioBridge.tsx';
 
 export type Route =
@@ -52,7 +53,10 @@ export function Shell({
   const { view, session } = useGame();
   const { notify } = useToast();
   const [helpOpen, setHelpOpen] = useState(false);
-  const [tutorialActive, setTutorialActive] = useState(false);
+  const [tutorialActive, setTutorialActive] = useState(() => {
+    const stored = loadTutorial(view.world.seed, view.playerEmpireId);
+    return !stored.done && !stored.skipped && !tutorialDisabledByQuery();
+  });
   useEffect(() => {
     const onTutorial = (event: Event): void => {
       setTutorialActive((event as CustomEvent<boolean>).detail === true);

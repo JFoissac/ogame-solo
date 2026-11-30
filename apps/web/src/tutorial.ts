@@ -99,7 +99,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   {
     id: 'mission',
     route: 'fleet',
-    target: '[data-tour="fleet-form"]',
+    target: '[data-tour="fleet-send"]',
     title: 'Envoyez une première mission',
     text: 'Choisissez la mission « Transport », une planète voisine comme cible, puis 1 chasseur léger et « Envoyer la flotte ». Aucun combat n’est lancé.',
     done: (view) => view.world.fleets.some((fleet) => fleet.ownerId === view.playerEmpireId),
@@ -162,8 +162,12 @@ export function clearTutorialSkip(): void {
   }
 }
 
-export function resetTutorial(seed: number, empireId: number): TutorialProgress {
-  const progress: TutorialProgress = { step: 0, done: false, skipped: false, replay: true };
+export function resetTutorial(
+  seed: number,
+  empireId: number,
+  replay = true,
+): TutorialProgress {
+  const progress: TutorialProgress = { step: 0, done: false, skipped: false, replay };
   saveTutorial(seed, empireId, progress);
   return progress;
 }

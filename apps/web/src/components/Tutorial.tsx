@@ -152,7 +152,7 @@ export function Tutorial({
           aria-hidden="true"
         />
       )}
-      <div className="tour__card" role="region" aria-label="Tutoriel" data-placement={rect !== null && rect.top > window.innerHeight / 2 ? 'top' : 'bottom'}>
+      <div className="tour__card" role="region" aria-label="Tutoriel" data-placement={rect !== null && rect.top + rect.height / 2 > window.innerHeight / 2 ? 'top' : 'bottom'}>
         <div className="tour__step">
           Étape {Math.min(stepIndex + 1, TUTORIAL_STEPS.length)} / {TUTORIAL_STEPS.length}
         </div>

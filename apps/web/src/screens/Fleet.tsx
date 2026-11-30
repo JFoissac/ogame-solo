@@ -470,7 +470,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                   <dd>{formatResource(preview.cargoCapacityMilli)}</dd>
                 </dl>
               )}
-              <button type="button" className="btn btn--primary" onClick={() => void launch()}>
+              <button type="button" className="btn btn--primary" onClick={() => void launch()} data-tour="fleet-send">
                 Envoyer la flotte
               </button>
             </div>

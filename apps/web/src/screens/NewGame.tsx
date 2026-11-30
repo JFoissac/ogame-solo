@@ -45,7 +45,7 @@ export function NewGame({
     setError(null);
     try {
       await session.newGame({ seed, empireId });
-      resetTutorial(seed, empireId);
+      resetTutorial(seed, empireId, false);
       onStart();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));

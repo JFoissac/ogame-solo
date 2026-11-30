@@ -52,4 +52,14 @@ describe('tutoriel de première partie', () => {
     expect(resetTutorial(42, 0)).toEqual({ step: 0, done: false, skipped: false, replay: true });
     expect(loadTutorial(42, 0).replay).toBe(true);
   });
+
+  it('démarre un nouveau monde sans mode relecture, assistance comprise', () => {
+    expect(resetTutorial(42, 0, false)).toEqual({
+      step: 0,
+      done: false,
+      skipped: false,
+      replay: false,
+    });
+    expect(loadTutorial(42, 0).replay).toBe(false);
+  });
 });
