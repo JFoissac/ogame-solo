@@ -13,6 +13,20 @@ export const MIN_CONFIDENCE = 0.4;
 export const MAX_MESSAGE_CHARS = 200;
 export const MAX_HEADLINE_CHARS = 160;
 
+/**
+ * Compte des caractères Unicode (points de code), pas des octets ni des unités
+ * UTF-16 : un émoji vaut 1, pas 2. Les bornes du schéma sont exprimées en
+ * caractères, comme dans la spec.
+ */
+export function charCount(text: string): number {
+  return Array.from(text).length;
+}
+
+/** Tronque sans jamais couper une paire de substituts au milieu. */
+export function truncateChars(text: string, max: number): string {
+  return Array.from(text).slice(0, max).join('');
+}
+
 export type Validation =
   | { ok: true; result: LlmResult }
   | { ok: false; error: string; raw: unknown };
@@ -74,7 +88,7 @@ function validateStrategy(
     return { ok: false, error: 'confidence hors [0,1]', raw: value };
   }
   const message = value['message'];
-  if (typeof message !== 'string' || message.length > MAX_MESSAGE_CHARS) {
+  if (typeof message !== 'string' || charCount(message) > MAX_MESSAGE_CHARS) {
     return { ok: false, error: `message absent ou > ${MAX_MESSAGE_CHARS} caractères`, raw: value };
   }
   const result: LlmStrategyResult = {
@@ -93,7 +107,7 @@ function validateDiplomacy(
   }
   const message = value['message'];
   const stance = value['stance'];
-  if (typeof message !== 'string' || message.trim().length === 0 || message.length > MAX_MESSAGE_CHARS) {
+  if (typeof message !== 'string' || message.trim().length === 0 || charCount(message) > MAX_MESSAGE_CHARS) {
     return { ok: false, error: `message vide ou > ${MAX_MESSAGE_CHARS} caractères`, raw: value };
   }
   if (stance !== 'neutral' && stance !== 'friendly' && stance !== 'hostile') {
@@ -115,7 +129,7 @@ function validateNews(value: Record<string, unknown>): Validation {
     if (
       typeof headline !== 'string' ||
       headline.trim().length === 0 ||
-      headline.length > MAX_HEADLINE_CHARS
+      charCount(headline) > MAX_HEADLINE_CHARS
     ) {
       return { ok: false, error: `titre vide ou > ${MAX_HEADLINE_CHARS} caractères`, raw: value };
     }
@@ -141,9 +155,13 @@ export function fallbackResult(payload: LlmJobPayload): LlmResult {
     return { optionId: payload.fallbackOptionId, confidence: 0, message: '' };
   }
   if (payload.kind === 'diplomacy_message') {
-    return { message: payload.fallback.slice(0, MAX_MESSAGE_CHARS), stance: 'neutral' };
+    return { message: truncateChars(payload.fallback, MAX_MESSAGE_CHARS), stance: 'neutral' };
   }
-  return { headlines: payload.fallback.slice(0, 3).map((line) => line.slice(0, MAX_HEADLINE_CHARS)) };
+  return {
+    headlines: payload.fallback
+      .slice(0, 3)
+      .map((line) => truncateChars(line, MAX_HEADLINE_CHARS)),
+  };
 }
 
 export function isDiplomacyResult(result: LlmResult): result is LlmDiplomacyResult {

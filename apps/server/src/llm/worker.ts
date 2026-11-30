@@ -21,6 +21,8 @@ export interface LlmWorkerClock {
   sleep(ms: number, signal: AbortSignal): Promise<void>;
 }
 
+const PRUNE_INTERVAL_MS = 6 * 3_600_000;
+
 const realClock: LlmWorkerClock = {
   now: () => Date.now(),
   sleep: (ms, signal) =>
@@ -90,6 +92,7 @@ export class LlmWorker {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
   private closed = false;
+  private lastPruneWall = 0;
   private readonly abort = new AbortController();
 
   constructor(options: LlmWorkerOptions) {
@@ -147,10 +150,22 @@ export class LlmWorker {
         if (this.closed) break;
         await this.process(job, summary);
       }
+      this.maybePrune();
     } finally {
       this.running = false;
     }
     return summary;
+  }
+
+  /** Purge périodique bornée ; jamais sur le chemin du tick. */
+  private maybePrune(): void {
+    const now = this.clock.now();
+    if (now - this.lastPruneWall < PRUNE_INTERVAL_MS) return;
+    this.lastPruneWall = now;
+    const pruned = this.store.pruneLlm(now);
+    if (pruned.jobs + pruned.usage + pruned.cache + pruned.messages > 0) {
+      this.log({ event: 'pruned', ...pruned });
+    }
   }
 
   private async process(job: LlmJob, summary: DrainSummary): Promise<void> {
@@ -185,16 +200,8 @@ export class LlmWorker {
           cacheHit: true,
           wallNow,
         });
-        this.store.llmRecordUsage({
-          decisionKey: job.decisionKey,
-          kind: job.kind,
-          provider: cached.provider,
-          tokensIn: 0,
-          tokensOut: 0,
-          costUsd: 0,
-          status: 'ok',
-          wallNow,
-        });
+        // Un hit de cache n'est pas un appel API : il ne consomme ni le
+        // plafond quotidien ni le budget, et n'ajoute pas de ligne d'usage.
         this.publish(job, validation.result, 'cache');
         summary.processed += 1;
         summary.cacheHits += 1;
@@ -218,7 +225,13 @@ export class LlmWorker {
       const controller = new AbortController();
       const onAbort = (): void => controller.abort();
       this.abort.signal.addEventListener('abort', onAbort, { once: true });
-      const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
+      // Quand le fournisseur gère lui-même un timeout par tentative (routage
+      // principal/secours), un délai global ici couperait le secours au moment
+      // même où le principal expire. Le signal du worker reste l'arrêt serveur.
+      const timer =
+        this.provider.managesTimeouts === true
+          ? null
+          : setTimeout(() => controller.abort(), this.config.timeoutMs);
       const started = this.clock.now();
       try {
         const response = await this.provider.complete({
@@ -226,13 +239,13 @@ export class LlmWorker {
           user: prompt.user,
           signal: controller.signal,
         });
-        clearTimeout(timer);
+        if (timer !== null) clearTimeout(timer);
         this.abort.signal.removeEventListener('abort', onAbort);
         summary.calls += 1;
         this.recordResponse(job, payload, prompt, response, started, summary);
         return;
       } catch (error) {
-        clearTimeout(timer);
+        if (timer !== null) clearTimeout(timer);
         this.abort.signal.removeEventListener('abort', onAbort);
         lastError = error;
         const aborted = controller.signal.aborted;

@@ -307,10 +307,11 @@ describe('budget de contexte et déterminisme du repli', () => {
       const validation = validateResponse(text, payload);
       if (!validation.ok) {
         rawInvalid += 1;
+        // Le repli est lui-même repassé par le schéma : un repli valide doit
+        // toujours être accepté, sinon le taux « après repli » ne veut rien dire.
         const fallback = fallbackResult(payload);
-        if ('message' in fallback && fallback.message.length <= 200) continue;
+        if (!validateResponse(JSON.stringify(fallback), payload).ok) afterInvalid += 1;
       }
-      afterInvalid += 0;
     }
     const rawRate = rawInvalid / corpus.length;
     const afterRate = afterInvalid / corpus.length;

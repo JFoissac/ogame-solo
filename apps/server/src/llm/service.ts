@@ -315,10 +315,20 @@ export class LlmService {
     if (cursor > world.journal.length) cursor = 0;
     const start = Math.max(cursor, Math.max(0, world.journal.length - 80));
     let enqueued = 0;
+    // Curseur avancé seulement sur les entrées réellement traitées : au-delà du
+    // plafond par tick, les événements restants sont repris au tick suivant au
+    // lieu d'être perdus.
+    let nextCursor = start;
     for (let index = start; index < world.journal.length; index += 1) {
       const entry = world.journal[index];
-      if (entry === undefined || entry.empireId === undefined) continue;
-      if (entry.kind !== 'war' && entry.kind !== 'peace' && entry.kind !== 'alliance') continue;
+      if (entry === undefined || entry.empireId === undefined) {
+        nextCursor = index + 1;
+        continue;
+      }
+      if (entry.kind !== 'war' && entry.kind !== 'peace' && entry.kind !== 'alliance') {
+        nextCursor = index + 1;
+        continue;
+      }
       if (enqueued >= MAX_DIPLOMACY_MESSAGES_PER_TICK) break;
       const key = `diplo:${entry.at}:${entry.empireId}:${entry.kind}:${hashString(entry.text)}`;
       const payload: LlmDiplomacyPayload = {
@@ -329,21 +339,21 @@ export class LlmService {
         eventText: entry.text,
         fallback: entry.text,
       };
-      if (
-        this.store.enqueueLlmJob({
-          decisionKey: key,
-          kind: 'diplomacy_message',
-          empireId: entry.empireId,
-          atGameMs: entry.at,
-          payloadJson: JSON.stringify(payload),
-          wallNow,
-        })
-      ) {
+      const inserted = this.store.enqueueLlmJob({
+        decisionKey: key,
+        kind: 'diplomacy_message',
+        empireId: entry.empireId,
+        atGameMs: entry.at,
+        payloadJson: JSON.stringify(payload),
+        wallNow,
+      });
+      nextCursor = index + 1;
+      if (inserted) {
         enqueued += 1;
         this.log({ event: 'enqueued', kind: 'diplomacy_message', decisionKey: key });
       }
     }
-    this.store.setMeta(JOURNAL_CURSOR_META, String(world.journal.length));
+    this.store.setMeta(JOURNAL_CURSOR_META, String(nextCursor));
   }
 
   private collectNews(world: World, wallNow: number): void {

@@ -12,6 +12,25 @@ import type {
   LlmUsageSummary,
 } from './llm/types.ts';
 
+const DAY_MS = 86_400_000;
+
+/**
+ * Rétention des tables LLM : sans purge, `llm_job`, `llm_usage`, `llm_cache`
+ * et `llm_message` croîtraient indéfiniment sur un serveur 24/7. Les durées
+ * sont largement supérieures à la fenêtre de décision (8 h) et au mois du
+ * plafond budgétaire, donc aucune décision due n'est perdue.
+ */
+export const LLM_RETENTION = {
+  /** Jobs terminés (done/failed/skipped) conservés pour audit. */
+  jobDays: 30,
+  /** Lignes d'usage : au moins trois mois pour le budget mensuel. */
+  usageDays: 90,
+  /** Réponses en cache non rappelées depuis ce délai. */
+  cacheDays: 30,
+  /** Nombre maximal de messages publics conservés (les plus récents). */
+  maxMessages: 1_000,
+} as const;
+
 export interface StoredWorld {
   world: World;
   seq: number;
@@ -598,6 +617,39 @@ export class WorldStore {
       tokensOut: row?.tokens_out ?? 0,
       costUsd: row?.cost_usd ?? 0,
       invalid: row?.invalid ?? 0,
+    };
+  }
+
+  /** Purge bornée des tables LLM ; retourne le nombre de lignes supprimées. */
+  pruneLlm(wallNow: number): { jobs: number; usage: number; cache: number; messages: number } {
+    const jobCutoff = wallNow - LLM_RETENTION.jobDays * DAY_MS;
+    const usageCutoff = wallNow - LLM_RETENTION.usageDays * DAY_MS;
+    const cacheCutoff = wallNow - LLM_RETENTION.cacheDays * DAY_MS;
+    const jobs = this.db
+      .prepare(
+        `DELETE FROM llm_job
+         WHERE status IN ('done', 'failed', 'skipped') AND updated_wall < ?`,
+      )
+      .run(jobCutoff).changes;
+    const usage = this.db
+      .prepare('DELETE FROM llm_usage WHERE wall_now < ?')
+      .run(usageCutoff).changes;
+    const cache = this.db
+      .prepare('DELETE FROM llm_cache WHERE created_wall < ?')
+      .run(cacheCutoff).changes;
+    const messages = this.db
+      .prepare(
+        `DELETE FROM llm_message WHERE decision_key NOT IN (
+           SELECT decision_key FROM llm_message
+           ORDER BY at_game_ms DESC, created_wall DESC LIMIT ?
+         )`,
+      )
+      .run(LLM_RETENTION.maxMessages).changes;
+    return {
+      jobs: Number(jobs),
+      usage: Number(usage),
+      cache: Number(cache),
+      messages: Number(messages),
     };
   }
 

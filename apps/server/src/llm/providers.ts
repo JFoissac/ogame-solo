@@ -16,6 +16,11 @@ export interface ProviderResponse {
 
 export interface LlmProvider {
   readonly name: LlmProviderName;
+  /**
+   * true quand le fournisseur applique lui-même un timeout par tentative. Le
+   * worker n'ajoute alors pas de délai global qui couperait le secours.
+   */
+  readonly managesTimeouts?: boolean;
   complete(request: ProviderRequest): Promise<ProviderResponse>;
 }
 
@@ -140,26 +145,39 @@ export class GeminiProvider implements LlmProvider {
 }
 
 /**
- * Fournisseur principal puis secours. Un échec de transport ou HTTP passe au
- * suivant sans attendre le nombre maximal de tentatives du worker.
+ * Fournisseur principal puis secours. Chaque fournisseur reçoit son propre
+ * signal et son propre timeout : un timeout du principal ne doit jamais priver
+ * le secours de sa chance (le signal already-aborted le rejetterait aussitôt).
+ * L'abandon du worker (arrêt du serveur) reste propagé à la tentative en cours.
  */
 export class RoutingProvider implements LlmProvider {
   readonly name: LlmProviderName;
+  readonly managesTimeouts = true;
   private readonly providers: LlmProvider[];
+  private readonly timeoutMs: number;
 
-  constructor(providers: LlmProvider[]) {
+  constructor(providers: LlmProvider[], timeoutMs = 8_000) {
     if (providers.length === 0) throw new ProviderError('aucun fournisseur LLM configuré');
     this.providers = providers;
+    this.timeoutMs = timeoutMs;
     this.name = providers[0]?.name ?? 'deepseek';
   }
 
   async complete(request: ProviderRequest): Promise<ProviderResponse> {
     let lastError: unknown = null;
     for (const provider of this.providers) {
+      if (request.signal.aborted) break;
+      const controller = new AbortController();
+      const onAbort = (): void => controller.abort();
+      request.signal.addEventListener('abort', onAbort, { once: true });
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
       try {
-        return await provider.complete(request);
+        return await provider.complete({ ...request, signal: controller.signal });
       } catch (error) {
         lastError = error;
+      } finally {
+        clearTimeout(timer);
+        request.signal.removeEventListener('abort', onAbort);
       }
     }
     throw lastError instanceof Error ? lastError : new ProviderError('tous les fournisseurs ont échoué');
@@ -176,5 +194,5 @@ export function createProvider(config: LlmConfig, fetchImpl: typeof fetch = fetc
       providers.push(new GeminiProvider(config, fetchImpl));
     }
   }
-  return new RoutingProvider(providers);
+  return new RoutingProvider(providers, config.timeoutMs);
 }

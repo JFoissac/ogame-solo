@@ -387,7 +387,9 @@ export class RemoteGameSession implements ClientSession {
     this.world = state.world;
     this.playerEmpireId = state.world.humanEmpireId ?? 0;
     if (state.started !== undefined) this.started = state.started;
-    if (state.llm !== undefined) this.llm = state.llm;
+    // Le serveur omet `llm` quand le worker est éteint : on efface alors un
+    // éventuel état précédent pour ne pas laisser les panneaux LLM affichés.
+    this.llm = state.llm ?? null;
     this.selectedPlanetId =
       this.selectedPlanetId > 0 &&
       state.world.planets.some(
