@@ -3,6 +3,14 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { catalog } from '@ogame/data';
 import { hashWorld, migrateWorld, type World } from '@ogame/sim';
+import type {
+  LlmJob,
+  LlmJobKind,
+  LlmJobStatus,
+  LlmMessageRow,
+  LlmProviderName,
+  LlmUsageSummary,
+} from './llm/types.ts';
 
 export interface StoredWorld {
   world: World;
@@ -77,6 +85,59 @@ export class WorldStore {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS llm_job (
+        decision_key TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        empire_id INTEGER,
+        at_game_ms INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        result_json TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_wall INTEGER NOT NULL,
+        last_error TEXT,
+        provider TEXT,
+        tokens_in INTEGER NOT NULL DEFAULT 0,
+        tokens_out INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        cache_hit INTEGER NOT NULL DEFAULT 0,
+        applied INTEGER NOT NULL DEFAULT 0,
+        created_wall INTEGER NOT NULL,
+        updated_wall INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS llm_job_due ON llm_job(status, next_attempt_wall);
+      CREATE TABLE IF NOT EXISTS llm_message (
+        decision_key TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        empire_id INTEGER,
+        other_id INTEGER,
+        at_game_ms INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        source TEXT NOT NULL,
+        provider TEXT,
+        created_wall INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS llm_message_at ON llm_message(at_game_ms);
+      CREATE TABLE IF NOT EXISTS llm_cache (
+        kind TEXT NOT NULL,
+        prompt_hash TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        provider TEXT,
+        created_wall INTEGER NOT NULL,
+        PRIMARY KEY (kind, prompt_hash)
+      );
+      CREATE TABLE IF NOT EXISTS llm_usage (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        decision_key TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        provider TEXT,
+        tokens_in INTEGER NOT NULL DEFAULT 0,
+        tokens_out INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        status TEXT NOT NULL,
+        wall_now INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS llm_usage_wall ON llm_usage(wall_now);
     `);
   }
 
@@ -255,6 +316,311 @@ export class WorldStore {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  // ── File LLM persistante ────────────────────────────────────────────────
+
+  enqueueLlmJob(input: {
+    decisionKey: string;
+    kind: LlmJobKind;
+    empireId: number | null;
+    atGameMs: number;
+    payloadJson: string;
+    wallNow: number;
+  }): boolean {
+    const result = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO llm_job
+          (decision_key, kind, empire_id, at_game_ms, status, payload_json,
+           attempts, next_attempt_wall, created_wall, updated_wall)
+         VALUES (?, ?, ?, ?, 'pending', ?, 0, ?, ?, ?)`,
+      )
+      .run(
+        input.decisionKey,
+        input.kind,
+        input.empireId,
+        input.atGameMs,
+        input.payloadJson,
+        input.wallNow,
+        input.wallNow,
+        input.wallNow,
+      );
+    return result.changes > 0;
+  }
+
+  llmPendingJobs(wallNow: number, limit = 8): LlmJob[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM llm_job
+         WHERE status = 'pending' AND next_attempt_wall <= ?
+         ORDER BY created_wall ASC, decision_key ASC
+         LIMIT ?`,
+      )
+      .all(wallNow, limit) as Record<string, unknown>[];
+    return rows.map((row) => this.mapLlmJob(row));
+  }
+
+  llmGetJob(decisionKey: string): LlmJob | null {
+    const row = this.db
+      .prepare('SELECT * FROM llm_job WHERE decision_key = ?')
+      .get(decisionKey) as Record<string, unknown> | undefined;
+    return row === undefined ? null : this.mapLlmJob(row);
+  }
+
+  llmMarkInflight(decisionKey: string, wallNow: number): void {
+    this.db
+      .prepare(
+        `UPDATE llm_job SET status = 'inflight', attempts = attempts + 1,
+           updated_wall = ? WHERE decision_key = ? AND status = 'pending'`,
+      )
+      .run(wallNow, decisionKey);
+  }
+
+  llmRecoverInflight(wallNow: number): number {
+    const result = this.db
+      .prepare(
+        `UPDATE llm_job SET status = 'pending', next_attempt_wall = ?,
+           last_error = 'redémarrage pendant un appel', updated_wall = ?
+         WHERE status = 'inflight'`,
+      )
+      .run(wallNow, wallNow);
+    return Number(result.changes);
+  }
+
+  llmRecordFailure(input: {
+    decisionKey: string;
+    terminal: boolean;
+    error: string;
+    nextAttemptWall: number;
+    wallNow: number;
+  }): void {
+    this.db
+      .prepare(
+        `UPDATE llm_job SET status = ?, last_error = ?, next_attempt_wall = ?,
+           updated_wall = ? WHERE decision_key = ?`,
+      )
+      .run(
+        input.terminal ? 'failed' : 'pending',
+        input.error.slice(0, 500),
+        input.nextAttemptWall,
+        input.wallNow,
+        input.decisionKey,
+      );
+  }
+
+  llmRecordSuccess(input: {
+    decisionKey: string;
+    resultJson: string;
+    provider: LlmProviderName | 'cache';
+    tokensIn: number;
+    tokensOut: number;
+    costUsd: number;
+    cacheHit: boolean;
+    wallNow: number;
+  }): void {
+    this.db
+      .prepare(
+        `UPDATE llm_job SET status = 'done', result_json = ?, provider = ?,
+           tokens_in = ?, tokens_out = ?, cost_usd = ?, cache_hit = ?,
+           last_error = NULL, updated_wall = ? WHERE decision_key = ?`,
+      )
+      .run(
+        input.resultJson,
+        input.provider,
+        input.tokensIn,
+        input.tokensOut,
+        input.costUsd,
+        input.cacheHit ? 1 : 0,
+        input.wallNow,
+        input.decisionKey,
+      );
+  }
+
+  llmRecordSkip(decisionKey: string, reason: string, wallNow: number): void {
+    this.db
+      .prepare(
+        `UPDATE llm_job SET status = 'skipped', last_error = ?, updated_wall = ?
+         WHERE decision_key = ?`,
+      )
+      .run(reason.slice(0, 500), wallNow, decisionKey);
+  }
+
+  llmUnappliedStrategyJobs(limit = 20): LlmJob[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM llm_job
+         WHERE kind = 'strategy' AND status = 'done' AND applied = 0
+         ORDER BY created_wall ASC LIMIT ?`,
+      )
+      .all(limit) as Record<string, unknown>[];
+    return rows.map((row) => this.mapLlmJob(row));
+  }
+
+  llmMarkApplied(decisionKey: string, wallNow: number): void {
+    this.db
+      .prepare('UPDATE llm_job SET applied = 1, updated_wall = ? WHERE decision_key = ?')
+      .run(wallNow, decisionKey);
+  }
+
+  llmInsertMessage(message: LlmMessageRow): boolean {
+    const result = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO llm_message
+          (decision_key, kind, empire_id, other_id, at_game_ms, text, source, provider, created_wall)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        message.decisionKey,
+        message.kind,
+        message.empireId,
+        message.otherId,
+        message.atGameMs,
+        message.text,
+        message.source,
+        message.provider,
+        message.createdWallMs,
+      );
+    return result.changes > 0;
+  }
+
+  llmListMessages(limit = 40): LlmMessageRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT decision_key, kind, empire_id, other_id, at_game_ms, text, source,
+                provider, created_wall
+         FROM llm_message ORDER BY at_game_ms DESC, created_wall DESC LIMIT ?`,
+      )
+      .all(limit) as Record<string, unknown>[];
+    return rows.map((row) => ({
+      decisionKey: String(row['decision_key']),
+      kind: row['kind'] as LlmJobKind,
+      empireId: row['empire_id'] === null ? null : Number(row['empire_id']),
+      otherId: row['other_id'] === null ? null : Number(row['other_id']),
+      atGameMs: Number(row['at_game_ms']),
+      text: String(row['text']),
+      source: row['source'] === 'fallback' ? 'fallback' : 'llm',
+      provider: typeof row['provider'] === 'string' ? row['provider'] : null,
+      createdWallMs: Number(row['created_wall']),
+    }));
+  }
+
+  llmCacheGet(kind: LlmJobKind, promptHash: string): { resultJson: string; provider: string | null } | null {
+    const row = this.db
+      .prepare('SELECT result_json, provider FROM llm_cache WHERE kind = ? AND prompt_hash = ?')
+      .get(kind, promptHash) as { result_json: string; provider: string | null } | undefined;
+    return row === undefined
+      ? null
+      : {
+          resultJson: typeof row.result_json === 'string' ? row.result_json : '',
+          provider: typeof row.provider === 'string' ? row.provider : null,
+        };
+  }
+
+  llmCacheSet(input: {
+    kind: LlmJobKind;
+    promptHash: string;
+    resultJson: string;
+    provider: string;
+    wallNow: number;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO llm_cache (kind, prompt_hash, result_json, provider, created_wall)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(kind, prompt_hash) DO UPDATE SET
+           result_json = excluded.result_json, provider = excluded.provider,
+           created_wall = excluded.created_wall`,
+      )
+      .run(input.kind, input.promptHash, input.resultJson, input.provider, input.wallNow);
+  }
+
+  llmRecordUsage(input: {
+    decisionKey: string;
+    kind: LlmJobKind;
+    provider: string | null;
+    tokensIn: number;
+    tokensOut: number;
+    costUsd: number;
+    status: 'ok' | 'invalid' | 'error' | 'skipped';
+    wallNow: number;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO llm_usage
+          (decision_key, kind, provider, tokens_in, tokens_out, cost_usd, status, wall_now)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.decisionKey,
+        input.kind,
+        input.provider,
+        input.tokensIn,
+        input.tokensOut,
+        input.costUsd,
+        input.status,
+        input.wallNow,
+      );
+  }
+
+  llmMonthlyCost(wallNow: number): number {
+    const start = new Date(wallNow);
+    start.setUTCDate(1);
+    start.setUTCHours(0, 0, 0, 0);
+    const row = this.db
+      .prepare('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_usage WHERE wall_now >= ?')
+      .get(start.getTime()) as { total: number } | undefined;
+    return row?.total ?? 0;
+  }
+
+  llmCallsSince(wallNow: number): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS count FROM llm_usage WHERE wall_now >= ?')
+      .get(wallNow) as { count: number } | undefined;
+    return row?.count ?? 0;
+  }
+
+  llmUsageSummary(sinceWallMs: number): LlmUsageSummary {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS calls,
+                COALESCE(SUM(tokens_in), 0) AS tokens_in,
+                COALESCE(SUM(tokens_out), 0) AS tokens_out,
+                COALESCE(SUM(cost_usd), 0) AS cost_usd,
+                COALESCE(SUM(CASE WHEN status = 'invalid' THEN 1 ELSE 0 END), 0) AS invalid
+         FROM llm_usage WHERE wall_now >= ?`,
+      )
+      .get(sinceWallMs) as
+      | { calls: number; tokens_in: number; tokens_out: number; cost_usd: number; invalid: number }
+      | undefined;
+    return {
+      calls: row?.calls ?? 0,
+      tokensIn: row?.tokens_in ?? 0,
+      tokensOut: row?.tokens_out ?? 0,
+      costUsd: row?.cost_usd ?? 0,
+      invalid: row?.invalid ?? 0,
+    };
+  }
+
+  private mapLlmJob(row: Record<string, unknown>): LlmJob {
+    return {
+      decisionKey: String(row['decision_key']),
+      kind: row['kind'] as LlmJobKind,
+      empireId: row['empire_id'] === null ? null : Number(row['empire_id']),
+      atGameMs: Number(row['at_game_ms']),
+      status: row['status'] as LlmJobStatus,
+      payloadJson: String(row['payload_json']),
+      resultJson: typeof row['result_json'] === 'string' ? row['result_json'] : null,
+      attempts: Number(row['attempts']),
+      nextAttemptWallMs: Number(row['next_attempt_wall']),
+      lastError: typeof row['last_error'] === 'string' ? row['last_error'] : null,
+      provider: typeof row['provider'] === 'string' ? row['provider'] : null,
+      tokensIn: Number(row['tokens_in']),
+      tokensOut: Number(row['tokens_out']),
+      costUsd: Number(row['cost_usd']),
+      cacheHit: Number(row['cache_hit']) === 1,
+      createdWallMs: Number(row['created_wall']),
+      updatedWallMs: Number(row['updated_wall']),
+    };
   }
 
   close(): void {

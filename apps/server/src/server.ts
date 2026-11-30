@@ -89,6 +89,7 @@ export function createGameServer(config: ServerConfig): GameServer {
   const service = new GameService({
     dbPath: config.dbPath,
     timeScale: config.timeScale,
+    llm: config.llm,
   });
   const auth = new Auth(config.password, config.secureCookie);
   const configuredDist = process.env['STATIC_DIR']?.trim();
@@ -102,6 +103,7 @@ export function createGameServer(config: ServerConfig): GameServer {
   let ticker: ReturnType<typeof setInterval> | null = null;
   let lastPushHash = '';
   let lastPushAt = 0;
+  let broadcasting = false;
   const commandAttempts = new Map<string, { windowStart: number; count: number }>();
   const allowCommand = (ip: string): boolean => {
     const now = Date.now();
@@ -121,16 +123,27 @@ export function createGameServer(config: ServerConfig): GameServer {
   };
 
   const broadcast = (force = false): void => {
-    const snapshot = service.snapshot();
-    const now = Date.now();
-    if (!force && (snapshot.hash === lastPushHash || now - lastPushAt < 1_000)) return;
-    lastPushHash = snapshot.hash;
-    lastPushAt = now;
-    const payload = JSON.stringify({ type: 'state', ...snapshot });
-    for (const client of wss.clients) {
-      if (client.readyState === 1) client.send(payload);
+    // `snapshot()` peut notifier un changement d'horloge ; sans ce garde, le
+    // listener ci-dessous rappellerait `broadcast` récursivement.
+    if (broadcasting) return;
+    broadcasting = true;
+    try {
+      const snapshot = service.snapshot();
+      const now = Date.now();
+      if (!force && (snapshot.hash === lastPushHash || now - lastPushAt < 1_000)) return;
+      lastPushHash = snapshot.hash;
+      lastPushAt = now;
+      const payload = JSON.stringify({ type: 'state', ...snapshot });
+      for (const client of wss.clients) {
+        if (client.readyState === 1) client.send(payload);
+      }
+    } finally {
+      broadcasting = false;
     }
   };
+
+  // Un message LLM n'a pas besoin de changer le hash du monde pour être poussé.
+  service.subscribe(() => broadcast(true));
 
   const httpServer = createServer((req, res) => {
     void (async () => {
@@ -448,6 +461,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       await new Promise<void>((resolve) => {
         httpServer.listen(config.port, config.host, () => resolve());
       });
+      service.startLlm();
       ticker = setInterval(() => {
         service.tick();
         broadcast();

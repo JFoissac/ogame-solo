@@ -12,6 +12,10 @@ import {
   type World,
 } from '@ogame/sim';
 import { WorldStore } from './storage.ts';
+import type { LlmConfig } from './llm/config.ts';
+import { LlmService, type LlmPublicState } from './llm/service.ts';
+import type { DrainSummary, LlmWorkerClock } from './llm/worker.ts';
+import type { LlmProvider } from './llm/providers.ts';
 
 const DAY_MS = 86_400_000;
 const SAVE_INTERVAL_MS = 15_000;
@@ -33,6 +37,12 @@ export interface GameConfig {
   humanEmpireId?: number;
   timeScale?: number;
   now?: () => number;
+  /** LLM optionnel ; absent ou enabled=false : aucun worker, aucun appel. */
+  llm?: LlmConfig;
+  llmFetch?: typeof fetch;
+  llmProvider?: LlmProvider;
+  llmClock?: LlmWorkerClock;
+  llmLog?: (entry: Record<string, unknown>) => void;
 }
 
 export interface CommandResponse {
@@ -50,6 +60,8 @@ export interface StateSnapshot {
   /** false tant qu'aucune partie n'a été fondée explicitement (D57). */
   started: boolean;
   world: World;
+  /** Messages générés et compteurs publics ; absent si le LLM est éteint. */
+  llm?: LlmPublicState;
 }
 
 /**
@@ -69,11 +81,24 @@ export class GameService {
   private lastSaveWallMs: number;
   private lastHash: string;
   private readonly listeners = new Set<() => void>();
+  private readonly llm: LlmService | null;
 
   constructor(config: GameConfig) {
     this.now = config.now ?? (() => Date.now());
     this.timeScale = config.timeScale ?? 1;
     this.store = new WorldStore(config.dbPath);
+    this.llm =
+      config.llm?.enabled === true
+        ? new LlmService({
+            store: this.store,
+            config: config.llm,
+            fetchImpl: config.llmFetch,
+            provider: config.llmProvider,
+            clock: config.llmClock,
+            onActivity: () => this.notify(),
+            log: config.llmLog,
+          })
+        : null;
     const loaded = this.store.loadWorld();
     if (loaded === null) {
       const seed = config.seed ?? 42;
@@ -83,6 +108,7 @@ export class GameService {
         catalog,
       );
       this.world.plannedEndMs = 0;
+      this.syncLlmFlag();
       this.seq = 0;
       this.lastWallMs = this.now();
       this.lastSaveWallMs = this.lastWallMs;
@@ -95,6 +121,7 @@ export class GameService {
       this.store.setMeta('started', '0');
     } else {
       this.world = migrateWorld(loaded.world).world;
+      this.syncLlmFlag();
       if (this.world.catalogVersion !== catalog.version) {
         throw new Error(
           `Catalogue incompatible : sauvegarde ${this.world.catalogVersion}, serveur ${catalog.version}`,
@@ -148,6 +175,7 @@ export class GameService {
       gameMs: this.world.nowMs,
       started: this.started,
       world: this.world,
+      ...(this.llm === null ? {} : { llm: this.llm.snapshot() }),
     };
   }
 
@@ -166,7 +194,11 @@ export class GameService {
     this.lastWallMs = wallNow;
     if (delta === 0) return;
     const gameDelta = Math.min(delta * this.timeScale, MAX_CATCHUP_MS);
+    // Les décisions déjà terminées entrent dans le monde avant le tick ; le
+    // worker réseau, lui, vit dans son propre timer et n'est jamais attendu.
+    this.llm?.beforeTick(this.world);
     this.sim.advanceTo(this.world.nowMs + gameDelta);
+    this.llm?.afterTick(this.world);
     const hash = hashWorld(this.world);
     if (hash !== this.lastHash) {
       this.lastHash = hash;
@@ -276,6 +308,7 @@ export class GameService {
       catalog,
     );
     world.plannedEndMs = 0;
+    this.applyLlmFlag(world);
     const nextSeq = this.seq + 1;
     this.store.startNewGame({ world, seq: nextSeq, wallNow, started: true });
     this.world = world;
@@ -304,6 +337,7 @@ export class GameService {
       catalog,
     );
     world.plannedEndMs = 0;
+    this.applyLlmFlag(world);
     const nextSeq = this.seq + 1;
     this.store.startNewGame({ world, seq: nextSeq, wallNow, started: false });
     this.world = world;
@@ -317,9 +351,34 @@ export class GameService {
     return { snapshot: this.snapshot(), backup };
   }
 
+  startLlm(): void {
+    this.llm?.start();
+  }
+
+  /** Utilisé par les tests pour vider la file sans attendre le timer. */
+  drainLlmOnce(): Promise<DrainSummary | null> {
+    return this.llm === null ? Promise.resolve(null) : this.llm.drainOnce();
+  }
+
   close(): void {
     this.saveNow();
+    this.llm?.close();
     this.store.close();
+  }
+
+  private applyLlmFlag(world: World): void {
+    if (this.llm !== null) {
+      world.ai.llm = true;
+      return;
+    }
+    if (world.ai.llm !== undefined) {
+      world.ai.llm = false;
+      for (const empire of world.empires) delete empire.llmDirective;
+    }
+  }
+
+  private syncLlmFlag(): void {
+    this.applyLlmFlag(this.world);
   }
 
   private notify(): void {

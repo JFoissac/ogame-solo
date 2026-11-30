@@ -7,6 +7,7 @@ import { EmptyState, Panel } from '../components/ui.tsx';
 import { formatAge, formatGameDate, formatResource } from '../format.ts';
 import { relationLabel } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
+import { LlmFeed } from '../components/LlmFeed.tsx';
 
 export function Diplomacy(): JSX.Element {
   const { view, session } = useGame();
@@ -88,6 +89,14 @@ export function Diplomacy(): JSX.Element {
           </div>
         )}
       </Panel>
+
+      <LlmFeed
+        kind="diplomacy"
+        title="Messages générés"
+        subtitle="Déclarations des IA, produites hors tick ; le repli déterministe reste lisible."
+        emptyTitle="Aucun message généré"
+        emptyText="Les messages apparaissent après une guerre, une paix ou une alliance réelle."
+      />
 
       <Panel
         title="Relations"

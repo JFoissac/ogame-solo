@@ -9,6 +9,7 @@ import type {
   FlightInput,
   FlightPreviewView,
   GameView,
+  LlmPublicState,
   LoadResult,
   PlayerCommand,
   Previews,
@@ -22,6 +23,7 @@ interface ServerState {
   gameMs: number;
   started?: boolean;
   world: World;
+  llm?: LlmPublicState;
 }
 
 interface WsState {
@@ -32,6 +34,7 @@ interface WsState {
   hash: string;
   gameMs: number;
   started?: boolean;
+  llm?: LlmPublicState;
 }
 
 type ConnectionState = 'online' | 'offline' | 'auth';
@@ -58,6 +61,7 @@ export class RemoteGameSession implements ClientSession {
   private seq = 0;
   private version = 0;
   private started = false;
+  private llm: LlmPublicState | null = null;
   private viewCache: GameView | null = null;
   private previewsCache: { version: number; value: Previews } | null = null;
   private readonly listeners = new Set<() => void>();
@@ -82,6 +86,7 @@ export class RemoteGameSession implements ClientSession {
       catchup: null,
       readOnly: this.connection !== 'online',
       notice: null,
+      ...(this.llm === null ? {} : { llm: this.llm }),
     };
     return this.viewCache;
   }
@@ -382,6 +387,7 @@ export class RemoteGameSession implements ClientSession {
     this.world = state.world;
     this.playerEmpireId = state.world.humanEmpireId ?? 0;
     if (state.started !== undefined) this.started = state.started;
+    if (state.llm !== undefined) this.llm = state.llm;
     this.selectedPlanetId =
       this.selectedPlanetId > 0 &&
       state.world.planets.some(
@@ -422,6 +428,7 @@ export class RemoteGameSession implements ClientSession {
               gameMs: snapshot.gameMs,
               ...(snapshot.started === undefined ? {} : { started: snapshot.started }),
               world: snapshot.world,
+              ...(snapshot.llm === undefined ? {} : { llm: snapshot.llm }),
             });
           }
         }

@@ -34,7 +34,7 @@
 
 - **État** : **fait au Sprint 6**, sans LLM. Le joueur déclare la guerre, propose la paix ou une alliance, accepte ou refuse une proposition d'IA. L'IA évalue de façon déterministe (`evaluateProposal`) à partir du score, de la rancune, de la mémoire, de la puissance et de la distance.
 - **Preuve** : `diplomacy.test.ts` (6 tests, acceptation et refus), E2E `diplomacy.spec.ts`, protocole réseau validé, D75. Les états en attente, refus et pacte sont affichés.
-- **Reste hors périmètre** : messages générés par LLM (phase 9).
+- **LLM (phase 9)** : les messages générés et le choix stratégique parmi options chiffrées sont livrés au Sprint 9, hors tick, avec repli déterministe. Voir `docs/RAPPORT-SPRINT-9.md` et D83.
 
 ### B5 — Flottes : rappel, stationnement, recyclage, expédition, lune
 
@@ -89,7 +89,7 @@
 
 ### B13 — 3D, LLM, contenu
 
-- **État** : carte 3D (phase 7) livrée au Sprint 7 ; combat 3D (phase 8) livré au Sprint 8 : replay du journal, escadrons, lasers, boucliers, explosions, barres de force, timeline, modes cinématique/analyse, repli 2D. `three` est dans un chunk partagé à la demande ; la base JS reste sous 130 Ko gzip. Aucun LLM, aucun asset raster, aucun nid pirate.
+- **État** : carte 3D (phase 7) livrée au Sprint 7 ; combat 3D (phase 8) livré au Sprint 8 : replay du journal, escadrons, lasers, boucliers, explosions, barres de force, timeline, modes cinématique/analyse, repli 2D. `three` est dans un chunk partagé à la demande. **LLM (phase 9)** livré au Sprint 9 : worker asynchrone, DeepSeek/Gemini derrière une interface, prompt ≤ 800 tokens, JSON strict, fallback déterministe, cache, budget optionnel, messages et actualités. Aucun asset raster, aucun nid pirate.
 - **Preuve** : `map3d-model.test.ts` (13 tests), `map3d-dispose.test.ts`, E2E `map3d.spec.ts` (5 tests), `combat3d-reel.test.ts` (9 tests), `combat3d-mount.test.tsx`, `combat3d-dispose.test.ts`, `combat3d-layout.test.ts`, E2E `combat3d.spec.ts` (4 tests), `scripts/verify-map3d.ts`, `scripts/verify-combat3d.ts`, `RAPPORT-SPRINT-7.md`, `REVIEW-SPRINT-7.md`, `RAPPORT-SPRINT-8.md`, `REVIEW-SPRINT-8.md`.
 - **Cible restante** : phases 9 et 10 du DEV-PLAN. Les objectifs 60/30 fps du combat restent à mesurer sur un desktop avec GPU.
 
@@ -119,3 +119,10 @@
 - **F3 — directeur** : incident porté à `grudge = 60` et test d’escalade ; A/B non positif stable (graine 7 −276, graine 42 +160), documenté D47/Q34.
 - **F4 — logistique** : origine suivante essayée si la plus pleine n’a pas de cargo ; test rouge avant/vert après.
 - **F5-F10 — UI** : ticker clippé, noms accessibles, compteurs libellés, base de production, temps conditionnel, explication énergie, raccourcis discrets. D48, `RAPPORT-CORRECTION-2.md`.
+
+### B16 — LLM API (phase 9)
+
+- **État** : **fait au Sprint 9**, sans clé réelle dans le dépôt ni dans les tests. Worker hors tick, file SQLite idempotente, retries/timeout/backoff, fournisseurs DeepSeek puis Gemini Flash, prompt compact, validation stricte, repli déterministe, cache, budget optionnel, messages diplomatiques et actualités quotidiennes, directive stratégique parmi options chiffrées. Le jeu tourne LLM éteint sans différence visible.
+- **Preuves** : tests `llm-worker`, `llm-http` (faux serveur HTTP local), `llm-prompt`, `llm-collection`, `packages/sim/test/llm.test.ts` ; `pnpm verify` ; E2E ; déploiement public. Voir `docs/RAPPORT-SPRINT-9.md`, `docs/STATUS-SPRINT-9.md`, D83, Q49–Q51.
+- **Non vérifié** : aucun appel payant réel, aucune clé de production, aucun prix/quota officiel. `TODO(source)` Q49–Q51.
+- **Cible restante** : phase 10 (contenu et rétention), hors de ce sprint.

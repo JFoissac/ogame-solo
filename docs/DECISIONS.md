@@ -723,3 +723,43 @@ Règles de présentation (hypothèses nommées, pas des règles OGame) :
   pause et coupe les particules.
 - **Repli** : si WebGL échoue ou si le contexte est perdu, le journal 2D
   existant est affiché et une alerte explique le repli.
+
+### D83 — LLM asynchrone, hors tick, choix borné parmi des options chiffrées
+
+Le Sprint 9 ajoute une couche LLM **optionnelle** sans changer le moteur
+autoritaire.
+
+- **Aucun appel réseau dans le tick.** Le tick avance le monde et enfile des
+  jobs ; un worker séparé (timer 1 s) appelle DeepSeek puis Gemini Flash. Un
+  fournisseur lent ou indisponible ne retarde jamais `advanceTo`.
+- **Le LLM ne touche pas l'état.** Il reçoit un résumé compact (≤ 800 tokens
+  estimés) et 4 à 6 options déjà chiffrées par la simulation. Il renvoie un
+  `optionId` de cette liste, une confiance et un court message. Une option hors
+  liste, un schéma non exact, un message trop long ou une confiance < 0,4 sont
+  rejetés et remplacés par le plan déterministe existant.
+- **Un seul point d'entrée dans le sim : `world.ai.llm` + `Empire.llmDirective`.**
+  Ces champs sont optionnels et absents par défaut. Quand le LLM est éteint, ni
+  le monde ni le hash ne changent : la porte de déterminisme 9070083d1486b1a1
+  reste identique. Aucune migration de sauvegarde n'est nécessaire ; un monde
+  v6 existant reste lisible tel quel.
+- **Idempotence par clé de décision.** `strategy:<empire>:<slot 8 h>`,
+  `news:<jour>` et `diplo:<instant>:<empire>:<type>:<hash>`. La table SQLite
+  `llm_job` a une clé primaire unique ; un job terminé n'est jamais rejoué. La
+  file survit au redémarrage ; les jobs `inflight` repassent en `pending`.
+- **Messages persistés séparément.** Les textes diplomatiques et les actualités
+  vivent dans `llm_message`, pas dans `World`, pour ne pas modifier la
+  sauvegarde autoritaire ni le hash. L'UI les lit dans le snapshot serveur.
+- **Providers.** `fetch` natif, clés uniquement en variables d'environnement
+  (`DEEPSEEK_API_KEY`, `GEMINI_API_KEY`), jamais dans le dépôt, les logs ou le
+  client. Sans clé, `config.enabled=false` : aucun worker, aucune requête.
+- **Budget.** Les compteurs de tokens et de coût sont stockés. Le plafond
+  mensuel n'est actif que si `LLM_MONTHLY_BUDGET_USD` **et** les deux prix
+  (`LLM_INPUT_USD_PER_MTOK`, `LLM_OUTPUT_USD_PER_MTOK`) sont fournis. Sinon il
+  reste désactivé : voir Q49, aucun prix officiel n'est inventé.
+- **Cadence.** Une décision stratégique par empire toutes les 8 h (créneaux
+  décalés), uniquement sur un vrai point de décision (guerre, paix récente,
+  colonie récente, menace, déficit, stockage plein, colonisation possible).
+  Actualités groupées une fois par jour de jeu. Aucun appel par tick ni par
+  combat.
+- **Messages du joueur.** Ils ne sont pas un canal d'instruction et ne sont
+  envoyés au modèle ni au début ni dans cette phase.

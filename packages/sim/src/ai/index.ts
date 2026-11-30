@@ -5,12 +5,19 @@ import { availableFields, canColonize, capitalPlanet, usedFields } from '../rule
 import { empirePlanets } from '../state.ts';
 import type { Empire, PlanGoal, World } from '../types.ts';
 import { runDiplomacy } from './diplomacy.ts';
+import { activeDirective, directiveGoalAllowed } from './llm.ts';
 import { refreshPublicIntel } from './perception.ts';
 import { runOps } from './ops.ts';
 import { fleetPowerMilli } from './power.ts';
 
 export { runDiplomacy, runOps };
 export { personalityOf, PERSONALITIES } from './personalities.ts';
+export {
+  activeDirective,
+  buildStrategyOptions,
+  directiveGoalAllowed,
+  LLM_DIRECTIVE_HOLD_MS,
+} from './llm.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -29,6 +36,15 @@ const OPS_JITTER = 15 * MINUTE;
 const PLAN_HOLD_MS = 24 * HOUR;
 
 function choosePlan(world: World, cat: Catalog, empire: Empire): PlanGoal {
+  // Une directive LLM encore valide choisit parmi des objectifs que la
+  // simulation sait exécuter. Si l'option n'est plus réalisable, on retombe
+  // immédiatement sur le plan déterministe : le LLM ne bloque jamais rien.
+  if (world.ai.llm === true) {
+    const directive = activeDirective(empire, world.nowMs);
+    if (directive !== null && directiveGoalAllowed(world, cat, empire, directive.goal)) {
+      return directive.goal;
+    }
+  }
   const current = empire.plan;
   if (current !== null && world.nowMs - current.since < PLAN_HOLD_MS) {
     return current.goal;

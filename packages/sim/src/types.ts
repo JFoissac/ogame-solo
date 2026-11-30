@@ -146,6 +146,38 @@ export interface DirectorState {
 export interface WorldAi {
   perception: 'estimated' | 'full';
   director: boolean;
+  /**
+   * Active la consommation de directives LLM. Absent ou false par défaut :
+   * le monde et son hash restent alors strictement identiques à la version
+   * sans LLM (Sprint 9).
+   */
+  llm?: boolean;
+}
+
+/**
+ * Directive stratégique validée, produite par le worker LLM hors tick. Elle ne
+ * remplace jamais un objectif du plan : elle choisit parmi les options que la
+ * simulation a déjà chiffrées et expire après la fenêtre de décision.
+ */
+export interface LlmDirective {
+  /** Clé de décision idempotente (`strategy:<empire>:<slot>`). */
+  key: string;
+  optionId: PlanGoal;
+  goal: PlanGoal;
+  at: GameMs;
+  expiresAt: GameMs;
+  source: 'llm';
+}
+
+/** Option chiffrée proposée au LLM ; aucune action libre n'est acceptée. */
+export interface LlmStrategyOption {
+  id: PlanGoal;
+  label: string;
+  summary: string;
+  /** Coût indicatif en milli-unités, tiré du catalogue et de l'état courant. */
+  costMilli: number;
+  benefit: string;
+  risk: 'low' | 'medium' | 'high';
 }
 
 export interface EmpireStats {
@@ -191,6 +223,8 @@ export interface Empire {
   memory: MemoryEntry[];
   /** Plan économique persistant. */
   plan: EmpirePlan | null;
+  /** Directive LLM optionnelle ; absente tant que le LLM est éteint (Sprint 9). */
+  llmDirective?: LlmDirective;
   /** Date de fondation de l'empire (protection de début). */
   foundedAt: GameMs;
   lastFleetAt: GameMs | null;

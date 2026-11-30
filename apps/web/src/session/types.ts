@@ -25,9 +25,37 @@ export interface CatchupState {
   totalMs: number;
 }
 
+export interface LlmMessageView {
+  key: string;
+  kind: 'diplomacy_message' | 'world_news';
+  empireId: number | null;
+  otherId: number | null;
+  atGameMs: number;
+  text: string;
+  source: 'llm' | 'fallback';
+  provider: string | null;
+}
+
+export interface LlmPublicState {
+  enabled: boolean;
+  diplomacy: LlmMessageView[];
+  news: LlmMessageView[];
+  counters: {
+    dayCalls: number;
+    monthCalls: number;
+    tokensIn: number;
+    tokensOut: number;
+    costUsd: number;
+    budgetUsd: number | null;
+    invalid: number;
+  };
+}
+
 export interface GameView {
   version: number;
   world: World;
+  /** Présent uniquement en mode serveur quand le worker LLM est configuré. */
+  llm?: LlmPublicState;
   playerEmpireId: number;
   selectedPlanetId: number;
   saveStatus: SaveStatus;

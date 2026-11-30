@@ -5,6 +5,12 @@ export type { DaySnapshot, EmpireSnapshot, SimulationRun, SimulateOptions } from
 export { buildReport } from './report.ts';
 export type { EmpireReport, ReportSignals, SimulationReport } from './report.ts';
 export * from './state.ts';
+export {
+  activeDirective,
+  buildStrategyOptions,
+  directiveGoalAllowed,
+  LLM_DIRECTIVE_HOLD_MS,
+} from './ai/llm.ts';
 export * from './migrate.ts';
 export * from './rules.ts';
 export * from './flight.ts';

@@ -8,6 +8,7 @@ import { recommendedAction } from '../advisor.ts';
 import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { screenIllustration } from '../illustration.ts';
+import { LlmFeed } from '../components/LlmFeed.tsx';
 
 export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
@@ -135,6 +136,14 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
               </div>
             )}
           </Panel>
+
+          <LlmFeed
+            kind="news"
+            title="Actualités du monde"
+            subtitle="Un appel groupé par jour ; sans LLM, aucun panneau n’est affiché."
+            emptyTitle="Pas encore d’actualités générées"
+            emptyText="Les titres apparaissent au fil des jours de jeu."
+          />
 
           <Panel title="Files en cours">
             {planet === undefined ? null : (

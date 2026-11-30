@@ -1,3 +1,5 @@
+import { loadLlmConfig, type LlmConfig } from './llm/config.ts';
+
 export interface ServerConfig {
   port: number;
   host: string;
@@ -10,6 +12,8 @@ export interface ServerConfig {
   /** Origines autorisées pour le WebSocket ; le développement Vite est inclus. */
   allowedOrigins: string[];
   secureCookie: boolean;
+  /** LLM optionnel ; absent = worker désactivé (tests, local sans clé). */
+  llm?: LlmConfig;
 }
 
 function required(env: NodeJS.ProcessEnv, key: string): string {
@@ -58,5 +62,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     allowedOrigins,
     secureCookie:
       env['NODE_ENV'] === 'production' && (env['PUBLIC_ORIGIN'] ?? '').startsWith('https://'),
+    llm: loadLlmConfig(env),
   };
 }

@@ -28,8 +28,32 @@ Copier `.env.example` en `.env` et remplacer **toutes** les valeurs de démonstr
 | `GAME_TIME_SCALE` | non | `1` | échelle de debug ; `1` en production |
 | `PUBLIC_ORIGIN` | recommandé | — | origine HTTPS publique pour l'origne WebSocket |
 | `NODE_ENV=production` | oui en prod | — | cookie `Secure` |
+| `DEEPSEEK_API_KEY` | non | — | clé LLM principale ; absente = worker désactivé |
+| `GEMINI_API_KEY` | non | — | clé LLM de secours ; absente = pas de secours |
+| `LLM_ENABLED` | non | auto si clé | `0` force l'arrêt, `1` active si clé |
+| `LLM_MONTHLY_BUDGET_USD` | non | désactivé | plafond seulement avec les deux prix ci-dessous (`TODO(source)` Q49) |
+| `LLM_INPUT_USD_PER_MTOK` / `LLM_OUTPUT_USD_PER_MTOK` | non | — | prix fournis par l'exploitant, jamais inventés |
 
 Sans `GAME_PASSWORD`, le serveur refuse de démarrer avec un message explicite.
+
+### 2.1 LLM optionnel (Sprint 9)
+
+Le worker LLM est **désactivé par défaut** : sans `DEEPSEEK_API_KEY` ni
+`GEMINI_API_KEY`, aucune requête réseau n'est émise et l'interface est identique
+au Sprint 8. Les clés ne sont jamais commitées, journalisées ni renvoyées au
+client. Le worker tourne hors tick ; un timeout ou une panne déclenche le repli
+déterministe existant, sans erreur visible pour le joueur.
+
+Variables utiles : `LLM_PROVIDER` (`deepseek` par défaut, ou `gemini`),
+`DEEPSEEK_MODEL`, `GEMINI_MODEL`, `DEEPSEEK_BASE_URL`, `GEMINI_BASE_URL`,
+`LLM_TIMEOUT_MS`, `LLM_MAX_ATTEMPTS`, `LLM_BASE_BACKOFF_MS`,
+`LLM_MAX_CONTEXT_TOKENS`, `LLM_MAX_CALLS_PER_DAY`. Le plafond mensuel reste
+désactivé tant que les prix ne sont pas fournis (Q49). La file, les messages,
+le cache et les compteurs de tokens sont dans SQLite, à côté du monde.
+
+Vérification : sans clé, `GET /api/world` ne contient pas de champ `llm` ; avec
+une clé, il expose seulement les messages et les compteurs, jamais les clés ni
+les prompts.
 
 ## 3. Lancement local
 
