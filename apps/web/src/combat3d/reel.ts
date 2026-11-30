@@ -173,18 +173,12 @@ export interface CombatReel {
 
 const ZERO_RESEARCH: ResearchLevels = {} as ResearchLevels;
 
-function shieldMaxOf(
-  stats: { shield: number },
-  research: ResearchLevels,
-): number {
+function shieldMaxOf(stats: { shield: number }, research: ResearchLevels): number {
   const shielding = 10 + (research.shieldingTechnology ?? 0);
   return Math.round(stats.shield * 100) * shielding;
 }
 
-function hullMaxOf(
-  stats: { structure: number },
-  research: ResearchLevels,
-): number {
+function hullMaxOf(stats: { structure: number }, research: ResearchLevels): number {
   const armour = 10 + (research.armourTechnology ?? 0);
   return stats.structure * armour * 10;
 }
@@ -371,9 +365,12 @@ function sideSummary(
 ): SideSummary {
   const types: TypeSummary[] = side.types.map((type) => {
     const selected =
-      selection !== null && selection !== undefined &&
-      selection.side === side.side && selection.id === type.meta.id &&
-      selection.unitIndex >= 0 && selection.unitIndex < type.alive
+      selection !== null &&
+      selection !== undefined &&
+      selection.side === side.side &&
+      selection.id === type.meta.id &&
+      selection.unitIndex >= 0 &&
+      selection.unitIndex < type.alive
         ? selection.unitIndex
         : null;
     return {
@@ -393,13 +390,8 @@ function sideSummary(
       shotsFired: type.shotsFired,
       hitsTaken: type.hitsTaken,
       lastTarget: type.lastTarget,
-      unitHull: selected === null ? null : type.hulls[selected] ?? 0,
-      unitShield:
-        selected === null
-          ? null
-          : type.alive === 0
-            ? 0
-            : type.shield / type.alive,
+      unitHull: selected === null ? null : (type.hulls[selected] ?? 0),
+      unitShield: selected === null ? null : type.alive === 0 ? 0 : type.shield / type.alive,
     };
   });
   const force = side.hull + side.shield;

@@ -9,9 +9,23 @@ import { missionIllustration } from '../illustration.ts';
 import { screenIllustration } from '../illustration.ts';
 
 const CombatViewer = lazy(() => import('../components/CombatViewer.tsx'));
+const CombatScene = lazy(() =>
+  import('../combat3d/CombatScene.tsx').then((module) => ({ default: module.CombatScene })),
+);
 
 type Tab = 'journal' | 'combats' | 'missions';
-type JournalFilter = 'mine' | 'all' | 'combat' | 'colony' | 'construction' | 'research' | 'raid' | 'shortage' | 'incident' | 'alliance' | 'milestone';
+type JournalFilter =
+  | 'mine'
+  | 'all'
+  | 'combat'
+  | 'colony'
+  | 'construction'
+  | 'research'
+  | 'raid'
+  | 'shortage'
+  | 'incident'
+  | 'alliance'
+  | 'milestone';
 
 export function Reports(): JSX.Element {
   const { view } = useGame();
@@ -21,6 +35,8 @@ export function Reports(): JSX.Element {
   const [combatPage, setCombatPage] = useState(0);
   const [missionPage, setMissionPage] = useState(0);
   const [openCombat, setOpenCombat] = useState<number | null>(null);
+  const [combat3d, setCombat3d] = useState(false);
+  const [combat3dFallback, setCombat3dFallback] = useState<string | null>(null);
   const player = view.playerEmpireId;
 
   const combats = useMemo(
@@ -44,9 +60,7 @@ export function Reports(): JSX.Element {
   const journal = useMemo(() => {
     let entries = view.world.journal;
     if (filter === 'mine') {
-      entries = entries.filter(
-        (entry) => entry.empireId === player || entry.otherId === player,
-      );
+      entries = entries.filter((entry) => entry.empireId === player || entry.otherId === player);
     } else if (filter !== 'all') {
       entries = entries.filter((entry) => entry.kind === filter);
     }
@@ -69,7 +83,12 @@ export function Reports(): JSX.Element {
 
   return (
     <div>
-      <Illustration src={screenIllustration('reports')} alt="Rapports de mission et de combat" size="banner" className="screen-banner" />
+      <Illustration
+        src={screenIllustration('reports')}
+        alt="Rapports de mission et de combat"
+        size="banner"
+        className="screen-banner"
+      />
       <div className="screen-head">
         <div>
           <h1>Rapports</h1>
@@ -190,7 +209,11 @@ export function Reports(): JSX.Element {
         <Panel
           title="Journal"
           action={
-            <select value={filter} onChange={(event) => setFilter(event.target.value as JournalFilter)} aria-label="Filtre du journal">
+            <select
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as JournalFilter)}
+              aria-label="Filtre du journal"
+            >
               <option value="mine">Mes événements</option>
               <option value="all">Tout</option>
               <option value="combat">Combats</option>
@@ -210,11 +233,13 @@ export function Reports(): JSX.Element {
           ) : (
             <>
               <div className="timeline">
-                {journal.slice(currentPage * pageSize, currentPage * pageSize + pageSize).map((entry, index) => (
-                  <div className="timeline__item" key={`${entry.at}-${index}`}>
-                    <span className="muted mono">{formatGameDate(entry.at)}</span> · {entry.text}
-                  </div>
-                ))}
+                {journal
+                  .slice(currentPage * pageSize, currentPage * pageSize + pageSize)
+                  .map((entry, index) => (
+                    <div className="timeline__item" key={`${entry.at}-${index}`}>
+                      <span className="muted mono">{formatGameDate(entry.at)}</span> · {entry.text}
+                    </div>
+                  ))}
               </div>
               <div className="chips" style={{ marginTop: 'var(--space-3)' }}>
                 <button
@@ -241,7 +266,11 @@ export function Reports(): JSX.Element {
           )}
         </Panel>
       ) : (
-        <Panel title="Combats du joueur" subtitle="Détail par type et journal tir par tir des combats du joueur." tour="reports-list">
+        <Panel
+          title="Combats du joueur"
+          subtitle="Détail par type et journal tir par tir des combats du joueur."
+          tour="reports-list"
+        >
           {combats.length === 0 ? (
             <EmptyState title="Aucun combat">Lancez une flotte ou subissez un raid.</EmptyState>
           ) : (
@@ -317,11 +346,14 @@ export function Reports(): JSX.Element {
       )}
 
       {open === undefined ? null : (
-        <Panel title={`Combat #${open.id}`} action={
-          <button type="button" className="btn" onClick={() => setOpenCombat(null)}>
-            Fermer
-          </button>
-        }>
+        <Panel
+          title={`Combat #${open.id}`}
+          action={
+            <button type="button" className="btn" onClick={() => setOpenCombat(null)}>
+              Fermer
+            </button>
+          }
+        >
           <dl className="kv">
             <dt>Vainqueur</dt>
             <dd>{winnerLabel(open.winner)}</dd>
@@ -338,14 +370,30 @@ export function Reports(): JSX.Element {
             </dd>
             <dt>Attaquant → défenseur</dt>
             <dd>
-              {view.world.empires[open.attackerId]?.name} → {view.world.empires[open.defenderId]?.name}
+              {view.world.empires[open.attackerId]?.name} →{' '}
+              {view.world.empires[open.defenderId]?.name}
             </dd>
             <dt>Vaisseaux perdus (attaquant)</dt>
-            <dd>{Object.entries(open.attackerShipLosses).filter(([, n]) => n > 0).map(([id, n]) => `${unitName(id)} ×${n}`).join(', ') || 'aucun'}</dd>
+            <dd>
+              {Object.entries(open.attackerShipLosses)
+                .filter(([, n]) => n > 0)
+                .map(([id, n]) => `${unitName(id)} ×${n}`)
+                .join(', ') || 'aucun'}
+            </dd>
             <dt>Vaisseaux perdus (défenseur)</dt>
-            <dd>{Object.entries(open.defenderShipLosses).filter(([, n]) => n > 0).map(([id, n]) => `${unitName(id)} ×${n}`).join(', ') || 'aucun'}</dd>
+            <dd>
+              {Object.entries(open.defenderShipLosses)
+                .filter(([, n]) => n > 0)
+                .map(([id, n]) => `${unitName(id)} ×${n}`)
+                .join(', ') || 'aucun'}
+            </dd>
             <dt>Défenses détruites</dt>
-            <dd>{Object.entries(open.defenderDefenseLosses).filter(([, n]) => n > 0).map(([id, n]) => `${unitName(id)} ×${n}`).join(', ') || 'aucune'}</dd>
+            <dd>
+              {Object.entries(open.defenderDefenseLosses)
+                .filter(([, n]) => n > 0)
+                .map(([id, n]) => `${unitName(id)} ×${n}`)
+                .join(', ') || 'aucune'}
+            </dd>
             <dt>Débris</dt>
             <dd>
               {formatResource(open.debris.metal)} M / {formatResource(open.debris.crystal)} C
@@ -354,7 +402,10 @@ export function Reports(): JSX.Element {
             <dd>
               {formatResource(open.loot.metal)} M / {formatResource(open.loot.crystal)} C /{' '}
               {formatResource(open.loot.deuterium)} D (crédité :{' '}
-              {formatResource(open.lootCredited.metal + open.lootCredited.crystal + open.lootCredited.deuterium)})
+              {formatResource(
+                open.lootCredited.metal + open.lootCredited.crystal + open.lootCredited.deuterium,
+              )}
+              )
             </dd>
             <dt>Graine du combat</dt>
             <dd className="mono">{open.seed}</dd>
@@ -372,7 +423,46 @@ export function Reports(): JSX.Element {
             }
             return (
               <>
-                <h3>Journal détaillé</h3>
+                <div className="chips combat-3d-toggle">
+                  <button
+                    type="button"
+                    className={`btn ${combat3d ? 'btn--primary' : ''}`}
+                    aria-pressed={combat3d}
+                    onClick={() => {
+                      setCombat3d((value) => !value);
+                      setCombat3dFallback(null);
+                    }}
+                  >
+                    {combat3d ? 'Masquer la 3D' : 'Rejouer en 3D'}
+                  </button>
+                  <span className="small muted">
+                    {combat3d
+                      ? 'Visionneuse 3D · le journal 2D reste disponible en repli.'
+                      : 'La visionneuse 2D du journal reste le repli.'}
+                  </span>
+                </div>
+                {combat3dFallback === null ? null : (
+                  <p role="alert" className="warn small">
+                    {combat3dFallback}
+                  </p>
+                )}
+                {combat3d ? (
+                  <Suspense
+                    fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
+                  >
+                    <CombatScene
+                      journal={journal}
+                      record={open}
+                      playerEmpireId={player}
+                      onClose={() => setCombat3d(false)}
+                      onFallback={(reason) => {
+                        setCombat3d(false);
+                        setCombat3dFallback(reason);
+                      }}
+                    />
+                  </Suspense>
+                ) : null}
+                <h3>Journal détaillé (2D)</h3>
                 <Suspense fallback={<p className="muted small">Chargement de la visionneuse…</p>}>
                   <CombatViewer journal={journal} record={open} />
                 </Suspense>
@@ -434,8 +524,8 @@ function EspionageDetailView({
       </div>
       <p className="small">
         Ressources observées : {formatResource(detail.resources.metal)} M ·{' '}
-        {formatResource(detail.resources.crystal)} C ·{' '}
-        {formatResource(detail.resources.deuterium)} D
+        {formatResource(detail.resources.crystal)} C · {formatResource(detail.resources.deuterium)}{' '}
+        D
       </p>
       <p className="small muted">
         Rapport figé au moment du scan : aucun mouvement futur ni flotte en vol n’est révélé.

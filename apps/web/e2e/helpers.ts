@@ -175,3 +175,27 @@ export async function grantMissionFleet(page: Page): Promise<void> {
     await game.command({ type: 'selectPlanet', planetId: planet.id });
   });
 }
+
+export interface InjectedCombat {
+  journal: unknown;
+  record: { id: number; at: number; attackerId: number };
+}
+
+export async function injectCombat(page: Page, fixture: InjectedCombat): Promise<void> {
+  await page.evaluate(async (data) => {
+    const game = window.__game;
+    if (game === undefined) throw new Error('__game absent');
+    const view = game.getView();
+    const record = { ...data.record, attackerId: view.playerEmpireId } as {
+      id: number;
+      at: number;
+    } & Record<string, unknown>;
+    (view.world.combats as unknown[]).push(record);
+    (view.world.combatJournals as unknown[]).push({
+      combatId: record.id,
+      at: record.at,
+      journal: data.journal,
+    });
+    await game.advanceBy(0);
+  }, fixture);
+}

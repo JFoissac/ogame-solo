@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { catalog, DEFENSE_IDS, RESEARCH_IDS, SHIP_IDS } from '@ogame/data';
 import type { DefenseId, ShipId } from '@ogame/data';
-import {
-  createCombatJournal,
-  replayCombatJournal,
-  resolveCombat,
-} from '@ogame/sim';
+import { createCombatJournal, replayCombatJournal, resolveCombat } from '@ogame/sim';
 import type {
   CombatJournal,
   CombatRecord,
@@ -102,9 +98,7 @@ function countTotal(counts: Record<string, number>): number {
   return total;
 }
 
-function survivorsFromReel(
-  frame: ReturnType<ReturnType<typeof buildCombatReel>['frame']>,
-) {
+function survivorsFromReel(frame: ReturnType<ReturnType<typeof buildCombatReel>['frame']>) {
   const attacker: Record<string, number> = {};
   const defenderShips: Record<string, number> = {};
   const defenderDefenses: Record<string, number> = {};
@@ -129,16 +123,32 @@ const scenarios: Scenario[] = [
     attackerShips: ships({ lightFighter: 120, cruiser: 20, battleship: 4 }),
     defenderShips: ships({ lightFighter: 90, heavyFighter: 25 }),
     defenderDefenses: defenses({ rocketLauncher: 40, lightLaser: 20, gaussCannon: 3 }),
-    attackerResearch: research({ weaponsTechnology: 6, shieldingTechnology: 4, armourTechnology: 5 }),
-    defenderResearch: research({ weaponsTechnology: 5, shieldingTechnology: 3, armourTechnology: 4 }),
+    attackerResearch: research({
+      weaponsTechnology: 6,
+      shieldingTechnology: 4,
+      armourTechnology: 5,
+    }),
+    defenderResearch: research({
+      weaponsTechnology: 5,
+      shieldingTechnology: 3,
+      armourTechnology: 4,
+    }),
     seed: 42,
   },
   {
     attackerShips: ships({ destroyer: 40, battlecruiser: 25, pathfinder: 10 }),
     defenderShips: ships({ deathstar: 2, reaper: 8 }),
     defenderDefenses: defenses({ plasmaTurret: 4, largeShieldDome: 1 }),
-    attackerResearch: research({ weaponsTechnology: 9, shieldingTechnology: 7, armourTechnology: 8 }),
-    defenderResearch: research({ weaponsTechnology: 8, shieldingTechnology: 8, armourTechnology: 9 }),
+    attackerResearch: research({
+      weaponsTechnology: 9,
+      shieldingTechnology: 7,
+      armourTechnology: 8,
+    }),
+    defenderResearch: research({
+      weaponsTechnology: 8,
+      shieldingTechnology: 8,
+      armourTechnology: 9,
+    }),
     seed: 7,
   },
 ];
@@ -188,15 +198,13 @@ describe('visionneuse — synchronisation avec le journal', () => {
         expect(final.attacker.types.find((type) => type.id === id)?.alive ?? 0).toBe(
           replay.attackerSurvivors[id],
         );
-        expect(final.defender.types.find((type) => type.id === id && !type.isDefense)?.alive ?? 0).toBe(
-          replay.defenderShipSurvivors[id],
-        );
+        expect(
+          final.defender.types.find((type) => type.id === id && !type.isDefense)?.alive ?? 0,
+        ).toBe(replay.defenderShipSurvivors[id]);
       }
       for (const id of DEFENSE_IDS) {
         const live = final.defender.types.find((type) => type.id === id)?.alive ?? 0;
-        expect(live + (journal.defensesRebuilt[id] ?? 0)).toBe(
-          replay.defenderDefenseSurvivors[id],
-        );
+        expect(live + (journal.defensesRebuilt[id] ?? 0)).toBe(replay.defenderDefenseSurvivors[id]);
       }
 
       // Les pertes affichées viennent du rapport, pas d'un calcul local.
@@ -239,7 +247,10 @@ describe('visionneuse — synchronisation avec le journal', () => {
         aliveAtRoundStart = new Map();
         for (const type of [...frame.attacker.types, ...frame.defender.types]) {
           aliveAtRoundStart.set(key(type.side, type.id), type.alive);
-          shieldMax.set(key(type.side, type.id), type.alive === 0 ? 0 : type.shieldMax / type.alive);
+          shieldMax.set(
+            key(type.side, type.id),
+            type.alive === 0 ? 0 : type.shieldMax / type.alive,
+          );
           absorb.set(key(type.side, type.id), 0);
         }
       }
@@ -277,11 +288,13 @@ describe('visionneuse — synchronisation avec le journal', () => {
         if (first === undefined) continue;
         const after = reel.frameAt(reelRound.startIndex + 1);
         const targetSide = first.side === 'attacker' ? 'defender' : 'attacker';
-        for (const type of targetSide === 'attacker' ? after.attacker.types : after.defender.types) {
+        for (const type of targetSide === 'attacker'
+          ? after.attacker.types
+          : after.defender.types) {
           if (type.id === first.target) continue;
-          const startType = (targetSide === 'attacker' ? before.attacker.types : before.defender.types).find(
-            (item) => item.id === type.id,
-          );
+          const startType = (
+            targetSide === 'attacker' ? before.attacker.types : before.defender.types
+          ).find((item) => item.id === type.id);
           if (startType === undefined || startType.alive === 0) continue;
           expect(type.shield).toBeCloseTo(type.shieldMax, 6);
         }

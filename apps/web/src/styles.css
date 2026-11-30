@@ -1774,3 +1774,174 @@ html[data-density='compact'] .grid {
     display: none;
   }
 }
+
+/* --- Visionneuse de combat 3D (phase 8) ---------------------------------- */
+.combat-3d-toggle {
+  margin: var(--space-3) 0;
+  align-items: center;
+}
+.combat3d {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--space-4);
+  align-items: start;
+  margin: var(--space-3) 0 var(--space-4);
+}
+.combat3d:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.combat3d__stage {
+  position: relative;
+  min-width: 0;
+  height: clamp(320px, 58vh, 560px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #04070f;
+}
+.combat3d__canvas {
+  position: absolute;
+  inset: 0;
+}
+.combat3d__hud {
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  top: var(--space-2);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  pointer-events: none;
+  color: var(--muted);
+}
+.combat3d__fps {
+  font-variant-numeric: tabular-nums;
+}
+.combat3d__error {
+  position: absolute;
+  inset: auto var(--space-3) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--red);
+  border-radius: var(--radius);
+  background: rgba(20, 6, 10, 0.92);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.combat3d__side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.combat3d__forces {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.combat3d__force-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.85rem;
+}
+.combat3d__bar {
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+.combat3d__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 120ms linear;
+}
+.combat3d__force--attacker .combat3d__bar span {
+  background: linear-gradient(90deg, #1f8fb3, var(--cyan));
+}
+.combat3d__force--defender .combat3d__bar span {
+  background: linear-gradient(90deg, #a86b13, var(--amber));
+}
+.combat3d__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.combat3d__speeds,
+.combat3d__modes,
+.combat3d__timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.combat3d__scrub {
+  width: 100%;
+  accent-color: var(--cyan);
+}
+.combat3d__analysis {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.combat3d__units {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.combat3d__unit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 12rem;
+  overflow: auto;
+}
+.combat3d__unit-list .btn {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.combat3d__card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+}
+.combat3d__step {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.combat3d__report {
+  margin: 0;
+}
+.combat3d__hint {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+}
+@media (max-width: 900px) {
+  .combat3d {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .combat3d__stage {
+    height: clamp(260px, 46vh, 420px);
+  }
+}
+@media (max-width: 480px) {
+  .combat3d__units {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .combat3d__hud {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

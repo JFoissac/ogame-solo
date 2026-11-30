@@ -1,10 +1,7 @@
 import { useMemo, type JSX } from 'react';
 import { catalog } from '@ogame/data';
 import type { CombatJournal, CombatRecord } from '@ogame/sim';
-import {
-  combatOutcomeHash,
-  replayCombatJournal,
-} from '@ogame/sim';
+import { combatOutcomeHash, replayCombatJournal } from '@ogame/sim';
 import { formatResource } from '../format.ts';
 import { unitName, winnerLabel } from '../labels.ts';
 
@@ -32,7 +29,10 @@ export default function CombatViewer({
         rounds: record.rounds,
         attackerSurvivors: subtract(record.attackerShipsBefore, record.attackerShipLosses),
         defenderShipSurvivors: subtract(record.defenderShipsBefore, record.defenderShipLosses),
-        defenderDefenseSurvivors: subtract(record.defenderDefensesBefore, record.defenderDefenseLosses),
+        defenderDefenseSurvivors: subtract(
+          record.defenderDefensesBefore,
+          record.defenderDefenseLosses,
+        ),
         debris: record.debris,
       }),
     [record],
@@ -97,11 +97,12 @@ export default function CombatViewer({
         return (
           <details key={round} className="combat-round" open={round === 1}>
             <summary>
-              Round {round} · {events.length} tir(s) · {kills} destruction(s) ·{' '}
-              {explosions} explosion(s) · bouclier {formatResource(absorbed)} · coque{' '}
-              {formatResource(damage)}
+              Round {round} · {events.length} tir(s) · {kills} destruction(s) · {explosions}{' '}
+              explosion(s) · bouclier {formatResource(absorbed)} · coque {formatResource(damage)}
             </summary>
-            <ol className="combat-events">
+            {/* Liste défilable mais focusable pour les lecteurs d’écran. */}
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <ol className="combat-events" tabIndex={0} aria-label={`Tirs du round ${round}`}>
               {events.slice(0, EVENTS_PER_ROUND).map((event, index) => (
                 <li key={index} className={event.killed ? 'combat-event--kill' : undefined}>
                   <span className={event.side === 'attacker' ? 'tag tag--atk' : 'tag tag--def'}>
