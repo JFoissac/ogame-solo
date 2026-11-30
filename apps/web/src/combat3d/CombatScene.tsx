@@ -187,6 +187,40 @@ function sumLosses(counts: Record<string, number>): number {
   return total;
 }
 
+/**
+ * Signature bon marché du contenu d'un combat. En mode serveur, chaque
+ * rafraîchissement remplace `world` (et donc `record`/`journal`) par de
+ * nouveaux objets au contenu identique. Le reel doit rester stable : on ne le
+ * reconstruit que si le contenu du combat change réellement.
+ */
+function combatContentKey(journal: CombatJournal, record: CombatRecord): string {
+  const first = journal.events[0];
+  const last = journal.events[journal.events.length - 1];
+  return [
+    record.id,
+    record.at,
+    record.seed,
+    record.attackerId,
+    record.defenderId,
+    record.rounds,
+    record.winner,
+    sumLosses(record.attackerShipLosses),
+    sumLosses(record.defenderShipLosses),
+    sumLosses(record.defenderDefenseLosses),
+    record.debris.metal,
+    record.debris.crystal,
+    journal.version,
+    journal.events.length,
+    journal.totalShots,
+    journal.rounds,
+    journal.winner,
+    journal.truncated ? 1 : 0,
+    sumLosses(journal.defensesRebuilt),
+    first === undefined ? '' : `${first.round}:${first.side}:${first.shooter}:${first.target}`,
+    last === undefined ? '' : `${last.round}:${last.side}:${last.shooter}:${last.target}`,
+  ].join('|');
+}
+
 export function CombatScene({
   journal,
   record,
@@ -194,7 +228,14 @@ export function CombatScene({
   onClose,
   onFallback,
 }: CombatSceneProps): JSX.Element {
-  const reel = useMemo(() => buildCombatReel(catalog, journal, record), [journal, record]);
+  const reelKey = combatContentKey(journal, record);
+  const reel = useMemo(
+    () => buildCombatReel(catalog, journal, record),
+    // Le contenu du combat est immuable : une nouvelle référence de snapshot
+    // au contenu identique ne doit pas reconstruire le reel ni la scène.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reelKey],
+  );
   const saved = useMemo(() => readSaved(record.id, reel.eventCount), [record.id, reel.eventCount]);
   const reducedMotion = useMemo(() => prefersReducedMotion(), []);
 

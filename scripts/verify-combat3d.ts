@@ -393,7 +393,7 @@ async function main(): Promise<void> {
       measuredAt: new Date().toISOString(),
       mode: 'Chromium headless, SwiftShader (VPS partagé sans GPU)',
       viewport: '1440x900',
-      command: 'COMBAT3D_FPS_SECONDS=10 pnpm exec tsx scripts/verify-combat3d.ts',
+      command: `COMBAT3D_FPS_SECONDS=${FPS_SECONDS} pnpm exec tsx scripts/verify-combat3d.ts --mounts ${MOUNTS}`,
       desktopMethod:
         'Relancer la même commande avec un Chromium headless ou headed sur une machine à GPU ; le script mesure les mêmes deux combats.',
       results,

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { catalog, DEFENSE_IDS, RESEARCH_IDS, SHIP_IDS } from '@ogame/data';
 import type { DefenseId, ShipId } from '@ogame/data';
-import { createCombatJournal, replayCombatJournal, resolveCombat } from '@ogame/sim';
+import {
+  createCombatJournal,
+  createWorld,
+  DEFAULT_CONFIG,
+  hashWorld,
+  replayCombatJournal,
+  resolveCombat,
+} from '@ogame/sim';
 import type {
   CombatJournal,
   CombatRecord,
@@ -347,6 +354,22 @@ describe('visionneuse — synchronisation avec le journal', () => {
     expect(reel.eventIndex).toBe(0);
     expect(reel.frame().attacker.alive).toBe(reel.frame().attacker.initial);
     expect(reel.stepBackward()).toBe(false);
+  });
+
+  it('le rejeu de présentation ne change pas hashWorld', () => {
+    const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 10 }, catalog);
+    const { journal, record } = resolve(scenarios[1] as Scenario);
+    const before = hashWorld(world);
+
+    const reel = buildCombatReel(catalog, journal, record);
+    for (let index = 0; index <= journal.events.length; index += 25) {
+      reel.seek(index);
+      reel.frame();
+    }
+    reel.seek(journal.events.length);
+    reel.frame({ side: 'attacker', id: 'cruiser', unitIndex: 0 });
+
+    expect(hashWorld(world)).toBe(before);
   });
 
   it('le journal et le rapport ne sont jamais mutés', () => {
