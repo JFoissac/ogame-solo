@@ -1,5 +1,6 @@
 import { useRef, useState, type JSX } from 'react';
 import { hashWorld } from '@ogame/sim';
+import { audio } from '../audio.ts';
 import { useGame } from '../gameContext.ts';
 import { useToast } from '../components/Toast.tsx';
 import { Modal, Panel, Stat } from '../components/ui.tsx';
@@ -58,6 +59,8 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
     () => localStorage.getItem('hs-reduced-motion') === '1',
   );
   const [compact, setCompact] = useState(() => localStorage.getItem('hs-compact') === '1');
+  const [soundMuted, setSoundMuted] = useState(() => audio.isMuted());
+  const [soundVolume, setSoundVolume] = useState(() => audio.getVolume());
   const fileRef = useRef<HTMLInputElement>(null);
   const player = view.world.empires[view.playerEmpireId];
 
@@ -251,6 +254,51 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
                 document.documentElement.dataset.density = event.target.checked ? 'compact' : 'normal';
               }}
             />
+          </div>
+        </div>
+        <div className="kv">
+          <label htmlFor="setting-sound">Sons</label>
+          <div className="chips">
+            <input
+              id="setting-sound"
+              type="checkbox"
+              checked={!soundMuted}
+              onChange={(event) => {
+                const muted = !event.target.checked;
+                setSoundMuted(muted);
+                audio.setMuted(muted);
+              }}
+            />
+            <span className="muted small">Fins de construction, recherche, combat, récompense.</span>
+          </div>
+        </div>
+        <div className="kv">
+          <label htmlFor="setting-volume">Volume</label>
+          <div className="chips">
+            <input
+              id="setting-volume"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(soundVolume * 100)}
+              disabled={soundMuted}
+              aria-valuetext={`${Math.round(soundVolume * 100)} %`}
+              onChange={(event) => {
+                const value = Number(event.target.value) / 100;
+                setSoundVolume(value);
+                audio.setVolume(value);
+              }}
+            />
+            <span className="muted small">{Math.round(soundVolume * 100)} %</span>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={soundMuted}
+              onClick={() => audio.play('reward')}
+            >
+              Tester
+            </button>
           </div>
         </div>
       </Panel>

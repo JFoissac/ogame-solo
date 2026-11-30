@@ -11,6 +11,7 @@ import { NextStep } from './NextStep.tsx';
 import { Tutorial } from './Tutorial.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
+import { AudioBridge } from './AudioBridge.tsx';
 
 export type Route =
   | 'today'
@@ -103,6 +104,7 @@ export function Shell({
 
   return (
     <div className="app">
+      <AudioBridge />
       <a className="skip-link" href="#main">
         Aller au contenu
       </a>

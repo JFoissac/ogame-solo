@@ -890,3 +890,27 @@ Le rituel vit dans le Tableau de bord. Les quatre menus visibles d'une partie
 neuve (Tableau de bord, Empire, Bâtiments, Recherche) restent la règle ; aucun
 menu de gauche n'est ajouté. Les actions sont des boutons natifs accessibles au
 clavier, avec états vides et verrouillés lisibles.
+
+## 11. Phase 11 — finition et QA
+
+### D96 — Audio synthétisé, sans fichier ni réseau
+
+L'audio est produit uniquement par WebAudio (oscillateurs et enveloppes). Aucun
+fichier audio, aucun asset raster, aucune requête réseau, aucune licence
+externe. Aucun `AudioContext` n'existe avant un geste utilisateur ; le premier
+`pointerdown` ou `keydown` déverrouille le contexte. L'onglet caché suspend le
+contexte, le retour le reprend. La coupure et le volume sont persistés dans
+`localStorage` (`hs-sound-muted`, `hs-sound-volume`) et exposés dans le panneau
+« Affichage » des Réglages, sans nouveau menu de gauche.
+
+Hypothèses nommées Q63 : volume par défaut 50 %, cinq sons (`build`,
+`research`, `combat`, `reward`, `error`) de moins de 300 ms, aucun son continu,
+aucune musique. Ces valeurs ne sont pas présentées comme officielles.
+
+### D97 — Effets visuels et `prefers-reduced-motion`
+
+La seule secousse ajoutée est celle du toast d'erreur. Les transitions et
+animations existantes restent globalement neutralisées par
+`prefers-reduced-motion: reduce` et par le réglage « Réduire les animations ».
+Aucun bouton n'est animé en boucle : le seul état animé d'un bouton reste son
+passage local à « Envoi… » pendant l'appel, conformément à UX-3.

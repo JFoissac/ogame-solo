@@ -857,6 +857,19 @@ input[type='checkbox'] {
 .toast--error {
   border-color: var(--red);
   color: var(--red);
+  animation: toast-shake 240ms ease;
+}
+@keyframes toast-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
 }
 .toast--success {
   border-color: var(--green);
