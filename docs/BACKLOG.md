@@ -90,7 +90,7 @@
 ### B13 — 3D, LLM, contenu
 
 - **État** : carte 3D (phase 7) livrée au Sprint 7 ; combat 3D (phase 8) livré au Sprint 8 : replay du journal, escadrons, lasers, boucliers, explosions, barres de force, timeline, modes cinématique/analyse, repli 2D. `three` est dans un chunk partagé à la demande ; la base JS reste sous 130 Ko gzip. Aucun LLM, aucun asset raster, aucun nid pirate.
-- **Preuve** : `map3d-model.test.ts` (13 tests), `map3d-dispose.test.ts`, E2E `map3d.spec.ts` (5 tests), `combat3d-reel.test.ts` (8 tests), `combat3d-dispose.test.ts`, `combat3d-layout.test.ts`, E2E `combat3d.spec.ts` (4 tests), `scripts/verify-map3d.ts`, `scripts/verify-combat3d.ts`, `RAPPORT-SPRINT-7.md`, `REVIEW-SPRINT-7.md`, `RAPPORT-SPRINT-8.md`.
+- **Preuve** : `map3d-model.test.ts` (13 tests), `map3d-dispose.test.ts`, E2E `map3d.spec.ts` (5 tests), `combat3d-reel.test.ts` (9 tests), `combat3d-mount.test.tsx`, `combat3d-dispose.test.ts`, `combat3d-layout.test.ts`, E2E `combat3d.spec.ts` (4 tests), `scripts/verify-map3d.ts`, `scripts/verify-combat3d.ts`, `RAPPORT-SPRINT-7.md`, `REVIEW-SPRINT-7.md`, `RAPPORT-SPRINT-8.md`, `REVIEW-SPRINT-8.md`.
 - **Cible restante** : phases 9 et 10 du DEV-PLAN. Les objectifs 60/30 fps du combat restent à mesurer sur un desktop avec GPU.
 
 ### B14 — Support navigateur et multi-onglets

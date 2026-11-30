@@ -1,6 +1,8 @@
 # Rapport Sprint 8 — combat 3D (phase 8, GN-10)
 
-30/11/2026. Base de départ : `c06bf84` (revue Sprint 7). Production :
+30/11/2026. Base de départ : `c06bf84` (revue Sprint 7). Revue indépendante :
+`docs/REVIEW-SPRINT-8.md`, correctif `90124cf` (stabilité face aux snapshots
+serveur, test `hashWorld`). Production :
 `https://ogame.169-58-117-253.sslip.io`, conteneur `ogame-solo-game-1`.
 Le Sprint 8 livre le replay de combat 3D, synchronisé sur le journal, avec un
 repli 2D, des mesures de performance réelles et une vérification publique sans
@@ -19,11 +21,12 @@ La visionneuse 2D existante (`CombatViewer.tsx`) reste disponible et sert de
 repli si WebGL échoue ou si le contexte GPU est perdu. Le mode analyse permet
 de sélectionner une unité, exigence du DEV-PLAN.
 
-**Performance** : sur ce VPS sans GPU, la mesure SwiftShader donne 23 fps
-médians à 500 unités et 17 fps à 1 000. Les objectifs 60/30 fps ne sont donc
-**pas prouvés ici** ; la méthode pour trancher sur un desktop avec GPU est
-documentée et reproductible. Les budgets de draw calls (17 < 150), de chunk et
-de mémoire sont tenus.
+**Performance** : sur ce VPS sans GPU, la mesure SwiftShader donne des
+médianes de **20 à 28 fps** à 500 unités et de **12 à 17 fps** à 1 000 selon
+la charge de l'hôte (le rapport initial annonçait 23 et 17). Les objectifs
+60/30 fps ne sont donc **pas prouvés ici** ; la méthode pour trancher sur un
+desktop avec GPU est documentée et reproductible. Les budgets de draw calls
+(17 < 150), de chunk et de mémoire sont tenus.
 
 ## 2. Architecture
 
@@ -65,7 +68,8 @@ les survivants du visionneur à un journal préfixe passé à
 `replayCombatJournal`, puis compare l'état final aux survivants du rejeu et aux
 pertes du rapport. Il couvre trois scénarios (croiseur vs défenses, flotte
 mixte, destroyers/reapers contre étoiles de la mort) et un journal réellement
-tronqué.
+tronqué. Un test dédié vérifie que parcourir le reel (seek, frames, sélection)
+ne change pas `hashWorld`.
 
 Les boucliers repartent au maximum à chaque round ; un test vérifie qu'ils
 restent dans les bornes physiques et que les types non touchés repartent au
@@ -129,9 +133,10 @@ se produit.
 
 | Fichier | Contenu |
 |---|---|
-| `apps/web/test/combat3d-reel.test.ts` | 8 tests : synchronisation événement par événement contre `replayCombatJournal`, boucliers/coques physiques, retour arrière, sélection d'unité, non-mutation du journal/rapport, journal tronqué sans événement inventé, totaux du rapport |
+| `apps/web/test/combat3d-reel.test.ts` | 9 tests : synchronisation événement par événement contre `replayCombatJournal`, boucliers/coques physiques, retour arrière, sélection d'unité, non-mutation du journal/rapport, `hashWorld` inchangé, journal tronqué sans événement inventé, totaux du rapport |
 | `apps/web/test/combat3d-layout.test.ts` | 2 tests : chaque unité du catalogue a une silhouette issue de sa catégorie, formations déterministes |
 | `apps/web/test/combat3d-dispose.test.ts` | 2 tests : géométrie, matériau, texture et buffers d'instances libérés ; cinq montages successifs |
+| `apps/web/test/combat3d-mount.test.tsx` | 1 test : un snapshot serveur au contenu identique ne reconstruit ni le reel ni la scène (correctif de revue F1) |
 
 Exemple de rouge initial réel pendant la mise au point : le test de
 synchronisation a d'abord échoué sur les boucliers après une explosion
@@ -175,16 +180,18 @@ partagé sans GPU) :
 
 | Combat | Unités vivantes | Événements | Draw calls | Triangles | FPS médian | FPS p95 | FPS min/max |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 500 | 500 | 1 374 | 17 | 7 880 | **23** | 38 | 6 / 38 |
-| 1 000 | 1 000 | 2 725 | 17 | 13 014 | **17** | 28 | 4 / 28 |
+| 500 | 500 | 1 374 | 17 | 7 880 | **28** | 40 | 13 / 40 |
+| 1 000 | 1 000 | 2 725 | 17 | 13 014 | **12** | 21 | 3 / 21 |
 
-**Conclusion honnête** : le budget de draw calls (< 150) est largement tenu, la
-complexité géométrique est faible (7 880 et 13 014 triangles), mais **le
-60 fps à 500 unités et le 30 fps à 1 000 ne sont pas atteints ici**. Le VPS n'a
-pas de GPU : SwiftShader rasterise en logiciel et la charge de l'hôte est
-partagée. Le critère est **non prouvé**, pas déclaré atteint. La méthode pour
-trancher est la même commande lancée sur un desktop avec GPU ; le JSON contient
-le mode, le viewport, les médianes et les maxima.
+Sur les deux exécutions de la revue, les médianes vont de **20 à 28 fps** à
+500 unités et de **12 à 17 fps** à 1 000. **Conclusion honnête** : le budget
+de draw calls (< 150) est largement tenu, la complexité géométrique est faible
+(7 880 et 13 014 triangles), mais **le 60 fps à 500 unités et le 30 fps à
+1 000 ne sont pas atteints ici**. Le VPS n'a pas de GPU : SwiftShader rasterise
+en logiciel et la charge de l'hôte est partagée. Le critère est **non prouvé**,
+pas déclaré atteint. La méthode pour trancher est la même commande lancée sur
+un desktop avec GPU ; le JSON contient le mode, le viewport, les médianes et
+les maxima.
 
 ### 5.1 Mémoire et montages successifs
 
@@ -194,7 +201,7 @@ Le même script ferme et rouvre la visionneuse 3 fois :
 |---|---:|---:|---|
 | Géométries (`renderer.info.memory`) | 15 | 15 | 15 / 15 / 15 |
 | Textures | 1 | 1 | 1 / 1 / 1 |
-| Heap JS après GC | 11,35 Mo | 11,35 Mo | 11,35 / 11,35 / 11,35 Mo |
+| Heap JS après GC | 12,11 Mo | 12,11 Mo | 12,11 / 12,11 / 12,11 Mo |
 | Draw calls | 17 | 17 | — |
 
 Aucune croissance. Le test unitaire `combat3d-dispose.test.ts` couvre la
@@ -203,8 +210,8 @@ libération des buffers d'instances, des géométries, matériaux et textures.
 ### 5.2 Budget JS
 
 Build local : base **129,83 Ko gzip** (< 130 Ko), CSS 6,20 Ko.
-Build serveur : base **107,64 Ko gzip**.
-Chunks à la demande : `CombatScene` **9,70 Ko gzip**, `three.module`
+Build serveur : base **107,63 Ko gzip**.
+Chunks à la demande : `CombatScene` **9,85 Ko gzip**, `three.module`
 **136,47 Ko gzip**, `GalaxyMap3D` **13,99 Ko gzip**. Aucune nouvelle
 dépendance : `three` 0.187.0 (MIT) était déjà présente pour la carte 3D.
 
@@ -235,16 +242,17 @@ dépendance : `three` 0.187.0 (MIT) était déjà présente pour la carte 3D.
 
 | Commande | Résultat final |
 |---|---|
-| `pnpm verify` | **341 tests / 42 fichiers**, vert |
+| `pnpm verify` | **343 tests / 43 fichiers**, vert |
 | `pnpm build` local | base **129,83 Ko gzip**, CSS 6,20 Ko |
-| build serveur | base **107,64 Ko gzip** |
-| `pnpm bench` | médiane **3 157 ms** (`4341, 3157, 2898`), hash `9070083d1486b1a1` |
+| build serveur | base **107,63 Ko gzip** |
+| `pnpm bench` | médiane **4 391 ms** (`4391, 3173, 5577`), hash `9070083d1486b1a1` |
 | `pnpm verify:long` | **18/18**, hashes identiques |
 | `pnpm verify:decade` | **PASS**, seed 7 `c82c7d91d160fda5` 2 570, seed 42 `ed738fca3febb10e` 2 414 |
-| `pnpm verify:combat` | **OK**, 10 000 batailles, 0 tronqué, 2 112 ms |
+| `pnpm verify:combat` | **OK**, 10 000 batailles, 0 tronqué, 2 215 ms |
 | `pnpm verify:moons` | **PASS**, hash `7a66bb523a19e436` |
 | `pnpm test:e2e` | **21 passés, 2 ignorés** (23 tests) |
 | `pnpm test:e2e:server` | **3/3** |
+| `pnpm exec vitest run apps/web/test/combat3d-*` | **14 tests**, dont le test de stabilité serveur |
 
 Le hash du bench, du long game, de la décennie, du combat et des lunes est
 inchangé : la visionneuse ne touche pas à la simulation. Les cinq points UX-3
@@ -256,16 +264,17 @@ déblocage progressif via onboarding) ; aucun de ces écrans n'a été modifié.
 
 **Protection de la partie de Donwar.** Contrôle avant action :
 `/api/world` → `started=true, seq=36, saveVersion=6, seed=42,
-humanEmpireId=0, 10 planètes, 10 empires, nextCombatId=1`. Aucune remise à zéro
-et aucune création de partie n'ont été faites. Sauvegarde à froid après
-`docker compose stop game` :
+humanEmpireId=0, 10 planètes, 10 empires, nextCombatId=1, nextEntityId=11`.
+Aucune remise à zéro et aucune création de partie n'ont été faites. Sauvegarde
+à froid après `docker compose stop game` (déploiement du correctif de revue) :
 
 ```text
-data/world.sqlite.bak-20261130-065247  471 040 octets
+data/world.sqlite.bak-20261130-074134  471 040 octets
 ```
 
 Puis rsync hors `data/`, `.env*`, `node_modules/`, `.git/`, `dist/`, `out/`,
-`test-results/` ; `docker compose build && docker compose up -d`.
+`test-results/`, `playwright-report/` ; `docker compose build && docker compose
+up -d`.
 
 Après démarrage :
 
@@ -273,10 +282,14 @@ Après démarrage :
 /api/health -> {"ok":true,"seq":36,...} (conteneur healthy)
 /api/world  -> started=true, seq=36, seed=42, humanEmpireId=0,
                nextEntityId=11, nextCombatId=1, 10 planètes, 10 empires
-bundle      -> /assets/index-BLwRzWfJ.js (107,64 Ko gzip)
-chunks      -> Reports-CTK8SMMw.js, CombatScene-C_icessL.js (9,63 Ko gzip),
-               three.module-rG8aavqY.js (134,97 Ko gzip)
+bundle      -> /assets/index-Co5CVV-g.js (107,63 Ko gzip)
+chunks      -> Reports-CjmBrOT1.js, CombatScene-Wva2CtHa.js (9,85 Ko gzip),
+               three.module-rG8aavqY.js (136,47 Ko gzip), CSS index-C3M2jH7E.css
 ```
+
+Avant le correctif, la production servait exactement le build de `b22dddf` :
+`index-BLwRzWfJ.js`, `Reports-CTK8SMMw.js`, `CombatScene-C_icessL.js`,
+`three.module-rG8aavqY.js` ; aucun chunk intermédiaire orphelin.
 
 La partie est préservée : mêmes seed, humanEmpireId, nextEntityId, planètes et
 empires ; `nextCombatId` reste à 1, donc aucun combat n'a été écrit par la
@@ -288,12 +301,19 @@ Un snapshot en mémoire (copie du monde de production + un combat de test) a ét
 servi au bundle public via interception de `/api/world`, WebSocket neutralisé,
 aucune commande envoyée :
 
+L'accueil réel a aussi été chargé à 1440 et 390 px sans snapshot
+(`out/review-public-home-final.json`) : favicon 200, overflow 0, axe 0,
+aucune requête non-GET.
+
 ```text
 out/review-public-combat3d.json
 startedBefore=true, seqBefore=36
 startedAfter=true,  seqAfter=36
 worldPreserved=true
-1440 : overflow 0, axe critical/serious 0, 3D rendue (82 unités, 16 draw calls)
+favicon : 200 image/svg+xml
+accueil 1440/390 : overflow 0, axe critical/serious 0, non-GET 0
+1440 : overflow 0, axe critical/serious 0, 3D rendue (82 unités, 16 draw calls,
+       224 événements, lecture en cours)
 390  : overflow 0, axe critical/serious 0, mouvement réduit → pause
 requêtes non-GET vers /api : 0
 ```
@@ -315,6 +335,9 @@ test : `world.sqlite` de production n'a pas été modifié.
 - **Sélection canvas** : implémentée ; l'E2E utilise les listes accessibles.
 - **Pas de combat 3D dans la carte** : le replay part de Rapports, comme prévu
   par `UI.md` §9.
+- **Findings mineurs de la revue** : clé `sessionStorage` par `combatId` seul,
+  bouclier d'exemplaire affiché en moyenne de type, `prefers-reduced-motion` lu
+  au montage. Voir `docs/REVIEW-SPRINT-8.md`.
 - **Phase 9 non commencée** : aucun LLM, aucune rétention.
 
 ## 11. Fichiers
@@ -326,12 +349,14 @@ apps/web/src/combat3d/CombatScene.tsx    scène, effets, contrôles, analyse, cy
 apps/web/src/screens/Reports.tsx         intégration et repli 2D
 apps/web/src/components/CombatViewer.tsx journal 2D focusable
 apps/web/src/styles.css                  styles combat 3D et mobile
-apps/web/test/combat3d-reel.test.ts      8 tests de synchronisation
+apps/web/test/combat3d-reel.test.ts      9 tests de synchronisation, troncature, hashWorld
+apps/web/test/combat3d-mount.test.tsx    1 test de stabilité face aux snapshots serveur
 apps/web/test/combat3d-dispose.test.ts   2 tests de cycle de vie
 apps/web/test/combat3d-layout.test.ts    2 tests de catégories
 apps/web/e2e/combat3d.spec.ts            4 E2E
 apps/web/e2e/combatFixture.ts            génération de combats de test
 scripts/verify-combat3d.ts               mesure fps, draw calls, montages
+docs/REVIEW-SPRINT-8.md                  revue indépendante et findings
 docs/DECISIONS.md                        D82
 docs/QUESTIONS.md                        Q48
 ```

@@ -310,7 +310,7 @@ Règle : chaque asset externe est noté dans `assets/LICENSES.md` avec source, a
   unité ni règle n'est inventée.
 - `three` 0.187.0 (MIT) est partagé avec la carte 3D dans un chunk à la demande
   (`three.module`, 136,47 Ko gzip au build de mesure). Le chunk `CombatScene`
-  pèse 9,70 Ko gzip ; la base reste sous 130 Ko gzip. `@types/three` reste en
+  pèse 9,85 Ko gzip ; la base reste sous 130 Ko gzip. `@types/three` reste en
   développement seulement.
 - Aucune licence d'asset à ajouter. Les modèles low-poly CC0 restent une
   possibilité pour une passe graphique ultérieure, pas une dépendance du
