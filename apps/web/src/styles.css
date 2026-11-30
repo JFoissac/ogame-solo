@@ -1561,3 +1561,216 @@ html[data-density='compact'] .grid {
 .tag--def {
   color: var(--amber, #e0a94a);
 }
+
+/* --- Carte 3D (phase 7) -------------------------------------------------- */
+.galaxy-view-toggle {
+  margin-bottom: var(--space-3);
+}
+
+.map3d {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--space-4);
+  align-items: start;
+  margin-bottom: var(--space-4);
+}
+
+.map3d__stage {
+  position: relative;
+  min-width: 0;
+  height: 62vh;
+  min-height: 480px;
+  max-height: 720px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #04070f;
+}
+
+.map3d__canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.map3d__canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map3d__toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.map3d__toolbar > * {
+  pointer-events: auto;
+}
+
+.map3d__toolbar .chips {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.map3d__quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  background: rgba(4, 7, 15, 0.72);
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.map3d__hud {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  color: #9fe8ff;
+  background: rgba(4, 7, 15, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.map3d__filters {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 30px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: rgba(4, 7, 15, 0.74);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.map3d__hint {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 6px;
+  z-index: 2;
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-shadow: 0 1px 2px #04070f;
+}
+
+.map3d__panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  background: var(--panel);
+}
+
+.map3d__panel h2,
+.map3d__panel h3 {
+  margin-top: 0;
+}
+
+.map3d__list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.map3d__list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.map3d__system,
+.map3d__planet {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  border-radius: 0;
+}
+
+.map3d__planet.is-selected {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.map3d__swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.map3d__legend,
+.map3d__fleets {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  display: grid;
+  gap: 4px;
+}
+
+.map3d__legend li,
+.map3d__fleets li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.map3d__detail {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.map3d--fallback {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .map3d {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map3d__stage {
+    height: 54vh;
+    min-height: 320px;
+  }
+  .map3d__panel {
+    width: 100%;
+  }
+  .map3d__hint {
+    display: none;
+  }
+}

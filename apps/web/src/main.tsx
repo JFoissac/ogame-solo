@@ -23,6 +23,6 @@ declare global {
   }
 }
 
-if (import.meta.env.DEV) {
+if (import.meta.env.DEV || import.meta.env['VITE_EXPOSE_GAME'] === '1') {
   window.__game = session;
 }

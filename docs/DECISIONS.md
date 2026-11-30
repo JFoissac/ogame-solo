@@ -631,3 +631,63 @@ Quand une lune est détruite, les flottes stationnées sont supprimées **et** l
 vaisseaux sont ajoutés à `empire.stats.shipsLost` de leur propriétaire, avec une
 ligne de journal. Les flottes en vol sont toujours redirigées vers la planète
 parente. Aucun événement de file ne pointe une lune disparue.
+
+## 9. Sprint 7 — carte 3D (phase 7, GN-09)
+
+### D80 — three.js pour la carte 3D, chargé dans un chunk séparé
+
+La carte 3D utilise **three.js 0.187.0** (licence MIT), avec `OrbitControls`
+(module `three/addons`) et un post-processing maison (vignette + aberration
+chromatique, un seul quad plein écran) plutôt qu'`EffectComposer`/`UnrealBloomPass`
+pour éviter d'ajouter les modules de post-processing au chunk.
+
+Justification :
+
+- trois.js fournit un renderer WebGL testé, des instanced meshes, un raycaster
+  et des contrôles orbitaux ; réécrire ces briques à la main augmentait le
+  risque de bugs de contexte et de picking pour un gain de poids incertain ;
+- le chunk `GalaxyMap3D` est **séparé et chargé à la demande** : 593,9 Ko min /
+  **148,6 Ko gzip** dans le build de mesure. La base JS reste à **129,68 Ko
+  gzip** (< 130 Ko), inchangée par l'ajout ;
+- `@types/three` est une dépendance de développement uniquement ;
+- aucune autre dépendance graphique (pas de loader GLTF, pas de spritesheets,
+  pas de post-processing externe).
+
+Une solution sans dépendance (WebGL brut) reste possible ; elle n'a pas été
+retenue pour ce sprint car elle n'apportait pas de gain mesuré sous la cible de
+draw calls (5 à 7 dans les deux vues) et aurait allongé le chemin critique.
+
+### D81 — La 3D est une projection en lecture seule, avec des règles de présentation nommées
+
+La carte 3D (`apps/web/src/map3d/model.ts` + `GalaxyMap3D.tsx`) ne contient
+aucune commande et n'écrit jamais dans le monde. Un test vérifie que projeter
+systèmes, planètes, flottes, heatmap et relations ne change pas `hashWorld`.
+
+Règles de présentation (hypothèses nommées, pas des règles OGame) :
+
+- **Systèmes** : la carte dessine les 250 systèmes du modèle (`DEFAULT_CONFIG.
+  galaxySystems`) et seulement les planètes présentes dans `world.planets` ;
+  aucun système hors modèle n'est inventé.
+- **Brouillard** : le panneau d'une planète passe par
+  `playerObservationForPlanet` (D73). Une planète étrangère jamais sondée
+  n'affiche ni vaisseau, ni défense, ni ressource. Les marqueurs de défense ne
+  sont dessinés que si le joueur connaît la planète.
+- **Flottes** : seules les flottes du joueur et celles qui ciblent une de ses
+  planètes sont dessinées ; une flotte IA vers une autre IA reste invisible
+  (Q46). Les positions sont interpolées depuis `departAt`/`arriveAt`/`returnAt`
+  et l'horloge, bornées à [0,1] : un retour d'onglet ne projette jamais une
+  flotte au-delà de sa destination.
+- **Heatmap** : la puissance est la somme des `lastPower` publiques des
+  propriétaires d'un système ; le « contrôle » est le **nombre de planètes**
+  par propriétaire (Q47). Ce sont des visualisations, pas des scores officiels.
+- **Filtres** : militaire (flottes d'attaque/station/espionnage, défenses),
+  économique (flottes de transport/recyclage/colonisation et échelle de
+  puissance), relations (liens depuis le joueur), activité (toutes les flottes
+  visibles). Aucun filtre n'écrit dans le monde.
+- **Qualité** : haute = post-processing, étoiles denses, pas de sous-échantillon;
+  basse = pas de post, 1 800 étoiles, pixel ratio 0,5, géométries allégées.
+  Sur mobile 390 px, la vue 2D est le défaut ; la 3D reste activable en basse
+  qualité. `prefers-reduced-motion` coupe l'auto-rotation.
+- **Performance** : 5 à 7 draw calls par vue mesurés via `renderer.info` ;
+  le 60 fps n'a pas pu être prouvé sur ce VPS sans GPU (rendu logiciel
+  SwiftShader), voir `RAPPORT-SPRINT-7.md`.

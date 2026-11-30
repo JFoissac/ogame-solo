@@ -149,11 +149,25 @@ stricte. Aucun défaut constaté sur la v5 → v6 réelle.
 `humanEmpireId=0`, `relation["1"].proposal = null`. Aucune partie en cours :
 la protection de la partie de Donwar n'est pas déclenchée.
 
-Les vérifications interactives publiques (tutoriel, quatre menus, 390 px, axe)
-sont refaites après déploiement du correctif F1/F2, en créant une partie
-temporaire **uniquement parce que `started=false`**, puis en remettant le monde
-à zéro avec la procédure serveur et sa sauvegarde. Résultats consignés dans
-`RAPPORT-SPRINT-7.md` (section revue publique).
+Les vérifications interactives publiques ont été refaites après déploiement du
+correctif F1/F2, en créant une partie temporaire **uniquement parce que
+`started=false`**, puis en remettant le monde à zéro. Résultat mesuré :
+
+```text
+startedBefore = false
+1440 px : nav = [Tableau de bord, Empire, Bâtiments, Recherche, Aide et glossaire]
+          tutoriel = « ÉTAPE 1 / 10 », scrollWidth 1440 = innerWidth 1440
+          axe critical/serious = 0
+390 px  : mêmes quatre menus, tutoriel « ÉTAPE 1 / 10 »
+          scrollWidth 390 = innerWidth 390, axe critical/serious = 0
+reset   : POST /api/replace -> ok, backup world.sqlite.bak-20261130-012818-701
+          startedAfter = false
+```
+
+Captures : `out/public-1440.png`, `out/public-390.png` (non versionnées).
+La partie de Donwar n'a jamais été écrasée : le contrôle `started=false` a été
+fait juste avant la création et la remise à zéro serveur a produit sa propre
+sauvegarde.
 
 ## 5. Conclusion
 

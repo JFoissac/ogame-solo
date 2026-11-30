@@ -89,8 +89,9 @@
 
 ### B13 — 3D, LLM, contenu
 
-- **État** : aucune 3D, aucun LLM, aucun asset raster, aucun nid pirate.
-- **Cible** : phases 7 à 10 du DEV-PLAN, après l'UI, le serveur et l'IA v1. Ne pas les mélanger au sprint UI.
+- **État** : carte 3D (phase 7) livrée au Sprint 7 : galaxie 250 systèmes du modèle, vue système, flottes interpolées, picking, panneaux, filtres, heatmap, basse qualité et repli 2D. `three` en chunk séparé (148,6 Ko gzip), base JS 129,68 Ko gzip. Le combat 3D (phase 8) reste à faire ; aucun LLM, aucun asset raster, aucun nid pirate.
+- **Preuve** : `apps/web/test/map3d-model.test.ts` (11 tests dont hash inchangé), E2E `map3d.spec.ts`, `scripts/verify-map3d.ts`, `RAPPORT-SPRINT-7.md`.
+- **Cible restante** : phases 8 à 10 du DEV-PLAN. Ne pas mélanger le combat 3D au sprint carte.
 
 ### B14 — Support navigateur et multi-onglets
 

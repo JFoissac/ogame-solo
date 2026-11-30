@@ -33,6 +33,9 @@ test('espionnage : une sonde révèle un rapport détaillé daté et met à jour
 
   const nav = page.locator('nav');
   await nav.getByRole('button', { name: /^Galaxie/ }).click();
+  // La carte 3D est le mode desktop par défaut depuis le Sprint 7 ; le
+  // brouillard demandé ici est celui de la liste 2D, qui reste complète.
+  await page.getByRole('button', { name: 'Liste 2D' }).click();
   const row = page.locator('tr').filter({ hasText: info.coord }).first();
   await expect(row.getByText('Jamais observée')).toBeVisible();
 
@@ -52,6 +55,7 @@ test('espionnage : une sonde révèle un rapport détaillé daté et met à jour
   await advance(page, travelMs + 1_000);
 
   await nav.getByRole('button', { name: /^Galaxie/ }).click();
+  await page.getByRole('button', { name: 'Liste 2D' }).click();
   const updated = page.locator('tr').filter({ hasText: info.coord }).first();
   await expect(updated.getByText('Jamais observée')).toHaveCount(0);
   await expect(updated.getByText(/vaisseau\(x\)/)).toBeVisible();

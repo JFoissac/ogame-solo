@@ -284,6 +284,22 @@ Règle : chaque asset externe est noté dans `assets/LICENSES.md` avec source, a
 
 ---
 
+## 9bis. Carte 3D du Sprint 7 (procédurale, sans asset externe)
+
+- La phase 7 n'utilise **aucun modèle GLB, aucune texture raster, aucun
+  spritesheet** : soleils, planètes, lunes, ceintures et flottes sont des
+  géométries procédurales (sphères, points, lignes, octaèdres) colorées par
+  empire.
+- Les positions sont déterministes (spirale de systèmes, orbites locales) et
+  calculées depuis `world` ; la carte ne lit aucun fichier d'asset.
+- Dépendance : `three` 0.187.0 (MIT), chunk `GalaxyMap3D` séparé de **148,6 Ko
+  gzip** au build de mesure, base JS **129,68 Ko gzip** ; `@types/three` en
+  développement seulement. Aucune licence d'asset à ajouter.
+- Le post-processing est un shader maison (vignette + légère aberration
+  chromatique), pas un pack externe.
+- Les modèles low-poly CC0 de Kenney/Quaternius restent pertinents pour la phase
+  8 (combat 3D) et les silhouettes détaillées, pas pour cette carte.
+
 ## 10. Prochaines étapes
 
 1. Débloquer la génération raster (crédits image) ou générer les six images sur un autre outil.

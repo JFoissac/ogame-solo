@@ -239,10 +239,23 @@ Chaque carte montre : niveau, production, bonus, consommation, coût, temps, bou
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- La carte 3D est interactive : molette pour zoomer, clic pour sélectionner.
-- Une vue 2D de secours est toujours disponible.
-- Les flottes en mouvement ont une queue de trajectoire et une ETA.
-- Le brouillard de guerre masque ce que le joueur n'a pas scanné.
+- La carte 3D est interactive : glisser pour tourner, molette pour zoomer, clic
+  sur un système ou une planète. `Échap` revient à la galaxie, `Espace` met en
+  pause, et les listes du panneau latéral sont des boutons navigables au clavier.
+- Une vue 2D de secours est toujours disponible via `Liste 2D` ; c'est le mode
+  par défaut sur mobile 390 px. `Vue 2D` sort aussi d'un échec WebGL.
+- Les flottes du joueur et les menaces qui le ciblent ont une trajectoire
+  courbe, une traînée et une ETA. Une flotte IA vers une autre IA reste
+  invisible (Q46).
+- Le brouillard de guerre masque ce que le joueur n'a pas scanné : le panneau
+  d'une planète étrangère jamais sondée affiche « Jamais observée » sans aucune
+  flotte, défense ni ressource (D73/D81).
+- La heatmap affiche la puissance publique par système et la présence (nombre
+  de planètes) ; ce sont des visualisations, pas des scores officiels (Q47).
+- Le mode basse qualité coupe le post-processing, réduit la résolution de rendu
+  et allège les géométries ; `prefers-reduced-motion` coupe l'auto-rotation.
+- Le bouton d'action contextuel est « Cibler dans Flotte », qui ouvre le
+  composeur prérempli ; aucune action de jeu n'est lancée depuis la carte.
 
 ---
 

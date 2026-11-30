@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX } from 'react';
+import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import {
   playerObservationForPlanet,
@@ -14,10 +14,18 @@ import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { screenIllustration } from '../illustration.ts';
 
+const GalaxyMap3D = lazy(() =>
+  import('../map3d/GalaxyMap3D.tsx').then((module) => ({ default: module.GalaxyMap3D })),
+);
+
 type Filter = 'all' | 'mine' | 'free';
+type ViewMode = '3d' | '2d';
 
 export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
-  const { view } = useGame();
+  const { view, session } = useGame();
+  const [viewMode, setViewMode] = useState<ViewMode>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 640 ? '2d' : '3d',
+  );
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const player = view.playerEmpireId;
@@ -69,6 +77,43 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
           </p>
         </div>
       </div>
+      <div className="galaxy-view-toggle chips" role="group" aria-label="Mode d’affichage de la galaxie">
+        <button
+          type="button"
+          className={`btn ${viewMode === '3d' ? 'btn--primary' : ''}`}
+          onClick={() => setViewMode('3d')}
+          aria-pressed={viewMode === '3d'}
+        >
+          Carte 3D
+        </button>
+        <button
+          type="button"
+          className={`btn ${viewMode === '2d' ? 'btn--primary' : ''}`}
+          onClick={() => setViewMode('2d')}
+          aria-pressed={viewMode === '2d'}
+        >
+          Liste 2D
+        </button>
+      </div>
+
+      {viewMode === '3d' ? (
+        <div data-map-mode="3d">
+          <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
+            <GalaxyMap3D
+              world={view.world}
+              playerEmpireId={player}
+              timeScale={view.timeScale}
+              onFallback={() => setViewMode('2d')}
+              onRefresh={() => void session.refresh()}
+              onTargetPlanet={(planetId) => {
+                window.location.hash = `#/fleet?target=${planetId}`;
+                navigate('fleet');
+              }}
+            />
+          </Suspense>
+        </div>
+      ) : (
+        <div data-map-mode="2d">
       <Panel title="Systèmes 1 à 250" subtitle="Cliquez un système pour filtrer ses coordonnées. La galaxie 1 est la seule simulée.">
         <div className="system-grid">
           {systems.map((system) => {
@@ -208,6 +253,8 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
           </table>
         )}
       </Panel>
+        </div>
+      )}
     </div>
   );
 }
