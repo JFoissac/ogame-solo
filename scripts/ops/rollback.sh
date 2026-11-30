@@ -30,12 +30,22 @@ if ! docker image inspect "$TAG" >/dev/null 2>&1; then
   exit 1
 fi
 COMPOSE=(docker compose --project-directory "$TARGET" -f "$TARGET/docker-compose.yml")
+STAMP_PRE="$(date +%Y%m%d-%H%M%S)"
+PRE_WORLD="$LOG_DIR/.rollback-pre-$STAMP_PRE.json"
+PRE_SUMMARY=""
+if curl -fsS --max-time 5 "$BASE_URL/api/world" -o "$PRE_WORLD" 2>/dev/null; then
+  PRE_SUMMARY="$(node -e '
+    const d = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    const w = d.world ?? {};
+    console.log([d.started === true, d.seq, w.seed, (w.empires ?? []).length, (w.planets ?? []).length].join(" "));
+  ' "$PRE_WORLD" 2>/dev/null || true)"
+fi
 docker tag "$TAG" "$IMAGE"
 "${COMPOSE[@]}" up -d --no-build game >/dev/null
 
 deadline=$((SECONDS + 120))
 while [ "$SECONDS" -lt "$deadline" ]; do
-  status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' ogame-solo-game-1 2>/dev/null || echo missing)"
+  status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$("${COMPOSE[@]}" ps -q game)" 2>/dev/null || echo missing)"
   [ "$status" = "healthy" ] && break
   sleep 2
 done
@@ -48,4 +58,25 @@ if [ "$health" != "200" ]; then
   log error "/api/health = $health après retour arrière"
   exit 1
 fi
-log info "retour arrière réussi stamp=$STAMP tag=$TAG santé=200"
+# Le monde ne doit pas avoir été remplacé par un changement d'image.
+if [ -n "$PRE_SUMMARY" ]; then
+  POST_WORLD="$LOG_DIR/.rollback-post-$STAMP_PRE.json"
+  if curl -fsS --max-time 10 "$BASE_URL/api/world" -o "$POST_WORLD" 2>/dev/null; then
+    if ! node -e '
+      const fs = require("node:fs");
+      const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const w = d.world ?? {};
+      const [started, seq, seed, empires, planets] = process.argv.slice(2);
+      if (String(d.started) !== started) throw new Error("started a changé");
+      if (Number(d.seq) < Number(seq)) throw new Error(`seq ${d.seq} < ${seq}`);
+      if (String(w.seed) !== seed) throw new Error("seed a changé");
+      if ((w.empires ?? []).length < Number(empires)) throw new Error("empires perdus");
+      if ((w.planets ?? []).length < Number(planets)) throw new Error("planètes perdues");
+    ' "$POST_WORLD" $PRE_SUMMARY >>"$LOG" 2>&1; then
+      log error "monde modifié après retour arrière"
+      exit 1
+    fi
+    log info "monde intact après retour arrière (seq non décroissant, compteurs conservés)"
+  fi
+fi
+log info "retour arrière réussi stamp=$STAMP tag=$TAG santé=200 monde=$PRE_SUMMARY"

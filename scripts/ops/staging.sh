@@ -12,19 +12,22 @@ if [ ! -f "$ROOT/.env.staging" ]; then
   chmod 600 "$ROOT/.env.staging"
   echo "créé $ROOT/.env.staging depuis .env.staging.example"
 fi
+mkdir -p "$ROOT/data-staging"
+# Volume isolé du staging : accessible à l'utilisateur du conteneur (node).
+chmod 0777 "$ROOT/data-staging" 2>/dev/null || true
 
 smoke() {
   local code type asset
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/api/health" || echo 000)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/api/health" || true)"
   echo "/api/health = $code"
   [ "$code" = "200" ] || exit 1
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/api/world" || echo 000)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/api/world" || true)"
   echo "/api/world = $code"
   [ "$code" = "200" ] || exit 1
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/" || echo 000)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/" || true)"
   echo "/ = $code"
   [ "$code" = "200" ] || exit 1
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/favicon.ico" || echo 000)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/favicon.ico" || true)"
   echo "/favicon.ico = $code"
   [ "$code" = "200" ] || exit 1
   type="$(curl -s -o /dev/null -w '%{content_type}' --max-time 5 "$BASE_URL/favicon.ico" || true)"
@@ -35,7 +38,7 @@ smoke() {
   curl -fsS --max-time 5 "$BASE_URL/" -o "$ROOT/.staging-index.html"
   asset="$(grep -oE '/assets/[^"]+\.js' "$ROOT/.staging-index.html" | head -n 1 || true)"
   [ -n "$asset" ] || { echo "asset JS introuvable" >&2; exit 1; }
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL$asset" || echo 000)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL$asset" || true)"
   [ "$code" = "200" ] || { echo "asset $asset = $code" >&2; exit 1; }
   curl -fsS --max-time 5 "$BASE_URL/api/world" -o "$ROOT/.staging-world.json"
   node -e '
@@ -54,7 +57,7 @@ case "${1:-up}" in
   up|deploy)
     "${COMPOSE[@]}" up -d --build
     for _ in $(seq 1 60); do
-      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE_URL/api/health" || echo 000)"
+      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE_URL/api/health" || true)"
       [ "$code" = "200" ] && break
       sleep 2
     done

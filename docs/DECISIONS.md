@@ -969,14 +969,18 @@ expédition/épave de DATA-ITEMS §6.1) reste documenté hors périmètre.
 La sauvegarde quotidienne utilise `VACUUM INTO` sur la base ouverte : le WAL
 est inclus et le fichier produit est unique, contrairement à une copie brute à
 chaud. Chaque sauvegarde est contrôlée par `PRAGMA integrity_check` avant
-d'être conservée. Les fichiers vivent dans `data/backups/world-<horodatage>.sqlite`
-et la rétention est de **14 sauvegardes** (rotation par date de fichier). Un
-`backup` à froid daté `data/world.sqlite.bak-<horodatage>` reste créé avant
-chaque déploiement. La restauration n'est jamais testée sur la production :
-`pnpm verify:restore -- <fichier>` copie la sauvegarde dans un répertoire
-temporaire, démarre le vrai serveur à horloge figée sur `updated_at`, compare
-`seq`, `hash`, `gameMs` et `saveVersion` via `/api/world` et `/api/health`,
-puis détruit la copie.
+d'être conservée ; un fichier corrompu ou sans ligne `world` est supprimé et
+n'entre jamais dans la rétention. Les fichiers vivent dans
+`data/backups/world-<horodatage>.sqlite` et la rétention est de **14
+sauvegardes** (rotation par date de fichier). Un `backup` à froid daté
+`data/world.sqlite.bak-<horodatage>` reste créé avant chaque déploiement, par
+`VACUUM INTO` exécuté avec l'utilisateur du conteneur pour ne pas laisser de
+sidecars SQLite appartenant à un autre utilisateur. Le `seq` et `started` de la
+sauvegarde froide sont comparés à l'état lu avant l'arrêt. La restauration
+n'est jamais testée sur la production : `pnpm verify:restore -- <fichier>`
+copie la sauvegarde (et ses éventuels sidecars WAL), démarre le vrai serveur à
+horloge figée sur `updated_at`, compare `started`, `seq`, `hash`, `gameMs` et
+`saveVersion` via `/api/world` et `/api/health`, puis détruit la copie.
 
 ### D104 — Supervision locale sans service externe
 
@@ -1003,19 +1007,27 @@ assurée par Docker (`json-file`, 10 Mo × 5).
 `scripts/ops/deploy.sh` enchaîne : lecture de `/api/world`, rsync hors
 `data/`, `.env`, logs et builds, copie de l'image courante en `:previous`,
 sauvegarde froide contrôlée, build, `up -d`, puis vérifications (conteneur,
-HTTP, favicon, asset identique au build du conteneur, monde inchangé). Si une
-vérification échoue, l'image `:previous` est remise et le conteneur redémarré.
-`scripts/ops/rollback.sh` fait la même bascule sans reconstruire. Le staging
+HTTP, favicon, asset identique au build du conteneur, monde intact). Le `seq`
+peut augmenter (une action joueur juste avant l'arrêt) mais ne doit jamais
+reculer ; `started`, `seed` et `humanEmpireId` sont identiques, les compteurs
+ne diminuent pas et la présence du champ `llm` correspond à l'avant. Si une
+vérification échoue, l'image `:previous` est remise et le conteneur redémarré ;
+un piège relance l'ancien conteneur sur toute erreur entre l'arrêt et le
+redémarrage. `scripts/ops/rollback.sh` fait la même bascule sans reconstruire et
+contrôle les mêmes invariants du monde. Le staging
 (`docker-compose.staging.yml`, projet `ogame-solo-staging`, port 8891, volume
-`data-staging`) rejoue le même build et les mêmes vérifications sans jamais
-partager `data/` ni `world.sqlite`.
+`data-staging`) rejoue le build et des vérifications de parité (favicon,
+content-type, asset JS, monde) sans jamais partager `data/` ni `world.sqlite`.
 
 ### D107 — Sécurité d'exploitation
 
 Limite générale de **300 requêtes `/api` par minute et par IP** (en plus de la
 limite de 5 connexions/minute et du verrouillage d'une minute sur l'auth et des
-120 commandes/minute). `X-Forwarded-For` n'est lu que si la connexion vient de
-la loopback, puisque le serveur n'écoute que sur `127.0.0.1` derrière Caddy.
+120 commandes/minute). `X-Forwarded-For` n'est lu que si la connexion vient
+d'un proxy local : loopback, plage privée `10/8`, `172.16/12`, `192.168/16`,
+`169.254/16` ou adresse IPv6 locale. C'est nécessaire derrière Docker (Caddy
+arrive depuis le pont) et sans risque puisque le port n'est publié que sur
+`127.0.0.1` côté hôte. Les compteurs de limite sont purgés périodiquement.
 Corps limité à 32 Ko, en-têtes CSP, `nosniff`, `DENY`, `no-referrer`,
 `Permissions-Policy`, `Cross-Origin-Resource-Policy` et HSTS. Cookies
 `HttpOnly; SameSite=Strict; Secure` en production HTTPS. `.env` en `0600`,
@@ -1028,3 +1040,20 @@ sans mot de passe tant qu'il n'est pas terminé. Risque assumé : toute personne
 connaissant l'URL peut lire et jouer le monde unique. La réactivation de
 l'authentification est une décision de Donwar et se fait par la seule variable
 `GAME_OPEN_ACCESS=0` (redémarrage du conteneur), sans changement de code.
+
+### D109 — Protection CSRF et IP réelle derrière le proxy
+
+Toute requête mutante sous `/api` (sauf `/api/logout`, sans corps) est refusée
+si `Origin` ou, à défaut, `Referer` n'est pas une origine autorisée, ou si
+`Sec-Fetch-Site` vaut `cross-site`/`same-site`. Les routes qui lisent un corps
+(`/api/login`, `/api/command`, `/api/newgame`, `/api/replace`) exigent en plus
+`Content-Type: application/json`. Cela bloque un POST cross-site « simple »
+(formulaire, `text/plain`, `sendBeacon`) qui ne déclenche pas de préflight CORS,
+donc le vecteur qui pouvait appeler `/api/replace` depuis un site tiers en
+accès libre. Le client normal envoie déjà du JSON et une origine autorisée.
+
+`clientIp()` fait désormais confiance à `X-Forwarded-For` depuis les plages de
+proxy privées (loopback et ponts Docker), pas seulement la loopback : c'est
+l'adresse réelle du client qui est limitée et journalisée (empreinte), sans
+permettre à un client Internet de forger l'en-tête puisque le port 8787 n'est
+pas exposé publiquement.

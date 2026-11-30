@@ -50,7 +50,7 @@
 
 - **État** : **fait et déployé**. Serveur Node autoritaire, SQLite WAL, auth single-user, HTTP + WebSocket, `RemoteGameSession`, Docker et procédure. Écran de nouvelle partie serveur livré (D57). « Remplacer la partie » livré (D67) : export proposé, sauvegarde `VACUUM INTO`, remise à zéro serveur et retour à l'accueil.
 - **Preuves** : tests serveur (protocole, idempotence, auth, migration, nouvelle partie, export/replace), `verify:server:crash` (kill -9 sans commande perdue), rattrapage 30 j < 2 s, E2E serveur (login, création, commande, reload, remplacement). Détail `docs/RAPPORT-SPRINT-3.md` et `docs/RAPPORT-REVIEW-UX-3.md`.
-- **Reste** : supervision fine, multi-utilisateur (hors périmètre). Déploiement réel effectué sur `ogame.169-58-117-253.sslip.io`.
+- **Reste** : multi-utilisateur (hors périmètre). Déploiement réel effectué sur `ogame.169-58-117-253.sslip.io`. La supervision fine de la phase 12 (timer de sauvegarde à chaud, watchdog deux échecs, métriques protégées, runbook) est livrée et installée ; voir `docs/STATUS-PHASE-12.md`.
 
 ### B8 — Rétention
 
@@ -71,9 +71,13 @@
 
 ### B10 — CI hébergée
 
-- **État** : dépôt local sans remote ; aucun workflow.
+- **État** : dépôt local sans remote ; aucun workflow. La phase 12 fournit à la
+  place un script unique `scripts/ops/deploy.sh`, un staging isolé et des portes
+  locales (`pnpm verify`, `test:e2e`, `verify:long`, `verify:decade`,
+  `verify:combat`, `verify:moons`, `verify:perf`).
 - **Impact** : aucune vérification automatique hors machine.
-- **Cible** : quand un remote existe. D'ici là, `pnpm verify` est la porte locale ; ne pas créer un faux workflow qui ne tournera jamais.
+- **Cible** : quand un remote existe. D'ici là, ces portes locales sont la CI ;
+  ne pas créer un faux workflow qui ne tournera jamais. Décision D106.
 
 ### B11 — Migration de sauvegarde
 

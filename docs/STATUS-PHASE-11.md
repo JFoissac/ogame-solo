@@ -40,5 +40,6 @@
   phase 11.
 - F7 (sources d'objets expédition/épave) hors périmètre.
 - Temps humain du rituel < 90 s non mesuré automatiquement.
-- Phase 12 (ops, monitoring, multi-utilisateur) non commencée, conformément à
-  la mission.
+- Phase 12 (ops, monitoring, sauvegardes, déploiement) traitée après ce statut :
+  voir `docs/STATUS-PHASE-12.md` et `docs/RAPPORT-PHASE-12.md`. La refonte
+  visuelle des cartes a aussi été livrée dans le même run.

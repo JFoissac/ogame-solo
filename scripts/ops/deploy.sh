@@ -139,17 +139,32 @@ fi
 if [ -f "$TARGET/data/world.sqlite" ]; then
   COLD_BACKUP="$TARGET/data/world.sqlite.bak-$STAMP"
   # VACUUM INTO inclut le WAL déjà checkpointé par l'arrêt propre, contrairement
-  # à une copie brute du seul fichier principal.
-  node -e '
-    const { DatabaseSync } = require("node:sqlite");
-    const db = new DatabaseSync(process.argv[1]);
-    db.exec("PRAGMA busy_timeout = 5000");
-    db.prepare("VACUUM INTO ?").run(process.argv[2]);
-    db.close();
-  ' "$TARGET/data/world.sqlite" "$COLD_BACKUP" >>"$LOG" 2>&1 || {
-    rm -f "$COLD_BACKUP"
-    fail "sauvegarde à froid impossible ; déploiement annulé, ancien conteneur relancé"
-  }
+  # à une copie brute du seul fichier principal. Le script tourne avec
+  # l'utilisateur du conteneur (node) pour que les sidecars SQLite restent
+  # accessibles au serveur après le redémarrage.
+  if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    "${COMPOSE[@]}" run --rm --no-deps -T game node -e '
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(process.argv[1]);
+      db.exec("PRAGMA busy_timeout = 5000");
+      db.prepare("VACUUM INTO ?").run(process.argv[2]);
+      db.close();
+    ' /data/world.sqlite "/data/$(basename "$COLD_BACKUP")" >>"$LOG" 2>&1 || {
+      rm -f "$COLD_BACKUP"
+      fail "sauvegarde à froid impossible ; déploiement annulé, ancien conteneur relancé"
+    }
+  else
+    node -e '
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(process.argv[1]);
+      db.exec("PRAGMA busy_timeout = 5000");
+      db.prepare("VACUUM INTO ?").run(process.argv[2]);
+      db.close();
+    ' "$TARGET/data/world.sqlite" "$COLD_BACKUP" >>"$LOG" 2>&1 || {
+      rm -f "$COLD_BACKUP"
+      fail "sauvegarde à froid impossible ; déploiement annulé, ancien conteneur relancé"
+    }
+  fi
   if ! node "$TARGET/scripts/ops/check-db.mjs" "$COLD_BACKUP" >>"$LOG" 2>&1; then
     rm -f "$COLD_BACKUP"
     fail "sauvegarde à froid illisible ; déploiement annulé, ancien conteneur relancé"
