@@ -16,6 +16,7 @@ import {
   createWorld,
   grantItem,
   hashWorld,
+  launchFleet,
   migrateWorld,
   orderProgress,
   productionForMinutes,
@@ -304,5 +305,138 @@ describe('rétention — socle persistant', () => {
     expect(retention.totalClaims).toBeGreaterThanOrEqual(20);
     expect(retention.totalResourcesClaimed).toBeLessThan(baseline * 0.1);
     expect(retention.calendar.filter(Boolean).length).toBeGreaterThanOrEqual(25);
+  });
+});
+
+describe('revue indépendante S10 — régressions', () => {
+  it('décret production : le résultat ne dépend pas du découpage des appels', () => {
+    const hour = 3_600_000;
+    function run(steps: number[]): { metal: number; crystal: number; deuterium: number; hash: string } {
+      const value = world();
+      chooseDecree(value, 'production', 0);
+      const sim = new Simulation(value, catalog);
+      for (const step of steps) sim.advanceTo(step);
+      const planet = value.planets.find((item) => item.ownerId === 0);
+      if (planet === undefined) throw new Error('capitale absente');
+      return {
+        metal: planet.resources.metal,
+        crystal: planet.resources.crystal,
+        deuterium: planet.resources.deuterium,
+        hash: hashWorld(value),
+      };
+    }
+    const hourly = run(Array.from({ length: 24 }, (_, index) => (index + 1) * hour));
+    const jump = run([24 * hour]);
+    const halves = run([12 * hour, 24 * hour]);
+    expect(hourly).toEqual(jump);
+    expect(halves).toEqual(jump);
+  });
+
+  it('sceau mensuel après le jour 14 (D86)', () => {
+    const value = world();
+    const retention = state(value);
+    retention.streak = 20;
+    retention.bestStreak = 20;
+    retention.lastClaimedDay = 43;
+    retention.lastActiveDay = 43;
+    retention.packAnchorDay = 43;
+    retention.lastSealDay = 14;
+    retention.seals = 0;
+    retention.items.continuitySeal = 0;
+    const now = 43 * DAY_MS + 5 * 3_600_000;
+    expect(businessDay(now)).toBe(44);
+    claimDailyGift(value, catalog, 0, now);
+    expect(retention.seals).toBe(1);
+    expect(retention.lastSealDay).toBe(44);
+  });
+
+  it('fragments : 8 + 5 donnent un blueprint et gardent 3 fragments', () => {
+    const retention = state(world());
+    grantItem(retention, 'blueprintFragment', 8);
+    expect(retention.items.blueprintFragment).toBe(8);
+    grantItem(retention, 'blueprintFragment', 5);
+    expect(retention.blueprints).toHaveLength(1);
+    expect(retention.items.blueprintFragment).toBe(3);
+    expect(retention.relics).toBe(0);
+  });
+
+  it('tempête de débris : le champ tombe sur une position recyclable (1..15)', () => {
+    const value = world();
+    const sim = new Simulation(value, catalog);
+    let field: World['debrisFields'][number] | undefined;
+    for (let day = 1; day <= 40 && field === undefined; day += 1) {
+      sim.advanceTo(day * DAY_MS + 5 * 3_600_000);
+      const retention = state(value);
+      if (retention.event?.kind !== 'debrisStorm') continue;
+      const sector = retention.sector;
+      if (sector === null) continue;
+      field = value.debrisFields.find(
+        (item) => item.galaxy === sector.coord.galaxy && item.system === sector.coord.system,
+      );
+    }
+    expect(field).toBeDefined();
+    expect(field?.position).toBeGreaterThanOrEqual(1);
+    expect(field?.position).toBeLessThanOrEqual(15);
+    const planet = value.planets.find((item) => item.ownerId === 0);
+    if (planet === undefined || field === undefined) throw new Error('capitale ou champ absent');
+    planet.ships.recycler = 1;
+    planet.resources.deuterium = 5_000_000;
+    expect(() =>
+      launchFleet(
+        value,
+        catalog,
+        0,
+        planet.id,
+        { planetId: null, coord: { galaxy: field.galaxy, system: field.system, position: field.position } },
+        'recycle',
+        { recycler: 1 },
+      ),
+    ).not.toThrow();
+  });
+
+  it('pack de retour : le palier ne grimpe pas pendant une activité quotidienne', () => {
+    const value = world();
+    const sim = new Simulation(value, catalog);
+    const at = (businessDayNumber: number): number =>
+      (businessDayNumber - 1) * DAY_MS + 5 * 3_600_000;
+    for (let day = 1; day <= 3; day += 1) {
+      sim.advanceTo(at(day));
+      claimDailyGift(value, catalog, 0, value.nowMs);
+    }
+    // Absence des jours 4 à 6, retour au jour 7 puis jeu quotidien jusqu'au 13.
+    for (let day = 7; day <= 13; day += 1) {
+      sim.advanceTo(at(day));
+      claimDailyGift(value, catalog, 0, value.nowMs);
+    }
+    const report = returnReport(value, catalog, value.nowMs);
+    expect(report.tier).toBe('short');
+    expect(report.daysAbsent).toBe(4);
+    expect(report.protectionHours).toBe(48);
+    expect(report.packAvailable).toBe(true);
+    claimReturnPack(value, catalog, value.nowMs);
+    expect(state(value).protectionUntil).toBe(value.nowMs + 48 * 3_600_000);
+    expect(returnReport(value, catalog, value.nowMs).packAvailable).toBe(false);
+  });
+
+  it('jour métier indépendant du fuseau et de l’heure d’été', () => {
+    const instants = [0, 4 * 3_600_000, DAY_MS, DAY_MS + 4 * 3_600_000];
+    const saved = process.env.TZ;
+    try {
+      process.env.TZ = 'Pacific/Kiritimati';
+      const east = instants.map((instant) => businessDay(instant));
+      process.env.TZ = 'America/New_York';
+      const west = instants.map((instant) => businessDay(instant));
+      expect(east).toEqual(west);
+    } finally {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    }
+  });
+
+  it('chronique alimentée par le journal structuré, sans LLM', () => {
+    const value = world();
+    value.journal.push({ at: 5_000, kind: 'war', text: 'Guerre déclarée.' });
+    settleRetention(value, catalog, 5_000);
+    expect(state(value).chronicle.some((entry) => entry.text === 'Guerre déclarée.')).toBe(true);
   });
 });

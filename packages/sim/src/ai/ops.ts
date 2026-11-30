@@ -1,6 +1,5 @@
 import type { BuildingId, Catalog, DefenseId, ResearchId, ShipId, UnitId } from '@ogame/data';
 import {
-  accruePlanet,
   computePlanetEconomy,
   planetCapacity,
   planetPowerMilli,
@@ -17,6 +16,7 @@ import {
 import { distance, fuelCostMilli } from '../math.ts';
 import { cargoCapacity, findPlanetAt, isFreeCoordinate, launchFleet } from '../flight.ts';
 import { log } from '../journal.ts';
+import { accruePlanetWithRetention } from '../retention.ts';
 import { mix32 } from '../rng.ts';
 import { meetsRequirements, availableFields, capitalPlanet, canColonize } from '../rules.ts';
 import * as rulesModule from '../rules.ts';
@@ -365,7 +365,7 @@ function scoreBuilding(
 export function maybeBuild(world: World, cat: Catalog, empire: Empire): void {
   const personality = personalityOf(empire.personality);
   for (const planet of empirePlanets(world, empire.id)) {
-    accruePlanet(cat, planet, empire.research, world.nowMs);
+    accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
     const choice = scoreBuilding(world, cat, empire, planet, personality, { metal: 0, crystal: 0 });
     if (choice !== null && planet.buildingQueue.length < 1) {
       try {
@@ -401,7 +401,7 @@ function selectResearch(world: World, cat: Catalog, empire: Empire): ResearchSel
   const plan = RESEARCH_PLANS[empire.personality] ?? RESEARCH_PLANS.miner;
   if (plan === undefined) return null;
   const capital = capitalPlanet(world, empire.id);
-  accruePlanet(cat, capital, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, capital, empire.research, world.nowMs);
   const lab = Math.max(
     ...empirePlanets(world, empire.id).map((planet) => planet.buildings.researchLab),
     0,
@@ -566,7 +566,7 @@ export function maybeMilitary(world: World, cat: Catalog, empire: Empire): void 
       planet.buildings.roboticsFactory >= 10 &&
       (planet.resources.metal < 1_000_000_000 || planet.resources.crystal < 500_000_000);
     if (savingForNanite) continue;
-    accruePlanet(cat, planet, empire.research, world.nowMs);
+    accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
     // Réserve : ne pas acheter d'unité si le prochain bâtiment économique
     // n'est pas encore payable (sinon la file de bâtiment se vide pour
     // toujours et le monde stagne, cf. critique Sprint 0).
@@ -666,7 +666,7 @@ function evaluateTargets(world: World, cat: Catalog, empire: Empire, origin: Pla
     const owner = world.empires[target.ownerId];
     if (owner === undefined) continue;
     if (full) {
-      accruePlanet(cat, target, owner.research, world.nowMs);
+      accruePlanetWithRetention(world, cat, target, owner.research, world.nowMs);
       results.push({
         target,
         power: planetPowerMilli(cat, target, owner.research),
@@ -768,7 +768,7 @@ export function evaluateRaid(world: World, cat: Catalog, empire: Empire): RaidDe
   }
   if (origin === null || bestOriginScore === 0) return { reason: 'no-origin' };
 
-  accruePlanet(cat, origin, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, origin, empire.research, world.nowMs);
   const { ships } = shipsForRaid(cat, origin, personality.raidCommitment, empire.research);
   const raidPower = fleetPowerMilli(cat, ships, empire.research);
   if (raidPower === 0) return { reason: 'no-origin', origin };
@@ -1006,7 +1006,7 @@ function maybeScout(world: World, cat: Catalog, empire: Empire): void {
   if (source === undefined) {
     for (const planet of planets) {
       if (planet.buildings.shipyard < 3 || planet.shipyardQueue.length > 0) continue;
-      accruePlanet(cat, planet, empire.research, world.nowMs);
+      accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
       try {
         if (rulesModule.checkUnit(world, cat, planet, 'espionageProbe', 1).ok) {
           rulesModule.enqueueUnit(world, cat, planet, 'espionageProbe', 1);
@@ -1047,7 +1047,7 @@ function maybeBuildColonyShip(world: World, cat: Catalog, empire: Empire): void 
   for (const planet of empirePlanets(world, empire.id)) {
     if (planet.shipyardQueue.length > 0) continue;
     if (planet.buildings.shipyard < cat.ships.colonyShip.shipyard) continue;
-    accruePlanet(cat, planet, empire.research, world.nowMs);
+    accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
     try {
       if (rulesModule.checkUnit(world, cat, planet, 'colonyShip', 1).ok) {
         rulesModule.enqueueUnit(world, cat, planet, 'colonyShip', 1);
@@ -1065,7 +1065,7 @@ export function runOps(world: World, cat: Catalog, empire: Empire): void {
   const planets = empirePlanets(world, empire.id);
   let energyDeficit = false;
   for (const planet of planets) {
-    accruePlanet(cat, planet, empire.research, world.nowMs);
+    accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
     const economy = computePlanetEconomy(cat, planet, empire.research);
     if (economy.energyRatioNum < economy.energyRatioDen) energyDeficit = true;
   }

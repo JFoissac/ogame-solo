@@ -1,6 +1,7 @@
 import { catalog as defaultCatalog, DEFENSE_IDS, RESEARCH_IDS, SHIP_IDS, type Catalog, type ShipId } from '@ogame/data';
 import { resolveCombat } from './combat.ts';
 import {
+  accruePlanet,
   addResources,
   computePlanetEconomy,
   planetCapacity,
@@ -29,6 +30,14 @@ import type {
 export const DAY_MS = 86_400_000;
 /** Frontière du jour métier : 04:00, heure de jeu. Valeur nommée D84. */
 export const DAY_START_OFFSET_MS = 4 * 3_600_000;
+/** Durée de la balise de retour (D90). */
+export const RETURN_BEACON_DURATION_MS = 48 * 3_600_000;
+/**
+ * Position du champ de débris de la tempête. Elle doit rester dans 1..15 :
+ * la mission Recycler refuse la position 16 (réservée à l'expédition), donc un
+ * dépôt en 16 ne serait pas recyclable (revue S10).
+ */
+export const STORM_DEBRIS_POSITION = 8;
 
 export interface ItemDef {
   id: ItemId;
@@ -210,6 +219,15 @@ function rewardSum(reward: ResourcesMilli): number {
 export function grantItem(state: RetentionState, itemId: ItemId, count = 1): void {
   const def = ITEM_BY_ID.get(itemId);
   if (def === undefined) throw new Error(`Objet inconnu : ${itemId}`);
+  // Les fragments sont une monnaie de collection : ils s'accumulent puis se
+  // convertissent par paquets de 10 en blueprint. On ne les traite donc pas
+  // comme une pile plafonnée (sinon 8 + 5 fragments perdraient 3 fragments en
+  // reliques au lieu de donner 1 blueprint + 3 fragments).
+  if (itemId === 'blueprintFragment') {
+    state.items.blueprintFragment = (state.items.blueprintFragment ?? 0) + Math.max(0, count);
+    convertBlueprints(state);
+    return;
+  }
   let current = state.items[itemId] ?? 0;
   let remaining = count;
   while (remaining > 0) {
@@ -226,7 +244,6 @@ export function grantItem(state: RetentionState, itemId: ItemId, count = 1): voi
   }
   state.items[itemId] = current;
   if (itemId === 'continuitySeal') state.seals = current;
-  if (itemId === 'blueprintFragment') convertBlueprints(state);
 }
 
 function convertBlueprints(state: RetentionState): void {
@@ -337,9 +354,32 @@ export function claimDailyGift(
   state.lastClaimedDay = day;
   state.lastActiveDay = day;
   state.lastActiveAt = nowMs;
-  if (day - state.packAnchorDay < 3 && day - state.packAnchorDay >= 0) state.packAnchorDay = day;
+  // Pack de retour : on fige le palier au moment du retour (l'absence réelle),
+  // puis l'ancre avance chaque jour. Sans cela, une absence de 3 j non
+  // réclamée continuait de « grandir » pendant une activité quotidienne
+  // (short → medium → long) et offrait une protection de 7 j sans absence.
+  const absentAtClaim = day - state.packAnchorDay;
+  if (absentAtClaim >= 3) {
+    const tier = packTierForDays(absentAtClaim);
+    const readyPrefix = `ready:${state.packAnchorDay}:`;
+    if (tier !== 'none' && !state.packKeys.some((key) => key.startsWith(readyPrefix))) {
+      state.packKeys.push(`${readyPrefix}${absentAtClaim}`);
+    }
+  }
+  state.packAnchorDay = day;
   state.totalClaims += 1;
   if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+  // Sceau mensuel (D86) : après avoir atteint le jour 14, un sceau tous les
+  // 30 jours, dans la limite des 2 emplacements. Le premier point de départ
+  // est fixé au jour où le palier 14 est atteint.
+  if (state.bestStreak >= 14) {
+    if (state.lastSealDay === null) {
+      state.lastSealDay = day;
+    } else if (day - state.lastSealDay >= 30) {
+      if ((state.items.continuitySeal ?? 0) < 2) grantItem(state, 'continuitySeal', 1);
+      state.lastSealDay = day;
+    }
+  }
   grantStreakTitles(state);
   refreshAchievements(world);
   return { day, streak: state.streak, milestone, reward, items };
@@ -546,14 +586,80 @@ export function activeDecree(state: RetentionState | null, nowMs: GameMs): Decre
   return state.decree.buff;
 }
 
+interface BonusWindow {
+  from: GameMs;
+  to: GameMs;
+  bp: number;
+}
+
+function productionBonusWindows(world: World): BonusWindow[] {
+  const state = retentionOf(world);
+  if (state === null) return [];
+  const windows: BonusWindow[] = [];
+  if (state.decree !== null && state.decree.buff === 'production') {
+    windows.push({ from: state.decree.chosenAt, to: state.decree.expiresAt, bp: 1000 });
+  }
+  if (state.returnBeaconUntil > 0) {
+    windows.push({
+      from: state.returnBeaconUntil - RETURN_BEACON_DURATION_MS,
+      to: state.returnBeaconUntil,
+      bp: 1000,
+    });
+  }
+  return windows;
+}
+
+function bonusBpAt(windows: readonly BonusWindow[], atMs: GameMs): number {
+  let bp = 0;
+  for (const window of windows) {
+    if (atMs >= window.from && atMs < window.to) bp += window.bp;
+  }
+  return bp;
+}
+
 export function activeProductionBonusBp(world: World): number {
   if (world.humanEmpireId === null) return 0;
-  const state = retentionOf(world);
-  if (state === null) return 0;
-  let bp = 0;
-  if (activeDecree(state, world.nowMs) === 'production') bp += 1000;
-  if (state.returnBeaconUntil > world.nowMs) bp += 1000;
-  return bp;
+  if (retentionOf(world) === null) return 0;
+  return bonusBpAt(productionBonusWindows(world), world.nowMs);
+}
+
+/**
+ * Accumulation d'une planète avec le bonus de production de rétention, coupée
+ * aux bornes exactes des fenêtres (décret, balise). Le résultat ne dépend donc
+ * pas du découpage des appels à `advanceTo` : un seul saut = des appels répétés,
+ * y compris pendant un rattrapage serveur. Seules les planètes du joueur
+ * reçoivent le bonus ; les planètes IA sont accumulées au taux de base, ce qui
+ * laisse inchangés les hashes dorés des parties 100 % IA.
+ */
+export function accruePlanetWithRetention(
+  world: World,
+  cat: Catalog,
+  planet: Planet,
+  research: ResearchLevels,
+  toMs: GameMs,
+): void {
+  if (planet.ownerId !== world.humanEmpireId) {
+    accruePlanet(cat, planet, research, toMs);
+    return;
+  }
+  const windows = productionBonusWindows(world);
+  const from = planet.lastAccrualMs;
+  if (windows.length === 0 || toMs <= from) {
+    accruePlanet(cat, planet, research, toMs);
+    return;
+  }
+  const cuts = new Set<number>([from, toMs]);
+  for (const window of windows) {
+    if (window.from > from && window.from < toMs) cuts.add(window.from);
+    if (window.to > from && window.to < toMs) cuts.add(window.to);
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    if (start === undefined || end === undefined || end <= start) continue;
+    accruePlanet(cat, planet, research, end, bonusBpAt(windows, start));
+  }
 }
 
 const EVENT_KINDS: readonly DailyEventKind[] = [
@@ -642,7 +748,7 @@ function generateEvent(
       (item) =>
         item.galaxy === sectorCoord.galaxy &&
         item.system === sectorCoord.system &&
-        item.position === sectorCoord.position,
+        item.position === STORM_DEBRIS_POSITION,
     );
     const metal = 2_000 + (day % 7) * 500;
     const crystal = 1_000 + (day % 5) * 300;
@@ -650,7 +756,7 @@ function generateEvent(
       world.debrisFields.push({
         galaxy: sectorCoord.galaxy,
         system: sectorCoord.system,
-        position: sectorCoord.position,
+        position: STORM_DEBRIS_POSITION,
         metal,
         crystal,
       });
@@ -774,6 +880,33 @@ export function raidPirateNest(
   return { winner: result.winner, loot, lost };
 }
 
+function packTierForDays(days: number): ReturnReport['tier'] {
+  return days >= 30 ? 'long' : days >= 7 ? 'medium' : days >= 3 ? 'short' : 'none';
+}
+
+interface PendingPack {
+  key: string;
+  anchorDay: number;
+  absenceDays: number;
+}
+
+/**
+ * Pack figé au retour, conservé même après une réclamation de cadeau. Encodé
+ * dans `packKeys` (aucun nouveau champ de sauvegarde) sous la forme
+ * `ready:<ancre>:<jours d'absence>`.
+ */
+function findPendingPack(state: RetentionState): PendingPack | null {
+  for (let index = state.packKeys.length - 1; index >= 0; index -= 1) {
+    const key = state.packKeys[index];
+    if (key === undefined) continue;
+    const match = /^ready:(\d+):(\d+)$/.exec(key);
+    if (match !== null) {
+      return { key, anchorDay: Number(match[1]), absenceDays: Number(match[2]) };
+    }
+  }
+  return null;
+}
+
 export interface ReturnReport {
   daysAbsent: number;
   tier: 'none' | 'short' | 'medium' | 'long';
@@ -805,10 +938,11 @@ export function returnReport(world: World, cat: Catalog, nowMs: GameMs = world.n
     };
   }
   const day = businessDay(nowMs);
-  const daysAbsent = Math.max(0, day - state.packAnchorDay);
-  const tier = daysAbsent >= 30 ? 'long' : daysAbsent >= 7 ? 'medium' : daysAbsent >= 3 ? 'short' : 'none';
+  const pending = findPendingPack(state);
+  const daysAbsent = pending?.absenceDays ?? Math.max(0, day - state.packAnchorDay);
+  const tier = packTierForDays(daysAbsent);
   const key = `${state.packAnchorDay}:${tier}`;
-  const packAvailable = tier !== 'none' && !state.packKeys.includes(key);
+  const packAvailable = pending !== null || (tier !== 'none' && !state.packKeys.includes(key));
   const empire = world.empires[human];
   const planet = empire === undefined ? undefined : world.planets.find((item) => item.ownerId === human && !item.isMoon);
   const hours = tier === 'long' ? 12 : tier === 'medium' ? 6 : tier === 'short' ? 2 : 0;
@@ -878,8 +1012,10 @@ export function claimReturnPack(world: World, cat: Catalog, nowMs: GameMs = worl
   if (!report.packAvailable) throw new Error('Aucun pack de retour disponible');
   const empire = empireOf(world, human);
   const planet = capitalPlanetOf(world, human);
-  const key = `${state.packAnchorDay}:${report.tier}`;
-  state.packKeys.push(key);
+  const pending = findPendingPack(state);
+  const anchorDay = pending?.anchorDay ?? state.packAnchorDay;
+  state.packKeys = state.packKeys.filter((entry) => entry !== pending?.key);
+  state.packKeys.push(`${anchorDay}:${report.tier}`);
   if (state.packKeys.length > 32) state.packKeys.splice(0, state.packKeys.length - 32);
   grantReward(world, cat, state, planet, report.reward);
   state.protectionUntil = nowMs + report.protectionHours * 3_600_000;

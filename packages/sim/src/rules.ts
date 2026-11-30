@@ -9,7 +9,7 @@ import type {
   UnitId,
 } from '@ogame/data';
 import type { ResourcesMilli } from './types.ts';
-import { accruePlanet, computePlanetEconomy, planetCapacity, resourcesAtLeast, subtractResources, addResources } from './economy.ts';
+import { computePlanetEconomy, planetCapacity, resourcesAtLeast, subtractResources, addResources } from './economy.ts';
 import {
   buildingCost,
   buildingTimeMs,
@@ -21,7 +21,7 @@ import {
 } from './formulas.ts';
 import { schedule } from './events.ts';
 import { empirePlanets, nextOrderId } from './state.ts';
-import { activeDecree, retentionOf } from './retention.ts';
+import { accruePlanetWithRetention, activeDecree, retentionOf } from './retention.ts';
 import type {
   BuildingOrder,
   Empire,
@@ -138,7 +138,7 @@ export function checkBuilding(
   }
   const cost = buildingCost(cat, id, target);
   const costMilli = toMilli(cost);
-  accruePlanet(cat, planet, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
   if (!resourcesAtLeast(planet.resources, costMilli)) {
     return { ok: false, reason: 'ressources insuffisantes', cost, durationMs: 0 };
   }
@@ -197,7 +197,7 @@ export function cancelBuilding(world: World, cat: Catalog, planet: Planet, order
   if (order === undefined) throw new Error('cancelBuilding: commande absente');
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) throw new Error('cancelBuilding: empire inconnu');
-  accruePlanet(cat, planet, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
   planet.buildingQueue.splice(index, 1);
   refund(planet, order.costPaid, cat);
   rechainBuildings(world, planet, index);
@@ -229,7 +229,7 @@ export function checkResearch(world: World, cat: Catalog, empire: Empire, id: Re
   const target = empire.research[id] + 1;
   const cost = researchCost(cat, id, target);
   const capital = capitalPlanet(world, empire.id);
-  accruePlanet(cat, capital, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, capital, empire.research, world.nowMs);
   if (id === 'gravitonTechnology') {
     const energy = computePlanetEconomy(cat, capital, empire.research).energyProduced;
     if (energy < 300_000) {
@@ -278,7 +278,7 @@ export function cancelResearch(world: World, cat: Catalog, empire: Empire): void
   const order = empire.researchOrder;
   if (order === null) throw new Error('cancelResearch: aucune recherche');
   const capital = capitalPlanet(world, empire.id);
-  accruePlanet(cat, capital, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, capital, empire.research, world.nowMs);
   refund(capital, order.costPaid, cat);
   empire.researchOrder = null;
 }
@@ -315,7 +315,7 @@ export function checkUnit(
     crystal: unit.crystal * count,
     deuterium: unit.deuterium * count,
   };
-  accruePlanet(cat, planet, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
   if (!resourcesAtLeast(planet.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }
@@ -359,7 +359,7 @@ export function cancelUnit(world: World, cat: Catalog, planet: Planet, orderId: 
   if (order === undefined) throw new Error('cancelUnit: commande absente');
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) throw new Error('cancelUnit: empire inconnu');
-  accruePlanet(cat, planet, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
   planet.shipyardQueue.splice(index, 1);
   refund(planet, order.costPaid, cat);
   let t =

@@ -2,13 +2,12 @@ import { catalog, type Catalog } from '@ogame/data';
 import { runDiplomacy, runOps, runStrategy, nextDiplomacyDelay, nextOpsDelay, nextStrategyDelay } from './ai/index.ts';
 import { runDirector } from './ai/director.ts';
 import { empirePowerMilli } from './ai/power.ts';
-import { accruePlanet } from './economy.ts';
 import { peekEvent, popEvent, schedule } from './events.ts';
 import { empirePlanets, findFleet } from './state.ts';
 import { handleFleetArrival, handleFleetReturn } from './flight.ts';
 import { hashWorld } from './hash.ts';
 import { log, milestone } from './journal.ts';
-import { activeProductionBonusBp, settleRetention } from './retention.ts';
+import { accruePlanetWithRetention, settleRetention } from './retention.ts';
 import type { BuildingOrder, GameMs, SimEvent, World } from './types.ts';
 
 /**
@@ -55,12 +54,10 @@ export class Simulation {
 
   private settle(targetMs: GameMs): void {
     const world = this.world;
-    const bonusBp = activeProductionBonusBp(world);
     for (const planet of world.planets) {
       const owner = world.empires[planet.ownerId];
       if (owner === undefined) continue;
-      const bonus = bonusBp > 0 && planet.ownerId === world.humanEmpireId ? bonusBp : 0;
-      accruePlanet(this.cat, planet, owner.research, targetMs, bonus);
+      accruePlanetWithRetention(world, this.cat, planet, owner.research, targetMs);
     }
     settleRetention(world, this.cat, targetMs);
     if (world.humanEmpireId !== null) {
@@ -154,7 +151,7 @@ export class Simulation {
       // Les taux de production changent maintenant : régler l'accumulation
       // avant d'appliquer le nouveau niveau, sinon le passé serait recalculé
       // avec le nouveau taux (divergence jour par jour / un seul saut).
-      accruePlanet(this.cat, planet, empire.research, world.nowMs);
+      accruePlanetWithRetention(world, this.cat, planet, empire.research, world.nowMs);
     }
     planet.buildingQueue.shift();
     planet.buildings[order.buildingId] = order.targetLevel;
@@ -184,7 +181,7 @@ export class Simulation {
     // La technologie Plasma change la production de toutes les planètes :
     // régler chaque planète avec l'ancien taux avant d'appliquer le niveau.
     for (const planet of empirePlanets(world, empire.id)) {
-      accruePlanet(this.cat, planet, empire.research, world.nowMs);
+      accruePlanetWithRetention(world, this.cat, planet, empire.research, world.nowMs);
     }
     empire.researchOrder = null;
     empire.research[order.researchId] = order.targetLevel;
@@ -211,7 +208,7 @@ export class Simulation {
     if (index !== 0) return;
     const empire = world.empires[planet.ownerId];
     if (empire !== undefined) {
-      accruePlanet(this.cat, planet, empire.research, world.nowMs);
+      accruePlanetWithRetention(world, this.cat, planet, empire.research, world.nowMs);
     }
     planet.shipyardQueue.shift();
     const shipDef = this.cat.ships[order.unitId as keyof typeof this.cat.ships];

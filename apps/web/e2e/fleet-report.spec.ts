@@ -26,6 +26,8 @@ test('flotte : construire, attaquer, lire le rapport', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Rapports' })).toBeVisible();
   await expect(page.locator('table.data-table tbody tr').first()).toBeVisible();
   await page.getByRole('button', { name: 'Détail' }).first().click();
-  await expect(page.getByText('Vainqueur')).toBeVisible();
-  await expect(page.getByText('Vaisseaux perdus (attaquant)')).toBeVisible();
+  // Le panneau de détail et la visionneuse 2D (chargée en différé) affichent
+  // tous deux « Vainqueur » ; on cible le premier sans dépendre du chargement.
+  await expect(page.getByText('Vainqueur').first()).toBeVisible();
+  await expect(page.getByText('Vaisseaux perdus (attaquant)').first()).toBeVisible();
 });

@@ -1,7 +1,6 @@
 import type { Catalog, ShipId } from '@ogame/data';
 import { createCombatJournal, resolveCombat } from './combat.ts';
 import {
-  accruePlanet,
   computePlanetEconomy,
   planetCapacity,
   planetPowerMilli,
@@ -26,7 +25,7 @@ import {
   zeroDefenses,
   zeroShips,
 } from './state.ts';
-import { activeDecree, businessDay, isProtected, retentionOf } from './retention.ts';
+import { accruePlanetWithRetention, activeDecree, businessDay, isProtected, retentionOf } from './retention.ts';
 import { addMemory, observePlanet } from './ai/perception.ts';
 import { fleetPowerMilli } from './ai/power.ts';
 import type {
@@ -400,7 +399,7 @@ export function launchFleet(
   const preview = previewFlight(cat, empire.research, origin.coord, target.coord, ships, speedPercent);
   const travelMs = preview.travelMs;
 
-  accruePlanet(cat, origin, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, origin, empire.research, world.nowMs);
   const decree = activeDecree(retentionOf(world), world.nowMs);
   const fuel =
     decree === 'fuel' && empireId === world.humanEmpireId
@@ -557,7 +556,7 @@ export function recallFleet(
     const refundMilli = Math.floor((fleet.fuelMilli * (total - elapsed)) / total);
     refund.deuterium = refundMilli;
     if (refundMilli > 0) {
-      accruePlanet(cat, origin, empire.research, world.nowMs);
+      accruePlanetWithRetention(world, cat, origin, empire.research, world.nowMs);
       creditToPlanet(cat, origin, refund);
     }
     fleet.fuelRefunded = true;
@@ -884,7 +883,7 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   if (targetOwner === undefined) throw new Error('handleFleetArrival: propriétaire inconnu');
 
   if (fleet.mission === 'transport') {
-    accruePlanet(cat, targetPlanet, targetOwner.research, world.nowMs);
+    accruePlanetWithRetention(world, cat, targetPlanet, targetOwner.research, world.nowMs);
     const caps = planetCapacity(cat, targetPlanet);
     const delivered = {
       metal: Math.max(0, Math.min(caps.metal - targetPlanet.resources.metal, fleet.cargo.metal)),
@@ -923,7 +922,7 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   }
 
   if (fleet.mission === 'espionage') {
-    accruePlanet(cat, targetPlanet, targetOwner.research, world.nowMs);
+    accruePlanetWithRetention(world, cat, targetPlanet, targetOwner.research, world.nowMs);
     observePlanet(
       empire,
       targetPlanet,
@@ -973,7 +972,7 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   }
 
   // Attaque
-  accruePlanet(cat, targetPlanet, targetOwner.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, targetPlanet, targetOwner.research, world.nowMs);
   const observedPower = planetPowerMilli(cat, targetPlanet, targetOwner.research);
   const observedResources = totalResourceValue(targetPlanet.resources);
   observePlanet(empire, targetPlanet, observedPower, observedResources, world.nowMs);
@@ -1235,7 +1234,7 @@ export function handleFleetReturn(world: World, cat: Catalog, fleet: Fleet): voi
   const origin = planetById(world, fleet.originPlanetId);
   const empire = world.empires[fleet.ownerId];
   if (empire === undefined) throw new Error('handleFleetReturn: empire inconnu');
-  accruePlanet(cat, origin, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, origin, empire.research, world.nowMs);
   const caps = planetCapacity(cat, origin);
   for (const id of Object.keys(fleet.ships) as ShipId[]) {
     origin.ships[id] += fleet.ships[id];

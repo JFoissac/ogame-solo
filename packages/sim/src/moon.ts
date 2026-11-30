@@ -1,7 +1,8 @@
 import type { Catalog, ShipId } from '@ogame/data';
 import { SHIP_IDS } from '@ogame/data';
-import { accruePlanet, subtractResources } from './economy.ts';
+import { subtractResources } from './economy.ts';
 import { log } from './journal.ts';
+import { accruePlanetWithRetention } from './retention.ts';
 import { deriveRng, nextRange, nextU32 } from './rng.ts';
 import {
   nextId,
@@ -212,7 +213,7 @@ export function scanPhalanx(
   if (system !== moon.coord.system && Math.abs(system - moon.coord.system) > level * level - 1) {
     throw new Error(`Phalange : système hors portée (${level * level - 1} max)`);
   }
-  accruePlanet(cat, moon, empire.research, world.nowMs);
+  accruePlanetWithRetention(world, cat, moon, empire.research, world.nowMs);
   if (moon.resources.deuterium < PHALANX_SCAN_DEUT_MILLI) {
     throw new Error('Phalange : 5 000 deutérium requis');
   }
