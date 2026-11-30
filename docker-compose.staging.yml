@@ -1,0 +1,26 @@
+# Staging local : autre projet Compose, autre port, autre volume, autre base.
+# Ne partage jamais data/ ni .env de la production.
+services:
+  game:
+    build: .
+    image: ogame-solo-game:staging
+    restart: "no"
+    env_file:
+      - .env.staging
+    environment:
+      DATA_DIR: /data
+      HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8891:8787"
+    volumes:
+      - ./data-staging:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

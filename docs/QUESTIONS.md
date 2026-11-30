@@ -87,3 +87,12 @@ Statut : Sprint 1 (interface locale) ; Sprint 0 conservé pour l'historique.
 | Q66 | Mode contraste élevé | `UI.md` §15 demande un contraste minimum et des alternatives aux couleurs, sans liste de tokens | Aucun thème haute-contraste n'est fourni | Hypothèse D100 : pas de nouveau thème, mais correction des tokens fautifs et ajout de repères non colorés (texte, icônes, libellés). Un mode dédié reste hors périmètre si Donwar le demande. `TODO(source)`. |
 
 | Q67 | Playtest externe | `DEV-PLAN.md` phase 11 demande un playtest externe | Seul Donwar peut jouer et juger le ressenti ; ce run ne peut pas le remplacer | Checklist courte et recueil de retours fournis dans `RAPPORT-PHASE-11.md` ; playtest déclaré restant. Aucun retour n'est inventé. |
+
+## Phase 12 — déploiement et exploitation
+
+| # | Sujet | Sources | Constat | Résolution |
+|---|---|---|---|---|
+| Q68 | Fréquence et rétention des sauvegardes | `DEV-PLAN.md` phase 12 demande des backups quotidiens sans chiffre | Aucune durée ni nombre de copies n'est fourni. | Hypothèse D103 : une sauvegarde à chaud par jour via timer (04:15, décalage aléatoire 5 min), rétention locale de 14 fichiers contrôlés, plus une copie à froid avant chaque déploiement. `TODO(source)` si l'exploitant veut une copie hors site ou une durée comptable. |
+| Q69 | Accès aux métriques | `DEV-PLAN.md` phase 12 demande des métriques consultables sans nouvel écran | Aucun mécanisme d'authentification d'exploitation n'existe. | Hypothèse D105 : `/api/metrics` désactivé sans `OPS_TOKEN`, jeton en en-tête, jamais public même en accès libre. `TODO(source)` si un collecteur externe doit être branché. |
+| Q70 | Valeurs des limites de débit | Aucun document ne fixe de seuil | Les routes existantes avaient des limites par commande/auth mais pas de plafond général. | Hypothèse D107 : 300 requêtes `/api`/min/IP, 120 commandes/min, 5 connexions/min avec verrouillage 1 min. Ce sont des garde-fous techniques, pas des règles de jeu. |
+| Q71 | Risque de l'accès libre | Demande explicite de Donwar (`GAME_OPEN_ACCESS=1`) | Le monde unique est lisible et jouable sans mot de passe. | Risque accepté et documenté (D108) ; réactivation par `GAME_OPEN_ACCESS=0`. Aucune authentification réactivée sans décision de Donwar. |

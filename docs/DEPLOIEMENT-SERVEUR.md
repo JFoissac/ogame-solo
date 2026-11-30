@@ -141,3 +141,33 @@ Les valeurs ci-dessous sont des **placeholders** ; aucune connexion au VPS n'a �
 ## 9. Limites de ce sprint
 
 Pas de TLS géré par Node, pas de Caddy, pas de DNS, pas de déploiement réel, pas de multi-utilisateur. Le serveur est prévu pour un seul monde et un seul mot de passe.
+
+## 10. Phase 12 — exploitation réelle
+
+Le runbook complet est `docs/EXPLOITATION.md`. Points qui ont changé depuis le
+Sprint 3 :
+
+- **Sauvegarde quotidienne à chaud** : timer systemd `ogame-backup.timer` à
+  04:15, `VACUUM INTO` + `PRAGMA integrity_check`, fichiers dans
+  `data/backups/world-<horodatage>.sqlite`, rétention 14.
+- **Restauration testée sans prod** : `pnpm verify:restore -- <sauvegarde>`
+  démarre le vrai serveur sur une copie temporaire, compare `seq`/`hash`/`gameMs`
+  via `/api/world` et `/api/health`, puis détruit la copie.
+- **Déploiement unique** : `scripts/ops/deploy.sh` (rsync, sauvegarde froide,
+  tag `:previous`, build, `up -d`, vérifications, rollback automatique).
+- **Retour arrière** : `scripts/ops/rollback.sh [image]`, sans reconstruction
+  ni modification de la base.
+- **Staging** : `scripts/ops/staging.sh up|smoke|down`, projet
+  `ogame-solo-staging`, port 8891, volume `data-staging/`, jamais `data/`.
+- **Supervision** : `ogame-watchdog.timer` toutes les 2 min, journal
+  `logs/watchdog.log`, webhook optionnel déjà présent dans `.env`.
+- **Métriques** : `GET /api/metrics` avec `x-ops-token`, désactivé sans
+  `OPS_TOKEN`. Logs JSON, rotation Docker 10 Mo × 5.
+- **Sécurité** : 300 requêtes `/api`/min/IP, en-têtes CSP/HSTS, cookie
+  `HttpOnly; SameSite=Strict; Secure`, `.env` en 0600.
+- **Accès libre** : `GAME_OPEN_ACCESS=1` maintenu ; réactivation par
+  `GAME_OPEN_ACCESS=0`.
+
+La cible VPS du §7 n'est plus un placeholder : elle est décrite et exploitée
+par les scripts ci-dessus. La partie de Donwar continue d'être protégée : aucun
+script de phase 12 n'appelle de route de jeu ni ne remet le monde à zéro.

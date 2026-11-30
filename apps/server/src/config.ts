@@ -14,6 +14,14 @@ export interface ServerConfig {
   secureCookie: boolean;
   /** LLM optionnel ; absent = worker désactivé (tests, local sans clé). */
   llm?: LlmConfig;
+  /**
+   * Jeton du endpoint d'exploitation `/api/metrics`. Absent = endpoint
+   * désactivé, même en accès libre : les métriques ne sont jamais publiques
+   * par accident.
+   */
+  opsToken?: string;
+  /** Horloge injectable (tests et vérification de restauration). */
+  now?: () => number;
 }
 
 function required(env: NodeJS.ProcessEnv, key: string): string {
@@ -63,5 +71,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     secureCookie:
       env['NODE_ENV'] === 'production' && (env['PUBLIC_ORIGIN'] ?? '').startsWith('https://'),
     llm: loadLlmConfig(env),
+    ...(env['OPS_TOKEN']?.trim() ? { opsToken: env['OPS_TOKEN'].trim() } : {}),
   };
 }

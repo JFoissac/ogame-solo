@@ -326,4 +326,61 @@ describe('protocole HTTP', () => {
     expect(logout.status).toBe(200);
     expect((await fetch(`${base}/api/world`, { headers: { Cookie: cookie } })).status).toBe(401);
   });
+
+  it('ajoute les en-têtes de sécurité, dont HSTS', async () => {
+    const { base } = await start();
+    const response = await fetch(`${base}/api/health`);
+    expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  });
+
+  it('protège les métriques par jeton et les rend absentes sans jeton configuré', async () => {
+    const anonymous = await start();
+    expect((await fetch(`${anonymous.base}/api/metrics`)).status).toBe(404);
+
+    const configWithOps = { ...config(), opsToken: 'ops-test-token' };
+    const server = createGameServer(configWithOps);
+    servers.push(server);
+    const base = `http://127.0.0.1:${await server.listen()}`;
+    expect((await fetch(`${base}/api/metrics`)).status).toBe(401);
+    expect(
+      (await fetch(`${base}/api/metrics`, { headers: { 'x-ops-token': 'wrong' } })).status,
+    ).toBe(401);
+    const ok = await fetch(`${base}/api/metrics`, {
+      headers: { 'x-ops-token': 'ops-test-token' },
+    });
+    expect(ok.status).toBe(200);
+    const metrics = (await ok.json()) as {
+      ok: boolean;
+      tick: { count: number };
+      commands: { total: number };
+      db: { sizeBytes: number; commandRows: number };
+      world: { seq: number; started: boolean };
+    };
+    expect(metrics.ok).toBe(true);
+    expect(metrics.tick.count).toBeGreaterThanOrEqual(0);
+    expect(metrics.commands.total).toBeGreaterThanOrEqual(0);
+    expect(metrics.db.sizeBytes).toBeGreaterThan(0);
+    expect(metrics.db.commandRows).toBe(0);
+    expect(metrics.world.seq).toBe(0);
+    expect(metrics.world.started).toBe(false);
+  });
+
+  it('limite le débit des routes /api', async () => {
+    const { base } = await start();
+    let limited = 0;
+    for (let index = 0; index < 305; index += 1) {
+      const response = await fetch(`${base}/api/health`);
+      if (response.status === 429) {
+        limited += 1;
+        expect(response.headers.get('retry-after')).toBe('60');
+        break;
+      }
+    }
+    expect(limited).toBe(1);
+  });
 });

@@ -961,3 +961,70 @@ l'arrivée sont nommés en conséquence (« Terminer une recherche », « Obteni
 rapport de mission », « Ramener une expédition ») au lieu de « Lancer… ». Les
 conditions de progression et les récompenses ne changent pas. F7 (sources
 expédition/épave de DATA-ITEMS §6.1) reste documenté hors périmètre.
+
+## 10. Phase 12 — déploiement et exploitation
+
+### D103 — Sauvegardes à chaud, rétention, restauration isolée
+
+La sauvegarde quotidienne utilise `VACUUM INTO` sur la base ouverte : le WAL
+est inclus et le fichier produit est unique, contrairement à une copie brute à
+chaud. Chaque sauvegarde est contrôlée par `PRAGMA integrity_check` avant
+d'être conservée. Les fichiers vivent dans `data/backups/world-<horodatage>.sqlite`
+et la rétention est de **14 sauvegardes** (rotation par date de fichier). Un
+`backup` à froid daté `data/world.sqlite.bak-<horodatage>` reste créé avant
+chaque déploiement. La restauration n'est jamais testée sur la production :
+`pnpm verify:restore -- <fichier>` copie la sauvegarde dans un répertoire
+temporaire, démarre le vrai serveur à horloge figée sur `updated_at`, compare
+`seq`, `hash`, `gameMs` et `saveVersion` via `/api/world` et `/api/health`,
+puis détruit la copie.
+
+### D104 — Supervision locale sans service externe
+
+Le watchdog systemd tourne toutes les 2 minutes. Il vérifie l'état du
+conteneur (`running`/`healthy`), puis `/api/health`. Un conteneur arrêté ou
+`unhealthy` alerte immédiatement ; une santé en échec doit échouer **deux fois
+de suite**. Les alertes vont dans `logs/watchdog.log` (rotation à 5 Mo), avec
+anti-spam de 15 minutes par cause. Si `ALERT_WEBHOOK_URL` (ou `WEBHOOK_URL`)
+est déjà présent dans `.env`, il est appelé en JSON ; aucun compte ni service
+payant n'est créé.
+
+### D105 — Métriques sans nouvel écran
+
+`GET /api/metrics` expose durée des ticks (dernière, max, moyenne), taille de
+la base, nombre de commandes acceptées/refusées, erreurs et état du monde. Il
+est **désactivé** si `OPS_TOKEN` est absent, et exige l'en-tête `x-ops-token`
+sinon. Il n'est donc jamais public en accès libre. Les logs serveur sont des
+lignes JSON (`ts`, `level`, `event`, champs bornés), les clés sensibles sont
+masquées, aucune IP brute n'est écrite (empreinte courte), et la rotation est
+assurée par Docker (`json-file`, 10 Mo × 5).
+
+### D106 — Déploiement unique, retour arrière et staging
+
+`scripts/ops/deploy.sh` enchaîne : lecture de `/api/world`, rsync hors
+`data/`, `.env`, logs et builds, copie de l'image courante en `:previous`,
+sauvegarde froide contrôlée, build, `up -d`, puis vérifications (conteneur,
+HTTP, favicon, asset identique au build du conteneur, monde inchangé). Si une
+vérification échoue, l'image `:previous` est remise et le conteneur redémarré.
+`scripts/ops/rollback.sh` fait la même bascule sans reconstruire. Le staging
+(`docker-compose.staging.yml`, projet `ogame-solo-staging`, port 8891, volume
+`data-staging`) rejoue le même build et les mêmes vérifications sans jamais
+partager `data/` ni `world.sqlite`.
+
+### D107 — Sécurité d'exploitation
+
+Limite générale de **300 requêtes `/api` par minute et par IP** (en plus de la
+limite de 5 connexions/minute et du verrouillage d'une minute sur l'auth et des
+120 commandes/minute). `X-Forwarded-For` n'est lu que si la connexion vient de
+la loopback, puisque le serveur n'écoute que sur `127.0.0.1` derrière Caddy.
+Corps limité à 32 Ko, en-têtes CSP, `nosniff`, `DENY`, `no-referrer`,
+`Permissions-Policy`, `Cross-Origin-Resource-Policy` et HSTS. Cookies
+`HttpOnly; SameSite=Strict; Secure` en production HTTPS. `.env` en `0600`,
+`.env.example` sans valeur, aucun secret dans le dépôt.
+
+### D108 — Accès libre maintenu
+
+`GAME_OPEN_ACCESS=1` reste actif à la demande de Donwar : le jeu est accessible
+sans mot de passe tant qu'il n'est pas terminé. Risque assumé : toute personne
+connaissant l'URL peut lire et jouer le monde unique. La réactivation de
+l'authentification est une décision de Donwar et se fait par la seule variable
+`GAME_OPEN_ACCESS=0` (redémarrage du conteneur), sans changement de code.

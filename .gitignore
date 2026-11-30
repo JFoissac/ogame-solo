@@ -9,5 +9,9 @@ coverage/
 test-results/
 playwright-report/
 data/
+data-staging/
+backups/
+logs/
 .env
 .env.local
+.env.staging

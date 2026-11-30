@@ -1,0 +1,8 @@
+[Unit]
+Description=Héritage Stellaire — watchdog conteneur et /api/health
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/apps/ogame-solo/scripts/ops/watchdog.sh

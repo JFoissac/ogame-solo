@@ -1,6 +1,7 @@
 services:
   game:
     build: .
+    image: ogame-solo-game:latest
     restart: unless-stopped
     env_file:
       - .env
@@ -16,3 +17,8 @@ services:
       interval: 15s
       timeout: 3s
       retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

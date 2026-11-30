@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { basename, extname, join, normalize } from 'node:path';
@@ -6,9 +7,12 @@ import { isValidEmpireId, isValidSeed } from '@ogame/sim';
 import { Auth, parseCookies, SESSION_COOKIE } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { GameService } from './game.ts';
+import { clientFingerprint, log } from './log.ts';
 import { validCommandId, validatePlayerCommand } from './protocol.ts';
 
 const MAX_BODY_BYTES = 32 * 1024;
+const API_RATE_WINDOW_MS = 60_000;
+const API_RATE_MAX = 300;
 const STATIC_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -30,6 +34,10 @@ function securityHeaders(res: ServerResponse): void {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  // Ignoré en HTTP, appliqué par le navigateur sur l'origine HTTPS de Caddy.
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 }
 
 function sendJson(res: ServerResponse, status: number, value: unknown): void {
@@ -70,8 +78,33 @@ function readJson(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+function isLoopback(address: string | undefined): boolean {
+  return (
+    address === '127.0.0.1' ||
+    address === '::1' ||
+    address === '::ffff:127.0.0.1' ||
+    address === undefined
+  );
+}
+
+/**
+ * Derrière Caddy, `remoteAddress` vaut toujours la loopback. On ne lit
+ * `X-Forwarded-For` que dans ce cas : le serveur est publié uniquement sur
+ * 127.0.0.1, donc un client Internet ne peut pas forger cet en-tête.
+ */
 function clientIp(req: IncomingMessage): string {
-  return req.socket.remoteAddress ?? 'unknown';
+  const remote = req.socket.remoteAddress;
+  if (!isLoopback(remote)) return remote ?? 'unknown';
+  const forwarded = req.headers['x-forwarded-for'];
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
+  return first !== undefined && first.length > 0 ? first : remote ?? 'unknown';
+}
+
+function safeEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 function isAllowedOrigin(origin: string | undefined, config: ServerConfig): boolean {
@@ -90,6 +123,7 @@ export function createGameServer(config: ServerConfig): GameServer {
     dbPath: config.dbPath,
     timeScale: config.timeScale,
     llm: config.llm,
+    ...(config.now === undefined ? {} : { now: config.now }),
   });
   const auth = new Auth(config.password, config.secureCookie);
   const configuredDist = process.env['STATIC_DIR']?.trim();
@@ -104,6 +138,18 @@ export function createGameServer(config: ServerConfig): GameServer {
   let lastPushHash = '';
   let lastPushAt = 0;
   let broadcasting = false;
+  const apiAttempts = new Map<string, { windowStart: number; count: number }>();
+  const allowApi = (ip: string): boolean => {
+    const now = Date.now();
+    const current = apiAttempts.get(ip);
+    if (current === undefined || now - current.windowStart >= API_RATE_WINDOW_MS) {
+      apiAttempts.set(ip, { windowStart: now, count: 1 });
+      return true;
+    }
+    if (current.count >= API_RATE_MAX) return false;
+    current.count += 1;
+    return true;
+  };
   const commandAttempts = new Map<string, { windowStart: number; count: number }>();
   const allowCommand = (ip: string): boolean => {
     const now = Date.now();
@@ -149,8 +195,35 @@ export function createGameServer(config: ServerConfig): GameServer {
     void (async () => {
       securityHeaders(res);
       const url = new URL(req.url ?? '/', 'http://localhost');
+      const ip = clientIp(req);
+      if (url.pathname.startsWith('/api/') && !allowApi(ip)) {
+        res.setHeader('Retry-After', '60');
+        log('warn', 'http.rate_limited', { path: url.pathname, ip: clientFingerprint(ip) });
+        sendJson(res, 429, {
+          ok: false,
+          code: 'RATE_LIMIT',
+          message: 'Trop de requêtes ; réessayez dans une minute.',
+        });
+        return;
+      }
       if (url.pathname === '/api/health') {
         sendJson(res, 200, { ...service.health(), version: '0.1.0', uptimeMs: process.uptime() * 1000 });
+        return;
+      }
+      if (url.pathname === '/api/metrics') {
+        const token = config.opsToken;
+        if (token === undefined || token.length === 0) {
+          sendJson(res, 404, { ok: false, code: 'NOT_FOUND', message: 'Ressource inconnue.' });
+          return;
+        }
+        const provided = req.headers['x-ops-token'];
+        const value = Array.isArray(provided) ? provided[0] : provided;
+        if (value === undefined || !safeEqual(value, token)) {
+          log('warn', 'metrics.unauthorized', { ip: clientFingerprint(ip) });
+          sendJson(res, 401, { ok: false, code: 'AUTH', message: 'Jeton d’exploitation requis.' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...service.metrics() });
         return;
       }
       if (url.pathname === '/api/login') {
@@ -168,11 +241,13 @@ export function createGameServer(config: ServerConfig): GameServer {
             sendJson(res, 400, { ok: false, code: 'AUTH', message: 'Identifiants invalides.' });
             return;
           }
-          const token = auth.login(password, clientIp(req));
+          const token = auth.login(password, ip);
           if (token === null) {
+            log('warn', 'auth.login_failed', { ip: clientFingerprint(ip) });
             sendJson(res, 401, { ok: false, code: 'AUTH', message: 'Identifiants invalides.' });
             return;
           }
+          log('info', 'auth.login_ok', { ip: clientFingerprint(ip) });
           res.setHeader('Set-Cookie', auth.cookie(token));
           sendJson(res, 200, { ok: true });
           return;
@@ -226,7 +301,7 @@ export function createGameServer(config: ServerConfig): GameServer {
           sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
           return;
         }
-        if (!allowCommand(clientIp(req))) {
+        if (!allowCommand(ip)) {
           sendJson(res, 429, { ok: false, code: 'RATE_LIMIT', message: 'Trop de requêtes.' });
           return;
         }
@@ -271,7 +346,7 @@ export function createGameServer(config: ServerConfig): GameServer {
           sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
           return;
         }
-        if (!allowCommand(clientIp(req))) {
+        if (!allowCommand(ip)) {
           sendJson(res, 429, { ok: false, code: 'RATE_LIMIT', message: 'Trop de requêtes.' });
           return;
         }
@@ -328,7 +403,7 @@ export function createGameServer(config: ServerConfig): GameServer {
           sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
           return;
         }
-        if (!allowCommand(clientIp(req))) {
+        if (!allowCommand(ip)) {
           sendJson(res, 429, { ok: false, code: 'RATE_LIMIT', message: 'Trop de commandes.' });
           return;
         }
@@ -353,6 +428,11 @@ export function createGameServer(config: ServerConfig): GameServer {
               ? record.baseSeq
               : undefined;
           const result = service.command(record.commandId, command, Date.now(), baseSeq);
+          log(result.ok ? 'info' : 'warn', result.ok ? 'command.accepted' : 'command.refused', {
+            type: command.type,
+            seq: result.seq,
+            ...(result.code === undefined ? {} : { code: result.code }),
+          });
           sendJson(res, result.ok ? 200 : result.code === 'STALE_SEQ' ? 409 : 400, result);
           return;
         } catch (error) {
@@ -463,11 +543,22 @@ export function createGameServer(config: ServerConfig): GameServer {
       });
       service.startLlm();
       ticker = setInterval(() => {
-        service.tick();
-        broadcast();
+        try {
+          service.tick();
+          broadcast();
+        } catch (error) {
+          service.recordError('tick.failed', error);
+        }
       }, 1_000);
       const address = httpServer.address();
-      return typeof address === 'object' && address !== null ? address.port : config.port;
+      const port = typeof address === 'object' && address !== null ? address.port : config.port;
+      log('info', 'server.listen', {
+        port,
+        host: config.host,
+        openAccess: config.openAccess === true,
+        llm: config.llm?.enabled === true,
+      });
+      return port;
     },
     async close(): Promise<void> {
       if (ticker !== null) clearInterval(ticker);
@@ -475,6 +566,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       wss.close();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       service.close();
+      log('info', 'server.closed', { seq: service.getSeq() });
     },
   };
 }

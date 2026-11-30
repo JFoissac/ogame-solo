@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { catalog } from '@ogame/data';
 import {
   applyCommand,
@@ -11,6 +12,7 @@ import {
   type PlayerCommand,
   type World,
 } from '@ogame/sim';
+import { log } from './log.ts';
 import { WorldStore } from './storage.ts';
 import type { LlmConfig } from './llm/config.ts';
 import { LlmService, type LlmPublicState } from './llm/service.ts';
@@ -64,6 +66,38 @@ export interface StateSnapshot {
   llm?: LlmPublicState;
 }
 
+/** Métriques d'exploitation, sans donnée de joueur ni secret. */
+export interface ServiceMetrics {
+  startedAtWallMs: number;
+  uptimeMs: number;
+  tick: {
+    count: number;
+    lastMs: number;
+    maxMs: number;
+    averageMs: number;
+  };
+  commands: {
+    accepted: number;
+    refused: number;
+    total: number;
+  };
+  errors: {
+    count: number;
+    lastAtWallMs: number | null;
+  };
+  db: {
+    sizeBytes: number;
+    commandRows: number;
+  };
+  world: {
+    seq: number;
+    gameMs: number;
+    hash: string;
+    started: boolean;
+    saveVersion: number;
+  };
+}
+
 /**
  * Service autoritaire : le monde ne bouge que par cette classe. Les ticks
  * avancent le temps, les commandes sont validées puis commitées avant la
@@ -82,6 +116,15 @@ export class GameService {
   private lastHash: string;
   private readonly listeners = new Set<() => void>();
   private readonly llm: LlmService | null;
+  private readonly startedAtWallMs = Date.now();
+  private tickCount = 0;
+  private tickLastMs = 0;
+  private tickMaxMs = 0;
+  private tickTotalMs = 0;
+  private commandAccepted = 0;
+  private commandRefused = 0;
+  private errorCount = 0;
+  private lastErrorAtWallMs: number | null = null;
 
   constructor(config: GameConfig) {
     this.now = config.now ?? (() => Date.now());
@@ -139,9 +182,11 @@ export class GameService {
       if (catchup > 0) {
         this.sim.advanceTo(this.world.nowMs + catchup);
         this.lastHash = hashWorld(this.world);
-        console.log(
-          `[serveur] rattrapage ${catchup} ms de jeu (hash ${this.lastHash}, maintenant J${(this.world.nowMs / DAY_MS).toFixed(2)})`,
-        );
+        log('info', 'game.catchup', {
+          catchupMs: catchup,
+          hash: this.lastHash,
+          day: Number((this.world.nowMs / DAY_MS).toFixed(2)),
+        });
       }
       this.store.saveWorld(this.world, this.seq, this.lastWallMs);
     }
@@ -183,6 +228,60 @@ export class GameService {
     return { ok: true, seq: this.seq, hash: this.lastHash, gameMs: this.world.nowMs };
   }
 
+  metrics(): ServiceMetrics {
+    let sizeBytes = 0;
+    try {
+      sizeBytes = statSync(this.store.path).size;
+    } catch {
+      sizeBytes = 0;
+    }
+    let commandRows = 0;
+    try {
+      commandRows = this.store.countCommands();
+    } catch {
+      commandRows = 0;
+    }
+    return {
+      startedAtWallMs: this.startedAtWallMs,
+      uptimeMs: Date.now() - this.startedAtWallMs,
+      tick: {
+        count: this.tickCount,
+        lastMs: this.tickLastMs,
+        maxMs: this.tickMaxMs,
+        averageMs: this.tickCount === 0 ? 0 : this.tickTotalMs / this.tickCount,
+      },
+      commands: {
+        accepted: this.commandAccepted,
+        refused: this.commandRefused,
+        total: this.commandAccepted + this.commandRefused,
+      },
+      errors: {
+        count: this.errorCount,
+        lastAtWallMs: this.lastErrorAtWallMs,
+      },
+      db: {
+        sizeBytes,
+        commandRows,
+      },
+      world: {
+        seq: this.seq,
+        gameMs: this.world.nowMs,
+        hash: this.lastHash,
+        started: this.started,
+        saveVersion: this.world.saveVersion,
+      },
+    };
+  }
+
+  /** Comptabilise une erreur d'exploitation sans exposer son contenu au client. */
+  recordError(event: string, error: unknown): void {
+    this.errorCount += 1;
+    this.lastErrorAtWallMs = Date.now();
+    log('error', event, {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -190,23 +289,32 @@ export class GameService {
 
   /** Avance le temps jusqu'à l'horloge murale fournie. */
   tick(wallNow = this.now()): void {
-    const delta = Math.max(0, wallNow - this.lastWallMs);
-    this.lastWallMs = wallNow;
-    if (delta === 0) return;
-    const gameDelta = Math.min(delta * this.timeScale, MAX_CATCHUP_MS);
-    // Les décisions déjà terminées entrent dans le monde avant le tick ; le
-    // worker réseau, lui, vit dans son propre timer et n'est jamais attendu.
-    this.llm?.beforeTick(this.world);
-    this.sim.advanceTo(this.world.nowMs + gameDelta);
-    this.llm?.afterTick(this.world);
-    const hash = hashWorld(this.world);
-    if (hash !== this.lastHash) {
-      this.lastHash = hash;
-      this.notify();
-    }
-    if (wallNow - this.lastSaveWallMs >= SAVE_INTERVAL_MS) {
-      this.store.saveWorld(this.world, this.seq, wallNow);
-      this.lastSaveWallMs = wallNow;
+    const startedHr = performance.now();
+    try {
+      const delta = Math.max(0, wallNow - this.lastWallMs);
+      this.lastWallMs = wallNow;
+      if (delta === 0) return;
+      const gameDelta = Math.min(delta * this.timeScale, MAX_CATCHUP_MS);
+      // Les décisions déjà terminées entrent dans le monde avant le tick ; le
+      // worker réseau, lui, vit dans son propre timer et n'est jamais attendu.
+      this.llm?.beforeTick(this.world);
+      this.sim.advanceTo(this.world.nowMs + gameDelta);
+      this.llm?.afterTick(this.world);
+      const hash = hashWorld(this.world);
+      if (hash !== this.lastHash) {
+        this.lastHash = hash;
+        this.notify();
+      }
+      if (wallNow - this.lastSaveWallMs >= SAVE_INTERVAL_MS) {
+        this.store.saveWorld(this.world, this.seq, wallNow);
+        this.lastSaveWallMs = wallNow;
+      }
+    } finally {
+      const elapsed = performance.now() - startedHr;
+      this.tickCount += 1;
+      this.tickLastMs = elapsed;
+      this.tickTotalMs += elapsed;
+      if (elapsed > this.tickMaxMs) this.tickMaxMs = elapsed;
     }
   }
 
@@ -224,6 +332,8 @@ export class GameService {
         code?: string;
         message?: string;
       };
+      if (parsed.ok === true) this.commandAccepted += 1;
+      else this.commandRefused += 1;
       return {
         ok: parsed.ok === true,
         seq: existing.seq,
@@ -232,9 +342,11 @@ export class GameService {
       };
     }
     if (command.type === 'selectPlanet') {
+      this.commandRefused += 1;
       return { ok: false, seq: this.seq, code: 'TARGET', message: 'selectPlanet reste local au client.' };
     }
     if (baseSeq !== undefined && baseSeq !== this.seq) {
+      this.commandRefused += 1;
       return {
         ok: false,
         seq: this.seq,
@@ -256,6 +368,7 @@ export class GameService {
         this.lastHash = reloaded.hash;
       }
       this.sim = new Simulation(this.world, catalog);
+      this.commandRefused += 1;
       return { ok: false, seq: this.seq, code: result.code, message: result.message };
     }
     const nextSeq = this.seq + 1;
@@ -268,16 +381,18 @@ export class GameService {
         resultJson: JSON.stringify(result),
         wallNow,
       });
-    } catch {
+    } catch (error) {
       const reloaded = this.store.loadWorld();
       if (reloaded !== null) this.world = reloaded.world;
       this.sim = new Simulation(this.world, catalog);
+      this.recordError('command.persist_failed', error);
       throw new Error('Écriture de commande échouée ; état rechargé depuis SQLite.');
     }
     this.seq = nextSeq;
     this.lastWallMs = wallNow;
     this.lastSaveWallMs = wallNow;
     this.lastHash = hashWorld(this.world);
+    this.commandAccepted += 1;
     this.notify();
     return { ok: true, seq: this.seq };
   }
