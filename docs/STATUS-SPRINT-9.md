@@ -1,6 +1,6 @@
 # Statut Sprint 9 — LLM API (phase 9)
 
-État au 30/11/2026. Base de départ : `c8d52d9`. Livraison déployée :
+État au 30/11/2026. Base de départ : `c8d52d9`. Commit livré : `f8a1968`. Livraison déployée :
 conteneur `ogame-solo-game-1`, `https://ogame.169-58-117-253.sslip.io`.
 Rapport détaillé : `docs/RAPPORT-SPRINT-9.md`.
 

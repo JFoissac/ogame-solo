@@ -1,6 +1,6 @@
 # Rapport Sprint 9 — LLM API (phase 9)
 
-Base : `c8d52d9` (master, arbre propre). Date : 30/11/2026.
+Base : `c8d52d9` (master, arbre propre). Commit livré : `f8a1968`. Date : 30/11/2026.
 Périmètre : infrastructure LLM, messages, actualités, diplomatie et choix
 stratégique parmi des options chiffrées. **La phase 10 n'est pas commencée.**
 
