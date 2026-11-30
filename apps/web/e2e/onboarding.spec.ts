@@ -60,11 +60,11 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   const queueLine = page.locator('.queue-line').filter({ hasText: 'Mine de métal' }).first();
   await expect(queueLine).toBeVisible();
   const duration = await buildingDuration(page);
-  expect(duration).toBeGreaterThanOrEqual(60_000);
+  expect(duration).toBe(6_000);
   await expect(queueLine.locator('.progress')).toBeVisible();
   // La barre expose une largeur décimale : elle prouve un minuteur réel même
-  // quand `aria-valuenow`, arrondi au pour cent, vaut encore 0 sur une
-  // construction de plusieurs minutes. On sonde au lieu de parier sur un délai.
+  // quand `aria-valuenow`, arrondi au pour cent, vaut encore 0 au début de la
+  // construction accélérée du tutoriel. On sonde au lieu de parier sur un délai.
   const fill = queueLine.locator('.progress__fill');
   const beforeWidth = await fill.evaluate((element) => (element as HTMLElement).style.width);
   await expect

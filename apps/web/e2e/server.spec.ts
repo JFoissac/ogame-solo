@@ -1,4 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+// Le tutoriel rend les files gratuites et plafonnées à 6 s. Les tests serveur
+// veulent des durées réelles et une file qui reste visible : on le passe.
+async function skipTutorial(page: Page): Promise<void> {
+  const tour = page.getByRole('region', { name: 'Tutoriel' });
+  if ((await tour.count()) === 0) return;
+  page.once('dialog', (dialog) => dialog.accept());
+  await tour.getByRole('button', { name: 'Passer le tutoriel' }).click();
+  await expect(tour).toHaveCount(0);
+}
 
 test('serveur : connexion, commande, rechargement et reconnexion sans divergence', async ({
   page,
@@ -24,6 +34,7 @@ test('serveur : connexion, commande, rechargement et reconnexion sans divergence
     )
     .toBe(true);
 
+  await skipTutorial(page);
   await page.getByRole('button', { name: /Bâtiments/ }).click();
   await expect(page.getByRole('heading', { name: 'Bâtiments', exact: true })).toBeVisible();
   const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
@@ -80,6 +91,7 @@ test('serveur : les compteurs avancent chaque seconde sans rechargement', async 
       }),
     )
     .toBe(true);
+  await skipTutorial(page);
 
   const queue = page.locator('.context .queue-line').first();
   if ((await queue.count()) === 0) {
@@ -125,6 +137,7 @@ test('serveur : remplace la partie depuis les Réglages avec export puis sauvega
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible({
     timeout: 20_000,
   });
+  await skipTutorial(page);
 
   const nav = page.locator('nav');
   if ((await nav.getByRole('button', { name: /Réglages/ }).count()) === 0) {
