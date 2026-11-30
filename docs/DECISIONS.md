@@ -647,7 +647,7 @@ Justification :
   et des contrôles orbitaux ; réécrire ces briques à la main augmentait le
   risque de bugs de contexte et de picking pour un gain de poids incertain ;
 - le chunk `GalaxyMap3D` est **séparé et chargé à la demande** : 593,9 Ko min /
-  **148,6 Ko gzip** dans le build de mesure. La base JS reste à **129,68 Ko
+  **148,76 Ko gzip** dans le build de mesure. La base JS reste à **129,76 Ko
   gzip** (< 130 Ko), inchangée par l'ajout ;
 - `@types/three` est une dépendance de développement uniquement ;
 - aucune autre dépendance graphique (pas de loader GLTF, pas de spritesheets,

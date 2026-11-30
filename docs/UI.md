@@ -235,7 +235,7 @@ Chaque carte montre : niveau, production, bonus, consommation, coût, temps, bou
 │ FILTRES : [Militaire] [Économie] [Relations] [Activité]                 │
 │                                                                          │
 │ SÉLECTION : 3:45:8 · Planète tellurique · Joueur X · Puissance 12,4 k    │
-│ [Espionner] [Attaquer] [Voir le système]                                 │
+│ [Cibler dans Flotte]                                                     │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 

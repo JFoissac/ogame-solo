@@ -292,8 +292,8 @@ Règle : chaque asset externe est noté dans `assets/LICENSES.md` avec source, a
   empire.
 - Les positions sont déterministes (spirale de systèmes, orbites locales) et
   calculées depuis `world` ; la carte ne lit aucun fichier d'asset.
-- Dépendance : `three` 0.187.0 (MIT), chunk `GalaxyMap3D` séparé de **148,6 Ko
-  gzip** au build de mesure, base JS **129,68 Ko gzip** ; `@types/three` en
+- Dépendance : `three` 0.187.0 (MIT), chunk `GalaxyMap3D` séparé de **148,76 Ko
+  gzip** au build de mesure, base JS **129,76 Ko gzip** ; `@types/three` en
   développement seulement. Aucune licence d'asset à ajouter.
 - Le post-processing est un shader maison (vignette + légère aberration
   chromatique), pas un pack externe.

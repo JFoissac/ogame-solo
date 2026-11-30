@@ -89,8 +89,8 @@
 
 ### B13 — 3D, LLM, contenu
 
-- **État** : carte 3D (phase 7) livrée au Sprint 7 : galaxie 250 systèmes du modèle, vue système, flottes interpolées, picking, panneaux, filtres, heatmap, basse qualité et repli 2D. `three` en chunk séparé (148,6 Ko gzip), base JS 129,68 Ko gzip. Le combat 3D (phase 8) reste à faire ; aucun LLM, aucun asset raster, aucun nid pirate.
-- **Preuve** : `apps/web/test/map3d-model.test.ts` (11 tests dont hash inchangé), E2E `map3d.spec.ts`, `scripts/verify-map3d.ts`, `RAPPORT-SPRINT-7.md`.
+- **État** : carte 3D (phase 7) livrée au Sprint 7 : galaxie 250 systèmes du modèle, vue système, flottes interpolées, picking, panneaux, filtres, heatmap, basse qualité et repli 2D. `three` en chunk séparé (148,76 Ko gzip), base JS 129,76 Ko gzip. Le combat 3D (phase 8) reste à faire ; aucun LLM, aucun asset raster, aucun nid pirate.
+- **Preuve** : `apps/web/test/map3d-model.test.ts` (13 tests dont brouillard, heatmap et hash inchangé), `map3d-dispose.test.ts`, E2E `map3d.spec.ts` (5 tests), `scripts/verify-map3d.ts`, `RAPPORT-SPRINT-7.md`, `REVIEW-SPRINT-7.md`.
 - **Cible restante** : phases 8 à 10 du DEV-PLAN. Ne pas mélanger le combat 3D au sprint carte.
 
 ### B14 — Support navigateur et multi-onglets
