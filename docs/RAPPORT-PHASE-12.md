@@ -8,6 +8,8 @@ Commits de ce run :
 
 | Commit | Contenu |
 |---|---|
+| `15d7635` | Tutoriel : reprise au rechargement, cible envoi flotte, nouveau monde sans relecture |
+| `d3c6aed` | Tutoriel : relecture pas à pas, textes à 6 s, étape rapport sur Missions |
 | `d2e64d1` | Contraste accessible des cartes verrouillées (retour a11y) |
 | `fb181af` | Test : la carte du bâtiment en cours affiche sa progression |
 | `64bd651` | UI : barres de progression des cartes en file et cibles tutoriel recherche |
@@ -191,11 +193,22 @@ l'audit `a11y.spec.ts` (10 écrans) échouait donc en `serious`. Correctif
 ses couleurs pleines. L'audit repasse sur les 10 écrans et sur l'accueil +
 tutoriel, sans violation critical/serious.
 
+## 3 quater — Finding tutoriel corrigé
+
+`d3c6aed` a introduit un mode « relecture » pour « Revoir le tutoriel » et a
+marqué **tout** appel à `resetTutorial` comme relecture, y compris la création
+d'un nouveau monde. Conséquence : dès la première partie, l'assistance
+gratuite/6 s était désactivée et la mine repartait à 362 880 ms. L'E2E
+`onboarding.spec.ts` l'a détecté (durée réelle au lieu de 6 000 ms). Correctif
+`15d7635` : `resetTutorial(seed, empireId, replay)` avec `replay = false` pour
+`NewGame` et `true` pour la relecture ; un test unitaire couvre les deux cas.
+Les E2E onboarding, mobile et la suite complète repassent.
+
 ## 4. Portes exécutées
 
 | Porte | Résultat |
 |---|---|
-| `pnpm verify` (typecheck + lint + tests) | **426 tests / 53 fichiers**, PASS |
+| `pnpm verify` (typecheck + lint + tests) | **428 tests / 53 fichiers**, PASS |
 | `pnpm test:server` | **57 tests / 9 fichiers**, PASS |
 | `pnpm build` | PASS |
 | `pnpm test:e2e` | **27 passés + 2 ignorés** (un premier passage a eu un flake de 30 s sur `keyboard.spec.ts`, rejoué seul puis en série complète : PASS) |
