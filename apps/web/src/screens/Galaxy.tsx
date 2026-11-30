@@ -162,7 +162,23 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
           />
         </div>
         {rows.length === 0 ? (
-          <EmptyState title="Aucun résultat">Modifiez le filtre ou la recherche.</EmptyState>
+          <EmptyState
+            title="Aucun résultat"
+            action={
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  setFilter('all');
+                  setQuery('');
+                }}
+              >
+                Réinitialiser les filtres
+              </button>
+            }
+          >
+            Modifiez le filtre ou la recherche.
+          </EmptyState>
         ) : (
           <table className="data-table">
             <thead>

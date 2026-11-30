@@ -31,7 +31,15 @@ export default function Moon({ navigate }: { navigate: (route: Route) => void })
 
   if (moon === undefined) {
     return (
-      <EmptyState title="Aucune lune" art={screenIllustration('emptyFleet')}>
+      <EmptyState
+        title="Aucune lune"
+        art={screenIllustration('emptyFleet')}
+        action={
+          <button type="button" className="btn btn--primary" onClick={() => navigate('reports')}>
+            Ouvrir les rapports
+          </button>
+        }
+      >
         Un combat important laisse des débris ; une lune peut alors se former autour de la planète.
         Ouvrez les Rapports pour suivre vos combats.
       </EmptyState>

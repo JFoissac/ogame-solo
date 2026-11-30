@@ -322,16 +322,19 @@ export function EmptyState({
   title,
   children,
   art,
+  action,
 }: {
   title: string;
   children?: ReactNode;
   art?: string;
+  action?: ReactNode;
 }): JSX.Element {
   return (
     <div className="empty" role="status">
       <Illustration src={art ?? screenIllustration('emptyQueue')} alt="" size="thumb" />
       <h3>{title}</h3>
       {children === undefined ? null : <p>{children}</p>}
+      {action === undefined ? null : <div className="chips empty__action">{action}</div>}
     </div>
   );
 }

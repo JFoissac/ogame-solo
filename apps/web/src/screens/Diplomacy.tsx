@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 import { availableDiplomacyActions, distance, pendingProposalsFor } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
+import type { Route } from '../components/Shell.tsx';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
 import { EmptyState, Panel } from '../components/ui.tsx';
@@ -9,7 +10,7 @@ import { relationLabel } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { LlmFeed } from '../components/LlmFeed.tsx';
 
-export function Diplomacy(): JSX.Element {
+export function Diplomacy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
   const { notify } = useToast();
   const player = view.world.empires[view.playerEmpireId];
@@ -47,7 +48,14 @@ export function Diplomacy(): JSX.Element {
         subtitle="Une proposition reçue reste ouverte jusqu’à votre réponse."
       >
         {pending.length === 0 ? (
-          <EmptyState title="Aucune proposition en attente">
+          <EmptyState
+            title="Aucune proposition en attente"
+            action={
+              <button type="button" className="btn" onClick={() => navigate('fleet')}>
+                Rencontrer un empire
+              </button>
+            }
+          >
             Les IA peuvent proposer la paix ou une alliance quand leurs conditions sont réunies.
           </EmptyState>
         ) : (

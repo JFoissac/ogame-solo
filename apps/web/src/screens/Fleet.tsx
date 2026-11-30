@@ -196,7 +196,15 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         <div>
           <Panel title="Vos vaisseaux" subtitle="Saisissez les effectifs à envoyer.">
             {SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
-              <EmptyState title="Aucun vaisseau" art={screenIllustration('emptyFleet')}>
+              <EmptyState
+                title="Aucun vaisseau"
+                art={screenIllustration('emptyFleet')}
+                action={
+                  <button type="button" className="btn btn--primary" onClick={() => navigate('shipyard')}>
+                    Ouvrir le Chantier
+                  </button>
+                }
+              >
                 Construisez des vaisseaux dans le Chantier spatial.
               </EmptyState>
             ) : (

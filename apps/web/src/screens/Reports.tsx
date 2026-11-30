@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
+import type { Route } from '../components/Shell.tsx';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
 import { formatAge, formatGameDate, formatResource } from '../format.ts';
 import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts';
@@ -27,7 +28,7 @@ type JournalFilter =
   | 'alliance'
   | 'milestone';
 
-export function Reports(): JSX.Element {
+export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view } = useGame();
   const [tab, setTab] = useState<Tab>('combats');
   const [filter, setFilter] = useState<JournalFilter>('mine');
@@ -113,7 +114,14 @@ export function Reports(): JSX.Element {
           subtitle="Transport, attaque, espionnage, stationnement, colonisation, recyclage, expédition et rappel."
         >
           {missions.length === 0 ? (
-            <EmptyState title="Aucun rapport de mission">
+            <EmptyState
+              title="Aucun rapport de mission"
+              action={
+                <button type="button" className="btn btn--primary" onClick={() => navigate('fleet')}>
+                  Envoyer une flotte
+                </button>
+              }
+            >
               Envoyez une flotte : son résultat apparaîtra ici.
             </EmptyState>
           ) : (
@@ -272,7 +280,16 @@ export function Reports(): JSX.Element {
           tour="reports-list"
         >
           {combats.length === 0 ? (
-            <EmptyState title="Aucun combat">Lancez une flotte ou subissez un raid.</EmptyState>
+            <EmptyState
+              title="Aucun combat"
+              action={
+                <button type="button" className="btn btn--primary" onClick={() => navigate('fleet')}>
+                  Composer une flotte
+                </button>
+              }
+            >
+              Lancez une flotte ou subissez un raid.
+            </EmptyState>
           ) : (
             <table className="data-table">
               <thead>

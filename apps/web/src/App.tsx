@@ -350,9 +350,9 @@ function Screen({ route, navigate }: { route: Route; navigate: (route: Route) =>
     case 'moon':
       return <Moon navigate={navigate} />;
     case 'reports':
-      return <Reports />;
+      return <Reports navigate={navigate} />;
     case 'diplomacy':
-      return <Diplomacy />;
+      return <Diplomacy navigate={navigate} />;
     case 'settings':
       return <Settings navigate={navigate} />;
   }

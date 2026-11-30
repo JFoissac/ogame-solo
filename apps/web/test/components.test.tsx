@@ -191,7 +191,7 @@ describe('avertissements et filtres', () => {
     await session.newGame({ seed: 42, empireId: 0 });
     render(
       <SessionContext.Provider value={session}>
-        <Reports />
+        <Reports navigate={() => undefined} />
       </SessionContext.Provider>,
     );
     const journal = screen.getByRole('tab', { name: 'Journal' });

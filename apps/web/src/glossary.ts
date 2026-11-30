@@ -65,6 +65,12 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     aliases: ['file d’attente'],
   },
   {
+    id: 'lock',
+    term: 'Verrouillage',
+    definition: 'Un écran reste absent du menu tant que son prérequis n’est pas rempli ; l’aide indique le seuil et l’écran où agir.',
+    aliases: ['verrouillé', 'déverrouillage', 'prérequis'],
+  },
+  {
     id: 'slot',
     term: 'Emplacement de flotte',
     definition: 'Chaque flotte en vol ou stationnée occupe un emplacement ; Ordinateur en ajoute.',
