@@ -1,6 +1,6 @@
 # Rapport Sprint 10 — Contenu et rétention
 
-Date : 30/11/2026. Base : `d71ffd6`. Commit livré : `1249759`.
+Date : 30/11/2026. Base : `d71ffd6`. Commit livré : `1294132`.
 Production : `https://ogame.169-58-117-253.sslip.io`, conteneur
 `ogame-solo-game-1`.
 
@@ -80,9 +80,9 @@ officielles.
 
 | Commande | Résultat |
 |---|---|
-| `pnpm verify` | **395 tests / 50 fichiers**, vert |
+| `pnpm verify` | **397 tests / 50 fichiers**, vert |
 | `pnpm test:server` | **53 tests / 9 fichiers**, vert |
-| `pnpm build` | vert, base locale **139,58 Ko gzip** (Vite) |
+| `pnpm build` | vert, base locale **139,69 Ko gzip** (Vite) |
 | `pnpm test:e2e` | **21 passés, 2 ignorés** |
 | `pnpm test:e2e:server` | **3/3** |
 | `pnpm verify:long` | **18/18** rattrapages identiques |
@@ -91,14 +91,14 @@ officielles.
 | `pnpm verify:moons` | **PASS** |
 | Migration sur copie prod | `stateIdentical: true`, v6 → v7, seq 36 |
 
-La base gzip passe de 130,27 Ko à 139,58 Ko (+9,31 Ko) : le rituel, la
+La base gzip passe de 130,27 Ko à 139,69 Ko (+9,42 Ko) : le rituel, la
 collection et les 55 succès ajoutent de l'interface et des données. Le build
-servi en production pèse 374 300 octets (index-uqpR2jkq.js, gzip `-9`
-111 527 octets), CSS `index-Orf6_ZFM.css` 29 967 octets (gzip 6 280).
+servi en production pèse 374 868 octets (index-pMbcfrrq.js, gzip `-9`
+111 618 octets), CSS `index-CB4GKnEO.css` 30 073 octets (gzip 6 300).
 
 ## 4. Déploiement
 
-1. Sauvegarde à froid : `data/world.sqlite.bak-20261130-104711`
+1. Sauvegarde à froid : `data/world.sqlite.bak-20261130-110016`
    (471 040 octets, sha256 identique à `world.sqlite`).
 2. Migration testée sur `/tmp/prod-copy.sqlite` avant le déploiement :
    planètes, files, ressources, bâtiments, recherches, flottes et file

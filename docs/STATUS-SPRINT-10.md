@@ -1,6 +1,6 @@
 # Statut Sprint 10 — Contenu et rétention
 
-État au 30/11/2026. Base : `d71ffd6`. Commit livré : `1249759`.
+État au 30/11/2026. Base : `d71ffd6`. Commit livré : `1294132`.
 Production : conteneur `ogame-solo-game-1`,
 `https://ogame.169-58-117-253.sslip.io`.
 
@@ -23,9 +23,9 @@ Production : conteneur `ogame-solo-game-1`,
 
 | Commande | Résultat |
 |---|---|
-| `pnpm verify` | 395 tests / 50 fichiers |
+| `pnpm verify` | 397 tests / 50 fichiers |
 | `pnpm test:server` | 53 tests / 9 fichiers |
-| `pnpm build` | vert, base 139,58 Ko gzip |
+| `pnpm build` | vert, base 139,69 Ko gzip |
 | `pnpm test:e2e` | 21 passés, 2 ignorés |
 | `pnpm test:e2e:server` | 3/3 |
 | `pnpm verify:long` / `decade` / `combat` / `moons` | 18/18, PASS, 10 000 OK, PASS |
@@ -36,9 +36,9 @@ Production : conteneur `ogame-solo-game-1`,
 - `started=true`, `seq=36`, `seed=42`, `humanEmpireId=0`, 10 empires,
   10 planètes, `nextEntityId=11`, `nextCombatId=1`, `saveVersion=7`.
 - Aucun champ `llm` (pas de clé de production).
-- Sauvegarde froide : `data/world.sqlite.bak-20261130-104711`.
-- JS servi : `assets/index-uqpR2jkq.js` (374 300 octets, gzip -9 111 527),
-  CSS `assets/index-Orf6_ZFM.css` (29 967 octets, gzip 6 280).
+- Sauvegarde froide : `data/world.sqlite.bak-20261130-110016`.
+- JS servi : `assets/index-pMbcfrrq.js` (374 868 octets, gzip -9 111 618),
+  CSS `assets/index-CB4GKnEO.css` (30 073 octets, gzip 6 300).
 
 ## Reste / non vérifié
 
