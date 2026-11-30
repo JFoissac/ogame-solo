@@ -233,11 +233,20 @@ combat toutes les dix minutes. Aucun jeu n'a été lancé sur la production.
   remettre l'image/le commit précédent, `docker compose up -d`, vérifier
   `seq`, `hash`, `started` et le jour. Ne pas rejouer de commande avant
   resynchronisation du client.
-- **État de production après déploiement** : conteneur healthy, `/` 200,
-  `/api/world` 200, favicon 200 `image/x-icon`, `started=true`, `seq=36`,
-  `seed=42`, `humanEmpireId=0`, 10 empires, 10 planètes, `nextEntityId=11`,
-  `nextCombatId=1`, `saveVersion=7`, aucun champ `llm`, rétention sans
-  rétroactif.
+- **État de production après déploiement** (30/11/2026 15:42) : conteneur
+  healthy, `/` 200, `/api/world` 200, favicon 200 `image/x-icon`,
+  `started=true`, `seq=36`, `seed=42`, `humanEmpireId=0`, 10 empires,
+  10 planètes, `nextEntityId=11`, `nextCombatId=1`, `saveVersion=7`, aucun
+  champ `llm`, rétention sans rétroactif (`day=1`, `lastClaimedDay=null`,
+  `totalClaims=0`, `seals=0`). JS servi : `assets/index-DqpDGykk.js`,
+  **380 910 octets**, sha256
+  `7bf234fd5688a7b2536e9de4ccdcad0be4cd582c6324167ef9910666281e9404`,
+  identique au fichier du conteneur.
+- **Sauvegardes froides de la phase 11** :
+  `.bak-20261130-122049` (lot A), `.bak-20261130-123933` (lot B),
+  `.bak-20261130-135143` (lots C/D + F8/F9),
+  `.bak-20261130-154252` (release candidate), toutes avec `sha256` vérifié
+  à l'arrêt. Les sauvegardes S10 restent présentes.
 
 ## 5. Limites et reste à faire
 
