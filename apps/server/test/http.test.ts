@@ -370,6 +370,32 @@ describe('protocole HTTP', () => {
     expect(metrics.world.started).toBe(false);
   });
 
+  it('bloque les requêtes mutantes cross-site et les corps non JSON', async () => {
+    const { base } = await start();
+    const evil = await fetch(`${base}/api/replace`, {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example', 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ confirm: 'replace' }),
+    });
+    expect(evil.status).toBe(403);
+    expect((await evil.json()) as { code: string }).toMatchObject({ code: 'ORIGIN' });
+
+    const plain = await fetch(`${base}/api/replace`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ confirm: 'replace' }),
+    });
+    expect(plain.status).toBe(415);
+    expect((await plain.json()) as { code: string }).toMatchObject({ code: 'CONTENT_TYPE' });
+
+    const crossSite = await fetch(`${base}/api/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'cross-site' },
+      body: JSON.stringify({ commandId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
+    });
+    expect(crossSite.status).toBe(403);
+  });
+
   it('limite le débit des routes /api', async () => {
     const { base } = await start();
     let limited = 0;

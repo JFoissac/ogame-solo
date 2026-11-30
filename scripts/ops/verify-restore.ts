@@ -10,7 +10,7 @@
  *
  * Usage : pnpm verify:restore -- <chemin-vers-sauvegarde>
  */
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -37,9 +37,12 @@ if (backup === liveDb || basename(backup) === 'world.sqlite') {
   );
 }
 
+const hadWal = existsSync(`${backup}-wal`);
+const hadShm = existsSync(`${backup}-shm`);
 const source = new DatabaseSync(backup, { readOnly: true });
 const integrity = source.prepare('PRAGMA integrity_check').get();
 if (integrity?.integrity_check !== 'ok') {
+  source.close();
   throw new Error(`Sauvegarde corrompue : ${String(integrity?.integrity_check)}`);
 }
 const expected = source
@@ -47,14 +50,38 @@ const expected = source
   .get() as
   | { seq: number; hash: string; game_ms: number; updated_at: number; save_version: number }
   | undefined;
+const startedRow = source.prepare("SELECT value FROM meta WHERE key = 'started'").get() as
+  | { value: string }
+  | undefined;
 source.close();
+if (!hadWal) {
+  try {
+    unlinkSync(`${backup}-wal`);
+  } catch {
+    // absent
+  }
+}
+if (!hadShm) {
+  try {
+    unlinkSync(`${backup}-shm`);
+  } catch {
+    // absent
+  }
+}
 if (expected === undefined) throw new Error('Table world absente de la sauvegarde.');
+const expectedStarted = startedRow?.value === '1';
 
 const workDir = mkdtempSync(join(tmpdir(), 'ogame-restore-'));
 const restoredPath = join(workDir, 'world.sqlite');
 let server: ReturnType<typeof createGameServer> | null = null;
 let result: Record<string, unknown>;
 try {
+  // Une sauvegarde brute en WAL peut avoir des sidecars non checkpointés :
+  // les copier évite de valider un état tronqué.
+  for (const suffix of ['-wal', '-shm']) {
+    const sidecar = `${backup}${suffix}`;
+    if (existsSync(sidecar)) copyFileSync(sidecar, `${restoredPath}${suffix}`);
+  }
   copyFileSync(backup, restoredPath);
   server = createGameServer({
     port: 0,
@@ -77,6 +104,7 @@ try {
     gameMs: number;
   };
   const world = (await (await fetch(`${base}/api/world`)).json()) as {
+    started: boolean;
     seq: number;
     hash: string;
     gameMs: number;
@@ -87,12 +115,14 @@ try {
     health.seq === expected.seq &&
     health.hash === expected.hash &&
     health.gameMs === expected.game_ms &&
+    world.started === expectedStarted &&
     world.seq === expected.seq &&
     world.hash === expected.hash &&
     world.gameMs === expected.game_ms &&
     world.saveVersion === expected.save_version;
   result = {
     backup,
+    started: world.started,
     seq: world.seq,
     hash: world.hash,
     gameMs: world.gameMs,

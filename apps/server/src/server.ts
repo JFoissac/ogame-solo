@@ -87,14 +87,30 @@ function isLoopback(address: string | undefined): boolean {
   );
 }
 
+/** Adresses privées d'un proxy local : loopback et ponts Docker. */
+function isTrustedProxy(address: string | undefined): boolean {
+  if (address === undefined || isLoopback(address)) return true;
+  const ipv4 = address.startsWith('::ffff:') ? address.slice(7) : address;
+  const parts = ipv4.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
+    return address.startsWith('fc') || address.startsWith('fd') || address.startsWith('fe80:');
+  }
+  if (parts[0] === 10) return true;
+  if (parts[0] === 172 && (parts[1] ?? 0) >= 16 && (parts[1] ?? 0) <= 31) return true;
+  if (parts[0] === 192 && parts[1] === 168) return true;
+  if (parts[0] === 169 && parts[1] === 254) return true;
+  return false;
+}
+
 /**
- * Derrière Caddy, `remoteAddress` vaut toujours la loopback. On ne lit
- * `X-Forwarded-For` que dans ce cas : le serveur est publié uniquement sur
- * 127.0.0.1, donc un client Internet ne peut pas forger cet en-tête.
+ * Derrière Caddy, `remoteAddress` est une adresse privée (pont Docker), et le
+ * serveur n'est publié que sur 127.0.0.1 côté hôte. On ne lit donc
+ * `X-Forwarded-For` que depuis un proxy local : un client Internet ne peut pas
+ * forger cet en-tête. Le premier élément est l'adresse réelle du client.
  */
 function clientIp(req: IncomingMessage): string {
   const remote = req.socket.remoteAddress;
-  if (!isLoopback(remote)) return remote ?? 'unknown';
+  if (!isTrustedProxy(remote)) return remote ?? 'unknown';
   const forwarded = req.headers['x-forwarded-for'];
   const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
   return first !== undefined && first.length > 0 ? first : remote ?? 'unknown';
@@ -110,6 +126,42 @@ function safeEqual(left: string, right: string): boolean {
 function isAllowedOrigin(origin: string | undefined, config: ServerConfig): boolean {
   if (origin === undefined) return false;
   return config.allowedOrigins.includes(origin);
+}
+
+function originOf(value: string | undefined): string | undefined {
+  if (value === undefined || value.length === 0) return undefined;
+  try {
+    return new URL(value).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Protection CSRF des routes mutantes. Les navigateurs envoient `Origin` sur
+ * les POST ; on le refuse s'il n'est pas dans la liste blanche. Un simple POST
+ * cross-site (`text/plain`, `application/x-www-form-urlencoded`, multipart) ne
+ * déclenche pas de préflight CORS : exiger `application/json` sur les routes
+ * qui lisent un corps bloque donc aussi ce vecteur. `Sec-Fetch-Site` couvre les
+ * navigateurs récents même sans `Origin`.
+ */
+function unsafeRequestError(req: IncomingMessage, config: ServerConfig, bodyRoute: boolean): string | null {
+  const method = req.method ?? 'GET';
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return null;
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && !isAllowedOrigin(origin, config)) return 'ORIGIN';
+  const referer = originOf(req.headers.referer);
+  if (origin === undefined && referer !== undefined && !config.allowedOrigins.includes(referer)) {
+    return 'ORIGIN';
+  }
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (fetchSite === 'cross-site' || fetchSite === 'same-site') return 'ORIGIN';
+  if (bodyRoute) {
+    const contentType = req.headers['content-type'];
+    const value = Array.isArray(contentType) ? contentType[0] : contentType;
+    if (value === undefined || !/^application\/json\b/i.test(value)) return 'CONTENT_TYPE';
+  }
+  return null;
 }
 
 export interface GameServer {
@@ -139,8 +191,19 @@ export function createGameServer(config: ServerConfig): GameServer {
   let lastPushAt = 0;
   let broadcasting = false;
   const apiAttempts = new Map<string, { windowStart: number; count: number }>();
+  const pruneAttempts = (
+    map: Map<string, { windowStart: number; count: number }>,
+    windowMs: number,
+  ): void => {
+    if (map.size < 2_048) return;
+    const now = Date.now();
+    for (const [key, value] of map) {
+      if (now - value.windowStart >= windowMs) map.delete(key);
+    }
+  };
   const allowApi = (ip: string): boolean => {
     const now = Date.now();
+    pruneAttempts(apiAttempts, API_RATE_WINDOW_MS);
     const current = apiAttempts.get(ip);
     if (current === undefined || now - current.windowStart >= API_RATE_WINDOW_MS) {
       apiAttempts.set(ip, { windowStart: now, count: 1 });
@@ -153,6 +216,7 @@ export function createGameServer(config: ServerConfig): GameServer {
   const commandAttempts = new Map<string, { windowStart: number; count: number }>();
   const allowCommand = (ip: string): boolean => {
     const now = Date.now();
+    pruneAttempts(commandAttempts, 60_000);
     const current = commandAttempts.get(ip);
     if (current === undefined || now - current.windowStart >= 60_000) {
       commandAttempts.set(ip, { windowStart: now, count: 1 });
@@ -203,6 +267,27 @@ export function createGameServer(config: ServerConfig): GameServer {
           ok: false,
           code: 'RATE_LIMIT',
           message: 'Trop de requêtes ; réessayez dans une minute.',
+        });
+        return;
+      }
+      const bodyRoute =
+        url.pathname === '/api/login' ||
+        url.pathname === '/api/replace' ||
+        url.pathname === '/api/newgame' ||
+        url.pathname === '/api/command';
+      const unsafeError =
+        url.pathname.startsWith('/api/') && url.pathname !== '/api/logout'
+          ? unsafeRequestError(req, config, bodyRoute)
+          : null;
+      if (unsafeError !== null) {
+        log('warn', 'http.csrf_blocked', { path: url.pathname, reason: unsafeError });
+        sendJson(res, unsafeError === 'CONTENT_TYPE' ? 415 : 403, {
+          ok: false,
+          code: unsafeError === 'CONTENT_TYPE' ? 'CONTENT_TYPE' : 'ORIGIN',
+          message:
+            unsafeError === 'CONTENT_TYPE'
+              ? 'Content-Type application/json requis.'
+              : 'Origine de la requête refusée.',
         });
         return;
       }

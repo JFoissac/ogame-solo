@@ -63,6 +63,11 @@ try {
   source.exec('PRAGMA busy_timeout = 5000');
   source.prepare('VACUUM INTO ?').run(target);
 } catch (error) {
+  try {
+    unlinkSync(target);
+  } catch {
+    // fichier absent : rien à nettoyer
+  }
   fail('backup.copy_failed', error);
 } finally {
   try {
@@ -74,6 +79,8 @@ try {
 
 let summary;
 let check;
+const hadWal = existsSync(`${target}-wal`);
+const hadShm = existsSync(`${target}-shm`);
 try {
   check = new DatabaseSync(target, { readOnly: true });
   const integrity = check.prepare('PRAGMA integrity_check').get();
@@ -82,6 +89,7 @@ try {
   const world = check
     .prepare('SELECT seq, hash, game_ms, updated_at, save_version FROM world WHERE id = 1')
     .get();
+  if (world === undefined) throw new Error('table world vide : sauvegarde non exploitable');
   const commands = check.prepare('SELECT COUNT(*) AS count FROM command').get();
   summary = {
     db: dbPath,
@@ -95,12 +103,32 @@ try {
     commandRows: commands?.count ?? 0,
   };
 } catch (error) {
+  // Ne jamais laisser un fichier corrompu ou vide dans la rétention.
+  try {
+    unlinkSync(target);
+  } catch {
+    // le fichier peut ne pas exister si VACUUM INTO a échoué avant création
+  }
   fail('backup.integrity_failed', error);
 } finally {
   try {
     check?.close();
   } catch {
     // rien à faire : le contrôle a déjà conclu
+  }
+  if (!hadWal) {
+    try {
+      unlinkSync(`${target}-wal`);
+    } catch {
+      // absent
+    }
+  }
+  if (!hadShm) {
+    try {
+      unlinkSync(`${target}-shm`);
+    } catch {
+      // absent
+    }
   }
 }
 

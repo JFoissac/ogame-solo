@@ -232,6 +232,12 @@ export class GameService {
     let sizeBytes = 0;
     try {
       sizeBytes = statSync(this.store.path).size;
+      // La base est en WAL : le fichier principal seul sous-estime l'occupation.
+      try {
+        sizeBytes += statSync(`${this.store.path}-wal`).size;
+      } catch {
+        // WAL absent après un checkpoint : la taille principale suffit
+      }
     } catch {
       sizeBytes = 0;
     }

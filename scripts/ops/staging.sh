@@ -14,7 +14,7 @@ if [ ! -f "$ROOT/.env.staging" ]; then
 fi
 
 smoke() {
-  local code
+  local code type asset
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/api/health" || echo 000)"
   echo "/api/health = $code"
   [ "$code" = "200" ] || exit 1
@@ -27,6 +27,26 @@ smoke() {
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL/favicon.ico" || echo 000)"
   echo "/favicon.ico = $code"
   [ "$code" = "200" ] || exit 1
+  type="$(curl -s -o /dev/null -w '%{content_type}' --max-time 5 "$BASE_URL/favicon.ico" || true)"
+  case "$type" in
+    image/x-icon*) ;;
+    *) echo "favicon content-type = $type" >&2; exit 1 ;;
+  esac
+  curl -fsS --max-time 5 "$BASE_URL/" -o "$ROOT/.staging-index.html"
+  asset="$(grep -oE '/assets/[^"]+\.js' "$ROOT/.staging-index.html" | head -n 1 || true)"
+  [ -n "$asset" ] || { echo "asset JS introuvable" >&2; exit 1; }
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE_URL$asset" || echo 000)"
+  [ "$code" = "200" ] || { echo "asset $asset = $code" >&2; exit 1; }
+  curl -fsS --max-time 5 "$BASE_URL/api/world" -o "$ROOT/.staging-world.json"
+  node -e '
+    const d = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    const w = d.world ?? {};
+    if (!Array.isArray(w.empires) || !Array.isArray(w.planets)) throw new Error("monde incomplet");
+    if (typeof d.seq !== "number") throw new Error("seq absent");
+    if (process.env.STAGING_EXPECT_LLM !== "1" && "llm" in d) throw new Error("champ llm inattendu");
+    console.log(JSON.stringify({ started: d.started, seq: d.seq, seed: w.seed, empires: w.empires.length, planets: w.planets.length }));
+  ' "$ROOT/.staging-world.json"
+  rm -f "$ROOT/.staging-index.html" "$ROOT/.staging-world.json"
   echo "staging OK ($BASE_URL), aucun monde de production touché"
 }
 

@@ -52,8 +52,12 @@ log info "début stamp=$STAMP source=$SOURCE cible=$TARGET"
 
 # ── 0. État du monde avant tout arrêt ──────────────────────────────────────
 PRE_JSON="$LOG_DIR/.deploy-pre.json"
+WAS_RUNNING=0
+if [ -n "$("${COMPOSE[@]}" ps -q game 2>/dev/null || true)" ]; then
+  WAS_RUNNING=1
+fi
 if curl -fsS --max-time 5 "$BASE_URL/api/world" -o "$PRE_JSON" 2>/dev/null; then
-  read -r PRE_STARTED PRE_SEQ PRE_SEED PRE_HUMAN PRE_EMPIRES PRE_PLANETS PRE_SAVE < <(
+  read -r PRE_STARTED PRE_SEQ PRE_SEED PRE_HUMAN PRE_EMPIRES PRE_PLANETS PRE_SAVE PRE_LLM < <(
     node -e '
       const d = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
       const w = d.world ?? {};
@@ -65,12 +69,23 @@ if curl -fsS --max-time 5 "$BASE_URL/api/world" -o "$PRE_JSON" 2>/dev/null; then
         Array.isArray(w.empires) ? w.empires.length : 0,
         Array.isArray(w.planets) ? w.planets.length : 0,
         d.saveVersion ?? w.saveVersion,
+        "llm" in d,
       ].join(" "));
     ' "$PRE_JSON"
   )
-  log info "monde avant : started=$PRE_STARTED seq=$PRE_SEQ seed=$PRE_SEED human=$PRE_HUMAN empires=$PRE_EMPIRES planètes=$PRE_PLANETS saveVersion=$PRE_SAVE"
+  log info "monde avant : started=$PRE_STARTED seq=$PRE_SEQ seed=$PRE_SEED human=$PRE_HUMAN empires=$PRE_EMPIRES planètes=$PRE_PLANETS saveVersion=$PRE_SAVE llm=$PRE_LLM"
+elif [ "$WAS_RUNNING" = "1" ]; then
+  # Sans référence, aucune comparaison fiable : ne pas arrêter la production.
+  fail "monde avant illisible alors que le conteneur tourne ; déploiement annulé sans arrêt"
 else
   PRE_STARTED=""
+  PRE_SEQ=""
+  PRE_SEED=""
+  PRE_HUMAN=""
+  PRE_EMPIRES=""
+  PRE_PLANETS=""
+  PRE_SAVE=""
+  PRE_LLM=""
   log warn "monde avant illisible (premier déploiement ou serveur arrêté)"
 fi
 
@@ -107,18 +122,52 @@ else
 fi
 
 # ── 3. Sauvegarde à froid ──────────────────────────────────────────────────
-if [ -n "$("${COMPOSE[@]}" ps -q game 2>/dev/null || true)" ]; then
-  "${COMPOSE[@]}" stop game >/dev/null
-  log info "conteneur arrêté pour sauvegarde à froid"
+STOPPED=0
+restart_after_failure() {
+  if [ "$STOPPED" = "1" ]; then
+    log warn "échec pendant l'arrêt : redémarrage de l'ancien conteneur"
+    "${COMPOSE[@]}" start game >/dev/null 2>&1 || true
+    STOPPED=0
+  fi
+}
+trap restart_after_failure EXIT
+if [ "$WAS_RUNNING" = "1" ]; then
+  "${COMPOSE[@]}" stop -t 30 game >/dev/null
+  STOPPED=1
+  log info "conteneur arrêté proprement pour sauvegarde à froid"
 fi
 if [ -f "$TARGET/data/world.sqlite" ]; then
   COLD_BACKUP="$TARGET/data/world.sqlite.bak-$STAMP"
-  cp -p "$TARGET/data/world.sqlite" "$COLD_BACKUP"
+  # VACUUM INTO inclut le WAL déjà checkpointé par l'arrêt propre, contrairement
+  # à une copie brute du seul fichier principal.
+  node -e '
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(process.argv[1]);
+    db.exec("PRAGMA busy_timeout = 5000");
+    db.prepare("VACUUM INTO ?").run(process.argv[2]);
+    db.close();
+  ' "$TARGET/data/world.sqlite" "$COLD_BACKUP" >>"$LOG" 2>&1 || {
+    rm -f "$COLD_BACKUP"
+    fail "sauvegarde à froid impossible ; déploiement annulé, ancien conteneur relancé"
+  }
   if ! node "$TARGET/scripts/ops/check-db.mjs" "$COLD_BACKUP" >>"$LOG" 2>&1; then
-    "${COMPOSE[@]}" start game >/dev/null 2>&1 || true
+    rm -f "$COLD_BACKUP"
     fail "sauvegarde à froid illisible ; déploiement annulé, ancien conteneur relancé"
   fi
-  log info "sauvegarde à froid : $COLD_BACKUP"
+  if ! node -e '
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(process.argv[1], { readOnly: true });
+    const w = db.prepare("SELECT seq FROM world WHERE id = 1").get();
+    const meta = db.prepare("SELECT value FROM meta WHERE key = ?").get("started");
+    db.close();
+    const seq = process.argv[2];
+    const started = process.argv[3];
+    if (started !== "" && String(w?.seq) !== seq) throw new Error(`seq sauvegarde ${w?.seq} != ${seq}`);
+    if (started !== "" && String(meta?.value === "1") !== started) throw new Error("started différent");
+  ' "$COLD_BACKUP" "$PRE_SEQ" "$PRE_STARTED" >>"$LOG" 2>&1; then
+    fail "sauvegarde à froid incohérente avec le monde avant ; déploiement annulé"
+  fi
+  log info "sauvegarde à froid vérifiée : $COLD_BACKUP"
 else
   log warn "aucune base à sauvegarder (premier déploiement)"
 fi
@@ -133,13 +182,16 @@ if ! "${COMPOSE[@]}" build game; then
   fail "build échoué"
 fi
 "${COMPOSE[@]}" up -d game >/dev/null
+STOPPED=0
 log info "conteneur redémarré"
 
 wait_healthy() {
   local deadline=$((SECONDS + 120))
+  local container
+  container="$("${COMPOSE[@]}" ps -q game 2>/dev/null || true)"
   while [ "$SECONDS" -lt "$deadline" ]; do
     local status
-    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' ogame-solo-game-1 2>/dev/null || echo missing)"
+    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container" 2>/dev/null || echo missing)"
     if [ "$status" = "healthy" ]; then return 0; fi
     sleep 2
   done
@@ -192,27 +244,28 @@ verify() {
     *) log error "asset $asset content-type = $asset_type"; return 1 ;;
   esac
 
-  # Le monde doit être intact : aucune action de jeu, même séquence.
+  # Le monde doit rester intact : même graine, même empire humain, séquence et
+  # compteurs non décroissants (une action joueur avant l'arrêt reste permise).
   curl -fsS --max-time 10 "$BASE_URL/api/world" -o "$LOG_DIR/.deploy-post.json" || return 1
   if ! node -e '
     const fs = require("node:fs");
     const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     const w = d.world ?? {};
     const pre = process.argv.slice(2);
-    if (pre[0] === "true") {
-      const [started, seq, seed, human, empires, planets, save] = pre;
+    if (pre[0] !== "") {
+      const [started, seq, seed, human, empires, planets, save, llm] = pre;
       const counts = [w.empires?.length, w.planets?.length];
-      if (d.started !== true) throw new Error("started a changé");
-      if (String(d.seq) !== seq) throw new Error(`seq ${d.seq} != ${seq}`);
+      if (String(d.started) !== started) throw new Error("started a changé");
+      if (Number(d.seq) < Number(seq)) throw new Error(`seq ${d.seq} < ${seq}`);
       if (String(w.seed) !== seed) throw new Error(`seed ${w.seed} != ${seed}`);
       if (String(w.humanEmpireId) !== human) throw new Error(`humanEmpireId ${w.humanEmpireId} != ${human}`);
-      if (String(counts[0]) !== empires) throw new Error(`empires ${counts[0]} != ${empires}`);
-      if (String(counts[1]) !== planets) throw new Error(`planètes ${counts[1]} != ${planets}`);
+      if (Number(counts[0]) < Number(empires)) throw new Error(`empires ${counts[0]} < ${empires}`);
+      if (Number(counts[1]) < Number(planets)) throw new Error(`planètes ${counts[1]} < ${planets}`);
       if (Number(d.saveVersion ?? w.saveVersion) < Number(save)) throw new Error("saveVersion a reculé");
+      if (String("llm" in d) !== llm) throw new Error("présence du champ llm inattendue");
     }
-    if ("llm" in d) throw new Error("champ llm présent sans worker configuré");
     console.log(JSON.stringify({ seq: d.seq, started: d.started, seed: w.seed, empires: w.empires?.length, planets: w.planets?.length }));
-  ' "$LOG_DIR/.deploy-post.json" "$PRE_STARTED" "$PRE_SEQ" "$PRE_SEED" "$PRE_HUMAN" "$PRE_EMPIRES" "$PRE_PLANETS" "$PRE_SAVE" >>"$LOG" 2>&1; then
+  ' "$LOG_DIR/.deploy-post.json" "$PRE_STARTED" "$PRE_SEQ" "$PRE_SEED" "$PRE_HUMAN" "$PRE_EMPIRES" "$PRE_PLANETS" "$PRE_SAVE" "$PRE_LLM" >>"$LOG" 2>&1; then
     log error "invariants du monde non respectés"
     return 1
   fi
