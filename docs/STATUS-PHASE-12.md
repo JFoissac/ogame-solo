@@ -27,7 +27,7 @@
 5. **Sécurité** : CSRF bloqué (origine + `Content-Type: application/json`),
    IP réelle lue depuis les proxys privés Docker, rate limits purgés, en-têtes,
    corps 32 Ko, cookies sécurisés, `.env` 0600, `GAME_OPEN_ACCESS=1` conservé.
-6. **Portes** : `pnpm verify` 418/52, serveur 57/9, build PASS, E2E 27 + 2
+6. **Portes** : `pnpm verify` 419/52, serveur 57/9, build PASS, E2E 27 + 2
    ignorés, E2E serveur 3/3, long 18/18 (hash doré IA inchangé), décennie PASS,
    10 000 combats OK, lunes PASS, perf PASS.
 7. **Production intacte** : `started=true`, `seq=36`, `seed=42`,

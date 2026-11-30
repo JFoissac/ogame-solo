@@ -157,7 +157,7 @@ a réussi, et les sidecars appartiennent à nouveau à l'utilisateur du serveur.
 
 | Porte | Résultat |
 |---|---|
-| `pnpm verify` (typecheck + lint + tests) | **418 tests / 52 fichiers**, PASS |
+| `pnpm verify` (typecheck + lint + tests) | **419 tests / 52 fichiers**, PASS |
 | `pnpm test:server` | **57 tests / 9 fichiers**, PASS |
 | `pnpm build` | PASS |
 | `pnpm test:e2e` | **27 passés + 2 ignorés** (un premier passage a eu un flake de 30 s sur `keyboard.spec.ts`, rejoué seul puis en série complète : PASS) |

@@ -78,7 +78,9 @@ export function Tutorial({
       if (scrolledFor.current !== step.id) {
         scrolledFor.current = step.id;
         if (box.top < 40 || box.bottom > window.innerHeight - 20) {
-          element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          if (typeof element.scrollIntoView === 'function') {
+            element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }
         }
       }
     };
