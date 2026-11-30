@@ -1160,10 +1160,10 @@ html[data-density='compact'] .grid {
   margin-bottom: var(--space-1);
 }
 .card--locked {
-  opacity: 0.5;
+  border-color: rgba(120, 220, 255, 0.1);
 }
 .card--locked .card__art {
-  filter: grayscale(0.7);
+  filter: grayscale(0.7) brightness(0.75);
 }
 
 .welcome {
