@@ -125,6 +125,7 @@ export function checkBuilding(
   cat: Catalog,
   planet: Planet,
   id: BuildingId,
+  assist = false,
 ): BuildCheck {
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) throw new Error(`checkBuilding: empire ${planet.ownerId} inconnu`);
@@ -142,7 +143,7 @@ export function checkBuilding(
   const cost = buildingCost(cat, id, target);
   const costMilli = toMilli(cost);
   accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
-  if (!resourcesAtLeast(planet.resources, costMilli)) {
+  if (!assist && !resourcesAtLeast(planet.resources, costMilli)) {
     return { ok: false, reason: 'ressources insuffisantes', cost, durationMs: 0 };
   }
   const duration = buildingTimeMs(
@@ -162,14 +163,14 @@ export function enqueueBuilding(
   id: BuildingId,
   assist = false,
 ): BuildingOrder {
-  const check = checkBuilding(world, cat, planet, id);
+  const check = checkBuilding(world, cat, planet, id, assist);
   if (!check.ok || check.cost === undefined || check.durationMs === undefined) {
     throw new Error(`enqueueBuilding(${id}): ${check.reason ?? 'refusé'}`);
   }
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) throw new Error(`enqueueBuilding: empire inconnu`);
   const target = nextBuildingLevel(planet, id);
-  subtractResources(planet.resources, toMilli(check.cost));
+  if (!assist) subtractResources(planet.resources, toMilli(check.cost));
   const last = planet.buildingQueue[planet.buildingQueue.length - 1];
   const startAt = last === undefined ? world.nowMs : last.finishAt;
   const durationMs = assist ? Math.min(check.durationMs, TUTORIAL_ASSIST_MS) : check.durationMs;
@@ -180,7 +181,7 @@ export function enqueueBuilding(
     startedAt: startAt,
     finishAt: startAt + durationMs,
     durationMs,
-    costPaid: toMilli(check.cost),
+    costPaid: assist ? { metal: 0, crystal: 0, deuterium: 0 } : toMilli(check.cost),
   };
   planet.buildingQueue.push(order);
   schedule(world, { kind: 'buildingDone', planetId: planet.id, orderId: order.id, finishAt: order.finishAt }, order.finishAt);
@@ -223,7 +224,13 @@ function rechainBuildings(world: World, planet: Planet, fromIndex: number): void
   }
 }
 
-export function checkResearch(world: World, cat: Catalog, empire: Empire, id: ResearchId): BuildCheck {
+export function checkResearch(
+  world: World,
+  cat: Catalog,
+  empire: Empire,
+  id: ResearchId,
+  assist = false,
+): BuildCheck {
   const def = cat.research[id];
   const missing = missingRequirement(cat, empire, capitalPlanet(world, empire.id), def.prerequisites);
   if (missing !== null) return { ok: false, reason: missing };
@@ -241,7 +248,7 @@ export function checkResearch(world: World, cat: Catalog, empire: Empire, id: Re
       return { ok: false, reason: '300 000 énergie produite requise' };
     }
   }
-  if (!resourcesAtLeast(capital.resources, toMilli(cost))) {
+  if (!assist && !resourcesAtLeast(capital.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }
   const baseDuration = researchTimeMs(cat, id, target, laboratoryLevel(world, empire.id));
@@ -260,12 +267,12 @@ export function enqueueResearch(
   id: ResearchId,
   assist = false,
 ): ResearchOrder {
-  const check = checkResearch(world, cat, empire, id);
+  const check = checkResearch(world, cat, empire, id, assist);
   if (!check.ok || check.cost === undefined || check.durationMs === undefined) {
     throw new Error(`enqueueResearch(${id}): ${check.reason ?? 'refusé'}`);
   }
   const capital = capitalPlanet(world, empire.id);
-  subtractResources(capital.resources, toMilli(check.cost));
+  if (!assist) subtractResources(capital.resources, toMilli(check.cost));
   const durationMs = assist ? Math.min(check.durationMs, TUTORIAL_ASSIST_MS) : check.durationMs;
   const order: ResearchOrder = {
     id: nextOrderId(world),
@@ -274,7 +281,7 @@ export function enqueueResearch(
     startedAt: world.nowMs,
     finishAt: world.nowMs + durationMs,
     durationMs,
-    costPaid: toMilli(check.cost),
+    costPaid: assist ? { metal: 0, crystal: 0, deuterium: 0 } : toMilli(check.cost),
   };
   empire.researchOrder = order;
   schedule(world, { kind: 'researchDone', empireId: empire.id, orderId: order.id, finishAt: order.finishAt }, order.finishAt);
@@ -296,6 +303,7 @@ export function checkUnit(
   planet: Planet,
   id: UnitId,
   count: number,
+  assist = false,
 ): BuildCheck {
   if (!Number.isInteger(count) || count < 1) return { ok: false, reason: `quantité invalide ${count}` };
   const empire = world.empires[planet.ownerId];
@@ -323,7 +331,7 @@ export function checkUnit(
     deuterium: unit.deuterium * count,
   };
   accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
-  if (!resourcesAtLeast(planet.resources, toMilli(cost))) {
+  if (!assist && !resourcesAtLeast(planet.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }
   const perUnit = unitTimeMs(cat, id, planet.buildings.shipyard, planet.buildings.naniteFactory);
@@ -338,10 +346,10 @@ export function enqueueUnit(
   count: number,
   assist = false,
 ): ShipyardOrder {
-  const check = checkUnit(world, cat, planet, id, count);
+  const check = checkUnit(world, cat, planet, id, count, assist);
   if (!check.ok || check.cost === undefined) throw new Error(`enqueueUnit(${id}): ${check.reason ?? 'refusé'}`);
   const perUnit = unitTimeMs(cat, id, planet.buildings.shipyard, planet.buildings.naniteFactory);
-  subtractResources(planet.resources, toMilli(check.cost));
+  if (!assist) subtractResources(planet.resources, toMilli(check.cost));
   const last = planet.shipyardQueue[planet.shipyardQueue.length - 1];
   const startAt = last === undefined ? world.nowMs : last.finishAt;
   const duration = assist ? Math.min(perUnit * count, TUTORIAL_ASSIST_MS) : perUnit * count;
@@ -353,7 +361,7 @@ export function enqueueUnit(
     finishAt: startAt + duration,
     perUnitMs: perUnit,
     durationMs: duration,
-    costPaid: toMilli(check.cost),
+    costPaid: assist ? { metal: 0, crystal: 0, deuterium: 0 } : toMilli(check.cost),
   };
   planet.shipyardQueue.push(order);
   schedule(world, { kind: 'shipyardDone', planetId: planet.id, orderId: order.id, finishAt: order.finishAt }, order.finishAt);

@@ -9,6 +9,7 @@ import {
   type UnitId,
   type Requirement,
 } from '@ogame/data';
+import { tutorialAssistActive } from '../tutorial.ts';
 import {
   activeFleetCount,
   astrophysicsForPosition,
@@ -101,6 +102,7 @@ const INFRASTRUCTURE_BUILDINGS: readonly BuildingId[] = [
 ];
 
 export function buildOptions(world: World, planet: Planet): BuildOption[] {
+  const assist = tutorialAssistActive();
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) return [];
   const options: BuildOption[] = [];
@@ -128,7 +130,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
     if (queuedBuildingLevels(planet, id) > 0) blockers.push('Déjà en file de construction');
     if (!fieldsOk) blockers.push('Champs insuffisants');
-    if (!has(planet.resources, costMilliValue)) blockers.push('Ressources insuffisantes');
+    if (!assist && !has(planet.resources, costMilliValue)) blockers.push('Ressources insuffisantes');
     options.push({
       id,
       name: def.name,
@@ -137,7 +139,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       targetLevel,
       cost: costMilliValue,
       durationMs,
-      affordable: has(planet.resources, costMilliValue),
+      affordable: assist || has(planet.resources, costMilliValue),
       requirementsMet,
       fieldsOk,
       blockers,
@@ -147,6 +149,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
 }
 
 export function techOptions(world: World, empireId: number): TechOption[] {
+  const assist = tutorialAssistActive();
   const empire = world.empires[empireId];
   if (empire === undefined) return [];
   const capital = capitalPlanet(world, empireId);
@@ -163,7 +166,7 @@ export function techOptions(world: World, empireId: number): TechOption[] {
     if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
     if (!labOk) blockers.push(`Laboratoire niveau ${def.laboratory} requis`);
     if (empire.researchOrder !== null) blockers.push('Recherche déjà en cours');
-    if (!has(capital.resources, costMilliValue)) blockers.push('Ressources insuffisantes (capitale)');
+    if (!assist && !has(capital.resources, costMilliValue)) blockers.push('Ressources insuffisantes (capitale)');
     return {
       id,
       name: def.name,
@@ -172,7 +175,7 @@ export function techOptions(world: World, empireId: number): TechOption[] {
       targetLevel: level,
       cost: costMilliValue,
       durationMs: researchTimeMs(catalog, id, level, labLevel),
-      affordable: has(capital.resources, costMilliValue),
+      affordable: assist || has(capital.resources, costMilliValue),
       requirementsMet,
       labOk,
       laboratory: def.laboratory,
@@ -209,7 +212,7 @@ function unitBlockers(world: World, planet: Planet, id: UnitId, count: number): 
     crystal: unit.crystal * count * 1000,
     deuterium: unit.deuterium * count * 1000,
   };
-  if (!has(planet.resources, total)) blockers.push('Ressources insuffisantes');
+  if (!tutorialAssistActive() && !has(planet.resources, total)) blockers.push('Ressources insuffisantes');
   return blockers;
 }
 
@@ -244,7 +247,7 @@ export function unitPreview(
     cost,
     durationMs:
       unitTimeMs(catalog, id, planet.buildings.shipyard, planet.buildings.naniteFactory) * count,
-    affordable: has(planet.resources, cost),
+    affordable: tutorialAssistActive() || has(planet.resources, cost),
     unlocked: blockers.length === 0,
     blockers,
   };

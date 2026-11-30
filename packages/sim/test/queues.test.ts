@@ -160,3 +160,48 @@ describe('files de construction, recherche et chantier', () => {
     expect(planet.shipyardQueue).toHaveLength(0);
   });
 });
+
+describe('assistance du tutoriel', () => {
+  it('batiment : gratuit et plafonne a 6 s meme sans ressources', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    setResources(planet, 0, 0, 0);
+    planet.lastAccrualMs = world.nowMs;
+    expect(() => enqueueBuilding(world, catalog, planet, 'crystalMine')).toThrow(/ressources/);
+    const order = enqueueBuilding(world, catalog, planet, 'crystalMine', true);
+    expect(order.durationMs).toBe(6_000);
+    expect(order.costPaid).toEqual({ metal: 0, crystal: 0, deuterium: 0 });
+    const before = planet.buildings.crystalMine;
+    sim(world).advanceTo(order.finishAt);
+    expect(planet.buildings.crystalMine).toBe(before + 1);
+  });
+
+  it('recherche : gratuite et plafonnee', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    planet.buildings.researchLab = 1;
+    setResources(planet, 0, 0, 0);
+    planet.lastAccrualMs = world.nowMs;
+    const empire = world.empires[0];
+    if (empire === undefined) throw new Error('empire absent');
+    expect(() => enqueueResearch(world, catalog, empire, 'energyTechnology')).toThrow(/ressources/);
+    const order = enqueueResearch(world, catalog, empire, 'energyTechnology', true);
+    expect(order.durationMs).toBe(6_000);
+    expect(order.costPaid).toEqual({ metal: 0, crystal: 0, deuterium: 0 });
+  });
+
+  it('chantier : gratuit et plafonne', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    planet.buildings.shipyard = 1;
+    const empire = world.empires[0];
+    if (empire === undefined) throw new Error('empire absent');
+    empire.research.combustionDrive = 1;
+    setResources(planet, 0, 0, 0);
+    planet.lastAccrualMs = world.nowMs;
+    expect(() => enqueueUnit(world, catalog, planet, 'lightFighter', 1)).toThrow(/ressources/);
+    const order = enqueueUnit(world, catalog, planet, 'lightFighter', 1, true);
+    expect(order.durationMs).toBe(6_000);
+    expect(order.costPaid).toEqual({ metal: 0, crystal: 0, deuterium: 0 });
+  });
+});

@@ -35,7 +35,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'buildings',
     target: '[data-tour="build-metalMine"]',
     title: 'Améliorez la mine de métal',
-    text: 'Cliquez sur « Améliorer ». Pendant le tutoriel les chantiers sont accélérés : le niveau arrive en quelques secondes.',
+    text: 'Cliquez sur « Améliorer ». Pendant le tutoriel, les constructions sont gratuites et instantanées.',
     done: (view) => (playerPlanet(view)?.buildings.metalMine ?? 0) > 3,
   },
   {
@@ -43,7 +43,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'buildings',
     target: '[data-tour="build-roboticsFactory"]',
     title: 'Montez l’usine robotique',
-    text: 'L’usine robotique 2 débloque le Chantier spatial : améliorez-la deux fois de suite, c’est immédiat pendant le tutoriel.',
+    text: 'L’usine robotique 2 débloque le Chantier spatial : améliorez-la deux fois de suite, c’est gratuit et immédiat pendant le tutoriel.',
     done: (view) => (playerPlanet(view)?.buildings.roboticsFactory ?? 0) >= 2,
   },
   {
@@ -75,7 +75,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'research',
     target: '[data-tour="research-combustionDrive"]',
     title: 'Recherchez le moteur à combustion',
-    text: 'Le moteur à combustion niveau 1 débloque le chasseur léger. Lancez la recherche, elle aboutit en quelques secondes pendant le tutoriel.',
+    text: 'Le moteur à combustion niveau 1 débloque le chasseur léger. Lancez la recherche : elle aboutit immédiatement et gratuitement pendant le tutoriel.',
     done: (view) => (view.world.empires[view.playerEmpireId]?.research.combustionDrive ?? 0) >= 1,
   },
   {
