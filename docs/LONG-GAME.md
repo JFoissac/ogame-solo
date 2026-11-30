@@ -1,5 +1,10 @@
 # Long game — dossier de preuve (Sprint 2)
 
+> Mise à jour 30/11/2026 : le brouillard joueur (B15), l'espionnage détaillé
+> (B3) et la diplomatie joueur (B4) sont livrés au Sprint 6. Voir
+> `RAPPORT-SPRINT-6.md` et D73–D75. Les mesures de ce document restent celles
+> du Sprint 2 ; les hashes ont changé depuis avec le schéma de sauvegarde.
+
 Ce document ne raconte pas le sprint : il donne les commandes, les chiffres et les limites qui permettent de reproduire la porte décennale. Tous les temps sont mesurés sur la machine de développement (Ryzen 5 5600X, Node v25.5.0).
 
 ## 1. Commandes
