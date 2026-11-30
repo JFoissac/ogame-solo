@@ -8,6 +8,9 @@ Commits de ce run :
 
 | Commit | Contenu |
 |---|---|
+| `d2e64d1` | Contraste accessible des cartes verrouillées (retour a11y) |
+| `fb181af` | Test : la carte du bâtiment en cours affiche sa progression |
+| `64bd651` | UI : barres de progression des cartes en file et cibles tutoriel recherche |
 | `4e2d420` | Tests E2E adaptés aux constructions gratuites et instantanées du tutoriel |
 | `678460a` | Tutoriel : constructions et recherches gratuites, plafonnées à 6 s |
 | `1f9bda9` | Tests : plafond de durée des commandes pendant le tutoriel |
@@ -177,11 +180,22 @@ présente après 3,5 s côté serveur) : ils ont été corrigés pour vérifier 
 nouveau contrat, et les E2E serveur passent le tutoriel avant de mesurer des
 durées réelles. Aucune assertion n'a été supprimée sans remplacement.
 
+## 3 ter — Finding a11y corrigé
+
+La passe UI `64bd651` (« cartes verrouillées plus discrètes ») appliquait
+`opacity: 0.5` à toute la carte verrouillée. Le libellé « Verrouillé » tombait
+à un contraste de **3,51:1** sur fond sombre, sous le seuil AA de 4,5:1 ;
+l'audit `a11y.spec.ts` (10 écrans) échouait donc en `serious`. Correctif
+`d2e64d1` : l'opacité de la carte est supprimée, seule l'illustration reçoit
+`grayscale(0.7) brightness(0.75)`, et la bordure est atténuée. Le texte garde
+ses couleurs pleines. L'audit repasse sur les 10 écrans et sur l'accueil +
+tutoriel, sans violation critical/serious.
+
 ## 4. Portes exécutées
 
 | Porte | Résultat |
 |---|---|
-| `pnpm verify` (typecheck + lint + tests) | **425 tests / 53 fichiers**, PASS |
+| `pnpm verify` (typecheck + lint + tests) | **426 tests / 53 fichiers**, PASS |
 | `pnpm test:server` | **57 tests / 9 fichiers**, PASS |
 | `pnpm build` | PASS |
 | `pnpm test:e2e` | **27 passés + 2 ignorés** (un premier passage a eu un flake de 30 s sur `keyboard.spec.ts`, rejoué seul puis en série complète : PASS) |
@@ -197,12 +211,14 @@ durées réelles. Aucune assertion n'a été supprimée sans remplacement.
 ## 5. Production finale
 
 - `/` 200, `/api/world` 200, `/favicon.ico` 200 `image/x-icon`.
-- `/api/world` : `started=true`, `seq=37`, `seed=42`, `humanEmpireId=0`,
+- `/api/world` : `started=true`, `seq=43`, `seed=42`, `humanEmpireId=0`,
   **10 empires, 10 planètes**, `saveVersion=7`, **aucun champ `llm`**.
-  Le `seq` est passé de 36 à 37 par une action de Donwar avant cette passe ;
-  le déploiement final ne l'a pas fait reculer et aucune action de jeu n'a été
-  déclenchée par les scripts. Déploiement final réussi
-  (`2026-11-30T18:43:33Z deploy déploiement réussi stamp=20261130-193622`).
+  Le `seq` est passé de 36 à 43 par des actions de Donwar pendant la soirée ;
+  les déploiements ne l'ont jamais fait reculer et aucune action de jeu n'a été
+  déclenchée par les scripts. Passes successives :
+  `stamp=20261130-200109`, `stamp=20261130-200910`, puis passe finale du
+  correctif de contraste et de ce document, chacune avec sauvegarde à froid et
+  vérifications `deploy.sh` (conteneur healthy, `/` et `/api/world` 200).
 - Aucune action de jeu déclenchée sur la production ; les tests E2E et les
   essais CSRF/staging ont tourné sur staging ou sur des copies locales.
 - Timers `ogame-backup.timer` et `ogame-watchdog.timer` actifs ; une

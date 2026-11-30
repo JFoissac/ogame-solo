@@ -1,10 +1,11 @@
 # Statut phase 12 — déploiement et ops
 
-État au 30/11/2026 (soir). Base : `4e2d420` (tests E2E tutoriel) sur
-`678460a` (tutoriel gratuit/instantané), `1f9bda9`, `47145c0` (ops),
-`0461bfb` (durcissement), `e5a27d2` (refonte visuelle), après `b987048`
-(WIP phase 12). Production `https://ogame.169-58-117-253.sslip.io`,
-conteneur `ogame-solo-game-1`.
+État au 30/11/2026 (soir). Base : `d2e64d1` (contraste accessible) sur
+`fb181af` (test de progression des cartes), `64bd651` (barres de progression
+des cartes), `4e2d420` (tests E2E tutoriel), `678460a` (tutoriel
+gratuit/instantané), `1f9bda9`, `47145c0` (ops), `0461bfb` (durcissement),
+`e5a27d2` (refonte visuelle), après `b987048` (WIP phase 12). Production
+`https://ogame.169-58-117-253.sslip.io`, conteneur `ogame-solo-game-1`.
 
 ## Fait et prouvé
 
@@ -33,13 +34,19 @@ conteneur `ogame-solo-game-1`.
    recherches et vaisseaux sont gratuits et plafonnés à 6 s (D110) ; les
    aperçus n'affichent plus de blocage « ressources insuffisantes ». Les E2E
    du tutoriel et du serveur ont été adaptés, pas contournés.
-7. **Portes** : `pnpm verify` 425/53, serveur 57/9, build PASS, E2E 27 + 2
+7. **Portes** : `pnpm verify` 426/53, serveur 57/9, build PASS, E2E 27 + 2
    ignorés, E2E serveur 3/3, long 18/18 (hash doré IA `7717831ebda8a062`
    inchangé), décennie PASS, 10 000 combats OK, lunes PASS, perf PASS.
-8. **Production intacte** : `started=true`, `seq=37`, `seed=42`,
+8. **Retour a11y corrigé** : la passe « cartes verrouillées plus discrètes »
+   avait abaissé le contraste du libellé « Verrouillé » à 3,51:1. L'opacité de
+   la carte a été retirée au profit d'un filtre sur l'illustration ; l'audit
+   axe (10 écrans) repasse sans violation critical/serious (`d2e64d1`).
+9. **Production intacte** : `started=true`, `seq=43`, `seed=42`,
    `humanEmpireId=0`, 10 empires, 10 planètes, `saveVersion=7`, aucun champ
-   `llm`, aucune action de jeu sur la prod. Déploiement final
-   `stamp=20261130-193622` (commit `4e2d420`), santé et assets vérifiés.
+   `llm`, aucune action de jeu provoquée par les scripts. Déploiements de la
+   soirée : `stamp=20261130-200109`, `stamp=20261130-200910`, puis passe
+   finale du correctif contraste et de ce document, chaque fois avec
+   sauvegarde à froid et vérifications du `deploy.sh`.
 
 ## Reste
 
