@@ -1,11 +1,25 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer } from 'node:net';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const password = 'crash-test-password';
-const port = 8792;
 const dataDir = mkdtempSync(join(tmpdir(), 'ogame-crash-'));
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.on('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      const value = address !== null && typeof address === 'object' ? address.port : 8792;
+      probe.close(() => resolve(value));
+    });
+  });
+}
+
+const port = await freePort();
 const env = {
   ...process.env,
   GAME_PASSWORD: password,
@@ -13,16 +27,20 @@ const env = {
   DATA_DIR: dataDir,
   GAME_TIME_SCALE: '1',
 };
-const tsx = join(process.cwd(), 'node_modules/tsx/dist/cli.mjs');
 let child: ChildProcess | null = null;
 
 function start(): Promise<void> {
-  child = spawn(process.execPath, [tsx, 'apps/server/src/main.ts'], {
+  // `node --import tsx` évite un processus tsx intermédiaire : kill -9 tue
+  // réellement le serveur, pas seulement son lanceur.
+  child = spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/main.ts'], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('serveur non prêt')), 20_000);
+    const timer = setTimeout(() => {
+      child?.kill('SIGKILL');
+      reject(new Error('serveur non prêt'));
+    }, 20_000);
     child?.stdout?.on('data', (chunk: Buffer) => {
       if (chunk.toString().includes('écoute sur')) {
         clearTimeout(timer);
@@ -31,7 +49,10 @@ function start(): Promise<void> {
     });
     child?.stderr?.on('data', (chunk: Buffer) => process.stderr.write(chunk));
     child?.on('exit', (code) => {
-      if (code !== null && code !== 0) reject(new Error(`serveur sorti ${code}`));
+      if (code !== null && code !== 0) {
+        clearTimeout(timer);
+        reject(new Error(`serveur sorti ${code}`));
+      }
     });
   });
 }
@@ -63,6 +84,7 @@ async function world(cookie: string): Promise<{ seq: number; hash: string }> {
 }
 
 await start();
+try {
 const cookie = await login();
 const before = await world(cookie);
 const command = await fetch(`http://127.0.0.1:${port}/api/command`, {
@@ -99,3 +121,6 @@ if (!duplicate.ok || duplicateBody.seq !== afterCommand.seq) {
 }
 await stopHard();
 console.log('kill -9 : commande validée conservée');
+} finally {
+  await stopHard();
+}
