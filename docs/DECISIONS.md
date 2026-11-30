@@ -798,9 +798,12 @@ le journal ; les récompenses qui changent les ressources restent hashées.
 Paliers 3/7/14/30/60/100/180/365. Récompenses : fragments aux paliers 3 et 30,
 sceau au jour 7 et au jour 14, reliques ensuite, titres aux seuils 7/14/30/100/
 365. Un sceau couvre un jour manqué ; maximum 2 en stock, un par mois après le
-jour 14. Le calendrier de 28 cases est indépendant : il marque les jours
-réclamés et ne se réinitialise pas quand la série tombe. Aucun bonus de
-production permanent. `TODO(source)` sur le contenu exact des paliers.
+jour 14. « Un par mois » est précisé ainsi à la revue S10 : dès que la série a
+atteint le palier 14, `lastSealDay` est fixé, puis un sceau est accordé tous les
+30 jours de jeu, dans la limite de 2. Le calendrier de 28 cases est indépendant :
+il marque les jours réclamés et ne se réinitialise pas quand la série tombe.
+Aucun bonus de production permanent. `TODO(source)` sur le contenu exact des
+paliers.
 
 ### D87 — Trois ordres du jour, sans points de commandement
 
@@ -818,8 +821,11 @@ remplacés par des fragments, hypothèse nommée Q55. `TODO(source)`.
 - carburant : −20 % de carburant au départ d'une flotte.
 Un seul décret actif ; un second choix est refusé avant expiration. Les
 valeurs, absentes des docs, sont des hypothèses Q56. Le bonus de production est
-appliqué aux intervalles réglés par `Simulation.settle` ; un intervalle clos par
-une commande ne le reçoit pas, écart borné documenté.
+intégré à l'accumulation par `accruePlanetWithRetention` : l'intervalle est
+découpé aux bornes exactes du décret et de la balise. Le résultat ne dépend donc
+plus du découpage des appels à `advanceTo` (un saut = des appels répétés), y
+compris pendant un rattrapage serveur. La revue S10 a corrigé l'ancien écart où
+le bonus dépendait de la granularité des ticks.
 
 ### D89 — Secteur du jour : bonus d'expédition seul
 
@@ -831,19 +837,25 @@ position ou de combat. Le bonus est une hypothèse Q57.
 
 Paliers 3–6 j, 7–29 j, 30 j+ avec 2 h / 6 h / 12 h de production, 1 / 2 / 1
 objet et 48 h / 72 h / 168 h de protection. Le pack est ancré sur
-`packAnchorDay`, avancé seulement quand aucune absence n'est due, donc une
-réclamation de cadeau ne détruit pas un pack. La protection bloque les raids
-IA contre le joueur en annulant l'attaque à l'arrivée, sans toucher aux autres
-règles. Le pack long accorde une balise de retour (+10 % de production 48 h).
-`TODO(source)` sur les objets exacts par palier.
+`packAnchorDay`. À la première réclamation de cadeau qui suit une absence de
+3 jours ou plus, le palier est figé dans `packKeys` (`ready:<ancre>:<jours>`)
+puis l'ancre avance chaque jour : réclamer le cadeau ne détruit pas le pack, et
+le palier ne grimpe plus pendant une activité quotidienne (corrigé en revue
+S10). La protection bloque les raids IA contre le joueur en annulant l'attaque à
+l'arrivée, sans toucher aux autres règles. Le pack long accorde une balise de
+retour (+10 % de production 48 h). `TODO(source)` sur les objets exacts par
+palier.
 
 ### D91 — Objets, piles, drops et reliques
 
 Catalogue DATA-ITEMS §6 : 13 objets, piles maximales, valeurs de reliques.
 Drops bornés : 10 % d'objet complet au cadeau, raretés 60/30/9/1, fragments
-garantis. Doublons convertis en reliques. Aucune caisse, aucun paiement. Les
-effets réels sont limités au sceau, aux fragments (10 = blueprint cosmétique)
-et à la balise ; les autres objets restent des données sans effet de combat.
+garantis. Doublons convertis en reliques. Les fragments sont une monnaie de
+collection : ils s'accumulent puis se convertissent par paquets de 10 en
+blueprint, sans passer par la pile maximale ni perdre le reste (revue S10).
+Aucune caisse, aucun paiement. Les effets réels sont limités au sceau, aux
+fragments (10 = blueprint cosmétique) et à la balise ; les autres objets restent
+des données sans effet de combat.
 
 ### D92 — Succès, titres et chronique
 
@@ -859,8 +871,11 @@ Catalogue `graine + jour` : calme, convoi, réfugiés, tempête de débris, perc
 nid pirate. Le nid fournit une flotte et un butin ; le raid utilise
 `resolveCombat` et les pertes normales. Le directeur peut transformer une
 journée calme en nid pirate en cas de stagnation, sans créditer de ressource
-et sans apparaître dans l'interface. Aucune triche sur les ressources IA.
-`TODO(source)` sur la composition et les taux.
+et sans apparaître dans l'interface. Aucune triche sur les ressources IA. La
+tempête de débris dépose son champ à la position 8 du système du jour, jamais
+en position 16 : la mission Recycler refuse la position 16 (réservée à
+l'expédition), donc un dépôt en 16 n'aurait pas été recyclable (corrigé en revue
+S10). `TODO(source)` sur la composition et les taux.
 
 ### D94 — Seuil économique des récompenses
 

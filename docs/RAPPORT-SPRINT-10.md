@@ -1,6 +1,8 @@
 # Rapport Sprint 10 — Contenu et rétention
 
-Date : 30/11/2026. Base : `d71ffd6`. Commit livré : `1294132`.
+Date : 30/11/2026. Base : `d71ffd6`. Code livré : `1249759`, `e052f71`,
+`1294132`, `52e7f18` (HEAD de travail `2bca8bf`, docs seules). Correctif de la
+revue indépendante : `40f5493` ; détail dans `docs/REVIEW-SPRINT-10.md`.
 Production : `https://ogame.169-58-117-253.sslip.io`, conteneur
 `ogame-solo-game-1`.
 
@@ -78,55 +80,68 @@ officielles.
 
 ## 3. Portes mesurées
 
+Chiffres après correctif de revue (`40f5493`, déployé) :
+
 | Commande | Résultat |
 |---|---|
-| `pnpm verify` | **397 tests / 50 fichiers**, vert |
+| `pnpm verify` | **404 tests / 50 fichiers**, vert (7 tests de régression) |
 | `pnpm test:server` | **53 tests / 9 fichiers**, vert |
-| `pnpm build` | vert, base locale **139,69 Ko gzip** (Vite) |
+| `pnpm build` | vert, base locale **140,08 Ko gzip** (Vite) |
 | `pnpm test:e2e` | **21 passés, 2 ignorés** |
 | `pnpm test:e2e:server` | **3/3** |
 | `pnpm verify:long` | **18/18** rattrapages identiques |
-| `pnpm verify:decade` | **PASS** (seeds 7 et 42) |
+| `pnpm verify:decade` | **PASS** (seeds 7 et 42, `c5aca3045e01e438` / `33be47bd9d736a41`) |
 | `pnpm verify:combat` | **10 000 batailles OK**, 0 journal tronqué |
-| `pnpm verify:moons` | **PASS** |
+| `pnpm verify:moons` | **PASS** (`5fbf95752c47b079`) |
 | Migration sur copie prod | `stateIdentical: true`, v6 → v7, seq 36 |
 
-La base gzip passe de 130,27 Ko à 139,69 Ko (+9,42 Ko) : le rituel, la
-collection et les 55 succès ajoutent de l'interface et des données. Le build
-servi en production pèse 374 868 octets (index-pMbcfrrq.js, gzip `-9`
-111 618 octets), CSS `index-CB4GKnEO.css` 30 073 octets (gzip 6 300).
+Avant correctif, la base auditée annonçait 397 tests / 50 fichiers et
+139,69 Ko gzip. La revue ajoute 7 tests de régression (404) et la base locale
+passe à 140,08 Ko gzip. Le build servi en production pèse **375 152 octets**
+(`index-C-0X5IUP.js`, gzip `-9` ~111,7 Ko), CSS `index-CB4GKnEO.css`
+30 073 octets. Le hash doré IA 365 j / 10 empires reste `7717831ebda8a062`.
 
 ## 4. Déploiement
 
-1. Sauvegarde à froid : `data/world.sqlite.bak-20261130-110016`
-   (471 040 octets, sha256 identique à `world.sqlite`).
-2. Migration testée sur `/tmp/prod-copy.sqlite` avant le déploiement :
-   planètes, files, ressources, bâtiments, recherches, flottes et file
-   d'événements identiques.
+Déploiement du correctif de revue (`40f5493`) :
+
+1. Sauvegarde à froid : `data/world.sqlite.bak-20261130-114624`
+   (471 040 octets, sha256 identique à `world.sqlite` conteneur arrêté).
+   Les sauvegardes `.bak-20261130-104711` (v6) et `.bak-20261130-110016` (v7)
+   restent présentes.
+2. Migration v6→v7 rejouée sur une copie de `.bak-20261130-104711` :
+   `stateIdentical: true`, `seq 36`, aucun rétroactif.
 3. `rsync` hors `data/`, `.env*`, `node_modules/`, `.git/`, `dist/`, `out/`,
-   puis `docker compose build && docker compose up -d`.
+   `test-results/`, `playwright-report/`, puis
+   `docker compose build && docker compose up -d`.
 4. Vérifications : conteneur **healthy** ; `/` 200 ; `/api/world` 200 ;
    `/favicon.ico` 200 `image/x-icon` ; JS servi cohérent avec le conteneur
-   (`sha256 ff6f7953…`) ; `started=true`, `seq=36`, `seed=42`,
+   (`sha256` identique) ; `started=true`, `seq=36`, `seed=42`,
    `humanEmpireId=0`, **10 empires**, **10 planètes**, `nextEntityId=11`,
    `nextCombatId=1`, `saveVersion=7` ; aucun champ `llm`.
-5. La partie de Donwar n'a pas été remise à zéro : la rétention a été
-   initialisée au jour courant, sans cadeau ni pack rétroactif.
+5. La partie de Donwar n'a pas été remise à zéro : `seq=36`, rétention
+   `lastClaimedDay=null`, `totalClaims=0`, aucun cadeau ni pack rétroactif.
 
 ### 4.1 Note de porte E2E
 
 Une première exécution E2E après l'ajout de la chronique a produit un timeout
 transitoire dans `espionage.spec.ts` (helper de nouvelle partie), alors que le
-test isolé passait. La suite complète relancée donne **21 passés, 2 ignorés**.
-Le timeout n'est pas reproduit et n'est pas masqué : il est signalé ici comme
-une fragilité de charge de la suite parallèle, pas comme un échec produit.
+test isolé passait. La revue S10 a en outre trouvé un échec en mode strict dans
+`fleet-report.spec.ts` (`Vainqueur` présent deux fois, panneau + visionneuse) :
+sélecteur corrigé. La suite complète donne désormais **21 passés, 2 ignorés**
+de façon stable.
 
 ## 5. Limites
 
-- Les effets de production du décret et de la balise sont appliqués au
-  règlement du moteur ; les intervalles clos par une commande ne reçoivent pas
-  le bonus (écart volontairement borné, D88).
+- Le bonus de production du décret et de la balise est intégré à l'accumulation
+  par segments, indépendamment du découpage des appels (D88, corrigé en revue).
 - Les objets autres que sceau, fragment et balise n'ont pas d'effet de combat.
+- Les sources d'objets expédition/épave de DATA-ITEMS §6.1 ne sont pas branchées
+  (D91, finding F7) ; les drops du sprint sont le cadeau, les ordres, les packs
+  et les événements.
+- `totalResourcesClaimed` compte avant plafonnement (F8), ce qui rend le
+  garde-fou D94 plus strict que la réalité.
+- Les libellés d'ordres « Lancer » progressent à la fin/arrivée (F9).
 - La chronique ne reprend pas les messages LLM de la table serveur ; elle reste
   autonome et sans dépendance réseau.
 - Les tests de rétention ne cliquent pas la production réelle en 30 jours : ils
