@@ -3,6 +3,16 @@ import { enqueueBuilding, cancelBuilding, enqueueResearch, cancelResearch, enque
 import { launchFleet, recallFleet } from './flight.ts';
 import { jumpFleet, scanPhalanx } from './moon.ts';
 import { declareWar, proposeAlliance, proposePeace, respondProposal } from './playerDiplomacy.ts';
+import {
+  claimDailyGift,
+  claimEvent,
+  claimOrder,
+  claimReturnPack,
+  chooseDecree,
+  raidPirateNest,
+  replaceOrders,
+} from './retention.ts';
+import type { DecreeBuff } from './types.ts';
 import type { Coord, GameMs, ResourcesMilli, World } from './types.ts';
 
 export type CommandErrorCode =
@@ -17,6 +27,7 @@ export type CommandErrorCode =
   | 'FLEET'
   | 'MOON'
   | 'DIPLOMACY'
+  | 'RETENTION'
   | 'UNKNOWN';
 
 export type PlayerCommand =
@@ -47,7 +58,14 @@ export type PlayerCommand =
   | { type: 'declareWar'; targetEmpireId: number }
   | { type: 'proposePeace'; targetEmpireId: number }
   | { type: 'proposeAlliance'; targetEmpireId: number }
-  | { type: 'respondProposal'; targetEmpireId: number; accept: boolean };
+  | { type: 'respondProposal'; targetEmpireId: number; accept: boolean }
+  | { type: 'claimDailyGift' }
+  | { type: 'claimOrder'; orderId: string }
+  | { type: 'replaceOrders' }
+  | { type: 'chooseDecree'; buff: DecreeBuff }
+  | { type: 'claimReturnPack' }
+  | { type: 'claimEvent' }
+  | { type: 'raidPirateNest'; planetId: number };
 
 export type CommandResult =
   | { ok: true; at: GameMs }
@@ -57,6 +75,9 @@ export function mapCommandError(message: string): CommandErrorCode {
   if (/slot/i.test(message)) return 'FLEET_SLOTS';
   if (/phalange|porte spatiale|lune/i.test(message)) return 'MOON';
   if (/diplomatie|guerre|paix|alliance|proposition/i.test(message)) return 'DIPLOMACY';
+  if (/rituel|cadeau|série|ordre|décret|absence|pack|nid pirate|événement|réclam/i.test(message)) {
+    return 'RETENTION';
+  }
   if (/flotte|rappel|retour/i.test(message)) return 'FLEET';
   if (/carburant/i.test(message)) return 'FUEL';
   if (/cargaison|soute/i.test(message)) return 'CARGO';
@@ -151,6 +172,27 @@ export function applyCommand(
         break;
       case 'respondProposal':
         respondProposal(world, playerEmpireId, command.targetEmpireId, command.accept);
+        break;
+      case 'claimDailyGift':
+        claimDailyGift(world, cat, playerEmpireId);
+        break;
+      case 'claimOrder':
+        claimOrder(world, cat, command.orderId);
+        break;
+      case 'replaceOrders':
+        replaceOrders(world);
+        break;
+      case 'chooseDecree':
+        chooseDecree(world, command.buff);
+        break;
+      case 'claimReturnPack':
+        claimReturnPack(world, cat);
+        break;
+      case 'claimEvent':
+        claimEvent(world, cat);
+        break;
+      case 'raidPirateNest':
+        raidPirateNest(world, cat, command.planetId);
         break;
       case 'launchFleet':
         launchFleet(

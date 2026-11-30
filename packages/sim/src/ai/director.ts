@@ -3,6 +3,7 @@ import { log } from '../journal.ts';
 import { distance } from '../math.ts';
 import { availableFields, capitalPlanet } from '../rules.ts';
 import { empirePlanets } from '../state.ts';
+import { orientDailyEvent } from '../retention.ts';
 import type { Empire, World } from '../types.ts';
 
 const DAY = 86_400_000;
@@ -90,6 +91,7 @@ export function runDirector(world: World): void {
   }
 
   if (!isStagnant(world)) return;
+  orientDailyEvent(world);
   if (
     world.director.lastIncidentAt !== null &&
     now - world.director.lastIncidentAt < 14 * DAY

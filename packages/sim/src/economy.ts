@@ -244,11 +244,15 @@ export function accruePlanet(
   planet: Planet,
   research: ResearchLevels,
   toMs: number,
+  rateBonusBp = 0,
 ): void {
   if (toMs < planet.lastAccrualMs) {
     throw new Error(`accruePlanet: recul du temps (${toMs} < ${planet.lastAccrualMs})`);
   }
   const caps = planetCapacity(cat, planet);
+  const bonus = Number.isInteger(rateBonusBp) ? rateBonusBp : 0;
+  const rateOf = (value: number): number =>
+    bonus > 0 && value > 0 ? Math.floor((value * (10_000 + bonus)) / 10_000) : value;
   let guard = 0;
   while (planet.lastAccrualMs < toMs) {
     guard += 1;
@@ -259,7 +263,7 @@ export function accruePlanet(
     // un saut de 90 jours et 90 accruals quotidiens ne jettent pas les mêmes
     // fractions au plafond (divergence de rattrapage).
     for (const key of RESOURCE_KEYS) {
-      const rate = economy.ratesMilli[key];
+      const rate = rateOf(economy.ratesMilli[key]);
       if (rate <= 0) continue;
       const cap = caps[key];
       const missing = cap - planet.resources[key];
@@ -289,7 +293,7 @@ export function accruePlanet(
     }
     const elapsed = segmentEnd - planet.lastAccrualMs;
     for (const key of RESOURCE_KEYS) {
-      const rate = economy.ratesMilli[key];
+      const rate = rateOf(economy.ratesMilli[key]);
       if (rate === 0) continue;
       const { gain, remainder } = accrue(rate, elapsed, planet.accrualRemainder[key]);
       const cap = caps[key];

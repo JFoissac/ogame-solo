@@ -20,6 +20,28 @@ describe('validation réseau des commandes diplomatiques (B4)', () => {
     ).toEqual({ type: 'respondProposal', targetEmpireId: 4, accept: true });
   });
 
+  it('accepte les commandes de rétention et refuse les charges invalides', () => {
+    expect(validatePlayerCommand({ type: 'claimDailyGift' })).toEqual({ type: 'claimDailyGift' });
+    expect(validatePlayerCommand({ type: 'claimOrder', orderId: '3:0:1:buildShip' })).toEqual({
+      type: 'claimOrder',
+      orderId: '3:0:1:buildShip',
+    });
+    expect(validatePlayerCommand({ type: 'replaceOrders' })).toEqual({ type: 'replaceOrders' });
+    expect(validatePlayerCommand({ type: 'chooseDecree', buff: 'fuel' })).toEqual({
+      type: 'chooseDecree',
+      buff: 'fuel',
+    });
+    expect(validatePlayerCommand({ type: 'claimReturnPack' })).toEqual({ type: 'claimReturnPack' });
+    expect(validatePlayerCommand({ type: 'claimEvent' })).toEqual({ type: 'claimEvent' });
+    expect(validatePlayerCommand({ type: 'raidPirateNest', planetId: 12 })).toEqual({
+      type: 'raidPirateNest',
+      planetId: 12,
+    });
+    expect(validatePlayerCommand({ type: 'chooseDecree', buff: 'or' })).toBeNull();
+    expect(validatePlayerCommand({ type: 'claimOrder', orderId: 42 })).toBeNull();
+    expect(validatePlayerCommand({ type: 'raidPirateNest', planetId: -1 })).toBeNull();
+  });
+
   it('refuse un identifiant hors bornes ou une réponse non booléenne', () => {
     expect(validatePlayerCommand({ type: 'declareWar', targetEmpireId: -1 })).toBeNull();
     expect(validatePlayerCommand({ type: 'declareWar', targetEmpireId: 1.5 })).toBeNull();

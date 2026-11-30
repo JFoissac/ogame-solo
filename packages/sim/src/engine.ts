@@ -8,6 +8,7 @@ import { empirePlanets, findFleet } from './state.ts';
 import { handleFleetArrival, handleFleetReturn } from './flight.ts';
 import { hashWorld } from './hash.ts';
 import { log, milestone } from './journal.ts';
+import { activeProductionBonusBp, settleRetention } from './retention.ts';
 import type { BuildingOrder, GameMs, SimEvent, World } from './types.ts';
 
 /**
@@ -54,11 +55,14 @@ export class Simulation {
 
   private settle(targetMs: GameMs): void {
     const world = this.world;
+    const bonusBp = activeProductionBonusBp(world);
     for (const planet of world.planets) {
       const owner = world.empires[planet.ownerId];
       if (owner === undefined) continue;
-      accruePlanet(this.cat, planet, owner.research, targetMs);
+      const bonus = bonusBp > 0 && planet.ownerId === world.humanEmpireId ? bonusBp : 0;
+      accruePlanet(this.cat, planet, owner.research, targetMs, bonus);
     }
+    settleRetention(world, this.cat, targetMs);
     if (world.humanEmpireId !== null) {
       const player = world.empires[world.humanEmpireId];
       if (player !== undefined) {

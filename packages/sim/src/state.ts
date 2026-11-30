@@ -10,6 +10,7 @@ import {
   type ShipId,
 } from '@ogame/data';
 import { schedule } from './events.ts';
+import { initRetention } from './retention.ts';
 import { deriveRng, nextInt, nextRange } from './rng.ts';
 import type {
   BuildingLevels,
@@ -212,7 +213,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 6,
+    saveVersion: 7,
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,
@@ -254,6 +255,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
       director: config.aiDirector ?? true,
     },
     director: { lastRunAt: 0, lastIncidentAt: null, incidents: 0 },
+    retention: {},
   };
 
   for (let i = 0; i < config.empireCount; i += 1) {
@@ -332,6 +334,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
     }
   }
 
+  world.retention = initRetention(world);
   return world;
 }
 

@@ -1,0 +1,266 @@
+import type { JSX } from 'react';
+import { catalog } from '@ogame/data';
+import {
+  ACHIEVEMENTS,
+  DECREE_LABELS,
+  ITEMS,
+  ORDER_LABELS,
+  activeDecree,
+  businessDay,
+  orderProgress,
+  retentionOf,
+  returnReport,
+  type DecreeBuff,
+} from '@ogame/sim';
+import { useGame } from '../gameContext.ts';
+import { useToast } from './Toast.tsx';
+import { runCommand } from '../actions.ts';
+import { formatDuration, formatGameDate, formatResource } from '../format.ts';
+import { Panel } from './ui.tsx';
+import { GlossaryTerm } from './Glossary.tsx';
+
+export function Ritual(): JSX.Element | null {
+  const { view, session } = useGame();
+  const { notify } = useToast();
+  const retention = retentionOf(view.world);
+  if (retention === null) return null;
+  const today = businessDay(view.world.nowMs);
+  const giftReady = retention.lastClaimedDay !== today;
+  const decree = activeDecree(retention, view.world.nowMs);
+  const orders = orderProgress(view.world, retention);
+  const report = returnReport(view.world, catalog, view.world.nowMs);
+  const event = retention.event;
+  const itemName = (id: string): string =>
+    ITEMS.find((item) => item.id === id)?.name ?? id;
+  const decreeChoices: DecreeBuff[] = ['production', 'research', 'fuel'];
+  const send = async (
+    command: Parameters<typeof runCommand>[1],
+    success: string,
+  ): Promise<void> => {
+    const ok = await runCommand(session, command, notify);
+    if (ok) notify(success, 'success');
+  };
+  const disabled = view.readOnly;
+
+  return (
+    <Panel
+      title="Rituel du jour"
+      subtitle={`Jour ${today} · ${giftReady ? 'cadeau disponible' : 'cadeau réclamé'} · série ${retention.streak} j (record ${retention.bestStreak})`}
+    >
+      <div className="ritual">
+        <section className="ritual__card" aria-labelledby="ritual-gift">
+          <h3 id="ritual-gift">Cadeau du jour</h3>
+          <p className="muted">30 min de production de la capitale, 1 fragment garanti, 10 % d’objet.</p>
+          {giftReady ? (
+            <button
+              type="button"
+              className="btn btn--primary btn--hero"
+              disabled={disabled}
+              onClick={() => void send({ type: 'claimDailyGift' }, 'Cadeau réclamé.')}
+            >
+              Réclamer le cadeau
+            </button>
+          ) : (
+            <p className="good">Cadeau déjà réclamé aujourd’hui.</p>
+          )}
+          <p className="small muted">
+            Sceaux&nbsp;: {retention.seals}/2 · <GlossaryTerm id="serie">série</GlossaryTerm> protégée
+            par un sceau si un jour manque.
+          </p>
+        </section>
+
+        {report.packAvailable ? (
+          <section className="ritual__card" aria-labelledby="ritual-return">
+            <h3 id="ritual-return">Rapport de retour</h3>
+            <p>
+              {report.daysAbsent} jour(s) d’absence · {report.combats} combat(s) · {report.losses}{' '}
+              vaisseau(x) perdu(s).
+            </p>
+            <p className="small muted">
+              Pack&nbsp;: {formatResource(report.reward.metal ?? 0)} métal,{' '}
+              {formatResource(report.reward.crystal ?? 0)} cristal,{' '}
+              {formatResource(report.reward.deuterium ?? 0)} deutérium,{' '}
+              {report.reward.fragments ?? 0} fragment(s). Protection {report.protectionHours} h.
+            </p>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={disabled}
+              onClick={() => void send({ type: 'claimReturnPack' }, 'Pack de retour réclamé.')}
+            >
+              Tout réclamer
+            </button>
+          </section>
+        ) : (
+          <section className="ritual__card" aria-labelledby="ritual-return">
+            <h3 id="ritual-return">Pendant votre absence</h3>
+            <p className="muted">
+              {report.daysAbsent === 0
+                ? 'Aucune absence longue depuis votre dernière visite.'
+                : `${report.daysAbsent} jour(s) d’absence, aucun nouveau pack disponible.`}
+            </p>
+            <p className="small muted">
+              Production estimée&nbsp;: {formatResource(report.productionEstimate.metal)} métal,{' '}
+              {formatResource(report.productionEstimate.crystal)} cristal.
+            </p>
+          </section>
+        )}
+
+        <section className="ritual__card" aria-labelledby="ritual-decree">
+          <h3 id="ritual-decree">Décret du jour</h3>
+          {decree === null ? (
+            <div className="chips">
+              {decreeChoices.map((buff) => (
+                <button
+                  key={buff}
+                  type="button"
+                  className="btn"
+                  disabled={disabled}
+                  onClick={() => void send({ type: 'chooseDecree', buff }, DECREE_LABELS[buff])}
+                >
+                  {DECREE_LABELS[buff]}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="good">
+              {DECREE_LABELS[decree]} · expire dans{' '}
+              {formatDuration(Math.max(0, (retention.decree?.expiresAt ?? 0) - view.world.nowMs))}
+            </p>
+          )}
+          <p className="small muted">Aucun cumul : un seul décret actif à la fois.</p>
+        </section>
+
+        <section className="ritual__card ritual__card--wide" aria-labelledby="ritual-orders">
+          <div className="ritual__head">
+            <h3 id="ritual-orders">Ordres du jour</h3>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={disabled || retention.ordersReplacedDay === today}
+              onClick={() => void send({ type: 'replaceOrders' }, 'Ordres remplacés.')}
+            >
+              Remplacer (1 fois/jour)
+            </button>
+          </div>
+          {retention.orders.length === 0 ? (
+            <p className="muted">Aucun ordre généré.</p>
+          ) : (
+            <ul className="ritual__orders">
+              {retention.orders.map((order, index) => {
+                const progress = orders[index];
+                return (
+                  <li key={order.id}>
+                    <span>{ORDER_LABELS[order.kind]}</span>
+                    <span className="small muted">
+                      {progress?.current ?? 0}/{progress?.target ?? order.target} ·{' '}
+                      {order.reward.fragments ?? 0} fragment(s)
+                      {order.reward.relics === undefined ? '' : ` · ${order.reward.relics} relique`}
+                    </span>
+                    {order.claimed ? (
+                      <span className="good">Réclamé</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={disabled || !(progress?.done ?? false)}
+                        onClick={() =>
+                          void send({ type: 'claimOrder', orderId: order.id }, 'Ordre réclamé.')
+                        }
+                      >
+                        Réclamer
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="ritual__card" aria-labelledby="ritual-sector">
+          <h3 id="ritual-sector">Secteur du jour</h3>
+          {retention.sector === null ? (
+            <p className="muted">Secteur inconnu.</p>
+          ) : (
+            <p>
+              Système {retention.sector.coord.galaxy}:{retention.sector.coord.system}:16 · +50 % de
+              butin d’expédition jusqu’à 04:00.
+            </p>
+          )}
+        </section>
+
+        <section className="ritual__card" aria-labelledby="ritual-event">
+          <h3 id="ritual-event">Événement</h3>
+          {event === null ? (
+            <p className="muted">Aucun événement.</p>
+          ) : (
+            <>
+              <p>
+                <strong>{event.title}</strong> — {event.text}
+              </p>
+              {event.kind === 'pirateNest' && event.nest !== null ? (
+                event.nest.defeated ? (
+                  <p className="good">Nid détruit.</p>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={disabled}
+                    onClick={() =>
+                      void send(
+                        { type: 'raidPirateNest', planetId: view.selectedPlanetId },
+                        'Raid du nid pirate résolu.',
+                      )
+                    }
+                  >
+                    Attaquer le nid ({event.nest.coord.system}:{event.nest.coord.position})
+                  </button>
+                )
+              ) : event.kind !== 'quiet' && !event.rewardClaimed ? (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={disabled}
+                  onClick={() => void send({ type: 'claimEvent' }, 'Événement réclamé.')}
+                >
+                  Réclamer l’événement
+                </button>
+              ) : null}
+            </>
+          )}
+        </section>
+
+        <section className="ritual__card" aria-labelledby="ritual-collection">
+          <h3 id="ritual-collection">Collection</h3>
+          <p className="small">
+            {retention.relics} relique(s) · {retention.items.blueprintFragment ?? 0}/10 fragment(s) ·
+            {' '}
+            {retention.blueprints.length} blueprint(s) · {retention.titles.length} titre(s) ·{' '}
+            {retention.achievements.length}/{ACHIEVEMENTS.length} succès.
+          </p>
+          {retention.achievements.length === 0 ? (
+            <p className="muted">Les succès se débloquent en jouant et en revenant.</p>
+          ) : (
+            <p className="small muted">
+              Dernier succès&nbsp;:{' '}
+              {ACHIEVEMENTS.find((item) => item.id === retention.achievements.at(-1))?.label ??
+                'inconnu'}
+            </p>
+          )}
+          <p className="small muted">
+            Objets possédés&nbsp;:{' '}
+            {Object.entries(retention.items)
+              .filter(([, count]) => (count ?? 0) > 0)
+              .map(([id, count]) => `${itemName(id)} ×${count}`)
+              .join(', ') || 'aucun'}
+          </p>
+        </section>
+      </div>
+      <p className="small muted" style={{ marginTop: 'var(--space-2)' }}>
+        Dernière activité&nbsp;: {formatGameDate(retention.lastActiveAt)}. Le rituel se fait en
+        quelques clics ; l’empire continue sans vous.
+      </p>
+    </Panel>
+  );
+}

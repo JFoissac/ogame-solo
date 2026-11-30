@@ -12,6 +12,48 @@ export {
   LLM_DIRECTIVE_HOLD_MS,
 } from './ai/llm.ts';
 export * from './migrate.ts';
+export {
+  ACHIEVEMENTS,
+  DAY_START_OFFSET_MS,
+  DECREE_LABELS,
+  ITEMS,
+  ORDER_LABELS,
+  STREAK_MILESTONES,
+  achievementMet,
+  achievementMetrics,
+  activeDecree,
+  activeProductionBonusBp,
+  businessDay,
+  claimDailyGift,
+  claimEvent,
+  claimOrder,
+  claimReturnPack,
+  chooseDecree,
+  createRetentionState,
+  ensureRetention,
+  grantItem,
+  grantReward,
+  initRetention,
+  isProtected,
+  nextBusinessDayStart,
+  orderProgress,
+  orientDailyEvent,
+  productionForMinutes,
+  raidPirateNest,
+  refreshAchievements,
+  replaceOrders,
+  retentionOf,
+  returnReport,
+  settleRetention,
+  zeroItems,
+} from './retention.ts';
+export type {
+  AchievementDef,
+  DailyGiftResult,
+  ItemDef,
+  OrderProgress,
+  ReturnReport,
+} from './retention.ts';
 export * from './rules.ts';
 export * from './flight.ts';
 export * from './formulas.ts';

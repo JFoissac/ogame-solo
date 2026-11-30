@@ -17,6 +17,13 @@ const COMMAND_TYPES = new Set([
   'proposePeace',
   'proposeAlliance',
   'respondProposal',
+  'claimDailyGift',
+  'claimOrder',
+  'replaceOrders',
+  'chooseDecree',
+  'claimReturnPack',
+  'claimEvent',
+  'raidPirateNest',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -151,6 +158,25 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         targetEmpireId: value['targetEmpireId'],
         accept: value['accept'],
       };
+    case 'claimDailyGift':
+      return { type: 'claimDailyGift' };
+    case 'claimOrder':
+      if (typeof value['orderId'] !== 'string' || value['orderId'].length > 120) return null;
+      return { type: 'claimOrder', orderId: value['orderId'] };
+    case 'replaceOrders':
+      return { type: 'replaceOrders' };
+    case 'chooseDecree':
+      if (value['buff'] !== 'production' && value['buff'] !== 'research' && value['buff'] !== 'fuel') {
+        return null;
+      }
+      return { type: 'chooseDecree', buff: value['buff'] };
+    case 'claimReturnPack':
+      return { type: 'claimReturnPack' };
+    case 'claimEvent':
+      return { type: 'claimEvent' };
+    case 'raidPirateNest':
+      if (!integer(value['planetId'])) return null;
+      return { type: 'raidPirateNest', planetId: value['planetId'] };
     default:
       return null;
   }

@@ -11,6 +11,24 @@ export interface GlossaryEntry {
  */
 export const GLOSSARY: readonly GlossaryEntry[] = [
   {
+    id: 'serie',
+    term: 'Série',
+    definition: 'Jours consécutifs où le cadeau est réclamé ; un sceau peut couvrir un jour manqué.',
+    aliases: ['série', 'streak'],
+  },
+  {
+    id: 'sceau',
+    term: 'Sceau de continuité',
+    definition: 'Objet qui protège la série pendant un jour manqué, deux au maximum en stock.',
+    aliases: ['sceau'],
+  },
+  {
+    id: 'rituel',
+    term: 'Rituel du jour',
+    definition: 'Cadeau, ordres, décret et secteur : quelques clics par jour, sans obligation.',
+    aliases: ['rituel'],
+  },
+  {
     id: 'metal',
     term: 'Métal',
     definition: 'La ressource de base pour construire bâtiments et vaisseaux.',

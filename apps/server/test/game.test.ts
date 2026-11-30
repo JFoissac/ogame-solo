@@ -50,6 +50,36 @@ describe('GameService', () => {
     reopened.close();
   });
 
+  it('cadeau quotidien : une seule récompense par jour, rejeu et redémarrage compris', () => {
+    const dbPath = tempDb();
+    const now = 1_000_000;
+    const service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    const id = '33333333-3333-4333-8333-333333333333';
+    const first = service.command(id, { type: 'claimDailyGift' }, now);
+    expect(first.ok).toBe(true);
+    const worldAfter = JSON.stringify(service.getWorld());
+    const replay = service.command(id, { type: 'claimDailyGift' }, now);
+    expect(replay.ok).toBe(true);
+    expect(replay.seq).toBe(first.seq);
+    expect(JSON.stringify(service.getWorld())).toBe(worldAfter);
+    const secondTab = service.command(
+      '44444444-4444-4444-8444-444444444444',
+      { type: 'claimDailyGift' },
+      now,
+    );
+    expect(secondTab.ok).toBe(false);
+    expect(JSON.stringify(service.getWorld())).toBe(worldAfter);
+    const retention = service.getWorld().retention['0'];
+    expect(retention?.lastClaimedDay).not.toBeNull();
+    service.close();
+
+    const reopened = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+    expect(reopened.getWorld().retention['0']?.lastClaimedDay).toBe(
+      retention?.lastClaimedDay,
+    );
+    reopened.close();
+  });
+
   it('refuse selectPlanet côté serveur sans consommer de séquence', () => {
     const service = new GameService({ dbPath: tempDb(), seed: 42, humanEmpireId: 0, now: () => 1_000 });
     const result = service.command(

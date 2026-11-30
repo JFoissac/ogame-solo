@@ -26,6 +26,7 @@ import {
   zeroDefenses,
   zeroShips,
 } from './state.ts';
+import { activeDecree, businessDay, isProtected, retentionOf } from './retention.ts';
 import { addMemory, observePlanet } from './ai/perception.ts';
 import { fleetPowerMilli } from './ai/power.ts';
 import type {
@@ -400,7 +401,11 @@ export function launchFleet(
   const travelMs = preview.travelMs;
 
   accruePlanet(cat, origin, empire.research, world.nowMs);
-  const fuel = preview.fuelMilli;
+  const decree = activeDecree(retentionOf(world), world.nowMs);
+  const fuel =
+    decree === 'fuel' && empireId === world.humanEmpireId
+      ? Math.max(1, Math.floor((preview.fuelMilli * 80) / 100))
+      : preview.fuelMilli;
   if (origin.resources.deuterium < fuel) throw new Error('launchFleet: carburant insuffisant');
 
   if (mission === 'transport') {
@@ -590,7 +595,19 @@ function handleExpeditionArrival(
   const rng = deriveRng(world.seed, 600 + empire.id, fleet.id);
   const roll = nextInt(rng, 100);
   if (roll < 40 && capacity > 0) {
-    const total = Math.floor((capacity * nextRange(rng, 20, 80)) / 100);
+    let total = Math.floor((capacity * nextRange(rng, 20, 80)) / 100);
+    const retention = empire.id === world.humanEmpireId ? retentionOf(world) : null;
+    const sector = retention?.sector;
+    if (
+      retention !== null &&
+      sector !== undefined &&
+      sector !== null &&
+      sector.day === businessDay(world.nowMs) &&
+      sector.coord.galaxy === fleet.targetCoord.galaxy &&
+      sector.coord.system === fleet.targetCoord.system
+    ) {
+      total = Math.floor((total * 3) / 2);
+    }
     const metal = Math.floor((total * 50) / 100);
     const crystal = Math.floor((total * 30) / 100);
     const deuterium = total - metal - crystal;
@@ -936,6 +953,20 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
         `Rapport d’espionnage de ${coordLabel(targetPlanet.coord)} : ` +
         `${sumShips(espionage.ships)} vaisseau(x), ${sumDefenses(espionage.defenses)} défense(s), ` +
         `ressources observées au moment du scan.`,
+    });
+    startReturn(world, cat, fleet);
+    return;
+  }
+
+  if (isProtected(world, targetOwner.id, world.nowMs)) {
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'attack',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'failure',
+      text: `Attaque annulée : ${targetOwner.name} est protégé par son pack de retour.`,
     });
     startReturn(world, cat, fleet);
     return;

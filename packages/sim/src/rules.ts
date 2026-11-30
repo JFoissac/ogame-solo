@@ -21,6 +21,7 @@ import {
 } from './formulas.ts';
 import { schedule } from './events.ts';
 import { empirePlanets, nextOrderId } from './state.ts';
+import { activeDecree, retentionOf } from './retention.ts';
 import type {
   BuildingOrder,
   Empire,
@@ -238,7 +239,12 @@ export function checkResearch(world: World, cat: Catalog, empire: Empire, id: Re
   if (!resourcesAtLeast(capital.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }
-  const duration = researchTimeMs(cat, id, target, laboratoryLevel(world, empire.id));
+  const baseDuration = researchTimeMs(cat, id, target, laboratoryLevel(world, empire.id));
+  const decree = activeDecree(retentionOf(world), world.nowMs);
+  const duration =
+    decree === 'research' && empire.id === world.humanEmpireId
+      ? Math.max(1, Math.floor((baseDuration * 80) / 100))
+      : baseDuration;
   return { ok: true, cost, durationMs: duration };
 }
 

@@ -1,4 +1,5 @@
 import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
+import { initRetention } from './retention.ts';
 
 export interface MigrationResult {
   world: World;
@@ -16,13 +17,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * v4 → v5 ajoute les journaux de combat, les scans phalange et les champs de lune.
  * v5 → v6 ajoute les propositions diplomatiques joueur et le rapport
  * d'espionnage structuré (champ optionnel sur les rapports existants).
+ * v6 → v7 ajoute la rétention du joueur (cadeau, série, ordres, objets).
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
 export function migrateWorld(raw: unknown): MigrationResult {
   if (!isRecord(raw)) throw new Error('migrateWorld: monde absent ou illisible');
   const version = raw['saveVersion'];
-  if (version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) {
+  if (version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
   const world = JSON.parse(JSON.stringify(raw)) as World;
@@ -160,10 +162,27 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 6;
   }
-  // Validation stricte des sauvegardes déjà au format v5/v6. Les migrations
+  // v7 : rétention du joueur. Aucun cadeau ni pack rétroactif : le jour et
+  // l'ancre d'absence sont initialisés à l'instant de la migration.
+  if (world.retention === undefined || world.retention === null) {
+    world.retention = initRetention(world);
+    if (version >= 7) warnings.push('Champ retention absent : rétention initialisée sans rétroactif.');
+  } else if (world.humanEmpireId !== null && world.retention[String(world.humanEmpireId)] === undefined) {
+    world.retention = initRetention(world);
+    warnings.push('Rétention du joueur absente : initialisée sans rétroactif.');
+  }
+  if (version < 7) {
+    world.saveVersion = 7;
+    warnings.push(
+      'Sauvegarde migrée en v7 : rétention initialisée au jour courant, aucun cadeau ni pack rétroactif.',
+    );
+  } else {
+    world.saveVersion = 7;
+  }
+  // Validation stricte des sauvegardes déjà au format v5+. Les migrations
   // v2–v4 restent tolérantes à des champs optionnels absents (tests de
   // compatibilité) ; un monde v5 réel doit passer ce contrôle.
-  if (version >= 5) validateWorldV6(world);
+  if (version >= 5) validateWorldV7(world);
   return { world, warnings };
 }
 
@@ -199,11 +218,11 @@ function isCoord(value: unknown): boolean {
  * incohérent plutôt que de laisser le moteurlever plus tard sur un id
  * orphelin. Aucune valeur de jeu n'est inventée ici.
  */
-export function validateWorldV6(world: World): void {
+export function validateWorldV7(world: World): void {
   const fail = (message: string): never => {
-    throw new Error(`validateWorldV6: ${message}`);
+    throw new Error(`validateWorldV7: ${message}`);
   };
-  if (world.saveVersion !== 6) fail(`version ${String(world.saveVersion)} ≠ 6`);
+  if (world.saveVersion !== 7) fail(`version ${String(world.saveVersion)} ≠ 7`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
@@ -220,6 +239,10 @@ export function validateWorldV6(world: World): void {
   if (!Array.isArray(world.phalanxReports)) fail('rapports phalange absents');
   if (!Array.isArray(world.combatJournals)) fail('journaux de combat absents');
   if (!Array.isArray(world.debrisFields)) fail('champs de débris absents');
+  if (world.retention === undefined || world.retention === null) fail('rétention absente');
+  if (world.humanEmpireId !== null && world.retention[String(world.humanEmpireId)] === undefined) {
+    fail('rétention du joueur absente');
+  }
   const human = world.humanEmpireId;
   if (human !== null && (!isInt(human) || human >= world.empires.length)) {
     fail('empire joueur hors bornes');
@@ -297,3 +320,6 @@ export function validateWorldV6(world: World): void {
     if (!isInt(field.metal) || !isInt(field.crystal)) fail('champ de débris invalide');
   }
 }
+
+/** Alias historique conservé pour les tests et la revue du Sprint 9. */
+export const validateWorldV6 = validateWorldV7;

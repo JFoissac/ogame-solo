@@ -9,6 +9,7 @@ import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { screenIllustration } from '../illustration.ts';
 import { LlmFeed } from '../components/LlmFeed.tsx';
+import { Ritual } from '../components/Ritual.tsx';
 
 export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
@@ -66,6 +67,8 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           Marquer comme lu
         </button>
       </div>
+
+      <Ritual />
 
       <section className="objective" data-tour="today-objective" aria-label="Objectif conseillé">
         <Illustration src={screenIllustration('welcome')} alt="" size="thumb" />

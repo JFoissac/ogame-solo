@@ -548,6 +548,136 @@ export interface PhalanxReport {
   fleets: PhalanxFleetEntry[];
 }
 
+/** Objets du catalogue DATA-ITEMS §6. */
+export type ItemId =
+  | 'fuelCell'
+  | 'repairKit'
+  | 'stealthProbe'
+  | 'terraformSeed'
+  | 'researchCatalyst'
+  | 'mercenaryContract'
+  | 'expeditionRelic'
+  | 'jumpCell'
+  | 'colonyPack'
+  | 'decryptionKey'
+  | 'continuitySeal'
+  | 'blueprintFragment'
+  | 'returnBeacon';
+
+export type ItemRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export type RetentionOrderKind =
+  | 'buildBuilding'
+  | 'launchResearch'
+  | 'buildShip'
+  | 'espionage'
+  | 'launchFleet'
+  | 'winCombat'
+  | 'expedition'
+  | 'recycle';
+
+export interface RetentionReward {
+  metal?: number;
+  crystal?: number;
+  deuterium?: number;
+  fragments?: number;
+  relics?: number;
+  itemId?: ItemId;
+  itemCount?: number;
+}
+
+export interface RetentionOrder {
+  id: string;
+  kind: RetentionOrderKind;
+  target: number;
+  reward: RetentionReward;
+  claimed: boolean;
+}
+
+export type DecreeBuff = 'production' | 'research' | 'fuel';
+
+export interface DecreeState {
+  day: number;
+  buff: DecreeBuff;
+  chosenAt: GameMs;
+  expiresAt: GameMs;
+}
+
+export interface SectorState {
+  day: number;
+  coord: Coord;
+}
+
+export type DailyEventKind =
+  | 'quiet'
+  | 'merchantConvoy'
+  | 'refugees'
+  | 'debrisStorm'
+  | 'researchBreakthrough'
+  | 'pirateNest';
+
+export interface PirateNestState {
+  coord: Coord;
+  ships: Partial<Record<ShipId, number>>;
+  loot: ResourcesMilli;
+  defeated: boolean;
+}
+
+export interface DailyEventState {
+  day: number;
+  kind: DailyEventKind;
+  title: string;
+  text: string;
+  rewardClaimed: boolean;
+  nest: PirateNestState | null;
+}
+
+export interface ChronicleEntry {
+  at: GameMs;
+  kind: string;
+  text: string;
+}
+
+/**
+ * Progression de rétention d'un empire joueur. Champs additifs de la
+ * sauvegarde v7 : aucune IA ne les lit et ils ne changent pas les combats.
+ */
+export interface RetentionState {
+  /** Jour métier courant (frontière à 04:00, heure de jeu). */
+  day: number;
+  lastClaimedDay: number | null;
+  lastActiveDay: number;
+  lastActiveAt: GameMs;
+  /** Ancre du prochain pack de retour : avancée seulement sans absence. */
+  packAnchorDay: number;
+  streak: number;
+  bestStreak: number;
+  seals: number;
+  lastSealDay: number | null;
+  calendarEpochDay: number;
+  /** 28 cases, indexées par (jour − calendarEpochDay) modulo 28. */
+  calendar: boolean[];
+  ordersDay: number | null;
+  ordersReplacedDay: number | null;
+  orders: RetentionOrder[];
+  orderBaseline: Record<string, number>;
+  decree: DecreeState | null;
+  sector: SectorState | null;
+  items: Partial<Record<ItemId, number>>;
+  relics: number;
+  blueprints: string[];
+  titles: string[];
+  achievements: string[];
+  chronicle: ChronicleEntry[];
+  chronicleAt: GameMs;
+  packKeys: string[];
+  protectionUntil: GameMs;
+  returnBeaconUntil: GameMs;
+  event: DailyEventState | null;
+  totalClaims: number;
+  totalResourcesClaimed: number;
+}
+
 export interface World {
   seed: number;
   /** Version du catalogue utilisée ; refusée au chargement si elle diffère. */
@@ -589,6 +719,8 @@ export interface World {
   /** Configuration et état méta de l'IA. */
   ai: WorldAi;
   director: DirectorState;
+  /** Rétention de l'empire joueur, clé = id d'empire (v7). */
+  retention: Record<string, RetentionState>;
 }
 
 /** Valeurs de départ d'une planète, TODO(source) — voir DECISIONS D15. */

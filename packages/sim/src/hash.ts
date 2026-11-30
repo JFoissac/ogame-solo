@@ -48,6 +48,23 @@ export function hashWorld(world: World): string {
     milestones: world.milestones,
     ai: world.ai,
     director: world.director,
+    // La rétention du joueur est hashée sans sa chronique narrative (comme le
+    // journal) : les récompenses modifient déjà les ressources, qui sont hashées.
+    ...(world.humanEmpireId === null
+      ? {}
+      : {
+          retention: Object.fromEntries(
+            Object.entries(world.retention).map(([key, value]) => {
+              // Champs narratifs/cosmétiques, sans effet futur : la chronique,
+              // les titres et les succès ne sont pas hashés (comme le journal).
+              const { chronicle, achievements, titles, ...rest } = value;
+              void chronicle;
+              void achievements;
+              void titles;
+              return [key, rest];
+            }),
+          ),
+        }),
     // Le tas est hashé trié : un chargement qui reconstruit le tas dans un
     // autre ordre interne doit produire le même hash.
     queue: [...world.queue].sort((a, b) => (a.at === b.at ? a.seq - b.seq : a.at - b.at)),
