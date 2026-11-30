@@ -31,7 +31,11 @@
     "verify:server:backup": "tsx scripts/verify-server-backup.ts",
     "verify:combat": "tsx scripts/verify-combat.ts",
     "verify:moons": "tsx scripts/verify-moons.ts",
-    "verify:contrast": "tsx scripts/verify-contrast.ts"
+    "verify:contrast": "tsx scripts/verify-contrast.ts",
+    "verify:perf": "tsx scripts/verify-perf.ts",
+    "verify:memory": "tsx scripts/verify-memory.ts",
+    "verify:soak": "tsx scripts/verify-soak-accelerated.ts",
+    "verify:soak:realtime": "tsx scripts/verify-soak-realtime.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
