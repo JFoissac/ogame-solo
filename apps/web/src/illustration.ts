@@ -2,7 +2,7 @@ import type { BuildingId, DefenseId, ShipId } from '@ogame/data';
 
 const BASE = '/assets/illustrations';
 // Version de cache des illustrations : change quand les SVG changent.
-const V = '?v=20261130';
+const V = '?v=20261130b';
 
 const BUILDING_FILES: Partial<Record<BuildingId, string>> = {
   metalMine: 'building-metal-mine',
@@ -72,7 +72,7 @@ const DEFENSE_FILES: Partial<Record<DefenseId, string>> = {
   gaussCannon: 'defense-gauss',
   plasmaTurret: 'defense-plasma',
   smallShieldDome: 'defense-dome',
-  largeShieldDome: 'defense-large-dome',
+  largeShieldDome: 'defense-dome',
 };
 
 const ITEM_FILES: Record<string, string> = {
@@ -132,35 +132,35 @@ const SCREEN_FILES: Record<ScreenVisual, string> = {
 };
 
 export function buildingIllustration(id: string): string {
-  return `${BASE}/${BUILDING_FILES[id as BuildingId] ?? 'building-storage'}.svg${V}`;
+  return `${BASE}/${BUILDING_FILES[id as BuildingId] ?? 'building-storage'}.webp${V}`;
 }
 
 export function researchIllustration(id: string): string {
-  return `${BASE}/${RESEARCH_FILES[id] ?? 'research-energyTechnology'}.svg${V}`;
+  return `${BASE}/${RESEARCH_FILES[id] ?? 'research-energyTechnology'}.webp${V}`;
 }
 
 export function shipIllustration(id: string): string {
-  return `${BASE}/${SHIP_FILES[id as ShipId] ?? 'ship-light-fighter'}.svg${V}`;
+  return `${BASE}/${SHIP_FILES[id as ShipId] ?? 'ship-light-fighter'}.webp${V}`;
 }
 
 export function unitIllustration(id: string): string {
   if (id in SHIP_FILES) return shipIllustration(id);
-  if (id in DEFENSE_FILES) return `${BASE}/${DEFENSE_FILES[id as DefenseId] ?? 'defense-dome'}.svg${V}`;
-  return `${BASE}/ui-fleet.svg${V}`;
+  if (id in DEFENSE_FILES) return `${BASE}/${DEFENSE_FILES[id as DefenseId] ?? 'defense-dome'}.webp${V}`;
+  return `${BASE}/ui-fleet.webp${V}`;
 }
 
 export function itemIllustration(id: string): string {
-  return `${BASE}/${ITEM_FILES[id] ?? 'item-expeditionRelic'}.svg${V}`;
+  return `${BASE}/${ITEM_FILES[id] ?? 'item-expeditionRelic'}.webp${V}`;
 }
 
 export function missionIllustration(id: MissionVisual): string {
-  return `${BASE}/${MISSION_FILES[id]}.svg${V}`;
+  return `${BASE}/${MISSION_FILES[id]}.webp${V}`;
 }
 
 export function screenIllustration(id: ScreenVisual): string {
-  return `${BASE}/${SCREEN_FILES[id]}.svg${V}`;
+  return `${BASE}/${SCREEN_FILES[id]}.webp${V}`;
 }
 
 export function resourceIllustration(id: 'metal' | 'crystal' | 'deuterium' | 'energy'): string {
-  return `${BASE}/resource-${id}.svg${V}`;
+  return `${BASE}/resource-${id}.webp${V}`;
 }
