@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { distance, pendingProposalsFor } from '@ogame/sim';
+import { availableDiplomacyActions, distance, pendingProposalsFor } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
@@ -118,6 +118,7 @@ export function Diplomacy(): JSX.Element {
                   : null;
               const proposal = relation?.proposal ?? null;
               const current = relation?.state ?? 'neutral';
+              const actions = availableDiplomacyActions(current);
               return (
                 <tr key={empire.id}>
                   <td>{empire.name}</td>
@@ -153,7 +154,7 @@ export function Diplomacy(): JSX.Element {
                   <td className="num">{dist ?? '—'}</td>
                   <td>
                     <div className="chips">
-                      {current === 'war' || current === 'hostile' ? (
+                      {actions.canProposePeace ? (
                         <button
                           type="button"
                           className="btn btn--ghost"
@@ -162,7 +163,7 @@ export function Diplomacy(): JSX.Element {
                           Proposer la paix à {empire.name}
                         </button>
                       ) : null}
-                      {current !== 'war' ? (
+                      {actions.canDeclareWar ? (
                         <button
                           type="button"
                           className="btn btn--ghost"
@@ -171,7 +172,7 @@ export function Diplomacy(): JSX.Element {
                           Déclarer la guerre à {empire.name}
                         </button>
                       ) : null}
-                      {current !== 'war' && current !== 'alliance' ? (
+                      {actions.canProposeAlliance ? (
                         <button
                           type="button"
                           className="btn btn--ghost"

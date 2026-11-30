@@ -220,6 +220,10 @@ export function runDiplomacy(world: World, cat: Catalog, empire: Empire): void {
           : 5 + relation.grudge / 2) + (retaliation ? 20 : 0);
       if (canDeclare && stronger && roll < chance) {
         setState(world, empire, other, 'war', -50);
+        // Une proposition pendante (paix ou alliance) devient caduque dès la
+        // guerre : accepter une alliance en guerre serait une porte dérobée.
+        relation.proposal = null;
+        otherRelation.proposal = null;
         addMemory(empire, {
           at: world.nowMs,
           kind: 'war',

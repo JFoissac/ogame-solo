@@ -106,6 +106,25 @@ function clearProposals(a: Empire, b: Empire): void {
   relationOf(b, a.id).proposal = null;
 }
 
+export interface DiplomacyActions {
+  canDeclareWar: boolean;
+  canProposePeace: boolean;
+  canProposeAlliance: boolean;
+}
+
+/**
+ * Actions réellement applicables pour un état de relation. L'écran Diplomatie
+ * ne rend que celles-ci : aucune commande affichée ne doit lever d'erreur.
+ * Une alliance exige la paix ; on ne la propose ni en guerre ni en hostilité.
+ */
+export function availableDiplomacyActions(state: Relation['state']): DiplomacyActions {
+  return {
+    canDeclareWar: state !== 'war',
+    canProposePeace: state === 'war' || state === 'hostile',
+    canProposeAlliance: state !== 'war' && state !== 'hostile' && state !== 'alliance',
+  };
+}
+
 export interface ProposalVerdict {
   accept: boolean;
   reason: string;

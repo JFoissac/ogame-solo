@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
 import {
   applyCommand,
+  availableDiplomacyActions,
   declareWar,
   evaluateProposal,
   hashWorld,
@@ -128,6 +129,27 @@ describe('diplomatie joueur (B4)', () => {
     respondProposal(refused, 0, 1, false);
     expect(relation(refused, 0, 1).proposal?.status).toBe('refused');
     expect(pendingProposalsFor(refused, 0)).toHaveLength(0);
+  });
+
+  it('n’affiche jamais une action que la commande refuserait', () => {
+    // Régression : l'écran montrait « Proposer une alliance » en état hostile,
+    // alors que proposeAlliance lève « signez d’abord la paix ».
+    for (const state of ['neutral', 'peace', 'hostile', 'war', 'alliance'] as const) {
+      const actions = availableDiplomacyActions(state);
+      expect(actions.canProposeAlliance).toBe(state === 'neutral' || state === 'peace');
+      expect(actions.canProposePeace).toBe(state === 'war' || state === 'hostile');
+      expect(actions.canDeclareWar).toBe(state !== 'war');
+    }
+
+    const hostile = prepare();
+    for (const [a, b] of [
+      [0, 1],
+      [1, 0],
+    ] as const) {
+      relation(hostile, a, b).state = 'hostile';
+    }
+    expect(availableDiplomacyActions('hostile').canProposeAlliance).toBe(false);
+    expect(() => proposeAlliance(hostile, 0, 1)).toThrow(/paix/i);
   });
 
   it('la même graine et les mêmes commandes donnent le même état', () => {
