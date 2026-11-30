@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import type { Route } from './Shell.tsx';
 import {
@@ -32,6 +32,7 @@ export function Tutorial({
   const [progress, setProgress] = useState<TutorialProgress>(() => loadTutorial(seed, empireId));
   const [rect, setRect] = useState<Rect | null>(null);
   const [restartTick, setRestartTick] = useState(0);
+  const scrolledFor = useRef<string | null>(null);
 
   useEffect(() => {
     const onRestart = (): void => {
@@ -74,6 +75,12 @@ export function Tutorial({
       }
       const box = element.getBoundingClientRect();
       setRect({ top: box.top, left: box.left, width: box.width, height: box.height });
+      if (scrolledFor.current !== step.id) {
+        scrolledFor.current = step.id;
+        if (box.top < 40 || box.bottom > window.innerHeight - 20) {
+          element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+      }
     };
     update();
     elementScrollIntoView(step.target);
@@ -157,7 +164,9 @@ export function Tutorial({
           </button>
         </div>
         <p className="tour__hint muted small">
-          L’élément entouré est à utiliser. Le tutoriel avance tout seul quand l’action est faite.
+          {rect === null || !onRoute
+            ? 'Faites défiler la page : l’élément à utiliser est plus bas, il sera entouré en bleu.'
+            : 'L’élément entouré en bleu est à utiliser. Le tutoriel avance tout seul quand l’action est faite.'}
         </p>
       </div>
     </div>
