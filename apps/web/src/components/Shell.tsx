@@ -218,8 +218,20 @@ export function Shell({
       <div className="layout">
         <nav className="nav" aria-label="Navigation principale">
           <div className="nav__brand">
-            <span>HÉRITAGE</span>
-            <small>STELLAIRE</small>
+            <img
+              className="nav__brand-full"
+              src="/logo-heritage-stellaire.svg"
+              alt="Héritage Stellaire"
+              width={144}
+              height={36}
+            />
+            <img
+              className="nav__brand-compact"
+              src="/logo-emblem.svg"
+              alt="Héritage Stellaire"
+              width={32}
+              height={32}
+            />
           </div>
           <div className="nav__planet">
             <PlanetSelector />

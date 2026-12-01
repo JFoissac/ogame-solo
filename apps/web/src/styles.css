@@ -3896,3 +3896,43 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
     right: 12px;
   }
 }
+
+.nav__brand-compact {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .nav__brand-full {
+    display: none;
+  }
+
+  .nav__brand-compact {
+    display: block;
+  }
+}
+
+.card__availability {
+  margin: 8px 0 0;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #a5f3fc;
+  background: rgba(6, 20, 28, 0.7);
+}
+
+.card__availability--available {
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.4);
+}
+
+.card__availability--blocked,
+.card__availability--locked {
+  color: #fdba74;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.card__availability--queued {
+  color: #a5f3fc;
+}

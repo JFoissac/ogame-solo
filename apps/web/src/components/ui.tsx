@@ -526,11 +526,8 @@ export function UnitCard({
   const locked = !option.requirementsMet;
   const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
   const otherBlockers = nonRequirementBlockers(option.blockers);
-  const buttonLabel = pending
-    ? 'Envoi…'
-    : state === 'available'
-      ? 'Construire'
-      : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
+  const reason = waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
+  const buttonLabel = pending ? 'Envoi…' : 'Construire';
   const run = (): void => {
     if (pending || state !== 'available') return;
     setPending(true);
@@ -640,6 +637,9 @@ export function UnitCard({
         <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
       {queue === undefined ? null : <QueueProgress label="Construction en cours" queue={queue} />}
+      {locked || queue === undefined || state === 'available' ? null : (
+        <p className={`card__availability card__availability--${state}`}>{reason}</p>
+      )}
       {locked || queue !== undefined ? null : (
         <button
           type="button"
@@ -648,11 +648,7 @@ export function UnitCard({
           disabled={state !== 'available' || pending}
           aria-busy={pending}
           data-tour={tour === undefined ? undefined : `${tour}-btn`}
-          aria-label={
-            buttonLabel === 'Construire'
-              ? `Construire ${option.name}`
-              : `${buttonLabel} — Construire ${option.name}`
-          }
+          aria-label={`Construire ${option.name}`}
         >
           {buttonLabel}
         </button>

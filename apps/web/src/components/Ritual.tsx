@@ -164,7 +164,7 @@ export function Ritual(): JSX.Element | null {
                     ) : (
                       <button
                         type="button"
-                        className="btn"
+                        className={progress?.done === true && !disabled ? 'btn btn--primary' : 'btn'}
                         disabled={disabled || !(progress?.done ?? false)}
                         onClick={() =>
                           void send({ type: 'claimOrder', orderId: order.id }, 'Ordre réclamé.')

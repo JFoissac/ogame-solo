@@ -122,6 +122,7 @@ export function Viewport3D({
               <button
                 key={f}
                 type="button"
+                // eslint-disable-next-line react-hooks/refs -- action utilisateur, pas un rendu
                 onClick={() => handleFilterChange(f)}
                 style={{
                   padding: '6px 12px',
@@ -143,6 +144,7 @@ export function Viewport3D({
               <button
                 key={cm}
                 type="button"
+                // eslint-disable-next-line react-hooks/refs -- action utilisateur, pas un rendu
                 onClick={() => engineRef.current?.setCombatCameraMode(cm)}
                 style={{
                   padding: '6px 12px',
