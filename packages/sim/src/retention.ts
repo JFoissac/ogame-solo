@@ -65,11 +65,12 @@ export const ITEMS: readonly ItemDef[] = [
   { id: 'continuitySeal', name: 'Sceau de continuité', rarity: 'epic', maxStack: 2, relicValue: 0, droppable: false },
   { id: 'blueprintFragment', name: 'Fragment de blueprint', rarity: 'legendary', maxStack: 10, relicValue: 1, droppable: false },
   { id: 'returnBeacon', name: 'Balise de retour', rarity: 'rare', maxStack: 1, relicValue: 0, droppable: false },
+  { id: 'boostCell', name: "Cellule d'accélération", rarity: 'common', maxStack: 10, relicValue: 1, droppable: true },
 ];
 
 const ITEM_BY_ID = new Map(ITEMS.map((item) => [item.id, item]));
 
-const COMMON: readonly ItemId[] = ['fuelCell', 'stealthProbe', 'decryptionKey'];
+const COMMON: readonly ItemId[] = ['fuelCell', 'stealthProbe', 'decryptionKey', 'boostCell'];
 const RARE: readonly ItemId[] = ['repairKit', 'researchCatalyst', 'expeditionRelic'];
 const EPIC: readonly ItemId[] = ['terraformSeed', 'colonyPack', 'jumpCell'];
 const LEGENDARY: readonly ItemId[] = ['mercenaryContract'];

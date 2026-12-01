@@ -95,6 +95,7 @@ export const ITEM_IDS = [
   'continuitySeal',
   'blueprintFragment',
   'returnBeacon',
+  'boostCell',
 ] as const;
 
 export type ItemId = (typeof ITEM_IDS)[number];

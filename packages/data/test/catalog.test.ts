@@ -45,8 +45,8 @@ describe('catalogue : exhaustivité des records', () => {
     expect(sorted(Object.keys(catalog.defenses))).toEqual(sorted(DEFENSE_IDS));
   });
 
-  it('contient exactement 13 objets, tous les ids déclarés', () => {
-    expect(Object.keys(catalog.items)).toHaveLength(13);
+  it('contient exactement 14 objets, tous les ids déclarés', () => {
+    expect(Object.keys(catalog.items)).toHaveLength(14);
     expect(sorted(Object.keys(catalog.items))).toEqual(sorted(ITEM_IDS));
   });
 
@@ -58,8 +58,8 @@ describe('catalogue : exhaustivité des records', () => {
     for (const id of ITEM_IDS) expect(catalog.items[id].id).toBe(id);
   });
 
-  it('est valide et versionné ruleset-1', () => {
-    expect(catalog.version).toBe('ruleset-1');
+  it('est valide et versionné ruleset-2', () => {
+    expect(catalog.version).toBe('ruleset-2');
     expect(validateCatalog(catalog)).toEqual([]);
     expect(() => assertValidCatalog(catalog)).not.toThrow();
   });

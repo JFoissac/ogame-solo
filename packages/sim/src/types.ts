@@ -204,6 +204,8 @@ export interface Empire {
   posture: 'expand' | 'consolidate' | 'raid' | 'defend';
   research: ResearchLevels;
   researchOrder: ResearchOrder | null;
+  /** File de recherche séquentielle (max 5), vide par défaut. */
+  researchQueue: QueuedResearch[];
   /** Clé = id d'empire, sérialisée en texte. */
   relations: Record<string, Relation>;
   stats: EmpireStats;
@@ -263,6 +265,16 @@ export interface ResearchOrder {
   finishAt: GameMs;
   durationMs: number;
   costPaid: ResourcesMilli;
+}
+
+/**
+ * Entrée de la file de recherche : démarrée automatiquement à la fin de la
+ * recherche précédente. Le coût et la durée sont calculés au démarrage, pas à
+ * la mise en file (les niveaux et la production ont pu changer entre-temps).
+ */
+export interface QueuedResearch {
+  id: number;
+  researchId: ResearchId;
 }
 
 export interface Planet {
@@ -388,6 +400,7 @@ export interface MissionReport {
 export type SimEventKind =
   | 'buildingDone'
   | 'researchDone'
+  | 'researchRetry'
   | 'shipyardDone'
   | 'fleetArrive'
   | 'fleetReturn'
@@ -399,6 +412,7 @@ export type SimEventKind =
 export type SimEvent =
   | { kind: 'buildingDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
   | { kind: 'researchDone'; empireId: EmpireId; orderId: number; finishAt: GameMs }
+  | { kind: 'researchRetry'; empireId: EmpireId }
   | { kind: 'shipyardDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
   | { kind: 'fleetArrive'; fleetId: FleetId }
   | { kind: 'fleetReturn'; fleetId: FleetId }
@@ -562,6 +576,8 @@ export type ItemId =
   | 'decryptionKey'
   | 'continuitySeal'
   | 'blueprintFragment'
+  /** Cellule d'accélération : −30 min sur l'élément actif du Centre de contrôle. */
+  | 'boostCell'
   | 'returnBeacon';
 
 export type ItemRarity = 'common' | 'rare' | 'epic' | 'legendary';

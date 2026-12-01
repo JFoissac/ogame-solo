@@ -8,6 +8,7 @@ import { handleFleetArrival, handleFleetReturn } from './flight.ts';
 import { hashWorld } from './hash.ts';
 import { log, milestone } from './journal.ts';
 import { accruePlanetWithRetention, settleRetention } from './retention.ts';
+import { startNextResearch } from './rules.ts';
 import type { BuildingOrder, GameMs, SimEvent, World } from './types.ts';
 
 /**
@@ -79,6 +80,17 @@ export class Simulation {
       case 'researchDone':
         this.finishResearch(event.empireId, event.orderId, event.finishAt);
         break;
+      case 'researchRetry': {
+        const empire = world.empires[event.empireId];
+        if (
+          empire !== undefined &&
+          empire.researchOrder === null &&
+          empire.researchQueue.length > 0
+        ) {
+          if (startNextResearch(world, this.cat, empire) === null) scheduleResearchRetry(world, empire.id);
+        }
+        break;
+      }
       case 'shipyardDone':
         this.finishShipyard(event.planetId, event.orderId, event.finishAt);
         break;
@@ -195,6 +207,11 @@ export class Simulation {
     if (order.researchId === 'astrophysics' && order.targetLevel === 1) {
       milestone(world, `astro:${empire.id}`, world.nowMs, `${empire.name} découvre l’astrophysique.`, empire.id);
     }
+    // File de recherche : on enchaîne la suivante immédiatement. Si elle n'est
+    // pas encore finançable, un rappel périodique réessaie (une seule chaîne).
+    if (startNextResearch(world, this.cat, empire) === null && empire.researchQueue.length > 0) {
+      scheduleResearchRetry(world, empire.id);
+    }
   }
 
   private finishShipyard(planetId: number, orderId: number, finishAt: GameMs): void {
@@ -244,4 +261,15 @@ export function hashWorldState(world: World): string {
 /** Vérifie qu'un ordre de bâtiment est bien en tête de file (export de test). */
 export function isHeadOrder(planet: { buildingQueue: BuildingOrder[] }, orderId: number): boolean {
   return planet.buildingQueue[0]?.id === orderId;
+}
+
+/** Délai de réessai quand la tête de file n'est pas encore finançable. */
+const RESEARCH_RETRY_MS = 60_000;
+
+function scheduleResearchRetry(world: World, empireId: number): void {
+  const pending = world.queue.some(
+    (event) => event.kind === 'researchRetry' && event.empireId === empireId,
+  );
+  if (pending) return;
+  schedule(world, { kind: 'researchRetry', empireId }, world.nowMs + RESEARCH_RETRY_MS);
 }

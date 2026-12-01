@@ -30,7 +30,7 @@ describe('empire joueur', () => {
     );
     expect(forPlayer).toHaveLength(0);
     expect(world.humanEmpireId).toBe(0);
-    expect(world.saveVersion).toBe(7);
+    expect(world.saveVersion).toBe(8);
   });
 
   it('30 jours sans commande : l’empire joueur ne construit rien, ne recherche rien, n’attaque pas', () => {

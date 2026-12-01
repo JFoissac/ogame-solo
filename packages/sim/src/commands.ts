@@ -1,5 +1,17 @@
 import type { Catalog, UnitId, BuildingId, ResearchId, ShipId } from '@ogame/data';
-import { enqueueBuilding, cancelBuilding, enqueueResearch, cancelResearch, enqueueUnit, cancelUnit } from './rules.ts';
+import {
+  enqueueBuilding,
+  cancelBuilding,
+  enqueueResearch,
+  cancelResearch,
+  queueResearch,
+  cancelQueuedResearch,
+  moveQueuedResearch,
+  enqueueUnit,
+  cancelUnit,
+  accelerate,
+  type BoostTarget,
+} from './rules.ts';
 import { launchFleet, recallFleet } from './flight.ts';
 import { jumpFleet, scanPhalanx } from './moon.ts';
 import { declareWar, proposeAlliance, proposePeace, respondProposal } from './playerDiplomacy.ts';
@@ -36,6 +48,10 @@ export type PlayerCommand =
   | { type: 'cancelBuilding'; planetId: number; orderId: number }
   | { type: 'enqueueResearch'; researchId: ResearchId; assist?: boolean }
   | { type: 'cancelResearch' }
+  | { type: 'queueResearch'; researchId: ResearchId }
+  | { type: 'cancelQueuedResearch'; queueId: number }
+  | { type: 'moveQueuedResearch'; queueId: number; direction: -1 | 1 }
+  | { type: 'accelerate'; target: BoostTarget; planetId?: number }
   | { type: 'enqueueUnit'; planetId: number; unitId: UnitId; count: number; assist?: boolean }
   | { type: 'cancelUnit'; planetId: number; orderId: number }
   | {
@@ -146,6 +162,27 @@ export function applyCommand(
         break;
       case 'cancelResearch':
         cancelResearch(world, cat, requirePlayer(world, playerEmpireId));
+        break;
+      case 'queueResearch':
+        queueResearch(world, cat, requirePlayer(world, playerEmpireId), command.researchId);
+        break;
+      case 'cancelQueuedResearch':
+        cancelQueuedResearch(requirePlayer(world, playerEmpireId), command.queueId);
+        break;
+      case 'moveQueuedResearch':
+        moveQueuedResearch(
+          requirePlayer(world, playerEmpireId),
+          command.queueId,
+          command.direction,
+        );
+        break;
+      case 'accelerate':
+        accelerate(
+          world,
+          requirePlayer(world, playerEmpireId),
+          command.target,
+          command.planetId,
+        );
         break;
       case 'enqueueUnit':
         enqueueUnit(

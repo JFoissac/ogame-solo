@@ -112,6 +112,7 @@ function createEmpire(id: number, cat: Catalog): Empire {
     posture: 'expand',
     research: zeroResearch(),
     researchOrder: null,
+    researchQueue: [],
     relations,
     stats: {
       shipsBuilt: 0,
@@ -214,7 +215,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 7,
+    saveVersion: 8,
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,

@@ -1,3 +1,4 @@
+import { CATALOG_VERSION } from '@ogame/data';
 import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
 
@@ -18,6 +19,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * v5 → v6 ajoute les propositions diplomatiques joueur et le rapport
  * d'espionnage structuré (champ optionnel sur les rapports existants).
  * v6 → v7 ajoute la rétention du joueur (cadeau, série, ordres, objets).
+ * v7 → v8 ajoute la file de recherche séquentielle (vide sur les anciennes
+ * sauvegardes ; rien n'est relancé rétroactivement).
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
@@ -30,7 +33,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 4 &&
     version !== 5 &&
     version !== 6 &&
-    version !== 7
+    version !== 7 &&
+    version !== 8
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -194,6 +198,33 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 7;
   }
+  // v8 : file de recherche séquentielle. Une sauvegarde antérieure démarre avec
+  // une file vide ; la recherche éventuellement en cours est conservée telle
+  // quelle (aucun ordre inventé).
+  let queueInitialized = false;
+  for (const empire of world.empires) {
+    if (!Array.isArray(empire.researchQueue)) {
+      empire.researchQueue = [];
+      queueInitialized = true;
+    }
+  }
+  // Le ruleset a changé (équilibrage) : une sauvegarde antérieure est
+  // compatible au niveau du schéma, on réétiquette donc son catalogue.
+  if (world.catalogVersion !== CATALOG_VERSION) {
+    world.catalogVersion = CATALOG_VERSION;
+    if (version >= 8)
+      warnings.push('Catalogue réétiqueté sur le ruleset courant (équilibrage mis à jour).');
+  }
+  if (version < 8) {
+    world.saveVersion = 8;
+    warnings.push(
+      queueInitialized
+        ? 'Sauvegarde migrée en v8 : file de recherche initialisée (vide).'
+        : 'Sauvegarde migrée en v8 : file de recherche absente, initialisée vide.',
+    );
+  } else {
+    world.saveVersion = 8;
+  }
   // Le dépôt d'alliance a quitté le catalogue solo. Les sauvegardes
   // antérieures peuvent encore le contenir : on retire son niveau et ses
   // ordres en file plutôt que de laisser le moteur buter sur un id inconnu.
@@ -220,7 +251,7 @@ export function migrateWorld(raw: unknown): MigrationResult {
   // Validation stricte des sauvegardes déjà au format v5+. Les migrations
   // v2–v4 restent tolérantes à des champs optionnels absents (tests de
   // compatibilité) ; un monde v5 réel doit passer ce contrôle.
-  if (version >= 5) validateWorldV7(world);
+  if (version >= 5) validateWorldV8(world);
   return { world, warnings };
 }
 
@@ -260,11 +291,11 @@ function isCoord(value: unknown): boolean {
  * incohérent plutôt que de laisser le moteurlever plus tard sur un id
  * orphelin. Aucune valeur de jeu n'est inventée ici.
  */
-export function validateWorldV7(world: World): void {
+export function validateWorldV8(world: World): void {
   const fail = (message: string): never => {
-    throw new Error(`validateWorldV7: ${message}`);
+    throw new Error(`validateWorldV8: ${message}`);
   };
-  if (world.saveVersion !== 7) fail(`version ${String(world.saveVersion)} ≠ 7`);
+  if (world.saveVersion !== 8) fail(`version ${String(world.saveVersion)} ≠ 8`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
@@ -369,4 +400,5 @@ export function validateWorldV7(world: World): void {
 }
 
 /** Alias historique conservé pour les tests et la revue du Sprint 9. */
-export const validateWorldV6 = validateWorldV7;
+export const validateWorldV6 = validateWorldV8;
+export const validateWorldV7 = validateWorldV8;

@@ -8,7 +8,7 @@ import type {
   ShipId,
   UnitId,
 } from '@ogame/data';
-import type { ResourcesMilli } from './types.ts';
+import type { QueuedResearch, ResourcesMilli } from './types.ts';
 import { computePlanetEconomy, planetCapacity, resourcesAtLeast, subtractResources, addResources } from './economy.ts';
 import {
   buildingCost,
@@ -25,6 +25,7 @@ import { accruePlanetWithRetention, activeDecree, retentionOf } from './retentio
 import type {
   BuildingOrder,
   Empire,
+  GameMs,
   Planet,
   ResearchOrder,
   ShipyardOrder,
@@ -230,6 +231,7 @@ export function checkResearch(
   empire: Empire,
   id: ResearchId,
   assist = false,
+  allowBusy = false,
 ): BuildCheck {
   const def = cat.research[id];
   const missing = missingRequirement(cat, empire, capitalPlanet(world, empire.id), def.prerequisites);
@@ -237,7 +239,8 @@ export function checkResearch(
   if (laboratoryLevel(world, empire.id) < def.laboratory) {
     return { ok: false, reason: `laboratoire niveau ${def.laboratory} requis` };
   }
-  if (empire.researchOrder !== null) return { ok: false, reason: 'recherche déjà en cours' };
+  if (!allowBusy && empire.researchOrder !== null)
+    return { ok: false, reason: 'recherche déjà en cours' };
   const target = empire.research[id] + 1;
   const cost = researchCost(cat, id, target);
   const capital = capitalPlanet(world, empire.id);
@@ -261,7 +264,7 @@ export function checkResearch(
   return { ok: true, cost, durationMs: duration };
 }
 
-export function enqueueResearch(
+function startResearch(
   world: World,
   cat: Catalog,
   empire: Empire,
@@ -287,6 +290,135 @@ export function enqueueResearch(
   empire.researchOrder = order;
   schedule(world, { kind: 'researchDone', empireId: empire.id, orderId: order.id, finishAt: order.finishAt }, order.finishAt);
   return order;
+}
+
+export function enqueueResearch(
+  world: World,
+  cat: Catalog,
+  empire: Empire,
+  id: ResearchId,
+  assist = false,
+): ResearchOrder {
+  return startResearch(world, cat, empire, id, assist);
+}
+
+/** Une cellule d'accélération retire 30 min à l'élément actif visé. */
+export const BOOST_CELL_MS = 30 * 60 * 1000;
+
+export type BoostTarget = 'research' | 'building' | 'shipyard';
+
+/**
+ * Consomme une cellule d'accélération sur l'élément actif :
+ * recherche en cours, tête de file de construction ou de chantier.
+ * Le temps restant est borné à 0 (fin immédiate dans ce cas).
+ */
+export function accelerate(
+  world: World,
+  empire: Empire,
+  target: BoostTarget,
+  planetId?: number,
+): number {
+  const state = retentionOf(world);
+  if (state === null) throw new Error('accelerate: rétention absente');
+  if ((state.items.boostCell ?? 0) < 1) {
+    throw new Error('accelerate: aucune cellule d’accélération');
+  }
+  let order: { id: number; finishAt: GameMs } | undefined;
+  let planet: Planet | undefined;
+  if (target === 'research') {
+    order = empire.researchOrder ?? undefined;
+    if (order === undefined) throw new Error('accelerate: aucune recherche active');
+  } else {
+    planet = world.planets.find((item) => item.id === planetId && item.ownerId === empire.id);
+    if (planet === undefined) throw new Error('accelerate: planète inconnue');
+    const queue = target === 'building' ? planet.buildingQueue : planet.shipyardQueue;
+    order = queue[0];
+    if (order === undefined) throw new Error('accelerate: file vide');
+  }
+  if (order.finishAt <= world.nowMs) {
+    throw new Error('accelerate: élément déjà terminé');
+  }
+  const next = Math.max(world.nowMs, order.finishAt - BOOST_CELL_MS);
+  order.finishAt = next;
+  if (target === 'research') {
+    schedule(
+      world,
+      { kind: 'researchDone', empireId: empire.id, orderId: order.id, finishAt: next },
+      next,
+    );
+  } else if (planet !== undefined) {
+    schedule(
+      world,
+      target === 'building'
+        ? { kind: 'buildingDone', planetId: planet.id, orderId: order.id, finishAt: next }
+        : { kind: 'shipyardDone', planetId: planet.id, orderId: order.id, finishAt: next },
+      next,
+    );
+  }
+  state.items.boostCell = (state.items.boostCell ?? 0) - 1;
+  return next - world.nowMs;
+}
+
+/** Taille maximale de la file de recherche (au-delà, le bouton est refusé). */
+export const RESEARCH_QUEUE_MAX = 5;
+
+/**
+ * Met une recherche en file sans la démarrer : elle partira à la fin de la
+ * recherche active (ou tout de suite si aucune). Le coût n'est pas débité
+ * maintenant ; il sera vérifié et payé au démarrage.
+ */
+export function queueResearch(world: World, cat: Catalog, empire: Empire, id: ResearchId): QueuedResearch {
+  if (cat.research[id] === undefined) throw new Error(`queueResearch(${id}): recherche inconnue`);
+  if (empire.researchQueue.length >= RESEARCH_QUEUE_MAX) {
+    throw new Error(`queueResearch: file pleine (${RESEARCH_QUEUE_MAX})`);
+  }
+  if (empire.researchOrder !== null && empire.researchOrder.researchId === id) {
+    throw new Error('queueResearch: recherche déjà en cours');
+  }
+  if (empire.researchQueue.some((item) => item.researchId === id)) {
+    throw new Error('queueResearch: recherche déjà en file');
+  }
+  const check = checkResearch(world, cat, empire, id, false, true);
+  if (!check.ok && check.reason !== 'ressources insuffisantes') {
+    throw new Error(`queueResearch(${id}): ${check.reason ?? 'refusé'}`);
+  }
+  const item: QueuedResearch = { id: nextOrderId(world), researchId: id };
+  empire.researchQueue.push(item);
+  return item;
+}
+
+export function cancelQueuedResearch(empire: Empire, queueId: number): void {
+  const index = empire.researchQueue.findIndex((item) => item.id === queueId);
+  if (index < 0) throw new Error(`cancelQueuedResearch(${queueId}): entrée absente`);
+  empire.researchQueue.splice(index, 1);
+}
+
+/** Réordonne une entrée de la file (−1 = plus tôt, +1 = plus tard). */
+export function moveQueuedResearch(empire: Empire, queueId: number, direction: -1 | 1): void {
+  const index = empire.researchQueue.findIndex((item) => item.id === queueId);
+  if (index < 0) throw new Error(`moveQueuedResearch(${queueId}): entrée absente`);
+  const target = index + direction;
+  if (target < 0 || target >= empire.researchQueue.length) return;
+  const [item] = empire.researchQueue.splice(index, 1);
+  if (item !== undefined) empire.researchQueue.splice(target, 0, item);
+}
+
+/**
+ * Démarre la tête de file si aucune recherche n'est active.
+ * @returns l'ordre démarré, ou null si la file est vide ou le démarrage refusé
+ * (ressources insuffisantes) : l'entrée reste alors en tête.
+ */
+export function startNextResearch(world: World, cat: Catalog, empire: Empire): ResearchOrder | null {
+  if (empire.researchOrder !== null) return null;
+  const next = empire.researchQueue[0];
+  if (next === undefined) return null;
+  try {
+    const order = startResearch(world, cat, empire, next.researchId, false);
+    empire.researchQueue.shift();
+    return order;
+  } catch {
+    return null;
+  }
 }
 
 export function cancelResearch(world: World, cat: Catalog, empire: Empire): void {
