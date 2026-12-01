@@ -39,8 +39,26 @@ function ownerNameOf(world: World, ownerId: EmpireId): string | null {
   return world.empires[ownerId]?.name ?? null;
 }
 
+const STAR_SPECTRAL_COLORS = [
+  0x9bb0ff, // O
+  0xaabfff, // B
+  0xcad7ff, // A
+  0xf8f7ff, // F
+  0xffd993, // G
+  0xffb86c, // K
+  0xff884d, // M
+] as const;
+
+function archetypeForPlanetNode(planet: Planet): Planet3DNode['archetype'] {
+  if (planet.maxTemp >= 70) return 'desert';
+  if (planet.maxTemp <= -25) return planet.coord.position % 2 === 0 ? 'gas' : 'ice';
+  if (planet.coord.position >= 10 && planet.coord.position <= 12) return 'gas';
+  if (planet.coord.position % 3 === 0) return 'ocean';
+  return 'terrestrial';
+}
+
 function systemCount(world: World): number {
-  let max = 1;
+  let max = 250;
   for (const planet of world.planets) max = Math.max(max, planet.coord.system);
   return max;
 }
@@ -152,8 +170,14 @@ export function worldViewToSystemSnapshot(
       name: planet.name,
       ownerName: ownerNameOf(world, planet.ownerId),
       relation,
-      archetype: 'terrestrial',
-      hasMoon: world.planets.some((moon) => moon.isMoon && moon.id === planet.id + 1),
+      archetype: archetypeForPlanetNode(planet),
+      hasMoon: world.planets.some(
+        (moon) =>
+          moon.isMoon &&
+          moon.coord.galaxy === planet.coord.galaxy &&
+          moon.coord.system === planet.coord.system &&
+          moon.coord.position === planet.coord.position,
+      ),
       debrisTotal: (debris?.metal ?? 0) + (debris?.crystal ?? 0),
       defensePower: Object.values(planet.defenses).reduce<number>((sum, count) => sum + (count ?? 0), 0),
       fleetPower: Object.values(planet.ships).reduce<number>((sum, count) => sum + (count ?? 0), 0),
@@ -188,7 +212,7 @@ export function worldViewToSystemSnapshot(
     nowMs: world.nowMs,
     galaxyIndex,
     systemIndex,
-    starColorHex: 0xffd27f,
+    starColorHex: STAR_SPECTRAL_COLORS[systemIndex % STAR_SPECTRAL_COLORS.length] ?? 0xffd27f,
     planets: nodes,
     fleets,
   };

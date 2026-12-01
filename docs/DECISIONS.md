@@ -1100,3 +1100,27 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
   documentés dans le code (`liveResources.ts`).
 - **Hashes dorés** : régénérés après vérification que deux exécutions de la même
   graine donnent le même hash (30/90/365 jours stables).
+
+### D112 — Audit post-Gemini, saveVersion 10 et rejeu à la demande
+
+- **Correctifs moteur (Lot 1)** : bonus Plasma séparé (métal +1 %/niv.,
+  cristal/deutérium par `plasmaBp`), `accruePlanet` en BigInt et découpage sur
+  `segmentEnd`, expéditions (soute additive, `droppable`, objets réservés au
+  joueur), phalange (système strict, sans lune), ricochet sur `shieldMax`,
+  `researchTimeMs >= 1`, budget de tirs partagé à parts égales entre les camps.
+- **saveVersion 10** : le hash couvre la version ; toutes les références dorées
+  sont régénérées (30 j `b91f67ab7acba9c7`, 90 j `ac2f29d407325428`, scénario
+  joueur 7 j `a03bba1b1d18bf67`). Migration 9→10 sans changement de schéma.
+- **Snapshot serveur** : les `replayLog` 3D ne sont plus poussés à chaque état ;
+  `GET /api/combats/:id/replay` les sert à la demande, le panneau Rapports les
+  récupère au clic sur « Rejouer en 3D ».
+- **Sessions SQLite** : la table `session` conserve les jetons hachés 30 jours,
+  donc un redéploiement ne déconnecte plus les navigateurs.
+- **IA vivante** : `galacticTension()` (0–100) oriente le directeur dès 3 jours
+  sans combat en solo ; capitulation d'un empire brisé (`vassal`, tribut 20 %
+  de la capitale, 30 jours), mémoire diplomatique affichée dans l'écran
+  Diplomatie.
+- **Découpage** : `retention/items.ts`, `flight/reports.ts`, `ai/raidOps.ts`,
+  `ai/combatShips.ts` et les six feuilles CSS sous `apps/web/src/styles/`
+  remplacent les god files ; les anciennes stacks `map3d/` et `combat3d/` sont
+  supprimées.

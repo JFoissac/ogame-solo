@@ -1,9 +1,9 @@
 /**
- * Phase 7 — Vue Galaxie 3D (250 systèmes sur spirale logarithmique à 3 bras).
- * - 1 seul InstancedMesh pour les 250 étoiles + 1 InstancedMesh pour les halos de filtre
- * - Flottes en vol interpolées sur courbes quadratiques (QuadraticBezierCurve3)
- * - Picking précis par Raycaster (systèmes et flottes)
- * - Zéro allocation dans update()
+ * Vue Galaxie 3D façon Elite Dangerous :
+ * - Voie Lactée à 3 bras spiraux + nuage de 3 200 étoiles spectrales de fond (O/B/A/F/G/K/M)
+ * - Noyau galactique lumineux (Sagittarius A*)
+ * - 250 systèmes cliquables (InstancedMesh) + halos de territoire/guerre
+ * - Routes de flottes courbes animées (QuadraticBezierCurve3) + zéro allocation par frame
  */
 
 import * as THREE from 'three';
@@ -23,6 +23,16 @@ interface FleetCurveRuntime {
   readonly curve: THREE.QuadraticBezierCurve3;
   readonly line: THREE.Line;
 }
+
+const SPECTRAL_PALETTE = [
+  0x9bb0ff, // O (bleue)
+  0xaabfff, // B
+  0xcad7ff, // A
+  0xf8f7ff, // F
+  0xfff4ea, // G (solaire)
+  0xffd2a1, // K (orange)
+  0xffaa66, // M (naine rouge)
+];
 
 export class GalaxyScene {
   public readonly root = new THREE.Group();
@@ -44,24 +54,44 @@ export class GalaxyScene {
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpScale = new THREE.Vector3();
   private readonly tmpColor = new THREE.Color();
-  private readonly upAxis = new THREE.Vector3(0, 1, 0);
+  private readonly forwardAxis = new THREE.Vector3(0, 0, 1);
   private readonly tmpTan = new THREE.Vector3();
 
   constructor(private readonly quality: RenderQuality) {
+    // 1. Nuage spiralé de la Voie Lactée (étoiles de fond + poussière)
+    this.buildMilkyWayDust(quality === 'high' ? 3_200 : 1_100);
+
+    // 2. Noyau galactique chaleureux
+    const coreGeo = new THREE.SphereGeometry(4.2, 20, 16);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffd79e,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    coreMesh.scale.set(1.4, 0.45, 1.4);
+    this.root.add(coreMesh);
+
+    // 3. Grille polaire galactique discrète façon carte Elite Dangerous
+    this.buildPolarGrid();
+
+    // 4. 250 systèmes cliquables
     const maxSystems = 260;
-    const starGeo = new THREE.IcosahedronGeometry(0.45, quality === 'high' ? 1 : 0);
+    const starGeo = new THREE.IcosahedronGeometry(0.48, quality === 'high' ? 1 : 0);
     const starMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.starMesh = new THREE.InstancedMesh(starGeo, starMat, maxSystems);
     this.starMesh.count = 0;
     this.starMesh.name = 'galaxy-stars';
     this.root.add(this.starMesh);
 
-    const haloGeo = new THREE.RingGeometry(0.75, 1.35, quality === 'high' ? 24 : 12);
+    const haloGeo = new THREE.RingGeometry(0.78, 1.42, quality === 'high' ? 24 : 12);
     haloGeo.rotateX(-Math.PI / 2);
     const haloMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.5,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -71,7 +101,7 @@ export class GalaxyScene {
     this.haloMesh.name = 'galaxy-halos';
     this.root.add(this.haloMesh);
 
-    const fleetGeo = new THREE.ConeGeometry(0.32, 1.1, 4);
+    const fleetGeo = new THREE.ConeGeometry(0.36, 1.25, 4);
     fleetGeo.rotateX(Math.PI / 2);
     const fleetMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.fleetMesh = new THREE.InstancedMesh(fleetGeo, fleetMat, 200);
@@ -81,9 +111,8 @@ export class GalaxyScene {
 
     this.root.add(this.fleetLinesGroup);
 
-    // Anneau discret de portée du joueur
     const ringPts: THREE.Vector3[] = [];
-    const segs = 64;
+    const segs = 72;
     for (let i = 0; i < segs; i += 1) {
       const a = (i / segs) * Math.PI * 2;
       ringPts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
@@ -92,11 +121,78 @@ export class GalaxyScene {
     const ringMat = new THREE.LineBasicMaterial({
       color: 0x4fd8ff,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.3,
     });
     this.rangeRing = new THREE.LineLoop(ringGeo, ringMat);
     this.rangeRing.visible = false;
     this.root.add(this.rangeRing);
+  }
+
+  private buildMilkyWayDust(count: number): void {
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    let seed = 0x1a2b3c4d;
+    const rand = (): number => {
+      seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
+      return seed / 0xffffffff;
+    };
+    const col = new THREE.Color();
+
+    for (let i = 0; i < count; i += 1) {
+      const arm = i % 3;
+      const t = Math.pow(rand(), 0.72);
+      const radius = 3.5 + t * 66;
+      const spread = (rand() - 0.5) * (0.45 + t * 0.75);
+      const angle = arm * ((Math.PI * 2) / 3) + t * 5.2 + spread;
+      const y = (rand() - 0.5) * (3.8 * (1 - t * 0.65));
+
+      positions[i * 3] = Math.cos(angle) * radius;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = Math.sin(angle) * radius;
+
+      const spectralHex =
+        t < 0.25
+          ? 0xffdfb0
+          : SPECTRAL_PALETTE[Math.floor(rand() * SPECTRAL_PALETTE.length)] ?? 0xcad7ff;
+      col.setHex(spectralHex);
+      const dim = 0.28 + rand() * 0.55;
+      colors[i * 3] = col.r * dim;
+      colors[i * 3 + 1] = col.g * dim;
+      colors[i * 3 + 2] = col.b * dim;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.PointsMaterial({
+      size: this.quality === 'high' ? 0.55 : 0.7,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.name = 'milky-way-dust';
+    this.root.add(points);
+  }
+
+  private buildPolarGrid(): void {
+    const mat = new THREE.LineBasicMaterial({
+      color: 0x1b3654,
+      transparent: true,
+      opacity: 0.28,
+    });
+    for (const r of [18, 36, 54, 68]) {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i < 64; i += 1) {
+        const a = (i / 64) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, -1.8, Math.sin(a) * r));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      this.root.add(new THREE.LineLoop(geo, mat));
+    }
   }
 
   public static computeSystemPosition(systemIndex: number): THREE.Vector3 {
@@ -125,7 +221,7 @@ export class GalaxyScene {
       this.systemPositions.set(sys.systemIndex, pos);
       this.indexToSystem.push(sys);
 
-      const starScale = sys.hasPlayerPlanet ? 1.55 : sys.ownerEmpireId !== null ? 1.15 : 0.72;
+      const starScale = sys.hasPlayerPlanet ? 1.75 : sys.ownerEmpireId !== null ? 1.3 : 0.78;
       this.tmpScale.setScalar(starScale);
       this.tmpQuat.identity();
       this.tmpMatrix.compose(pos, this.tmpQuat, this.tmpScale);
@@ -136,7 +232,6 @@ export class GalaxyScene {
     this.applyFilterVisuals();
     this.rebuildFleets(snapshot);
 
-    // Positionne l'anneau de portée autour de la capitale joueur
     const homePos = this.systemPositions.get(snapshot.playerHomeSystem);
     if (homePos) {
       this.rangeRing.visible = true;
@@ -162,28 +257,28 @@ export class GalaxyScene {
       if (!pos) continue;
 
       let colorHex = RELATION_COLORS[sys.relation];
-      let haloScale = sys.ownerEmpireId !== null ? 1.25 : 0.001;
+      let haloScale = sys.ownerEmpireId !== null ? 1.35 : 0.001;
 
       if (sys.fogged && !sys.hasPlayerPlanet) {
-        colorHex = RELATION_COLORS.unknown;
+        colorHex = SPECTRAL_PALETTE[sys.systemIndex % SPECTRAL_PALETTE.length] ?? RELATION_COLORS.unknown;
         haloScale = 0.001;
       } else if (this.filter === 'military') {
         const intensity = Math.min(1, sys.militaryPower / 80_000);
         this.tmpColor.setHSL(0.02 + (1 - intensity) * 0.55, 0.85, 0.55);
         colorHex = this.tmpColor.getHex();
-        haloScale = intensity > 0.05 ? 0.9 + intensity * 2.6 : 0.001;
+        haloScale = intensity > 0.05 ? 0.95 + intensity * 2.6 : 0.001;
       } else if (this.filter === 'economy') {
         const intensity = Math.min(1, sys.economyScore / 80_000);
         this.tmpColor.setHSL(0.45 - intensity * 0.12, 0.85, 0.52);
         colorHex = this.tmpColor.getHex();
-        haloScale = intensity > 0.05 ? 0.9 + intensity * 2.4 : 0.001;
+        haloScale = intensity > 0.05 ? 0.95 + intensity * 2.4 : 0.001;
       } else if (this.filter === 'activity') {
         const intensity = Math.min(1, sys.recentActivity);
         colorHex = sys.hasActiveWar ? RELATION_COLORS.war : RELATION_COLORS.hostile;
         haloScale = intensity > 0.1 ? 1.0 + intensity * 2.8 : 0.001;
       } else {
-        if (sys.hasPlayerPlanet) haloScale = 2.0;
-        else if (sys.hasActiveWar) haloScale = 1.9;
+        if (sys.hasPlayerPlanet) haloScale = 2.2;
+        else if (sys.hasActiveWar) haloScale = 2.0;
       }
 
       this.tmpColor.setHex(colorHex);
@@ -216,15 +311,15 @@ export class GalaxyScene {
       if (!p0 || !p2) continue;
 
       const mid = new THREE.Vector3().addVectors(p0, p2).multiplyScalar(0.5);
-      mid.y += Math.min(10, p0.distanceTo(p2) * 0.22);
+      mid.y += Math.min(12, Math.max(3, p0.distanceTo(p2) * 0.24));
 
       const curve = new THREE.QuadraticBezierCurve3(p0.clone(), mid, p2.clone());
-      const pts = curve.getPoints(this.quality === 'high' ? 28 : 14);
+      const pts = curve.getPoints(this.quality === 'high' ? 32 : 16);
       const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
       const lineMat = new THREE.LineBasicMaterial({
         color: RELATION_COLORS[f.relation],
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.65,
       });
       const line = new THREE.Line(lineGeo, lineMat);
       this.fleetLinesGroup.add(line);
@@ -250,7 +345,7 @@ export class GalaxyScene {
 
       rt.curve.getPoint(progress, this.tmpPos);
       rt.curve.getTangent(progress, this.tmpTan).normalize();
-      this.tmpQuat.setFromUnitVectors(new THREE.Vector3(0, 0, 1), this.tmpTan);
+      this.tmpQuat.setFromUnitVectors(this.forwardAxis, this.tmpTan);
       this.tmpScale.setScalar(1.0);
       this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
       this.fleetMesh.setMatrixAt(i, this.tmpMatrix);
@@ -258,8 +353,7 @@ export class GalaxyScene {
     if (n > 0) {
       this.fleetMesh.instanceMatrix.needsUpdate = true;
     }
-    this.root.rotation.y += 0.00015;
-    void this.upAxis;
+    this.root.rotation.y += 0.00018;
   }
 
   public pick(raycaster: THREE.Raycaster): PickEvent {

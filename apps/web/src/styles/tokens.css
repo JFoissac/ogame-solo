@@ -1,0 +1,189 @@
+:root {
+  /* Direction artistique — space opera tactique */
+  --bg-space: #050811;
+  --surface-glass: rgba(11, 18, 33, 0.72);
+  --surface-glass-hover: rgba(18, 30, 54, 0.85);
+  --surface-locked: rgba(8, 12, 22, 0.45);
+  --border-subtle: rgba(120, 170, 255, 0.14);
+  --border-active: rgba(56, 217, 255, 0.55);
+  --border-gold: rgba(245, 185, 66, 0.5);
+  --accent-primary: #22d3ee;
+  --accent-primary-glow: rgba(34, 211, 238, 0.35);
+  --accent-gold: #f5b942;
+  --accent-success: #34d399;
+  --accent-warning: #fb923c;
+  --accent-danger: #f43f5e;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  /* Jetons historiques conservés : les tests de contraste lisent ces hex. */
+  --bg-950: #050811;
+  --bg-900: #070d18;
+  --bg-800: #0b1424;
+  --panel: var(--surface-glass);
+  --line: var(--border-subtle);
+  --line-strong: rgba(120, 170, 255, 0.35);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --cyan: #22d3ee;
+  --amber: #fb923c;
+  --red: #f43f5e;
+  --green: #34d399;
+  --gold: #f5b942;
+  --accent: #22d3ee;
+  --radius: 12px;
+  --radius-lg: 18px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --font-display: 'Rajdhani', 'Space Grotesk', 'Segoe UI', sans-serif;
+  --font-text: 'Inter', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-num: 'JetBrains Mono', 'Space Mono', ui-monospace, monospace;
+  --mono: var(--font-num);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-space);
+  color: var(--text);
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: -6%;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(circle 36vw at 84% 62%, rgba(34, 211, 238, 0.2), transparent 65%),
+    radial-gradient(
+      circle 27vw at 84% 62%,
+      #2f8fa5 0 30%,
+      #176174 52%,
+      #0b3346 70%,
+      #051723 82%,
+      rgba(5, 12, 20, 0.8) 84%,
+      transparent 85%
+    ),
+    radial-gradient(circle 28vw at 78% 51%, rgba(245, 185, 66, 0.22) 0 7%, transparent 24%),
+    radial-gradient(ellipse 52vw 34vw at 8% 16%, rgba(24, 130, 165, 0.24), transparent 72%),
+    radial-gradient(ellipse 40vw 30vw at 46% 88%, rgba(94, 48, 150, 0.24), transparent 70%),
+    url('/assets/bg-nebula.webp') center / cover no-repeat,
+    linear-gradient(180deg, #071120 0%, #03060d 70%, #02040a 100%);
+  transform: translate3d(0, 0, 0) scale(1.04);
+  animation: space-drift 90s ease-in-out infinite alternate;
+}
+
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(5, 8, 17, 0.28) 0%,
+    rgba(5, 8, 17, 0.58) 55%,
+    rgba(5, 8, 17, 0.88) 100%
+  );
+}
+
+@keyframes space-drift {
+  from {
+    transform: translate3d(-1.2%, -0.8%, 0) scale(1.04);
+  }
+  to {
+    transform: translate3d(1.2%, 0.8%, 0) scale(1.07);
+  }
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--cyan);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--cyan);
+  color: var(--bg-950);
+  padding: var(--space-2) var(--space-3);
+  z-index: 100;
+}
+.skip-link:focus {
+  left: var(--space-2);
+  top: var(--space-2);
+}
+
+.boot {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  gap: var(--space-3);
+  text-align: center;
+  padding: var(--space-5);
+}
+
+.bg3d {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.app {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}

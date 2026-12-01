@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react';
 import { SHIP_IDS, type ShipId } from '@ogame/data';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
+import { soundEngine } from '../audio/SoundEngine.ts';
 import { useToast } from '../components/Toast.tsx';
 import { EmptyState, Panel, ProgressBar } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
@@ -168,6 +169,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
       notify,
     );
     if (ok) {
+      soundEngine().play('fleetDepart');
       setShips({});
       setCargoUnits({ metal: 0, crystal: 0, deuterium: 0 });
     }

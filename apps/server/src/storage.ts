@@ -104,6 +104,11 @@ export class WorldStore {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS session (
+        token_hash TEXT PRIMARY KEY,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS session_expires ON session(expires_at);
       CREATE TABLE IF NOT EXISTS llm_job (
         decision_key TEXT PRIMARY KEY,
         kind TEXT NOT NULL,
@@ -294,6 +299,28 @@ export class WorldStore {
          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
       )
       .run(key, value);
+  }
+
+  /** Sessions d'authentification : elles survivent aux redéploiements Docker. */
+  sessionPut(key: string, expiresAt: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO session (token_hash, expires_at) VALUES (?, ?)
+         ON CONFLICT(token_hash) DO UPDATE SET expires_at = excluded.expires_at`,
+      )
+      .run(key, expiresAt);
+  }
+
+  sessionRemove(key: string): void {
+    this.db.prepare('DELETE FROM session WHERE token_hash = ?').run(key);
+  }
+
+  sessionList(now: number): { key: string; expiresAt: number }[] {
+    this.db.prepare('DELETE FROM session WHERE expires_at <= ?').run(now);
+    const rows = this.db
+      .prepare('SELECT token_hash, expires_at FROM session')
+      .all() as { token_hash: string; expires_at: number }[];
+    return rows.map((row) => ({ key: row.token_hash, expiresAt: row.expires_at }));
   }
 
   /**

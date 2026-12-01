@@ -6,7 +6,7 @@ import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
 import { EmptyState, Panel } from '../components/ui.tsx';
 import { formatAge, formatGameDate, formatResource } from '../format.ts';
-import { relationLabel } from '../labels.ts';
+import { relationLabel, memoryLabel } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { LlmFeed } from '../components/LlmFeed.tsx';
 
@@ -117,6 +117,7 @@ export function Diplomacy({ navigate }: { navigate: (route: Route) => void }): J
               <th scope="col">Empire</th>
               <th scope="col">Relation</th>
               <th scope="col">Proposition</th>
+              <th scope="col">Souvenirs</th>
               <th scope="col" className="num">Score</th>
               <th scope="col" className="num">Rancune</th>
               <th scope="col" className="num">Puissance</th>
@@ -164,6 +165,29 @@ export function Diplomacy({ navigate }: { navigate: (route: Route) => void }): J
                           ({proposal.decidedAt === null ? '—' : formatAge(view.world.nowMs - proposal.decidedAt)})
                         </span>
                       </span>
+                    )}
+                  </td>
+                  <td className="small">
+                    {empire.memory.length === 0 ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      <ul className="diplomacy-memory">
+                        {empire.memory
+                          .slice()
+                          .sort((a, b) => b.at - a.at)
+                          .slice(0, 3)
+                          .map((entry, index) => (
+                            <li key={`${entry.at}-${entry.kind}-${String(index)}`}>
+                              {memoryLabel(entry.kind)}{' '}
+                              {entry.otherId === null
+                                ? 'un inconnu'
+                                : (view.world.empires[entry.otherId]?.name ?? 'inconnu')}{' '}
+                              <span className="muted">
+                                ({formatAge(view.world.nowMs - entry.at)})
+                              </span>
+                            </li>
+                          ))}
+                      </ul>
                     )}
                   </td>
                   <td className="num">{relation?.score ?? 0}</td>

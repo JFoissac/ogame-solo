@@ -1,5 +1,5 @@
 import type { UnitId } from '@ogame/data';
-import type { World } from '@ogame/sim';
+import type { CombatReplayLog, World } from '@ogame/sim';
 import { capitalPlanet, listEmpireChoices } from '@ogame/sim';
 import { buildPreviews, fleetPreview, unitPreview } from './previews.ts';
 import type {
@@ -259,6 +259,14 @@ export class RemoteGameSession implements ClientSession {
   previewFlight(input: FlightInput): FlightPreviewView | { error: string } {
     if (this.world === null) return { error: 'Aucun monde serveur chargé' };
     return fleetPreview(this.world, this.playerEmpireId, input);
+  }
+
+  /** Rejeu exact demandé au serveur : les snapshots ne l'embarquent plus. */
+  async combatReplay(id: number): Promise<CombatReplayLog | null> {
+    const response = await fetch(`/api/combats/${id}/replay`, { credentials: 'same-origin' });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { replayLog?: CombatReplayLog };
+    return body.replayLog ?? null;
   }
 
   startAutoSave(): void {

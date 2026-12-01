@@ -37,6 +37,8 @@ const MAX_ROUNDS = 6;
 const MAX_CHAIN_SHOTS = 1_000;
 /** Plafond global de tirs par combat, garde-fou anti-boucle. */
 const MAX_TOTAL_SHOTS = 1_000_000;
+/** Budget de tirs par camp : le plafond global est partage a parts egales. */
+const MAX_SHOTS_PER_SIDE = MAX_TOTAL_SHOTS / 2;
 /**
  * Nombre maximal d'événements conservés pour un journal de combat. Le combat
  * continue au-delà ; le journal marque alors `truncated` et ne prétend plus
@@ -115,6 +117,8 @@ interface CombatSide {
 
 interface ShotCounter {
   shots: number;
+  attacker: number;
+  defender: number;
 }
 
 /**
@@ -139,7 +143,7 @@ export function resolveCombat(
   const def = buildSide(cat, defender.ships, defender.defenses, defender.research);
   const atkRapidFire = buildRapidFire(atk.types, def.types);
   const defRapidFire = buildRapidFire(def.types, atk.types);
-  const counter: ShotCounter = { shots: 0 };
+  const counter: ShotCounter = { shots: 0, attacker: 0, defender: 0 };
   const journal = options?.journal;
   const trace = options?.trace;
   if (journal !== undefined) {
@@ -193,7 +197,7 @@ export function resolveCombat(
         winner = decideWinner(atkAlive, defAlive);
         break;
       }
-      if (counter.shots >= MAX_TOTAL_SHOTS) {
+      if (counter.attacker >= MAX_SHOTS_PER_SIDE && counter.defender >= MAX_SHOTS_PER_SIDE) {
         winner = decideWinner(atkAlive, defAlive);
         break;
       }
@@ -448,6 +452,7 @@ function runPhase(
       for (;;) {
         const outcome = resolveShot(rng, shooter.attack, targets, targetIndex);
         counter.shots += 1;
+        counter[side] += 1;
         if (trace !== undefined && trace.shots.length < 4000) {
           const targetType = targets.types[targetIndex];
           trace.shots.push({
@@ -483,7 +488,7 @@ function runPhase(
           }
         }
         chain += 1;
-        if (counter.shots >= MAX_TOTAL_SHOTS) return;
+        if (counter[side] >= MAX_SHOTS_PER_SIDE) return;
         if (chain >= MAX_CHAIN_SHOTS) break;
         const rf = rapidFire[typeIndex]?.[targetIndex] ?? 1;
         if (rf <= 1) break;
@@ -518,7 +523,7 @@ function resolveShot(
   const unitIndex = Math.floor((nextU32(rng) / U32_SCALE) * target.count);
   const shield = target.shield[unitIndex] ?? 0;
 
-  if (attack * 100 < shield) {
+  if (attack * 100 < target.shieldMax) {
     return { shieldAbsorbed: 0, hullDamage: 0, killed: false, exploded: false, slot: unitIndex };
   }
 

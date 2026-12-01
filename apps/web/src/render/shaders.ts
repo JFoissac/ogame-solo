@@ -1,9 +1,12 @@
 /**
- * Shaders GLSL maison : 0 téléchargement réseau, 100 % procédural.
- * - Planètes (5 archétypes + atmosphère Fresnel + lumières nocturnes)
- * - Soleil (plasma animé + corona)
- * - Bouclier énergétique (grille hexagonale + onde d'impact Fresnel)
- * - Fond étoilé & nébuleuse (bleu nuit / cyan / ambre)
+ * Shaders GLSL haute qualité inspirés d'Elite Dangerous (100 % procédural).
+ * - Planètes : 5 archétypes, relief fBm, reflets océaniques, lumières nocturnes,
+ *   diffusion atmosphérique Rayleigh/Fresnel.
+ * - Nuages rotatifs & anneaux planétaires translucides.
+ * - Étoiles : granulation plasma animée + couronne solaire volumétrique.
+ * - Bouclier énergétique : grille hexagonale + onde d'impact localisée.
+ * - Skybox galactique : bande de Voie Lactée, nuages de poussière ambre/cyan,
+ *   étoiles multi-échelles scintillantes.
  */
 
 import * as THREE from 'three';
@@ -40,9 +43,9 @@ float noise3(vec3 p) {
 float fbm(vec3 p) {
   float v = 0.0;
   float a = 0.5;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     v += a * noise3(p);
-    p *= 2.03;
+    p *= 2.04;
     a *= 0.5;
   }
   return v;
@@ -51,13 +54,13 @@ float fbm(vec3 p) {
 
 const PLANET_PALETTES: Record<
   PlanetArchetype,
-  { low: number; mid: number; high: number; atmo: number; bands: number }
+  { low: number; mid: number; high: number; atmo: number; bands: number; oceanSpec: number }
 > = {
-  terrestrial: { low: 0x0a2540, mid: 0x1c5d4c, high: 0x7a6a53, atmo: 0x4fd8ff, bands: 0.0 },
-  ocean: { low: 0x061b33, mid: 0x0e4d78, high: 0x4aa3b8, atmo: 0x6ce5ff, bands: 0.0 },
-  desert: { low: 0x4a2511, mid: 0x9c5a2c, high: 0xd9a05b, atmo: 0xffb547, bands: 0.15 },
-  ice: { low: 0x1c344d, mid: 0x6ea6c4, high: 0xdff4ff, atmo: 0x9be7ff, bands: 0.0 },
-  gas: { low: 0x1a2847, mid: 0x3b638c, high: 0xc29563, atmo: 0x7dd3fc, bands: 1.0 },
+  terrestrial: { low: 0x07213c, mid: 0x1e6049, high: 0x8d7b62, atmo: 0x52dcff, bands: 0.0, oceanSpec: 0.65 },
+  ocean: { low: 0x041830, mid: 0x0b4c7c, high: 0x56b6cc, atmo: 0x6ce5ff, bands: 0.0, oceanSpec: 0.9 },
+  desert: { low: 0x45200e, mid: 0xa65f2a, high: 0xe3ac68, atmo: 0xffb347, bands: 0.15, oceanSpec: 0.05 },
+  ice: { low: 0x162e47, mid: 0x6aa7c9, high: 0xe8f7ff, atmo: 0xa6ecff, bands: 0.0, oceanSpec: 0.4 },
+  gas: { low: 0x1f2b4a, mid: 0x587aa1, high: 0xd69f66, atmo: 0x8cd6ff, bands: 1.0, oceanSpec: 0.0 },
 };
 
 export function createPlanetMaterial(
@@ -76,6 +79,7 @@ export function createPlanetMaterial(
       uColorHigh: { value: new THREE.Color(pal.high) },
       uAtmoColor: { value: new THREE.Color(pal.atmo) },
       uBands: { value: pal.bands },
+      uOceanSpec: { value: pal.oceanSpec },
       uInhabited: { value: inhabited ? 1.0 : 0.0 },
     },
     vertexShader: /* glsl */ `
@@ -100,6 +104,7 @@ export function createPlanetMaterial(
       uniform vec3 uColorHigh;
       uniform vec3 uAtmoColor;
       uniform float uBands;
+      uniform float uOceanSpec;
       uniform float uInhabited;
 
       varying vec3 vNormalWorld;
@@ -109,31 +114,119 @@ export function createPlanetMaterial(
       ${NOISE_GLSL}
 
       void main() {
-        vec3 p = vLocalPos * 2.6 + vec3(uSeed * 3.1, uSeed * 1.7, 0.0);
+        vec3 p = vLocalPos * 2.8 + vec3(uSeed * 3.1, uSeed * 1.7, 0.0);
         if (uBands > 0.5) {
-          p = vec3(vLocalPos.x * 1.2, vLocalPos.y * 8.0, vLocalPos.z * 1.2) + vec3(uTime * 0.02, uSeed, 0.0);
+          float swirl = fbm(vLocalPos * 3.5 + vec3(uTime * 0.015, uSeed, 0.0));
+          p = vec3(vLocalPos.x * 1.1 + swirl * 0.45, vLocalPos.y * 9.5 + swirl * 1.2, vLocalPos.z * 1.1);
         }
         float h = fbm(p);
-        vec3 baseCol = mix(uColorLow, uColorMid, smoothstep(0.32, 0.58, h));
-        baseCol = mix(baseCol, uColorHigh, smoothstep(0.60, 0.84, h));
+        vec3 baseCol = mix(uColorLow, uColorMid, smoothstep(0.34, 0.56, h));
+        baseCol = mix(baseCol, uColorHigh, smoothstep(0.58, 0.82, h));
 
-        float ndl = dot(vNormalWorld, uLightDir);
-        float diffuse = smoothstep(-0.12, 0.85, ndl);
-        vec3 color = baseCol * (0.10 + 0.95 * diffuse);
-
-        // Lumières nocturnes sur la face ombre si planète colonisée
-        if (uInhabited > 0.5 && ndl < 0.08) {
-          float nightMask = smoothstep(0.08, -0.25, ndl);
-          float landMask = smoothstep(0.48, 0.62, h);
-          float cities = smoothstep(0.74, 0.86, noise3(vLocalPos * 28.0 + uSeed));
-          color += vec3(1.0, 0.72, 0.32) * cities * landMask * nightMask * 0.9;
+        // Calottes polaires subtiles sur planètes telluriques/océaniques
+        if (uBands < 0.2) {
+          float polar = smoothstep(0.76, 0.94, abs(vLocalPos.y) + (h - 0.5) * 0.18);
+          baseCol = mix(baseCol, vec3(0.86, 0.93, 0.98), polar * 0.65);
         }
 
-        // Diffusion atmosphérique Fresnel
-        float fresnel = pow(1.0 - max(0.0, dot(vNormalWorld, vViewDir)), 3.2);
-        color += uAtmoColor * fresnel * (0.32 + 0.65 * max(0.0, ndl + 0.25));
+        float ndl = dot(vNormalWorld, uLightDir);
+        float diffuse = smoothstep(-0.10, 0.88, ndl);
+        vec3 color = baseCol * (0.08 + 0.98 * diffuse);
+
+        // Reflet spéculaire sur les océans
+        if (uOceanSpec > 0.05 && ndl > 0.0) {
+          float waterMask = 1.0 - smoothstep(0.36, 0.50, h);
+          vec3 halfVec = normalize(uLightDir + vViewDir);
+          float spec = pow(max(0.0, dot(vNormalWorld, halfVec)), 36.0);
+          color += vec3(0.85, 0.95, 1.0) * spec * waterMask * uOceanSpec * 0.75;
+        }
+
+        // Lumières de cités nocturnes si colonisée
+        if (uInhabited > 0.5 && ndl < 0.08) {
+          float nightMask = smoothstep(0.08, -0.22, ndl);
+          float landMask = smoothstep(0.46, 0.60, h);
+          float cities = smoothstep(0.72, 0.85, noise3(vLocalPos * 32.0 + uSeed));
+          color += vec3(1.0, 0.68, 0.28) * cities * landMask * nightMask * 1.15;
+        }
+
+        // Terminateur chaud + diffusion atmosphérique Rayleigh/Fresnel
+        float terminator = exp(-pow(ndl * 6.0, 2.0)) * 0.25;
+        float fresnel = pow(1.0 - max(0.0, dot(vNormalWorld, vViewDir)), 3.0);
+        color += uAtmoColor * fresnel * (0.35 + 0.85 * max(0.0, ndl + 0.28));
+        color += vec3(1.0, 0.45, 0.2) * terminator * fresnel * 0.45;
 
         gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+  });
+}
+
+export function createCloudLayerMaterial(seed = 1.0): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uSeed: { value: seed },
+      uLightDir: { value: new THREE.Vector3(0.8, 0.35, 0.5).normalize() },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormalWorld;
+      varying vec3 vLocalPos;
+      void main() {
+        vLocalPos = normalize(position);
+        vNormalWorld = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uSeed;
+      uniform vec3 uLightDir;
+      varying vec3 vNormalWorld;
+      varying vec3 vLocalPos;
+      ${NOISE_GLSL}
+      void main() {
+        float c = fbm(vLocalPos * 3.8 + vec3(uTime * 0.015, uSeed * 2.1, -uTime * 0.01));
+        float alpha = smoothstep(0.52, 0.78, c) * 0.48;
+        if (alpha < 0.02) discard;
+        float ndl = smoothstep(-0.12, 0.8, dot(vNormalWorld, uLightDir));
+        vec3 col = vec3(0.92, 0.96, 1.0) * (0.12 + 0.95 * ndl);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
+export function createPlanetRingMaterial(colorHex = 0xc8b08a): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vPos;
+      void main() {
+        vUv = uv;
+        vPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      varying vec3 vPos;
+      void main() {
+        float r = length(vPos.xy);
+        float bands = 0.55 + 0.45 * sin(r * 28.0) * sin(r * 11.0 + 1.3);
+        float gap = smoothstep(0.06, 0.14, abs(fract(r * 0.45) - 0.5));
+        float edge = smoothstep(0.0, 0.12, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
+        float alpha = bands * gap * edge * 0.58;
+        if (alpha < 0.02) discard;
+        gl_FragColor = vec4(uColor * (0.8 + 0.4 * bands), alpha);
       }
     `,
   });
@@ -143,7 +236,7 @@ export function createSunMaterial(colorHex = 0xffc875): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uCoreColor: { value: new THREE.Color(0xfff5d6) },
+      uCoreColor: { value: new THREE.Color(0xfff9e6) },
       uEdgeColor: { value: new THREE.Color(colorHex) },
     },
     vertexShader: /* glsl */ `
@@ -169,11 +262,54 @@ export function createSunMaterial(colorHex = 0xffc875): THREE.ShaderMaterial {
       ${NOISE_GLSL}
 
       void main() {
-        float n = fbm(vPos * 4.5 + vec3(uTime * 0.12, -uTime * 0.08, uTime * 0.05));
-        float rim = pow(1.0 - max(0.0, dot(vNormal, vViewDir)), 2.0);
-        vec3 col = mix(uEdgeColor, uCoreColor, smoothstep(0.25, 0.8, n));
-        col += uEdgeColor * rim * 1.1;
+        float n1 = fbm(vPos * 5.2 + vec3(uTime * 0.14, -uTime * 0.09, uTime * 0.06));
+        float n2 = fbm(vPos * 11.0 - vec3(uTime * 0.18, uTime * 0.11, 0.0));
+        float spots = smoothstep(0.28, 0.78, n1 * 0.65 + n2 * 0.35);
+        float rim = pow(1.0 - max(0.0, dot(vNormal, vViewDir)), 1.8);
+        vec3 col = mix(uEdgeColor * 0.9, uCoreColor * 1.35, spots);
+        col += uEdgeColor * rim * 1.45;
         gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
+export function createStarCoronaMaterial(colorHex = 0xffb85c): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.BackSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      varying vec3 vPos;
+      void main() {
+        vPos = normalize(position);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uTime;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      varying vec3 vPos;
+      ${NOISE_GLSL}
+      void main() {
+        float viewDot = abs(dot(vNormal, vViewDir));
+        float glow = pow(viewDot, 2.8);
+        float flare = 0.78 + 0.22 * fbm(vPos * 4.0 + vec3(uTime * 0.2, -uTime * 0.15, 0.0));
+        float alpha = glow * flare * 0.75;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(uColor * 1.4, alpha);
       }
     `,
   });
@@ -213,14 +349,14 @@ export function createShieldMaterial(colorHex = 0x4fd8ff): THREE.ShaderMaterial 
       varying vec3 vViewDir;
 
       void main() {
-        float fresnel = pow(1.0 - abs(dot(vNormal, vViewDir)), 2.4);
+        float fresnel = pow(1.0 - abs(dot(vNormal, vViewDir)), 2.5);
         float impactDot = max(0.0, dot(vLocalDir, normalize(uHitDir)));
-        float ripple = sin(impactDot * 28.0 - uTime * 14.0) * 0.5 + 0.5;
-        float impactSpot = pow(impactDot, 5.0) * uHitIntensity * (0.7 + 0.3 * ripple);
-        float grid = abs(sin(vLocalDir.x * 24.0) * sin(vLocalDir.y * 24.0));
-        float alpha = (fresnel * 0.25 + impactSpot * 0.85) * (0.75 + 0.25 * grid);
+        float ripple = sin(impactDot * 32.0 - uTime * 18.0) * 0.5 + 0.5;
+        float impactSpot = pow(impactDot, 4.5) * uHitIntensity * (0.7 + 0.3 * ripple);
+        float hex = abs(sin(vLocalDir.x * 26.0 + vLocalDir.z * 14.0) * sin(vLocalDir.y * 26.0));
+        float alpha = (fresnel * 0.22 + impactSpot * 0.95) * (0.72 + 0.28 * hex);
         if (alpha < 0.01) discard;
-        gl_FragColor = vec4(uColor * (1.1 + impactSpot * 1.2), min(0.9, alpha));
+        gl_FragColor = vec4(uColor * (1.2 + impactSpot * 1.6), min(0.95, alpha));
       }
     `,
   });
@@ -245,13 +381,26 @@ export function createNebulaBackdropMaterial(): THREE.ShaderMaterial {
       varying vec3 vDir;
       ${NOISE_GLSL}
       void main() {
-        vec3 base = vec3(0.015, 0.032, 0.068);
-        float n1 = fbm(vDir * 2.5 + vec3(0.0, uTime * 0.002, 0.0));
-        float n2 = fbm(vDir * 5.0 + vec3(4.2, 1.3, 0.0));
-        vec3 teal = vec3(0.03, 0.16, 0.24) * smoothstep(0.45, 0.82, n1);
-        vec3 amber = vec3(0.18, 0.09, 0.03) * smoothstep(0.62, 0.90, n2) * 0.45;
-        float stars = pow(hash31(floor(vDir * 320.0)), 22.0) * 1.4;
-        vec3 col = base + teal + amber + vec3(0.8, 0.92, 1.0) * stars;
+        // Espace profond style Elite Dangerous : noir bleuté + bande Voie Lactée ambre/cyan
+        vec3 base = vec3(0.008, 0.015, 0.032);
+        // Bande galactique inclinée
+        float plane = abs(vDir.y * 0.86 + vDir.x * 0.35 - vDir.z * 0.22);
+        float milkyBand = exp(-plane * 6.5);
+        float dust = fbm(vDir * 4.2 + vec3(1.5, uTime * 0.001, 2.3));
+        float darkLane = smoothstep(0.38, 0.68, fbm(vDir * 7.5 + vec3(5.2, 0.4, 1.1)));
+
+        vec3 coreGlow = vec3(0.28, 0.16, 0.07) * milkyBand * smoothstep(0.25, 0.85, dust) * (1.0 - darkLane * 0.65);
+        vec3 cyanNebula = vec3(0.03, 0.14, 0.24) * smoothstep(0.45, 0.85, fbm(vDir * 2.8 + vec3(0.0, uTime * 0.002, 0.0))) * 0.75;
+
+        // Étoiles fines multi-couches (chaudes + bleues)
+        float starCell1 = hash31(floor(vDir * 380.0));
+        float star1 = pow(starCell1, 26.0) * 2.2;
+        float starCell2 = hash31(floor(vDir * 190.0 + 17.3));
+        float star2 = pow(starCell2, 24.0) * 1.6;
+        vec3 starTint1 = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.82, 0.58), fract(starCell1 * 97.3));
+        vec3 starTint2 = mix(vec3(0.65, 0.85, 1.0), vec3(1.0, 0.68, 0.42), fract(starCell2 * 53.1));
+
+        vec3 col = base + coreGlow + cyanNebula + starTint1 * star1 + starTint2 * star2;
         gl_FragColor = vec4(col, 1.0);
       }
     `,

@@ -68,7 +68,9 @@ export const ITEMS: readonly ItemDef[] = [
   { id: 'boostCell', name: "Cellule d'accélération", rarity: 'common', maxStack: 10, relicValue: 1, droppable: true },
 ];
 
-const ITEM_BY_ID = new Map(ITEMS.map((item) => [item.id, item]));
+export const ITEM_BY_ID = new Map(ITEMS.map((item) => [item.id, item]));
+
+export * from './retention/items.ts';
 
 const COMMON: readonly ItemId[] = ['fuelCell', 'stealthProbe', 'decryptionKey', 'boostCell'];
 const RARE: readonly ItemId[] = ['repairKit', 'researchCatalyst', 'expeditionRelic'];
@@ -692,12 +694,12 @@ export function accruePlanetWithRetention(
 
 const EVENT_KINDS: readonly DailyEventKind[] = [
   'quiet',
-  'quiet',
-  'quiet',
+  'merchantConvoy',
   'merchantConvoy',
   'refugees',
   'debrisStorm',
   'researchBreakthrough',
+  'pirateNest',
   'pirateNest',
 ];
 

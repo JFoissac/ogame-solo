@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { audio } from '../audio.ts';
+import { soundEngine } from '../audio/SoundEngine.ts';
 import { useGame } from '../gameContext.ts';
 import { retentionOf } from '@ogame/sim';
 import type { World } from '../session/types.ts';
@@ -14,16 +14,19 @@ interface Snapshot {
   planetCount: number;
   nanite: number;
   deathstar: number;
+  incomingHostileIds: Set<number>;
 }
 
 function capture(world: World, playerId: number): Snapshot {
   const buildings = new Map<string, number>();
   const research = new Map<string, number>();
+  const ownPlanetIds = new Set<number>();
   let planetCount = 0;
   let nanite = 0;
   let deathstar = 0;
   for (const planet of world.planets) {
     if (planet.ownerId !== playerId) continue;
+    ownPlanetIds.add(planet.id);
     planetCount += 1;
     nanite = Math.max(nanite, planet.buildings.naniteFactory);
     deathstar += planet.ships.deathstar;
@@ -37,6 +40,18 @@ function capture(world: World, playerId: number): Snapshot {
       research.set(id, level);
     }
   }
+  const incomingHostileIds = new Set<number>();
+  for (const fleet of world.fleets) {
+    if (
+      fleet.ownerId !== playerId &&
+      fleet.mission === 'attack' &&
+      fleet.status === 'outbound' &&
+      fleet.targetPlanetId !== null &&
+      ownPlanetIds.has(fleet.targetPlanetId)
+    ) {
+      incomingHostileIds.add(fleet.id);
+    }
+  }
   return {
     claims: retentionOf(world)?.totalClaims ?? 0,
     combats: world.combats.length,
@@ -45,6 +60,7 @@ function capture(world: World, playerId: number): Snapshot {
     planetCount,
     nanite,
     deathstar,
+    incomingHostileIds,
   };
 }
 
@@ -92,8 +108,8 @@ function detectMilestone(before: Snapshot, current: Snapshot): Milestone | null 
 }
 
 /**
- * Traduit les transitions d'état en retours sensoriels : sons discrets,
- * toasts de fin de file, halo de récompense et bannière de jalon.
+ * Traduit les transitions d'état en retours sensoriels riches (18 cues SoundEngine) :
+ * alertes raid entrant, fins de files simultanées, récompenses et jalons.
  * Le premier rendu ne joue rien (rattrapage initial).
  */
 export function AudioBridge(): JSX.Element {
@@ -110,31 +126,49 @@ export function AudioBridge(): JSX.Element {
     previous.current = current;
     if (before === null) return;
 
+    const sfx = soundEngine();
+
+    // Détection immédiate de tout nouveau raid hostile entrant
+    let newHostile = false;
+    for (const fleetId of current.incomingHostileIds) {
+      if (!before.incomingHostileIds.has(fleetId)) {
+        newHostile = true;
+        break;
+      }
+    }
+    if (newHostile) {
+      sfx.play('incomingAttack');
+      notify('Alerte : une flotte hostile approche de votre empire !', 'error');
+      setAnnouncement('Alerte raid hostile entrant.');
+    }
+
     if (current.claims > before.claims) {
-      audio.play('reward');
+      sfx.play('dailyReward');
       setBurst(Date.now());
       setAnnouncement('Récompense réclamée.');
     }
     if (current.combats > before.combats) {
-      audio.play('combat');
+      sfx.play('combatExplosion');
       setAnnouncement('Nouveau rapport de combat.');
     }
     const grownResearch = grownKey(before.research, current.research);
     if (grownResearch !== null) {
-      audio.play('research');
+      sfx.play('researchComplete');
       notify(`Recherche terminée : ${researchName(grownResearch)}.`, 'success');
       setAnnouncement('Recherche terminée.');
-    } else {
-      const grownBuilding = grownKey(before.buildings, current.buildings);
-      if (grownBuilding !== null) {
-        audio.play('build');
-        const buildingId = grownBuilding.split(':')[1] ?? grownBuilding;
-        notify(`Construction terminée : ${buildingName(buildingId)}.`, 'success');
-        setAnnouncement('Construction terminée.');
-      }
+    }
+    const grownBuilding = grownKey(before.buildings, current.buildings);
+    if (grownBuilding !== null) {
+      sfx.play('buildComplete');
+      const buildingId = grownBuilding.split(':')[1] ?? grownBuilding;
+      notify(`Construction terminée : ${buildingName(buildingId)}.`, 'success');
+      setAnnouncement('Construction terminée.');
     }
     const nextMilestone = detectMilestone(before, current);
-    if (nextMilestone !== null) setMilestone(nextMilestone);
+    if (nextMilestone !== null) {
+      sfx.play('milestoneUnlock');
+      setMilestone(nextMilestone);
+    }
   }, [view, notify]);
 
   useEffect(() => {

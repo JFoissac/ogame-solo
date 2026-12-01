@@ -19,7 +19,22 @@ const RELATION_LABELS: Record<string, string> = {
   war: 'Guerre',
   peace: 'Paix',
   alliance: 'Alliance',
+  vassal: 'Capitulation',
 };
+
+const MEMORY_LABELS: Record<string, string> = {
+  attacked: 'A attaqué',
+  attackedBy: 'A été attaqué par',
+  war: 'Guerre avec',
+  peace: 'Paix avec',
+  betrayal: 'Trahison de',
+  raidWon: 'Raid réussi sur',
+  raidLost: 'Raid perdu contre',
+};
+
+export function memoryLabel(kind: string): string {
+  return MEMORY_LABELS[kind] ?? kind;
+}
 
 export function relationLabel(id: string | undefined): string {
   if (id === undefined) return '—';

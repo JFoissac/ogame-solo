@@ -21,13 +21,14 @@ import { captureEspionage, sumDefenses, sumShips } from './espionage.ts';
 import {
   findFleet,
   nextId,
-  nextReportId,
   planetById,
   zeroBuildings,
   zeroDefenses,
   zeroShips,
 } from './state.ts';
 import { accruePlanetWithRetention, activeDecree, isProtected, retentionOf } from './retention.ts';
+import { recordMission } from './flight/reports.ts';
+export * from './flight/reports.ts';
 import { addMemory, observePlanet } from './ai/perception.ts';
 import { fleetPowerMilli } from './ai/power.ts';
 import type {
@@ -37,8 +38,6 @@ import type {
   Fleet,
   GameMs,
   Mission,
-  MissionOutcome,
-  MissionReport,
   Planet,
   ResearchLevels,
   ResourcesMilli,
@@ -250,63 +249,6 @@ function creditToPlanet(
   planet.overflowLost.crystal += resources.crystal - credited.crystal;
   planet.overflowLost.deuterium += resources.deuterium - credited.deuterium;
   return credited;
-}
-
-const MISSION_TITLES: Record<MissionReportKind, string> = {
-  attack: 'Attaque',
-  transport: 'Transport',
-  colonize: 'Colonisation',
-  espionage: 'Espionnage',
-  station: 'Stationnement',
-  recycle: 'Recyclage',
-  expedition: 'Expédition',
-  recall: 'Rappel de flotte',
-};
-
-export function missionTitle(mission: MissionReportKind): string {
-  return MISSION_TITLES[mission];
-}
-
-/** Ajoute un rapport borné (500 derniers). */
-export function recordMission(
-  world: World,
-  input: {
-    empireId: number;
-    fleetId: number;
-    mission: MissionReportKind;
-    originPlanetId: number;
-    targetCoord: FleetTarget['coord'];
-    outcome: MissionOutcome;
-    text: string;
-    resources?: ResourcesMilli;
-    shipsLost?: Partial<Record<string, number>>;
-    shipsGained?: Partial<Record<string, number>>;
-    espionage?: MissionReport['espionage'];
-    items?: MissionReport['items'];
-    relics?: MissionReport['relics'];
-    delayMultiplier?: MissionReport['delayMultiplier'];
-    ambush?: MissionReport['ambush'];
-  },
-): MissionReport {
-  const report: MissionReport = {
-    id: nextReportId(world),
-    at: world.nowMs,
-    empireId: input.empireId,
-    fleetId: input.fleetId,
-    mission: input.mission,
-    originPlanetId: input.originPlanetId,
-    targetCoord: { ...input.targetCoord },
-    outcome: input.outcome,
-    title: MISSION_TITLES[input.mission],
-    text: input.text,
-    resources: input.resources ?? zeroResources(),
-    shipsLost: input.shipsLost ?? {},
-    shipsGained: input.shipsGained ?? {},
-  };
-  if (input.espionage !== undefined) report.espionage = input.espionage;
-  world.missionReports.push(report);
-  if (world.missionReports.length > 500) world.missionReports.splice(0, 500);
-  return report;
 }
 
 export function launchFleet(

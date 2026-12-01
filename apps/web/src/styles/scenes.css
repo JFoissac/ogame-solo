@@ -1,0 +1,462 @@
+/* --- Carte 3D (phase 7) -------------------------------------------------- */
+.galaxy-view-toggle {
+  margin-bottom: var(--space-3);
+}
+
+.map3d {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--space-4);
+  align-items: start;
+  margin-bottom: var(--space-4);
+}
+
+.map3d__stage {
+  position: relative;
+  min-width: 0;
+  height: 62vh;
+  min-height: 480px;
+  max-height: 720px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #04070f;
+}
+
+.map3d__canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.map3d__canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map3d__toolbar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.map3d__toolbar > * {
+  pointer-events: auto;
+}
+
+.map3d__toolbar .chips {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.map3d__quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  background: rgba(4, 7, 15, 0.72);
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.map3d__hud {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  color: #9fe8ff;
+  background: rgba(4, 7, 15, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.map3d__filters {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 30px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: rgba(4, 7, 15, 0.74);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.map3d__hint {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 6px;
+  z-index: 2;
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-shadow: 0 1px 2px #04070f;
+}
+
+.map3d__panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  background: var(--panel);
+}
+
+.map3d__panel h2,
+.map3d__panel h3 {
+  margin-top: 0;
+}
+
+.map3d__list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.map3d__list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.map3d__system,
+.map3d__planet {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  border-radius: 0;
+}
+
+.map3d__planet.is-selected {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.map3d__swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.map3d__legend,
+.map3d__fleets {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  display: grid;
+  gap: 4px;
+}
+
+.map3d__legend li,
+.map3d__fleets li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.map3d__detail {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.map3d--fallback {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .map3d {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map3d__stage {
+    height: 54vh;
+    min-height: 320px;
+  }
+  .map3d__panel {
+    width: 100%;
+  }
+  .map3d__hint {
+    display: none;
+  }
+}
+
+/* --- Visionneuse de combat 3D (phase 8) ---------------------------------- */
+.combat-3d-toggle {
+  margin: var(--space-3) 0;
+  align-items: center;
+}
+.combat3d {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--space-4);
+  align-items: start;
+  margin: var(--space-3) 0 var(--space-4);
+}
+.combat3d:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.combat3d__stage {
+  position: relative;
+  min-width: 0;
+  height: clamp(320px, 58vh, 560px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #04070f;
+}
+.combat3d__canvas {
+  position: absolute;
+  inset: 0;
+}
+.combat3d__hud {
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  top: var(--space-2);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  pointer-events: none;
+  color: var(--muted);
+}
+.combat3d__fps {
+  font-variant-numeric: tabular-nums;
+}
+.combat3d__error {
+  position: absolute;
+  inset: auto var(--space-3) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--red);
+  border-radius: var(--radius);
+  background: rgba(20, 6, 10, 0.92);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.combat3d__side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.combat3d__forces {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.combat3d__force-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.85rem;
+}
+.combat3d__bar {
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+.combat3d__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 120ms linear;
+}
+.combat3d__force--attacker .combat3d__bar span {
+  background: linear-gradient(90deg, #1f8fb3, var(--cyan));
+}
+.combat3d__force--defender .combat3d__bar span {
+  background: linear-gradient(90deg, #a86b13, var(--amber));
+}
+.combat3d__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.combat3d__speeds,
+.combat3d__modes,
+.combat3d__timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.combat3d__scrub {
+  width: 100%;
+  accent-color: var(--cyan);
+}
+.combat3d__analysis {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.combat3d__units {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.combat3d__unit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 12rem;
+  overflow: auto;
+}
+.combat3d__unit-list .btn {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.combat3d__card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+}
+.combat3d__step {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.combat3d__report {
+  margin: 0;
+}
+.combat3d__hint {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+}
+@media (max-width: 900px) {
+  .combat3d {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .combat3d__stage {
+    height: clamp(260px, 46vh, 420px);
+  }
+}
+@media (max-width: 480px) {
+  .combat3d__units {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .combat3d__hud {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Rituel quotidien (phase 10) : une carte par action, sans nouveau menu. */
+.ritual {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+.ritual__card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  background: var(--panel, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ritual__card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.ritual__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: var(--space-2);
+}
+.ritual__items li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.75rem;
+}
+.ritual__items img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm, 4px);
+}
+.ritual__card--wide {
+  grid-column: 1 / -1;
+}
+.ritual__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.ritual__orders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.ritual__orders li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ritual__orders li > span:first-child {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .ritual__orders li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ritual__chronicle {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1, 4px);
+  font-size: 0.9rem;
+}
+

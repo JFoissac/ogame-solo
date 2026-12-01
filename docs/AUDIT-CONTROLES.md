@@ -30,7 +30,7 @@ Hash final : 653cdb2df7ea6871
 Durée mesurée : 6 219 ms de simulation (machine de build, 1er décembre 2026)
 ```
 
-Les hashes courts sont eux aussi régénérés : 30 j `28d4d3f7b139a17b`, 90 j `d21be21d33af8281`, scénario joueur 7 j `84ebd845c7724041`. Contrôle décennal exécuté le même jour : graine 7 `0a3e3ff118647ccd` (2 648 combats), graine 42 `1604f2fe80a728c2` (2 523 combats), PASS.
+Les hashes courts sont eux aussi régénérés : 30 j `b91f67ab7acba9c7`, 90 j `ac2f29d407325428`, scénario joueur 7 j `a03bba1b1d18bf67`. Contrôle décennal exécuté le même jour : graine 7 `0a3e3ff118647ccd` (2 648 combats), graine 42 `1604f2fe80a728c2` (2 523 combats), PASS.
 
 Ce hash est un point de comparaison, pas une constante de test. S'il change sans changement de code de simulation, vérifier d'abord `CATALOG_VERSION`, les valeurs de `packages/data`, puis l'ordre des appels. Un hash qui change après une modification cosmétique de l'UI est un signal fort : une valeur de simulation a bougé.
 

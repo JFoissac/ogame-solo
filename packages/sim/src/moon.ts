@@ -2,6 +2,7 @@ import type { Catalog, ShipId } from '@ogame/data';
 import { SHIP_IDS } from '@ogame/data';
 import { subtractResources } from './economy.ts';
 import { log } from './journal.ts';
+import { isqrt, roundHalfUp } from './math.ts';
 import { accruePlanetWithRetention } from './retention.ts';
 import { deriveRng, nextRange, nextU32 } from './rng.ts';
 import {
@@ -126,10 +127,11 @@ export function maybeDestroyMoon(
   if (!moon.isMoon) return { destroyed: false, moonId: moon.id, parentPlanetId: null, chancePercent: 0 };
   const parent = parentPlanetOf(world, moon);
   const diameter = moon.moonDiameter ?? 8_000;
-  const chance = Math.min(
-    100,
-    Math.round(Math.max(0, 100 - Math.sqrt(diameter)) * Math.sqrt(Math.max(0, deathstars))),
-  );
+  const SCALE = 1_000_000n;
+  const sqrtDiam = isqrt(BigInt(Math.max(0, diameter)) * SCALE * SCALE);
+  const diff = 100n * SCALE > sqrtDiam ? 100n * SCALE - sqrtDiam : 0n;
+  const sqrtDs = isqrt(BigInt(Math.max(0, deathstars)) * SCALE * SCALE);
+  const chance = Math.min(100, Number(roundHalfUp(diff * sqrtDs, SCALE * SCALE)));
   if (deathstars <= 0 || chance <= 0) {
     return { destroyed: false, moonId: moon.id, parentPlanetId: parent?.id ?? null, chancePercent: 0 };
   }
@@ -219,12 +221,11 @@ export function scanPhalanx(
   }
   subtractResources(moon.resources, { metal: 0, crystal: 0, deuterium: PHALANX_SCAN_DEUT_MILLI });
 
-  const inRange = (coord: Coord): boolean =>
-    coord.galaxy === moon.coord.galaxy &&
-    (coord.system === system || Math.abs(coord.system - moon.coord.system) <= level * level - 1);
+  const inTargetSystem = (coord: Coord): boolean =>
+    coord.galaxy === moon.coord.galaxy && coord.system === system;
   const byId = new Map<number, Planet>();
   for (const planet of world.planets) {
-    if (inRange(planet.coord)) byId.set(planet.id, planet);
+    if (!planet.isMoon && inTargetSystem(planet.coord)) byId.set(planet.id, planet);
   }
   const fleets: PhalanxFleetEntry[] = [];
   for (const fleet of world.fleets) {

@@ -38,17 +38,31 @@ export function parseCookies(header: string | undefined): Record<string, string>
   return result;
 }
 
+export interface SessionStore {
+  /** Sessions non expirées, chargées au démarrage (survit aux redéploiements). */
+  list(now: number): { key: string; expiresAt: number }[];
+  put(key: string, expiresAt: number): void;
+  remove(key: string): void;
+}
+
 export class Auth {
   private readonly salt: Buffer;
   private readonly passwordHash: Buffer;
   private readonly sessions = new Map<string, Session>();
   private readonly attempts = new Map<string, Attempt>();
   private readonly secureCookie: boolean;
+  private readonly store: SessionStore | null;
 
-  constructor(password: string, secureCookie: boolean) {
+  constructor(password: string, secureCookie: boolean, store?: SessionStore) {
     this.salt = randomBytes(16);
     this.passwordHash = scryptSync(password, this.salt, 64);
     this.secureCookie = secureCookie;
+    this.store = store ?? null;
+    if (store !== undefined) {
+      for (const row of store.list(Date.now())) {
+        this.sessions.set(row.key, { expiresAt: row.expiresAt });
+      }
+    }
   }
 
   /** Vérifie le mot de passe en temps constant et applique le rate limit. */
@@ -64,7 +78,10 @@ export class Auth {
     if (!timingSafeEqual(candidate, this.passwordHash)) return null;
     attempt.count = 0;
     const token = randomBytes(32).toString('base64url');
-    this.sessions.set(hashToken(token), { expiresAt: now + SESSION_TTL_MS });
+    const expiresAt = now + SESSION_TTL_MS;
+    const key = hashToken(token);
+    this.sessions.set(key, { expiresAt });
+    this.store?.put(key, expiresAt);
     return token;
   }
 
@@ -76,6 +93,7 @@ export class Auth {
     if (session === undefined) return false;
     if (session.expiresAt <= now) {
       this.sessions.delete(key);
+      this.store?.remove(key);
       return false;
     }
     return true;
@@ -83,7 +101,11 @@ export class Auth {
 
   logout(req: IncomingMessage): void {
     const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-    if (token !== undefined) this.sessions.delete(hashToken(token));
+    if (token !== undefined) {
+      const key = hashToken(token);
+      this.sessions.delete(key);
+      this.store?.remove(key);
+    }
   }
 
   cookie(token: string): string {
@@ -100,6 +122,13 @@ export class Auth {
   }
 
   private attempt(ip: string, now: number): Attempt {
+    if (this.attempts.size >= 2_048) {
+      for (const [key, entry] of this.attempts) {
+        if (now - entry.windowStart > LOGIN_WINDOW_MS && entry.blockedUntil <= now) {
+          this.attempts.delete(key);
+        }
+      }
+    }
     let attempt = this.attempts.get(ip);
     if (attempt === undefined) {
       attempt = { count: 0, windowStart: now, blockedUntil: 0 };

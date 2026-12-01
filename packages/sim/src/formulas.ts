@@ -135,7 +135,7 @@ export function researchTimeMs(
   const cost = researchCost(cat, id, targetLevel);
   const num = BigInt(cost.metal + cost.crystal) * MS_PER_HOUR;
   const den = 1_800n * BigInt(1 + laboratoryLevel);
-  return Number(num / den);
+  return Math.max(1, Number(num / den));
 }
 
 /** Temps de production d'une unité de chantier, en ms. */

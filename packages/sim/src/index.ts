@@ -21,6 +21,7 @@ export {
   accruePlanetWithRetention,
   ITEMS,
   ORDER_LABELS,
+  RELIC_FORGE_COSTS,
   STREAK_MILESTONES,
   achievementMet,
   achievementMetrics,
@@ -34,6 +35,7 @@ export {
   chooseDecree,
   createRetentionState,
   ensureRetention,
+  forgeFromRelics,
   grantItem,
   grantReward,
   initRetention,
@@ -48,6 +50,7 @@ export {
   retentionOf,
   returnReport,
   settleRetention,
+  useRetentionItem,
   zeroItems,
 } from './retention.ts';
 export type {
@@ -55,6 +58,7 @@ export type {
   DailyGiftResult,
   ItemDef,
   OrderProgress,
+  RelicForgeRecipe,
   ReturnReport,
 } from './retention.ts';
 export * from './rules.ts';
@@ -65,6 +69,7 @@ export * from './combat.ts';
 export * from './moon.ts';
 export * from './espionage.ts';
 export * from './playerDiplomacy.ts';
+export { galacticTension } from './ai/director.ts';
 export { hashString, hashWorld } from './hash.ts';
 export { canonical } from './canonical.ts';
 export * from './events.ts';

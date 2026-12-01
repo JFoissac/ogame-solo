@@ -139,7 +139,8 @@ export class Simulation {
       case 'director': {
         runDirector(world);
         if (world.ai.director) {
-          schedule(world, { kind: 'director' }, world.nowMs + 7 * 86_400_000);
+          const intervalDays = world.humanEmpireId !== null ? 1 : 7;
+          schedule(world, { kind: 'director' }, world.nowMs + intervalDays * 86_400_000);
         }
         break;
       }
