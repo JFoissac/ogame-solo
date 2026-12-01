@@ -153,10 +153,8 @@ export function checkBuilding(
   const def = cat.buildings[id];
   const missing = missingRequirement(cat, empire, planet, def.prerequisites);
   if (missing !== null) return { ok: false, reason: missing };
-  if (queuedBuildingLevels(planet, id) > 0) {
-    return { ok: false, reason: 'amélioration déjà en file' };
-  }
-  const target = planet.buildings[id] + 1;
+  // Empilement autorisé : le niveau visé tient compte de la file.
+  const target = nextBuildingLevel(planet, id);
   const extraField = id === 'terraformer' ? 4 : 0;
   if (usedFields(planet) + planet.buildingQueue.length + 1 > totalFields(planet) + extraField) {
     return { ok: false, reason: 'champs insuffisants' };
@@ -392,12 +390,6 @@ export function queueResearch(world: World, cat: Catalog, empire: Empire, id: Re
   if (cat.research[id] === undefined) throw new Error(`queueResearch(${id}): recherche inconnue`);
   if (empire.researchQueue.length >= RESEARCH_QUEUE_MAX) {
     throw new Error(`queueResearch: file pleine (${RESEARCH_QUEUE_MAX})`);
-  }
-  if (empire.researchOrder !== null && empire.researchOrder.researchId === id) {
-    throw new Error('queueResearch: recherche déjà en cours');
-  }
-  if (empire.researchQueue.some((item) => item.researchId === id)) {
-    throw new Error('queueResearch: recherche déjà en file');
   }
   const check = checkResearch(world, cat, empire, id, false, true);
   if (!check.ok && check.reason !== 'ressources insuffisantes') {

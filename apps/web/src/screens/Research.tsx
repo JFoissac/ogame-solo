@@ -11,6 +11,7 @@ import {
   ProgressBar,
   TechCard,
   type CardFilter,
+  type CardQueue,
 } from '../components/ui.tsx';
 import { formatDurationPrecise } from '../format.ts';
 import { researchName } from '../labels.ts';
@@ -53,10 +54,17 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
   const empire = view.world.empires[view.playerEmpireId];
   if (empire === undefined) return <EmptyState title="Empire absent" />;
   const order = empire.researchOrder;
-  const queueFor = (id: ResearchId): { value: number; remainingMs: number } | undefined => {
-    if (order === null || order.researchId !== id) return undefined;
-    const remainingMs = Math.max(0, order.finishAt - view.world.nowMs);
-    return { value: 1 - remainingMs / order.durationMs, remainingMs };
+  const queueFor = (id: ResearchId): CardQueue | undefined => {
+    const queued = (empire.researchQueue ?? []).filter((item) => item.researchId === id).length;
+    const active = order !== null && order.researchId === id ? order : null;
+    if (active === null && queued === 0) return undefined;
+    if (active === null) return { value: 0, remainingMs: 0, count: queued };
+    const remainingMs = Math.max(0, active.finishAt - view.world.nowMs);
+    return {
+      value: 1 - remainingMs / active.durationMs,
+      remainingMs,
+      count: 1 + queued,
+    };
   };
 
   const visible = (option: TechOption): boolean => filter === 'all' || !isFuture(option);

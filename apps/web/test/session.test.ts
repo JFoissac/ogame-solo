@@ -25,7 +25,7 @@ describe('session locale', () => {
     expect(planet?.buildingQueue).toHaveLength(1);
   });
 
-  it('le niveau ne change qu’à la fin du minuteur, et la relance est refusée', async () => {
+  it('le niveau ne change qu’à la fin du minuteur, et l’empilement est accepté', async () => {
     const wall = { value: 1_700_000_000_000 };
     const session = sessionAt(new MemorySaveStore(), wall);
     await session.newGame({ seed: 42, empireId: 0 });
@@ -45,16 +45,17 @@ describe('session locale', () => {
     expect(planet.buildings.metalMine).toBe(initialLevel);
     const preview = session.getPreviews().buildings.find((option) => option.id === 'metalMine');
     expect(preview?.level).toBe(initialLevel);
-    expect(preview?.targetLevel).toBe(initialLevel + 1);
-    expect(preview?.blockers).toContain('Déjà en file de construction');
+    // Le niveau visé tient déjà compte de l'ordre en file.
+    expect(preview?.targetLevel).toBe(initialLevel + 2);
+    expect(preview?.blockers).not.toContain('Déjà en file de construction');
 
     const second = await session.command({
       type: 'enqueueBuilding',
       planetId: planet.id,
       buildingId: 'metalMine',
     });
-    expect(second.ok).toBe(false);
-    expect(planet.buildingQueue).toHaveLength(1);
+    expect(second.ok).toBe(true);
+    expect(planet.buildingQueue).toHaveLength(2);
 
     await session.advanceBy(order.durationMs - 1);
     expect(planet.buildings.metalMine).toBe(initialLevel);

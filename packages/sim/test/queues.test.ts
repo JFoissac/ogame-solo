@@ -28,16 +28,18 @@ describe('files de construction, recherche et chantier', () => {
     expect(planet.buildingQueue).toHaveLength(0);
   });
 
-  it('interdit de relancer la même amélioration tant qu’elle est en file', () => {
+  it('empile la même amélioration : niveaux successifs', () => {
     const world = testWorld(1);
     const planet = home(world);
     clearBuildings(planet);
-    setResources(planet, 1_000_000, 1_000_000, 0);
+    setResources(planet, 1_000_000_000, 1_000_000_000, 0);
     planet.lastAccrualMs = 0;
-    enqueueBuilding(world, catalog, planet, 'metalMine');
-    expect(checkBuilding(world, catalog, planet, 'metalMine').ok).toBe(false);
-    expect(() => enqueueBuilding(world, catalog, planet, 'metalMine')).toThrow(/file/);
-    expect(planet.buildingQueue).toHaveLength(1);
+    const first = enqueueBuilding(world, catalog, planet, 'metalMine');
+    expect(checkBuilding(world, catalog, planet, 'metalMine').ok).toBe(true);
+    const second = enqueueBuilding(world, catalog, planet, 'metalMine');
+    expect(first.targetLevel).toBe(1);
+    expect(second.targetLevel).toBe(2);
+    expect(planet.buildingQueue).toHaveLength(2);
   });
 
   it('durée réelle : niveau 1 autour de la minute et croissante avec le niveau', () => {

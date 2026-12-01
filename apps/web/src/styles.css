@@ -4032,3 +4032,19 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
   color: #94a3b8;
   border-color: rgba(148, 163, 184, 0.3);
 }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.card__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.card__body > .card__queue {
+  margin-top: auto;
+}

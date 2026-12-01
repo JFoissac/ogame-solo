@@ -12,6 +12,7 @@ import {
   Tabs,
   UnitCard,
   type CardFilter,
+  type CardQueue,
 } from '../components/ui.tsx';
 import { formatDurationPrecise } from '../format.ts';
 import { unitName } from '../labels.ts';
@@ -47,11 +48,18 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
     if (ok) audio.play('build');
   };
 
-  const queueFor = (unitId: UnitId): { value: number; remainingMs: number } | undefined => {
-    const order = planet.shipyardQueue.find((item) => item.unitId === unitId);
-    if (order === undefined) return undefined;
-    const remainingMs = Math.max(0, order.finishAt - view.world.nowMs);
-    return { value: 1 - remainingMs / order.durationMs, remainingMs };
+  const queueFor = (unitId: UnitId): CardQueue | undefined => {
+    const orders = planet.shipyardQueue.filter((order) => order.unitId === unitId);
+    const first = orders[0];
+    if (first === undefined) return undefined;
+    const last = orders[orders.length - 1] ?? first;
+    const remainingMs = Math.max(0, first.finishAt - view.world.nowMs);
+    return {
+      value: first.durationMs > 0 ? 1 - remainingMs / first.durationMs : 1,
+      remainingMs,
+      count: orders.length,
+      totalRemainingMs: Math.max(0, last.finishAt - view.world.nowMs),
+    };
   };
 
   const renderCard = (option: UnitOption): JSX.Element => {

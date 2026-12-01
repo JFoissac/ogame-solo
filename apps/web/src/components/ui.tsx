@@ -111,6 +111,10 @@ export interface CardQueue {
   value: number;
   /** Temps restant en millisecondes. */
   remainingMs: number;
+  /** Nombre d'ordres en file pour cet élément (>= 1). */
+  count?: number;
+  /** Temps restant total de la file en millisecondes. */
+  totalRemainingMs?: number;
 }
 
 function QueueProgress({ label, queue }: { label: string; queue: CardQueue }): JSX.Element {
@@ -266,8 +270,9 @@ function cardState(
   blockers: string[],
   queued: boolean,
 ): CardState {
+  void queued;
   if (locked) return 'locked';
-  if (queued) return 'waiting';
+  // Une file existante n'empêche plus d'empiler : seule l'accessibilité compte.
   if (affordable && blockers.length === 0) return 'available';
   return 'waiting';
 }
@@ -394,8 +399,18 @@ export function BuildCard({
       {otherBlockers.length > 0 && queue === undefined ? (
         <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
-      {queue === undefined ? null : <QueueProgress label="Amélioration en cours" queue={queue} />}
-      {state === 'locked' || queue !== undefined ? null : (
+      {queue === undefined ? null : (
+        <>
+          <QueueProgress label="Amélioration en cours" queue={queue} />
+          {queue.count === undefined || queue.count < 2 ? null : (
+            <p className="small muted">
+              File : {queue.count} ordres · reste{' '}
+              {formatDuration(queue.totalRemainingMs ?? queue.remainingMs)}
+            </p>
+          )}
+        </>
+      )}
+      {state === 'locked' ? null : (
         <button
           type="button"
           className={`btn ${state === 'available' ? 'btn--primary' : ''}`}
@@ -479,8 +494,15 @@ export function TechCard({
       {otherBlockers.length > 0 && queue === undefined ? (
         <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
-      {queue === undefined ? null : <QueueProgress label="Recherche en cours" queue={queue} />}
-      {state === 'locked' || queue !== undefined ? null : (
+      {queue === undefined ? null : (
+        <>
+          <QueueProgress label="Recherche en cours" queue={queue} />
+          {queue.count === undefined || queue.count < 2 ? null : (
+            <p className="small muted">File : {queue.count} recherches en attente</p>
+          )}
+        </>
+      )}
+      {state === 'locked' ? null : (
         <button
           type="button"
           className={`btn ${state === 'available' ? 'btn--primary' : ''}`}
@@ -657,11 +679,20 @@ export function UnitCard({
       {otherBlockers.length > 0 && queue === undefined && !locked ? (
         <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
-      {queue === undefined ? null : <QueueProgress label="Construction en cours" queue={queue} />}
+      {queue === undefined ? null : (
+        <>
+          <QueueProgress label="Construction en cours" queue={queue} />
+          {queue.count === undefined || queue.count < 2 ? null : (
+            <p className="small muted">
+              File : {queue.count} lots · reste {formatDuration(queue.totalRemainingMs ?? queue.remainingMs)}
+            </p>
+          )}
+        </>
+      )}
       {locked || queue === undefined || state === 'available' ? null : (
         <p className={`card__availability card__availability--${state}`}>{reason}</p>
       )}
-      {locked || queue !== undefined ? null : (
+      {locked ? null : (
         <button
           type="button"
           className={`btn ${state === 'available' ? 'btn--primary' : ''}`}

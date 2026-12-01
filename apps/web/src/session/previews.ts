@@ -27,10 +27,10 @@ import {
   findDebrisField,
   debrisValue,
   laboratoryLevel,
+  nextBuildingLevel,
   meetsRequirements,
   planetCapacity,
   previewFlight,
-  queuedBuildingLevels,
   researchCost,
   researchTimeMs,
   shipEffectiveStats,
@@ -297,7 +297,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       // Le laboratoire n'est utile que sur la capitale pour cette version.
       continue;
     }
-    const targetLevel = planet.buildings[id] + 1;
+    const targetLevel = nextBuildingLevel(planet, id);
     const cost = buildingCost(catalog, id, targetLevel);
     const costMilliValue = costMilli(cost);
     const requirementsMet = meetsRequirements(catalog, empire, planet, def.prerequisites);
@@ -314,7 +314,6 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     const requirements = requirementStatuses(def, planet, empire);
     const missing = missingRequirementLabels(def, planet, empire);
     if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
-    if (queuedBuildingLevels(planet, id) > 0) blockers.push('Déjà en file de construction');
     if (!fieldsOk) blockers.push('Champs insuffisants');
     if (!assist && !has(planet.resources, costMilliValue))
       blockers.push('Ressources insuffisantes');

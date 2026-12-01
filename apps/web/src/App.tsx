@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type JSX } from 'react';
 import { SessionContext, useGame } from './gameContext.ts';
+import { routeHash } from './navigation.ts';
 import { ToastProvider } from './components/Toast.tsx';
 import { Background3D } from './components/Background3D.tsx';
 import { Shell, type Route } from './components/Shell.tsx';
@@ -192,7 +193,9 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   }, [mode, session]);
 
   const navigate = (next: Route): void => {
-    window.location.hash = `#/${next}`;
+    // Conserve ?target=… quand on navigue vers la route déjà demandée
+    // (Galaxie -> Flotte), sinon le paramètre serait écrasé.
+    window.location.hash = routeHash(next, window.location.hash);
     setRoute(next);
   };
 

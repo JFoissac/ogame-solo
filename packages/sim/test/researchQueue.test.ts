@@ -51,17 +51,19 @@ describe('file de recherche', () => {
     expect(empire.researchQueue).toEqual([]);
   });
 
-  it('refuse un doublon et une file pleine', () => {
+  it('accepte le même id plusieurs fois et refuse seulement la file pleine', () => {
     const { world, empire } = readyEmpire();
     enqueueResearch(world, catalog, empire, 'energyTechnology');
     queueResearch(world, catalog, empire, 'computerTechnology');
-    expect(() => queueResearch(world, catalog, empire, 'computerTechnology')).toThrow(/déjà/);
+    const second = queueResearch(world, catalog, empire, 'computerTechnology');
+    expect(second.researchId).toBe('computerTechnology');
+    expect(empire.researchQueue.filter((i) => i.researchId === 'computerTechnology')).toHaveLength(2);
 
     const ids = catalog.research && Object.keys(catalog.research);
     expect(RESEARCH_QUEUE_MAX).toBeLessThanOrEqual(ids.length);
     for (const id of ids) {
       if (empire.researchQueue.length >= RESEARCH_QUEUE_MAX) break;
-      if (id === 'energyTechnology' || empire.researchQueue.some((i) => i.researchId === id)) continue;
+      if (id === 'energyTechnology') continue;
       try {
         queueResearch(world, catalog, empire, id as never);
       } catch {
