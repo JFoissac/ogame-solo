@@ -1,8 +1,7 @@
 # Playtest externe — phase 11
 
 Ce playtest ne peut pas être réalisé par l'agent : il demande un joueur humain et
-un jugement de ressenti. Il est donc **déclaré restant** dans
-`RAPPORT-PHASE-11.md`. Aucun retour n'est inventé.
+un jugement de ressenti. Il est donc **déclaré restant**. Aucun retour n'est inventé.
 
 ## Checklist courte (15–20 min)
 

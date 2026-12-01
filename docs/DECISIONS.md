@@ -690,7 +690,7 @@ Règles de présentation (hypothèses nommées, pas des règles OGame) :
   qualité. `prefers-reduced-motion` coupe l'auto-rotation.
 - **Performance** : 5 à 7 draw calls par vue mesurés via `renderer.info` ;
   le 60 fps n'a pas pu être prouvé sur ce VPS sans GPU (rendu logiciel
-  SwiftShader), voir `RAPPORT-SPRINT-7.md`.
+  SwiftShader), voir `AUDIT-CONTROLES.md` §5.
 
 ### D82 — La visionneuse de combat 3D est une présentation en lecture seule du journal
 

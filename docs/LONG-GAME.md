@@ -1,9 +1,9 @@
 # Long game — dossier de preuve (Sprint 2)
 
-> Mise à jour 30/11/2026 : le brouillard joueur (B15), l'espionnage détaillé
-> (B3) et la diplomatie joueur (B4) sont livrés au Sprint 6. Voir
-> `RAPPORT-SPRINT-6.md` et D73–D75. Les mesures de ce document restent celles
-> du Sprint 2 ; les hashes ont changé depuis avec le schéma de sauvegarde.
+> Mise à jour 01/12/2026 : brouillard joueur (B15), espionnage détaillé (B3)
+> et diplomatie joueur (B4) sont livrés. Les mesures de ce document restent
+> celles du Sprint 2 ; les hashes ont changé avec les schémas suivants. Voir
+> `AUDIT-CONTROLES.md` pour la porte actuelle.
 
 Ce document ne raconte pas le sprint : il donne les commandes, les chiffres et les limites qui permettent de reproduire la porte décennale. Tous les temps sont mesurés sur la machine de développement (Ryzen 5 5600X, Node v25.5.0).
 
@@ -39,7 +39,7 @@ pnpm test:e2e               # 5 tests Playwright + axe
 
 Aucune fenêtre de 180 jours sans combat après J365, au moins 20 combats par an de l'année 4 à 10, chaque empire lance une flotte au moins une fois par an, et aucune capitale ne se retrouve `availableFields < 1 && naniteFactory === 0` aux snapshots annuels. Le script vérifie aussi le déterminisme : deux runs de la graine 7 donnent le même hash.
 
-La porte A/B du directeur donne, sur les années 4–10, **graine 7 : 1 908 avec / 2 184 sans (delta −276)** et **graine 42 : 1 813 avec / 1 653 sans (delta +160)**. Le directeur n'est donc pas un accélérateur fiable ; il est conservé parce qu'un incident peut produire une guerre réelle dans les 30 jours (test synthétique), pas pour un effet moyen positif. Le détail est dans `RAPPORT-CORRECTION-2.md`.
+La porte A/B du directeur donne, sur les années 4–10, **graine 7 : 1 908 avec / 2 184 sans (delta −276)** et **graine 42 : 1 813 avec / 1 653 sans (delta +160)**. Le directeur n'est donc pas un accélérateur fiable ; il est conservé parce qu'un incident peut produire une guerre réelle dans les 30 jours (test synthétique), pas pour un effet moyen positif. Le détail chiffré est résumé ici ; l'historique de la correction est dans git.
 
 ## 3. Perception estimée vs omnisciente
 
