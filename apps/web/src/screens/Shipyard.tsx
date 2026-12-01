@@ -85,7 +85,12 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
         count={count}
         onCount={(value) => setCounts((current) => ({ ...current, [option.unitId]: value }))}
         onBuild={() => build(option.unitId)}
-        stats={stats}
+        stats={option.unitId === 'solarSatellite' ? undefined : stats}
+        energyPerUnit={
+          option.unitId === 'solarSatellite'
+            ? Math.floor((planet.maxTemp + 140) / 5)
+            : undefined
+        }
         onNavigate={navigate}
       />
     );

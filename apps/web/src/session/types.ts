@@ -120,6 +120,8 @@ export interface RequirementStatus {
 /** Gain concret du prochain niveau, sans formule brute. */
 export interface BuildGain {
   headline: string;
+  /** Consommation d'énergie supplémentaire (négatif = production). */
+  energyDelta?: number;
   /** Production nette mise en avant (badge avec icône) quand elle existe. */
   production?: {
     resource: 'metal' | 'crystal' | 'deuterium' | 'energy';

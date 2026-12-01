@@ -48,6 +48,21 @@ export function recommendedAction(view: GameView, previews: Previews): Advice {
     };
   }
   const metalMine = previews.buildings.find((option) => option.id === 'metalMine');
+  const energySpare = previews.energy.produced - previews.energy.consumed;
+  if (
+    metalMine !== undefined &&
+    metalMine.blockers.length === 0 &&
+    (metalMine.gain?.energyDelta ?? 0) > energySpare
+  ) {
+    return {
+      title: 'Augmenter l’énergie',
+      text: 'La mine suivante coûterait plus d’énergie que le solde actuel : la centrale solaire passe avant.',
+      route: 'buildings',
+      action: 'Construire une centrale',
+      tone: 'warn',
+      command: { type: 'enqueueBuilding', planetId: planet.id, buildingId: 'solarPlant' },
+    };
+  }
   if (metalMine !== undefined && metalMine.blockers.length === 0) {
     return {
       title: 'Produire plus de métal',

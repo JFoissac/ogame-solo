@@ -545,11 +545,13 @@ export function UnitCard({
   onCount,
   onBuild,
   stats,
+  energyPerUnit,
   tour,
   queue,
   onNavigate,
 }: {
   option: UnitOption;
+  energyPerUnit?: number;
   count: number;
   onCount: (value: number) => void;
   onBuild: () => void | Promise<unknown>;
@@ -599,6 +601,11 @@ export function UnitCard({
       <header className="card__head">
         <h3>{option.name}</h3>
       </header>
+      {energyPerUnit === undefined ? null : (
+        <p className="card__effect">
+          Énergie : +{energyPerUnit} E par satellite
+        </p>
+      )}
       {locked || stats === undefined ? null : (
         <dl className="stats-grid">
           <div>

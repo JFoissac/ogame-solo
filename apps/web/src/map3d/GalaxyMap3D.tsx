@@ -507,6 +507,16 @@ export function GalaxyMap3D({
     resizeRef.current?.();
   }, [effectiveQuality]);
 
+  // Premier affichage : la taille du conteneur peut être 0 au montage (grille
+  // ou onglet en cours de layout). On force un redimensionnement après la
+  // première frame pour éviter un canvas noir jusqu'au prochain resize.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      resizeRef.current?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   // --- Reconstruction de la scène quand la structure change ----------------
   const planetSig = world.planets
       .map((planet) => `${planet.id}:${planet.ownerId}:${planet.coord.system}:${planet.coord.position}:${planet.isMoon ? 1 : 0}`)

@@ -236,6 +236,7 @@ function buildingGain(
     return {
       headline: `${delta >= 0 ? '+' : ''}${formatAmount(delta)} ${RESOURCE_LABELS[resource]}/h`,
       production: { resource, perHour: delta, blocked: ratio < 1 },
+      energyDelta,
       detail: `${formatRate(from)} → ${formatRate(to)}`,
       side:
         energyDelta > 0
