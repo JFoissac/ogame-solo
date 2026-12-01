@@ -381,10 +381,33 @@ export function accelerate(
 /** Taille maximale de la file de recherche (au-delà, le bouton est refusé). */
 export const RESEARCH_QUEUE_MAX = 5;
 
+/** Délai de réessai quand la tête de file n'est pas encore finançable. */
+export const RESEARCH_RETRY_MS = 60_000;
+
+/** Un seul researchRetry en attente par empire : jamais d'empilement. */
+export function scheduleResearchRetry(world: World, empireId: number): void {
+  const pending = world.queue.some(
+    (event) => event.kind === 'researchRetry' && event.empireId === empireId,
+  );
+  if (pending) return;
+  schedule(world, { kind: 'researchRetry', empireId }, world.nowMs + RESEARCH_RETRY_MS);
+}
+
 /**
- * Met une recherche en file sans la démarrer : elle partira à la fin de la
- * recherche active (ou tout de suite si aucune). Le coût n'est pas débité
- * maintenant ; il sera vérifié et payé au démarrage.
+ * Démarre la tête de file si elle est finançable, sinon planifie le réessai.
+ * L'entrée ne quitte la file qu'au démarrage réussi : aucun double débit.
+ */
+function startOrRetry(world: World, cat: Catalog, empire: Empire): boolean {
+  if (empire.researchOrder !== null || empire.researchQueue.length === 0) return false;
+  if (startNextResearch(world, cat, empire) !== null) return true;
+  scheduleResearchRetry(world, empire.id);
+  return false;
+}
+
+/**
+ * Met une recherche en file, puis la démarre immédiatement si aucune recherche
+ * n'est active. Le coût n'est débité qu'au démarrage effectif ; si la tête
+ * n'est pas finançable, elle reste en file et un réessai est planifié.
  */
 export function queueResearch(world: World, cat: Catalog, empire: Empire, id: ResearchId): QueuedResearch {
   if (cat.research[id] === undefined) throw new Error(`queueResearch(${id}): recherche inconnue`);
@@ -397,6 +420,7 @@ export function queueResearch(world: World, cat: Catalog, empire: Empire, id: Re
   }
   const item: QueuedResearch = { id: nextOrderId(world), researchId: id };
   empire.researchQueue.push(item);
+  if (empire.researchOrder === null) startOrRetry(world, cat, empire);
   return item;
 }
 
@@ -441,6 +465,20 @@ export function cancelResearch(world: World, cat: Catalog, empire: Empire): void
   accruePlanetWithRetention(world, cat, capital, empire.research, world.nowMs);
   refund(capital, order.costPaid, cat);
   empire.researchOrder = null;
+  // Le remboursement peut financer la tête de file : on l'enchaîne tout de
+  // suite, sinon le réessai périodique prendra le relais.
+  startOrRetry(world, cat, empire);
+}
+
+/**
+ * Réconciliation basse fréquence : une sauvegarde interrompue peut laisser une
+ * file non vide sans recherche active. Un seul démarrage possible, et un seul
+ * réessai en attente par empire.
+ */
+export function reconcileResearchQueue(world: World, cat: Catalog): void {
+  for (const empire of Object.values(world.empires)) {
+    startOrRetry(world, cat, empire);
+  }
 }
 
 export function checkUnit(

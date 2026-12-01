@@ -424,20 +424,29 @@ describe('protocole HTTP', () => {
       planet.buildings.deuteriumTank = 20;
     }
 
+    // File vide : la commande démarre immédiatement la recherche.
     const first = await postCommand(base, cookie, {
       type: 'queueResearch',
       researchId: 'energyTechnology',
     });
     expect(first.ok).toBe(true);
+    expect(empire.researchOrder?.researchId).toBe('energyTechnology');
+    expect(empire.researchQueue).toHaveLength(0);
+
+    const second = await postCommand(base, cookie, {
+      type: 'queueResearch',
+      researchId: 'computerTechnology',
+    });
+    expect(second.ok).toBe(true);
     expect(empire.researchQueue).toHaveLength(1);
     const firstId = empire.researchQueue[0]?.id;
     expect(firstId).toBeTypeOf('number');
 
-    const second = await postCommand(base, cookie, {
+    const third = await postCommand(base, cookie, {
       type: 'queueResearch',
-      researchId: 'energyTechnology',
+      researchId: 'espionageTechnology',
     });
-    expect(second.ok).toBe(true);
+    expect(third.ok).toBe(true);
     expect(empire.researchQueue).toHaveLength(2);
     const secondId = empire.researchQueue[1]?.id;
     expect(secondId).toBeTypeOf('number');
@@ -456,6 +465,7 @@ describe('protocole HTTP', () => {
     });
     expect(cancelled.ok).toBe(true);
     expect(empire.researchQueue.map((item) => item.id)).toEqual([firstId]);
+    expect(empire.researchOrder?.researchId).toBe('energyTechnology');
 
     const invalid = await fetch(`${base}/api/command`, {
       method: 'POST',
@@ -502,6 +512,70 @@ describe('protocole HTTP', () => {
     const next = empire.researchOrder;
     if (next === null) throw new Error('recherche suivante non démarrée');
     expect(next.targetLevel).toBe(2);
+    expect(empire.researchQueue).toHaveLength(0);
+  });
+
+  it('annuler la recherche active démarre la tête de file', async () => {
+    const { server, base, cookie } = await start();
+    const world = server.service.getWorld();
+    const empireId = world.humanEmpireId ?? 0;
+    const empire = world.empires[empireId];
+    if (empire === undefined) throw new Error('empire absent');
+    for (const planet of world.planets.filter((item) => item.ownerId === empireId)) {
+      planet.resources = { metal: 1_000_000_000_000, crystal: 1_000_000_000_000, deuterium: 1_000_000_000_000 };
+      planet.buildings.researchLab = 3;
+      planet.buildings.metalStorage = 20;
+      planet.buildings.crystalStorage = 20;
+      planet.buildings.deuteriumTank = 20;
+    }
+
+    expect(
+      (await postCommand(base, cookie, { type: 'enqueueResearch', researchId: 'energyTechnology' })).ok,
+    ).toBe(true);
+    expect(
+      (await postCommand(base, cookie, { type: 'queueResearch', researchId: 'computerTechnology' })).ok,
+    ).toBe(true);
+    expect(
+      (await postCommand(base, cookie, { type: 'queueResearch', researchId: 'espionageTechnology' })).ok,
+    ).toBe(true);
+    expect(empire.researchQueue).toHaveLength(2);
+
+    const cancelled = await postCommand(base, cookie, { type: 'cancelResearch' });
+    expect(cancelled.ok).toBe(true);
+    expect(empire.researchOrder?.researchId).toBe('computerTechnology');
+    expect(empire.researchQueue.map((item) => item.researchId)).toEqual(['espionageTechnology']);
+  });
+
+  it('tête de file non finançable : réessai planifié puis démarrage', async () => {
+    const { server, base, cookie } = await start();
+    const world = server.service.getWorld();
+    const empireId = world.humanEmpireId ?? 0;
+    const empire = world.empires[empireId];
+    if (empire === undefined) throw new Error('empire absent');
+    const planets = world.planets.filter((item) => item.ownerId === empireId);
+    for (const planet of planets) {
+      planet.resources = { metal: 0, crystal: 0, deuterium: 0 };
+      planet.lastAccrualMs = world.nowMs;
+      planet.buildings.researchLab = 3;
+      planet.buildings.metalStorage = 20;
+      planet.buildings.crystalStorage = 20;
+      planet.buildings.deuteriumTank = 20;
+    }
+
+    const queued = await postCommand(base, cookie, {
+      type: 'queueResearch',
+      researchId: 'energyTechnology',
+    });
+    expect(queued.ok).toBe(true);
+    expect(empire.researchOrder).toBeNull();
+    expect(empire.researchQueue).toHaveLength(1);
+    expect(world.queue.some((event) => event.kind === 'researchRetry')).toBe(true);
+
+    for (const planet of planets) {
+      planet.resources = { metal: 1_000_000_000_000, crystal: 1_000_000_000_000, deuterium: 1_000_000_000_000 };
+    }
+    server.service.tick(Date.now() + 61_000);
+    expect(empire.researchOrder?.researchId).toBe('energyTechnology');
     expect(empire.researchQueue).toHaveLength(0);
   });
 

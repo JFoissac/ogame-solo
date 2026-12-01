@@ -8,7 +8,7 @@ import { handleFleetArrival, handleFleetReturn } from './flight.ts';
 import { hashWorld } from './hash.ts';
 import { log, milestone } from './journal.ts';
 import { accruePlanetWithRetention, settleRetention } from './retention.ts';
-import { startNextResearch } from './rules.ts';
+import { reconcileResearchQueue, scheduleResearchRetry, startNextResearch } from './rules.ts';
 import type { BuildingOrder, GameMs, SimEvent, World } from './types.ts';
 
 /**
@@ -49,6 +49,14 @@ export class Simulation {
     this.advanceTo(this.world.nowMs + durationMs);
   }
 
+  /**
+   * Réconciliation ciblée au chargement : repart une file de recherche non
+   * vide sans ordre actif, sans avancer le temps ni régler la rétention.
+   */
+  reconcile(): void {
+    reconcileResearchQueue(this.world, this.cat);
+  }
+
   hash(): string {
     return hashWorld(this.world);
   }
@@ -60,6 +68,9 @@ export class Simulation {
       if (owner === undefined) continue;
       accruePlanetWithRetention(world, this.cat, planet, owner.research, targetMs);
     }
+    // Une file non vide sans recherche active doit repartir, y compris après
+    // le chargement d'une sauvegarde interrompue. Sans effet quand tout tourne.
+    reconcileResearchQueue(world, this.cat);
     settleRetention(world, this.cat, targetMs);
     if (world.humanEmpireId !== null) {
       const player = world.empires[world.humanEmpireId];
@@ -263,13 +274,4 @@ export function isHeadOrder(planet: { buildingQueue: BuildingOrder[] }, orderId:
   return planet.buildingQueue[0]?.id === orderId;
 }
 
-/** Délai de réessai quand la tête de file n'est pas encore finançable. */
-const RESEARCH_RETRY_MS = 60_000;
 
-function scheduleResearchRetry(world: World, empireId: number): void {
-  const pending = world.queue.some(
-    (event) => event.kind === 'researchRetry' && event.empireId === empireId,
-  );
-  if (pending) return;
-  schedule(world, { kind: 'researchRetry', empireId }, world.nowMs + RESEARCH_RETRY_MS);
-}
