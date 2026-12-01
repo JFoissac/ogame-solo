@@ -7,14 +7,11 @@ import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts'
 import { espionageSourceLabel, type EspionageDetail } from '@ogame/sim';
 import { Illustration } from '../components/Illustration.tsx';
 import { missionIllustration } from '../illustration.ts';
-import { canReplayIn3D } from '../combatReplay.ts';
+import { replayLogFor } from '../combatReplay.ts';
 
 const CombatViewer = lazy(() => import('../components/CombatViewer.tsx'));
 const Viewport3D = lazy(() =>
   import('../components/Viewport3D.tsx').then((module) => ({ default: module.Viewport3D })),
-);
-const CombatScene = lazy(() =>
-  import('../combat3d/CombatScene.tsx').then((module) => ({ default: module.CombatScene })),
 );
 
 type Tab = 'journal' | 'combats' | 'missions';
@@ -40,15 +37,14 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
   const [missionPage, setMissionPage] = useState(0);
   const [openCombat, setOpenCombat] = useState<number | null>(null);
   const [combat3d, setCombat3d] = useState(false);
-  const [combat3dNew, setCombat3dNew] = useState(false);
   const [combat3dFallback, setCombat3dFallback] = useState<string | null>(null);
   const player = view.playerEmpireId;
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent('hs:overlay', { detail: combat3d || combat3dNew }));
+    window.dispatchEvent(new CustomEvent('hs:overlay', { detail: combat3d }));
     return () => {
       window.dispatchEvent(new CustomEvent('hs:overlay', { detail: false }));
     };
-  }, [combat3d, combat3dNew]);
+  }, [combat3d]);
 
   const combats = useMemo(
     () =>
@@ -446,73 +442,44 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                 </p>
               );
             }
+            const replayLog = replayLogFor(view.world, open, journal);
             return (
               <>
                 <div className="chips combat-3d-toggle">
-                    <button
-                      type="button"
-                      className={`btn ${combat3d ? 'btn--primary' : ''}`}
-                      aria-pressed={combat3d}
-                      onClick={() => {
-                        setCombat3d((value) => !value);
-                        setCombat3dFallback(null);
-                      }}
-                    >
-                      {combat3d ? 'Masquer la 3D' : 'Rejouer en 3D'}
-                    </button>
-                    <span className="small muted">
-                      {combat3d
-                        ? 'Visionneuse 3D · le journal 2D reste disponible en repli.'
-                        : 'La visionneuse 2D du journal reste le repli.'}
-                    </span>
-                    {canReplayIn3D(open) ? (
-                      <button
-                        type="button"
-                        className={`btn ${combat3dNew ? 'btn--primary' : ''}`}
-                        aria-pressed={combat3dNew}
-                        onClick={() => {
-                          setCombat3dNew((value) => !value);
-                          setCombat3d(false);
-                          setCombat3dFallback(null);
-                        }}
-                      >
-                        {combat3dNew ? 'Masquer le nouveau moteur' : 'Nouveau moteur 3D'}
-                      </button>
-                    ) : null}
-                  </div>
+                  <button
+                    type="button"
+                    className={`btn ${combat3d ? 'btn--primary' : ''}`}
+                    aria-pressed={combat3d}
+                    onClick={() => {
+                      setCombat3d((value) => !value);
+                      setCombat3dFallback(null);
+                    }}
+                  >
+                    {combat3d ? 'Journal 2D' : 'Rejouer en 3D'}
+                  </button>
+                  <span className="small muted">
+                    {combat3d
+                      ? 'Journal détaillé 2D (repli aussi utilisé sans WebGL).'
+                      : 'Le journal 2D reste accessible dans le panneau.'}
+                  </span>
+                </div>
                 {combat3dFallback === null ? null : (
                   <p role="alert" className="warn small">
                     {combat3dFallback}
                   </p>
                 )}
-                {combat3d ? (
-                  <Suspense
-                    fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
-                  >
-                    <CombatScene
-                      journal={journal}
-                      record={open}
-                      playerEmpireId={player}
-                      onClose={() => setCombat3d(false)}
-                      onFallback={(reason) => {
-                        setCombat3d(false);
-                        setCombat3dFallback(reason);
-                      }}
-                    />
-                  </Suspense>
-                ) : null}
-                {combat3dNew && open.replayLog !== undefined ? (
+                {combat3d && replayLog !== undefined ? (
                   <div style={{ height: '60vh', minHeight: 320 }}>
                     <Suspense
                       fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
                     >
                       <Viewport3D
                         mode="combat"
-                        combatLog={open.replayLog}
+                        combatLog={replayLog}
                         onFallback2D={() => {
-                          setCombat3dNew(false);
+                          setCombat3d(false);
                           setCombat3dFallback(
-                            'WebGL indisponible sur ce poste : le journal 2D reste le repli.',
+                            'WebGL indisponible sur ce poste : journal 2D affiché à la place.',
                           );
                         }}
                       />

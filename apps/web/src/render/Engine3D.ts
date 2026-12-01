@@ -33,6 +33,8 @@ export interface Engine3DOptions {
   readonly reducedMotion?: boolean;
   readonly onPick?: (event: PickEvent) => void;
   readonly onPlaybackUpdate?: (state: CombatPlaybackState) => void;
+  /** Appelé si le contexte WebGL est perdu : l'écran doit basculer en 2D. */
+  readonly onFallback2D?: (reason: string) => void;
 }
 
 interface CameraTween {
@@ -87,6 +89,10 @@ export class Engine3D {
       (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.onPick = opts.onPick;
     this.onPlaybackUpdate = opts.onPlaybackUpdate;
+    opts.canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      opts.onFallback2D?.('Contexte WebGL perdu');
+    });
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: opts.canvas,

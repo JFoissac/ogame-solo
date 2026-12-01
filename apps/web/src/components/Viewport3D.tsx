@@ -57,9 +57,16 @@ export function Viewport3D({
       quality,
       onPick,
       onPlaybackUpdate: setPlayback,
+      onFallback2D,
+      reducedMotion: document.documentElement.dataset['motion'] === 'reduced',
     });
     engineRef.current = engine;
+    // Point d'observation pour les tests E2E (aucune API de jeu exposée).
+    (window as unknown as { __viewport3d?: unknown }).__viewport3d = {
+      info: () => ({ mode, ...engine.getStats() }),
+    };
     return () => {
+      delete (window as unknown as { __viewport3d?: unknown }).__viewport3d;
       engine.dispose();
       engineRef.current = null;
     };
@@ -101,7 +108,11 @@ export function Viewport3D({
         background: '#050a14',
       }}
     >
-      <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
+      <canvas
+        ref={canvasRef}
+        data-viewport3d={mode}
+        style={{ width: '100%', height: '100%', display: 'block' }}
+      />
 
       {/* Barre d'outils haute (Glassmorphism) */}
       <div
