@@ -3,7 +3,7 @@ import { SHIP_IDS, type ShipId } from '@ogame/data';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
-import { EmptyState, Panel, Stat } from '../components/ui.tsx';
+import { EmptyState, Panel, ProgressBar } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatDuration, formatResource } from '../format.ts';
 import { fleetStatusLabel, missionLabel, unitName } from '../labels.ts';
@@ -133,6 +133,18 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 : 'Choisissez des vaisseaux.',
         };
 
+  const cargoTotalMilli = cargo.metal + cargo.crystal + cargo.deuterium;
+  const cargoCapacityMilli = 'error' in preview ? 0 : preview.cargoCapacityMilli;
+  const cargoFill = cargoCapacityMilli > 0 ? Math.min(1, cargoTotalMilli / cargoCapacityMilli) : 0;
+  const maxCargo = (key: 'metal' | 'crystal' | 'deuterium'): void => {
+    const capacity = cargoCapacityMilli;
+    if (capacity <= 0) return;
+    const usedByOthers = cargoTotalMilli - cargo[key];
+    const free = Math.max(0, capacity - usedByOthers);
+    const next = Math.min(planet.resources[key], cargo[key] + free);
+    setCargoUnits((current) => ({ ...current, [key]: Math.floor(next / 1000) }));
+  };
+
   const launch = async (): Promise<void> => {
     if (targetCoord === null) {
       notify('Choisissez une cible pour cette mission.', 'error');
@@ -196,7 +208,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
       <div className="split">
         <div>
-          <Panel title="2. Composition" subtitle="Nom, disponible, quantité à envoyer.">
+          <Panel title="1. Composition de la flotte" subtitle="Nom, disponible, quantité à envoyer.">
             {SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
               <EmptyState
                 title="Aucun vaisseau sur cette planète"
@@ -312,7 +324,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         </div>
 
         <div>
-          <Panel title="Mission" tour="fleet-form">
+          <Panel title="2. Mission et cible" tour="fleet-form">
             <div className="mission-grid">
               {MISSIONS.map((item) => (
                 <button
@@ -337,7 +349,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
             </div>
 
             <div className="fleet-form" style={{ marginTop: 'var(--space-3)' }}>
-              <h3 className="fleet-step">1. Cible</h3>
+              <h3 className="fleet-step">Cible</h3>
               {PLANET_MISSIONS.includes(mission) ? (
                 <div className="form-row">
                   <label htmlFor="fleet-target">
@@ -467,24 +479,48 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                         Cargaison {key === 'metal' ? 'métal' : key === 'crystal' ? 'cristal' : 'deutérium'}{' '}
                         (unités)
                       </label>
-                      <input
-                        id={`cargo-${key}`}
-                        type="number"
-                        min={0}
-                        value={cargoUnits[key]}
-                        onChange={(event) =>
-                          setCargoUnits((current) => ({
-                            ...current,
-                            [key]: Math.max(0, Number(event.target.value) || 0),
-                          }))
-                        }
-                      />
+                      <div className="chips">
+                        <input
+                          id={`cargo-${key}`}
+                          type="number"
+                          min={0}
+                          value={cargoUnits[key]}
+                          onChange={(event) =>
+                            setCargoUnits((current) => ({
+                              ...current,
+                              [key]: Math.max(0, Number(event.target.value) || 0),
+                            }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn--ghost small"
+                          disabled={cargoCapacityMilli <= 0}
+                          onClick={() => maxCargo(key)}
+                          aria-label={`Remplir la soute de ${
+                            key === 'metal' ? 'métal' : key === 'crystal' ? 'cristal' : 'deutérium'
+                          } au maximum`}
+                        >
+                          Max
+                        </button>
+                      </div>
                     </div>
                   ))}
+                  <div className="cargo-gauge">
+                    <div className="storage-line">
+                      <span className="small">Soute</span>
+                      <span className="mono small">
+                        {formatResource(cargoTotalMilli)} / {formatResource(cargoCapacityMilli)}
+                      </span>
+                    </div>
+                    <ProgressBar value={cargoFill} label="Remplissage de la soute" />
+                  </div>
                 </>
               ) : null}
+            </div>
+          </Panel>
 
-              <h3 className="fleet-step">3. Résumé</h3>
+          <Panel title="3. Résumé et envoi">
               {'error' in preview ? (
                 <p className="warn small" role="status">
                   {preview.error}
@@ -504,7 +540,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                     {previews.activeFleets + 1} / {previews.fleetSlots}
                   </dd>
                   <dt>Distance</dt>
-                  <dd>{preview.distance}</dd>
+                  <dd>{preview.distance.toLocaleString('fr-FR')}</dd>
                   <dt>Aller / retour</dt>
                   <dd>
                     {formatDuration(preview.travelMs)} / {formatDuration(preview.returnMs)}
@@ -543,18 +579,6 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                   </span>
                 )}
               </div>
-            </div>
-          </Panel>
-
-          <Panel title="Sélection">
-            <Stat
-              label="Vaisseaux sélectionnés"
-              value={totalSelected}
-            />
-            <p className="muted small">
-              Une flotte en vol ou stationnée occupe un <GlossaryTerm id="slot">emplacement</GlossaryTerm>{' '}
-              jusqu’à son retour. Un rappel rembourse le carburant non parcouru.
-            </p>
           </Panel>
         </div>
       </div>

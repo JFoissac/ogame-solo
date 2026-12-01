@@ -10,25 +10,17 @@ import { EmptyState, Panel } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatAge, formatResource } from '../format.ts';
 import { relationLabel } from '../labels.ts';
-import {
-  worldViewToGalaxySnapshot,
-  worldViewToSystemSnapshot,
-} from '../render/simTo3DAdapter.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 
 const GalaxyMap3D = lazy(() =>
   import('../map3d/GalaxyMap3D.tsx').then((module) => ({ default: module.GalaxyMap3D })),
 );
-const Viewport3D = lazy(() =>
-  import('../components/Viewport3D.tsx').then((module) => ({ default: module.Viewport3D })),
-);
 
 type Filter = 'all' | 'mine' | 'free';
-type ViewMode = '3d' | '2d' | 'cinema';
+type ViewMode = '3d' | '2d';
 
 export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
-  const [cinemaSystem, setCinemaSystem] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth < 640 ? '2d' : '3d',
   );
@@ -42,29 +34,6 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
     };
   }, [viewMode]);
   const inhabited = view.world.planets;
-  const cinemaSnapshot = useMemo(
-    () =>
-      worldViewToGalaxySnapshot({
-        world: view.world,
-        playerEmpireId: player,
-        selectedPlanetId: view.selectedPlanetId,
-      }),
-    [view, player],
-  );
-  const cinemaSystemSnapshot = useMemo(
-    () =>
-      cinemaSystem === null
-        ? null
-        : worldViewToSystemSnapshot(
-            {
-              world: view.world,
-              playerEmpireId: player,
-              selectedPlanetId: view.selectedPlanetId,
-            },
-            cinemaSystem,
-          ),
-    [view, player, cinemaSystem],
-  );
   const systems = Array.from({ length: 250 }, (_, index) => index + 1);
 
   const rows = useMemo(() => {
@@ -117,14 +86,6 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         </button>
         <button
           type="button"
-          className={`btn ${viewMode === 'cinema' ? 'btn--primary' : ''}`}
-          onClick={() => setViewMode('cinema')}
-          aria-pressed={viewMode === 'cinema'}
-        >
-          3D cinéma
-        </button>
-        <button
-          type="button"
           className={`btn ${viewMode === '2d' ? 'btn--primary' : ''}`}
           onClick={() => setViewMode('2d')}
           aria-pressed={viewMode === '2d'}
@@ -133,45 +94,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         </button>
       </div>
 
-      {viewMode === 'cinema' ? (
-        <div data-map-mode="cinema">
-          <div className="chips" style={{ marginBottom: 8 }}>
-            {cinemaSystem === null ? (
-              <span className="small muted">
-                Cliquez un système pour l’ouvrir, puis une planète pour la sélectionner.
-              </span>
-            ) : (
-              <button type="button" className="btn" onClick={() => setCinemaSystem(null)}>
-                ← Retour à la galaxie
-              </button>
-            )}
-            {cinemaSystem === null ? null : (
-              <span className="small muted">Système {cinemaSystem}</span>
-            )}
-          </div>
-          <div style={{ height: '66vh', minHeight: 360 }}>
-            <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
-              <Viewport3D
-                key={cinemaSystem ?? 'galaxy'}
-                mode={cinemaSystem === null ? 'galaxy' : 'system'}
-                galaxySnapshot={cinemaSnapshot}
-                systemSnapshot={cinemaSystemSnapshot ?? undefined}
-                onFallback2D={() => setViewMode('2d')}
-                onPick={(event) => {
-                  if (event.kind === 'system') {
-                    setCinemaSystem(event.systemIndex);
-                  } else if (event.kind === 'planet') {
-                    const planetId = Number(event.node.planetId.split(':')[1]);
-                    if (Number.isFinite(planetId)) {
-                      void session.command({ type: 'selectPlanet', planetId });
-                    }
-                  }
-                }}
-              />
-            </Suspense>
-          </div>
-        </div>
-      ) : viewMode === '3d' ? (
+      {viewMode === '3d' ? (
         <div data-map-mode="3d">
           <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
             <GalaxyMap3D
@@ -203,7 +126,10 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                   setQuery(`1:${system}:`);
                 }}
               >
-                <span className="sr-only">Système {system}, {count} planète(s) habitée(s)</span>
+                <span className="sr-only">
+                  Système {system}, {count} planète{count > 1 ? 's' : ''} habitée
+                  {count > 1 ? 's' : ''}
+                </span>
                 <span>{system}</span>
                 <small>{count}</small>
               </button>
@@ -256,7 +182,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
             Modifiez le filtre ou la recherche.
           </EmptyState>
         ) : (
-          <table className="data-table">
+          <table className="data-table galaxy-table">
             <thead>
               <tr>
                 <th scope="col">Coordonnée</th>
@@ -278,19 +204,21 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                     : view.world.empires[player]?.relations[String(owner.id)];
                 return (
                   <tr key={`${coord.system}-${coord.position}-${planet?.id ?? 'free'}`}>
-                    <td className="mono">
+                    <td className="mono" data-label="Coordonnée">
                       {coord.galaxy}:{coord.system}:{coord.position}
                       {planet?.isMoon === true ? ' (lune)' : ''}
                     </td>
-                    <td>{owner?.name ?? 'libre'}</td>
-                    <td>{relationLabel(relation?.state)}</td>
-                    <td className="num">{planet === undefined ? '—' : `${planet.maxTemp} °C`}</td>
-                    <td className="num">
+                    <td data-label="Propriétaire">{owner?.name ?? 'libre'}</td>
+                    <td data-label="Relation">{relationLabel(relation?.state)}</td>
+                    <td className="num" data-label="Temp.">
+                      {planet === undefined ? '—' : `${planet.maxTemp} °C`}
+                    </td>
+                    <td className="num" data-label="Puissance">
                       {planet === undefined || owner === undefined
                         ? '—'
                         : formatResource(owner.lastPower)}
                     </td>
-                    <td>
+                    <td data-label="Renseignements">
                       {planet === undefined ? (
                         '—'
                       ) : planet.ownerId === player ? (
@@ -317,14 +245,14 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                         })()
                       )}
                     </td>
-                    <td className="num">
+                    <td className="num" data-label="Colonisée">
                       {planet === undefined
                         ? '—'
                         : planet.colonizedAt > 0
                           ? `J${Math.floor(planet.colonizedAt / 86_400_000)}`
                           : 'départ'}
                     </td>
-                    <td>
+                    <td data-label="Action">
                       {planet !== undefined && planet.ownerId !== player ? (
                         <button
                           type="button"

@@ -6,7 +6,6 @@ import { useToast } from '../components/Toast.tsx';
 import {
   CardFilterToggle,
   EmptyState,
-  FutureCards,
   Panel,
   ProgressBar,
   Tabs,
@@ -24,7 +23,8 @@ import type { UnitOption } from '../session/types.ts';
 
 type Kind = 'ships' | 'defenses';
 
-const isFuture = (option: UnitOption): boolean => !option.requirementsMet && option.lockDepth > 2;
+/** Une carte est disponible quand ses prérequis sont remplis. */
+const isAvailable = (option: UnitOption): boolean => option.requirementsMet;
 
 export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
@@ -35,8 +35,8 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   if (planet === undefined) return <EmptyState title="Planète absente" />;
   const options = tab === 'ships' ? previews.ships : previews.defenses;
-  const futureOptions = options.filter(isFuture);
-  const visibleOptions = options.filter((option) => filter === 'all' || !isFuture(option));
+  const lockedCount = options.filter((option) => !isAvailable(option)).length;
+  const visibleOptions = options.filter((option) => filter === 'all' || isAvailable(option));
 
   const build = async (unitId: UnitId): Promise<void> => {
     const count = counts[unitId] ?? 1;
@@ -92,6 +92,7 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
             : undefined
         }
         onNavigate={navigate}
+        available={planet.resources}
       />
     );
   };
@@ -103,7 +104,7 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
           <h1>Chantier</h1>
           <p>
             {planet.name} · chantier niveau {planet.buildings.shipyard} ·{' '}
-            {planet.shipyardQueue.length} lot(s) en file
+            {planet.shipyardQueue.length} lot{planet.shipyardQueue.length > 1 ? 's' : ''} en file
           </p>
         </div>
         <CardFilterToggle value={filter} onChange={setFilter} />
@@ -121,13 +122,18 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
           {visibleOptions.map(renderCard)}
         </div>
       </Panel>
-      {filter === 'available' ? (
-        <FutureCards
-          count={futureOptions.length}
-          label={tab === 'ships' ? 'Voir les vaisseaux futurs' : 'Voir les défenses futures'}
-        >
-          {futureOptions.map(renderCard)}
-        </FutureCards>
+      {filter === 'available' && lockedCount > 0 ? (
+        <p className="small muted">
+          {lockedCount}{' '}
+          {tab === 'ships'
+            ? lockedCount > 1
+              ? 'vaisseaux'
+              : 'vaisseau'
+            : lockedCount > 1
+              ? 'défenses'
+              : 'défense'}{' '}
+          verrouillé{lockedCount > 1 ? 's' : ''} — « Tout afficher » les révèle.
+        </p>
       ) : null}
       {planet.shipyardQueue.length > 0 ? (
         <Panel title="File de chantier">

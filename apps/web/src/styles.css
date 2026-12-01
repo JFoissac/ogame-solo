@@ -4046,3 +4046,184 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
 .card__body > .card__queue {
   margin-top: auto;
 }
+
+/* ---------- P1 : files, coûts, flotte, galaxie, mobile ---------- */
+.card__body > .card__queue {
+  margin-top: auto;
+}
+.card__body > .card__queue ~ .btn {
+  margin-top: 0;
+}
+
+.btn--amber {
+  border-color: transparent;
+  background: linear-gradient(135deg, #d99a28, #f5b942);
+  color: #1b1204;
+  font-weight: 600;
+  box-shadow:
+    0 8px 22px -12px rgba(245, 185, 66, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.btn--amber:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f5b942, #fcd985);
+  color: #1b1204;
+}
+
+.cost__missing {
+  color: #ff5c72 !important;
+  font-weight: 600;
+}
+
+.cargo-gauge {
+  margin-top: var(--space-2);
+}
+
+/* Collection compactée : vignettes en ligne de 48 px. */
+.ritual__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ritual__items li {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.ritual__items img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  flex: none;
+}
+
+.nav__more,
+.nav__drawer,
+.topbar__planet {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    min-height: 56px;
+    max-height: 56px;
+  }
+  .nav__brand,
+  .nav__planet,
+  .nav__help {
+    display: none;
+  }
+  .nav__list {
+    flex: 1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .nav__list li.nav__secondary {
+    display: none;
+  }
+  .nav__list li.nav__primary {
+    display: block;
+  }
+  .nav__item {
+    min-height: 44px;
+  }
+  .nav__more {
+    display: flex;
+    flex: 0 0 52px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 9px;
+  }
+  .nav__more svg {
+    width: 18px;
+    height: 18px;
+  }
+  .nav__drawer {
+    display: block;
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 66px;
+    z-index: 45;
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(14, 24, 43, 0.98), rgba(6, 11, 21, 0.98));
+    box-shadow: 0 -12px 40px -18px #000;
+    max-height: 60vh;
+    overflow: auto;
+  }
+  .nav__drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-2);
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .nav__drawer ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .topbar__planet {
+    display: block;
+    order: 3;
+    width: 100%;
+    margin-top: 4px;
+  }
+  .topbar__planet .planet-selector,
+  .topbar__planet select {
+    width: 100%;
+  }
+
+  /* Galaxie : tableau remplacé par des cartes empilées. */
+  .galaxy-table thead {
+    display: none;
+  }
+  .galaxy-table,
+  .galaxy-table tbody,
+  .galaxy-table tr,
+  .galaxy-table td {
+    display: block;
+    width: 100%;
+  }
+  .galaxy-table tr {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: rgba(5, 11, 22, 0.5);
+  }
+  .galaxy-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 3px 0;
+    border: 0;
+    text-align: right;
+  }
+  .galaxy-table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-weight: 600;
+    text-align: left;
+  }
+  .galaxy-table td[data-label='Action'] {
+    justify-content: flex-end;
+  }
+  .galaxy-table td[data-label='Action']::before {
+    content: '';
+  }
+}
+

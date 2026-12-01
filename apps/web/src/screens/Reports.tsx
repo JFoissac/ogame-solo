@@ -94,8 +94,9 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
         <div>
           <h1>Rapports</h1>
           <p>
-            {missions.length} rapports de mission · {combats.length} / 2 000 combats ·{' '}
-            {view.world.journal.length} / 30 000 entrées de journal
+            {missions.length} rapport{missions.length > 1 ? 's' : ''} de mission ·{' '}
+            {combats.length} / 2 000 combats · {view.world.journal.length} / 30 000 entrées de
+            journal
           </p>
         </div>
       </div>

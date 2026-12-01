@@ -15,11 +15,9 @@ import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { Modal, ProgressBar } from './ui.tsx';
 import { GlossaryList } from './Glossary.tsx';
-import { NextStep } from './NextStep.tsx';
 import { Tutorial } from './Tutorial.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
-import { loadTutorial, tutorialDisabledByQuery } from '../tutorial.ts';
 import { AudioBridge } from './AudioBridge.tsx';
 import { Illustration } from './Illustration.tsx';
 import {
@@ -54,6 +52,9 @@ const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string
   { id: 'diplomacy', label: 'Diplomatie', icon: 'diplomacy', key: '9', tour: 'nav-diplomacy' },
   { id: 'settings', label: 'Réglages', icon: 'settings', key: 's', tour: 'nav-settings' },
 ];
+
+/** Écrans critiques gardés sur la barre mobile à une ligne. */
+const MOBILE_PRIMARY: readonly Route[] = ['today', 'buildings', 'fleet', 'galaxy'];
 
 /** ⚡ −30 min sur l'élément actif, visible seulement si une cellule est en stock. */
 function BoostButton({
@@ -104,17 +105,7 @@ export function Shell({
   const { view, session } = useGame();
   const { notify } = useToast();
   const [helpOpen, setHelpOpen] = useState(false);
-  const [tutorialActive, setTutorialActive] = useState(() => {
-    const stored = loadTutorial(view.world.seed, view.playerEmpireId);
-    return !stored.done && !stored.skipped && !tutorialDisabledByQuery();
-  });
-  useEffect(() => {
-    const onTutorial = (event: Event): void => {
-      setTutorialActive((event as CustomEvent<boolean>).detail === true);
-    };
-    window.addEventListener('hs:tutorial-active', onTutorial);
-    return () => window.removeEventListener('hs:tutorial-active', onTutorial);
-  }, []);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
   const researchQueue = view.world.empires[view.playerEmpireId]?.researchQueue ?? [];
@@ -171,6 +162,7 @@ export function Shell({
       }
       if (event.key === 'Escape') {
         setHelpOpen(false);
+        setMobileMenuOpen(false);
         return;
       }
       const match = visibleNav.find((item) => item.key === event.key.toLowerCase());
@@ -238,7 +230,10 @@ export function Shell({
           </div>
           <ul className="nav__list">
             {visibleNav.map((item) => (
-              <li key={item.id}>
+              <li
+                key={item.id}
+                className={MOBILE_PRIMARY.includes(item.id) ? 'nav__primary' : 'nav__secondary'}
+              >
                 <button
                   type="button"
                   className={`nav__item ${route === item.id ? 'nav__item--active' : ''}`}
@@ -268,10 +263,47 @@ export function Shell({
               </li>
             ))}
           </ul>
+          <button
+            type="button"
+            className="nav__item nav__more"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="nav-more-panel"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            <Icon name="settings" />
+            <span>Menu</span>
+          </button>
           <button type="button" className="nav__item nav__help" onClick={() => setHelpOpen(true)} data-tour="nav-help">
             <span>Aide et glossaire</span>
             <kbd>?</kbd>
           </button>
+          {mobileMenuOpen ? (
+            <div className="nav__drawer" id="nav-more-panel" role="group" aria-label="Autres écrans">
+              <div className="nav__drawer-head">
+                <span>Autres écrans</span>
+                <button type="button" className="btn btn--ghost small" onClick={() => setMobileMenuOpen(false)}>
+                  Fermer
+                </button>
+              </div>
+              <ul>
+                {visibleNav.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={`nav__item ${route === item.id ? 'nav__item--active' : ''}`}
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        navigate(item.id);
+                      }}
+                    >
+                      <Icon name={item.icon} />
+                      <span>{item.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </nav>
         <main id="main" className="main" tabIndex={-1}>
           {session.mode === 'server' && view.readOnly ? (
@@ -287,7 +319,6 @@ export function Shell({
               </button>
             </p>
           )}
-          {route === 'today' || tutorialActive ? null : <NextStep navigate={navigate} />}
           {children}
         </main>
         <aside className="context" aria-label="Centre de contrôle">

@@ -7,6 +7,7 @@ import { BuildCard, TechCard, UnitCard } from '../src/components/ui.tsx';
 import { ResourceBar } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
 import { Buildings } from '../src/screens/Buildings.tsx';
+import { Research } from '../src/screens/Research.tsx';
 import { Fleet } from '../src/screens/Fleet.tsx';
 import { Reports } from '../src/screens/Reports.tsx';
 import type { BuildOption, TechOption, UnitOption } from '../src/session/types.ts';
@@ -115,6 +116,33 @@ describe('cartes de construction', () => {
     expect(screen.getByLabelText('Produit 445 métal par heure')).toBeInTheDocument();
   });
 
+  it('colore en rouge chaque ressource manquante sur la ligne de coût', () => {
+    const { container } = render(
+      <BuildCard
+        option={buildOption()}
+        onBuild={() => undefined}
+        available={{ metal: 100_000, crystal: 50_000, deuterium: 0 }}
+      />,
+    );
+    const missing = container.querySelectorAll('.cost__missing');
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toHaveTextContent('202');
+  });
+
+  it('passe le bouton en ambre quand la mine dépasserait le solde d’énergie', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          gain: { headline: '+42 métal/h', tone: 'good', energyDelta: 36 },
+        })}
+        onBuild={() => undefined}
+        energySpare={20}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toHaveClass('btn--amber');
+    expect(screen.getByText(/dépasse le solde d’énergie/)).toBeInTheDocument();
+  });
+
   it('désactive une carte bloquée et expose le motif', () => {
     render(
       <BuildCard
@@ -207,6 +235,18 @@ describe('cartes de construction', () => {
     expect(screen.getByText(/Labo 1/)).toBeInTheDocument();
   });
 
+  it('n’affiche « Ajouter à la file » que pendant une recherche active', () => {
+    const onQueue = (): void => undefined;
+    const { rerender } = render(
+      <TechCard option={techOption()} onResearch={() => undefined} onQueue={onQueue} canQueue={false} />,
+    );
+    expect(screen.queryByRole('button', { name: 'Ajouter à la file' })).not.toBeInTheDocument();
+    rerender(
+      <TechCard option={techOption()} onResearch={() => undefined} onQueue={onQueue} canQueue />,
+    );
+    expect(screen.getByRole('button', { name: 'Ajouter à la file' })).toBeInTheDocument();
+  });
+
   it('n’anime que le bouton cliqué, sans état partagé entre les cartes', async () => {
     let resolveFirst: () => void = () => undefined;
     const first = new Promise<void>((resolve) => {
@@ -238,6 +278,24 @@ describe('cartes de construction', () => {
 });
 
 describe('cartes de chantier', () => {
+  it('affiche « Prêt dans » sur le Chantier quand les ressources manquent', () => {
+    render(
+      <UnitCard
+        option={unitOption({
+          affordable: false,
+          blockers: ['Ressources insuffisantes'],
+          readyInMs: 3_600_000,
+        })}
+        count={1}
+        onCount={() => undefined}
+        onBuild={() => undefined}
+      />,
+    );
+    const button = screen.getByRole('button', { name: /Construire Chasseur léger/ });
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Prêt dans 1 h 00');
+  });
+
   it('masque stats et quantité d’un vaisseau verrouillé', () => {
     render(
       <UnitCard
@@ -330,6 +388,19 @@ describe('avertissements et filtres', () => {
     expect(screen.getByText(/Production réduite à \d+ %/)).toBeInTheDocument();
   });
 
+  it('le filtre Disponibles masque réellement les technologies verrouillées', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Research />
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByText('Réseau de recherche intergalactique')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tout afficher' }));
+    expect(screen.getByText('Réseau de recherche intergalactique')).toBeInTheDocument();
+  });
+
   it('expose les filtres Incident et Alliance dans Rapports', async () => {
     const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
     await session.newGame({ seed: 42, empireId: 0 });
@@ -349,6 +420,20 @@ describe('avertissements et filtres', () => {
 });
 
 describe('flotte', () => {
+  it('lit le flux de gauche à droite 1 → 2 → 3 sans bloc Sélection', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Fleet navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('heading', { name: '1. Composition de la flotte' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '2. Mission et cible' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '3. Résumé et envoi' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sélection' })).not.toBeInTheDocument();
+  });
+
   it('garde l’envoi désactivé sans vaisseau ni cible', async () => {
     const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
     await session.newGame({ seed: 42, empireId: 0 });

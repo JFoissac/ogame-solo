@@ -3,8 +3,7 @@ import { useAdviceCompletion } from '../components/useAdviceCompletion.ts';
 import { formatDuration, formatGameDate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
-import { EmptyState, Panel, ProgressBar, Stat } from '../components/ui.tsx';
-import { buildingName, eventLabel, playerEvents, researchName } from '../labels.ts';
+import { Panel, Stat } from '../components/ui.tsx';
 import { recommendedAction } from '../advisor.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { Icon, type IconName } from '../components/icons.tsx';
@@ -30,17 +29,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const player = view.playerEmpireId;
   const lastSeen = session.getLastSeenAtGameMs();
   const planets = view.world.planets.filter((planet) => planet.ownerId === player);
-  const planet = planets.find((item) => item.id === view.selectedPlanetId) ?? planets[0];
 
-  const since = useMemo(
-    () =>
-      view.world.journal.filter(
-        (entry) =>
-          entry.at >= lastSeen &&
-          (entry.empireId === player || entry.otherId === player || entry.empireId === undefined),
-      ),
-    [view, lastSeen, player],
-  );
   const combats = useMemo(
     () =>
       view.world.combats.filter(
@@ -55,7 +44,6 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
     const target = fleet.targetPlanetId;
     return target !== null && planets.some((item) => item.id === target);
   });
-  const nextEvents = playerEvents(view.world, player, 3);
   const advice = recommendedAction(view, previews);
   const adviceCompleted = useAdviceCompletion(advice.title);
   const storageAlert =
@@ -123,42 +111,6 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
       <div className="split" style={{ marginTop: 'var(--space-4)' }}>
         <div>
-          <Panel title="Actions rapides" subtitle="Une seule action principale : celle conseillée ci-dessus.">
-            <div className="chips">
-              <button type="button" className="btn" onClick={() => navigate('buildings')}>
-                Produire
-              </button>
-              <button type="button" className="btn" onClick={() => navigate('research')}>
-                Rechercher
-              </button>
-              <button type="button" className="btn" onClick={() => navigate('shipyard')}>
-                Construire
-              </button>
-              <button type="button" className="btn" onClick={() => navigate('fleet')}>
-                Envoyer une flotte
-              </button>
-            </div>
-          </Panel>
-
-          <Panel
-            title="Pendant votre absence"
-            subtitle={`${combats.length} combat(s), ${since.length} événement(s) depuis la dernière visite`}
-          >
-            {combats.length === 0 && since.length === 0 ? (
-              <EmptyState title="Rien de nouveau" icon="today">
-                Votre empire a produit pendant votre absence, sans incident.
-              </EmptyState>
-            ) : (
-              <div className="timeline">
-                {since.slice(-8).map((entry, index) => (
-                  <div className="timeline__item" key={`${entry.at}-${index}`}>
-                    <span className="muted">{formatGameDate(entry.at)}</span> · {entry.text}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-
           <LlmFeed
             kind="news"
             title="Actualités du monde"
@@ -166,50 +118,6 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
             emptyTitle="Pas encore d’actualités générées"
             emptyText="Les titres apparaissent au fil des jours de jeu."
           />
-
-          <Panel title="Files en cours">
-            {planet === undefined ? null : (
-              <>
-                {planet.buildingQueue.length === 0 ? (
-                  <p className="muted">Aucune construction.</p>
-                ) : (
-                  planet.buildingQueue.map((order) => (
-                    <div key={order.id} className="queue-line">
-                      <span>
-                        {buildingName(order.buildingId)} → niveau {order.targetLevel}
-                      </span>
-                      <small>{formatDuration(Math.max(0, order.finishAt - view.world.nowMs))}</small>
-                      <ProgressBar
-                        value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
-                        label="construction"
-                      />
-                    </div>
-                  ))
-                )}
-                {view.world.empires[player]?.researchOrder === null ||
-                view.world.empires[player]?.researchOrder === undefined ? (
-                  <p className="muted" style={{ marginTop: 'var(--space-2)' }}>
-                    Aucune recherche.
-                  </p>
-                ) : (
-                  <div className="queue-line" style={{ marginTop: 'var(--space-2)' }}>
-                    <span>
-                      Recherche {researchName(view.world.empires[player]?.researchOrder?.researchId ?? '')} →{' '}
-                      {view.world.empires[player]?.researchOrder?.targetLevel}
-                    </span>
-                    <small>
-                      {formatDuration(
-                        Math.max(
-                          0,
-                          (view.world.empires[player]?.researchOrder?.finishAt ?? 0) - view.world.nowMs,
-                        ),
-                      )}
-                    </small>
-                  </div>
-                )}
-              </>
-            )}
-          </Panel>
         </div>
 
         <div>
@@ -235,19 +143,6 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
                   </div>
                 ) : null}
               </div>
-            )}
-          </Panel>
-
-          <Panel title="Prochains événements">
-            {nextEvents.length === 0 ? (
-              <p className="muted">Aucun événement planifié.</p>
-            ) : (
-              nextEvents.map((event) => (
-                <div className="event-line" key={`${event.at}-${event.seq}`}>
-                  <span>{eventLabel(event, view.world)}</span>
-                  <small>{formatDuration(Math.max(0, event.at - view.world.nowMs))}</small>
-                </div>
-              ))
             )}
           </Panel>
 

@@ -66,9 +66,7 @@ function ResourceCell({ resource }: { resource: ResourceView }): JSX.Element {
           >
             {formatLiveResource(display, resource.rate)}
           </b>
-          <small>
-            {formatRate(resource.rate)} · {formatResource(resource.rate / 60)}/min
-          </small>
+          <small>{formatRate(resource.rate)}</small>
         </div>
         <ProgressBar
           value={resource.fill}
@@ -168,6 +166,9 @@ export function ResourceBar({
             />
           </div>
         </div>
+      </div>
+      <div className="topbar__planet">
+        <PlanetSelector />
       </div>
       <div className="topbar__right">
         {view.timeScale !== 1 ? <span className="badge">×{view.timeScale}</span> : null}

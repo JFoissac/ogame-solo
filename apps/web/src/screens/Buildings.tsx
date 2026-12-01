@@ -32,8 +32,8 @@ const STORAGE = new Set(['metalStorage', 'crystalStorage', 'deuteriumTank']);
 
 const INFRA = new Set(['roboticsFactory', 'naniteFactory', 'shipyard', 'researchLab', 'terraformer']);
 
-const isFuture = (option: BuildOption): boolean =>
-  (!option.requirementsMet || !option.fieldsOk) && option.lockDepth > 2;
+/** Une carte est disponible quand tous ses prérequis sont remplis. */
+const isAvailable = (option: BuildOption): boolean => option.requirementsMet && option.fieldsOk;
 
 export function Buildings({ navigate }: { navigate?: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
@@ -52,15 +52,25 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
     return ok;
   };
 
-  const queueFor = (id: BuildOption['id']): { value: number; remainingMs: number } | undefined => {
-    const order = planet.buildingQueue.find((item) => item.buildingId === id);
-    if (order === undefined) return undefined;
-    const remainingMs = Math.max(0, order.finishAt - view.world.nowMs);
-    return { value: 1 - remainingMs / order.durationMs, remainingMs };
+  const queueFor = (
+    id: BuildOption['id'],
+  ): { value: number; remainingMs: number; count: number; totalRemainingMs: number } | undefined => {
+    const orders = planet.buildingQueue.filter((item) => item.buildingId === id);
+    const first = orders[0];
+    if (first === undefined) return undefined;
+    const last = orders[orders.length - 1] ?? first;
+    const remainingMs = Math.max(0, first.finishAt - view.world.nowMs);
+    return {
+      value: 1 - remainingMs / first.durationMs,
+      remainingMs,
+      count: orders.length,
+      totalRemainingMs: Math.max(0, last.finishAt - view.world.nowMs),
+    };
   };
 
-  const visible = (option: BuildOption): boolean => filter === 'all' || !isFuture(option);
-  const futureOptions = previews.buildings.filter(isFuture);
+  const visible = (option: BuildOption): boolean => filter === 'all' || isAvailable(option);
+  const futureOptions = previews.buildings.filter((option) => !isAvailable(option));
+  const energySpare = previews.energy.produced - previews.energy.consumed;
 
   const renderCard = (option: BuildOption): JSX.Element => (
     <BuildCard
@@ -70,13 +80,15 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
       queue={queueFor(option.id)}
       onBuild={() => build(option.id)}
       onNavigate={navigate}
+      available={planet.resources}
+      energySpare={energySpare}
     />
   );
 
   const groups = [
     {
       title: 'Mines et énergie',
-      subtitle: 'Une seule amélioration à la fois. Chaque niveau consomme un champ.',
+      subtitle: 'Empilez plusieurs niveaux ; chaque ordre consomme un champ à son achèvement.',
       options: previews.buildings.filter((option) => MINES.has(option.id)),
       tour: 'build-list',
     },

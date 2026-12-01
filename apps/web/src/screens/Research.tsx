@@ -1,12 +1,12 @@
 import { useState, type JSX } from 'react';
 import type { ResearchId } from '@ogame/data';
+import { capitalPlanet } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
 import {
   CardFilterToggle,
   EmptyState,
-  FutureCards,
   Panel,
   ProgressBar,
   TechCard,
@@ -44,8 +44,8 @@ const GROUPS: { title: string; ids: ResearchId[] }[] = [
   },
 ];
 
-const isFuture = (option: TechOption): boolean =>
-  (!option.requirementsMet || !option.labOk) && option.lockDepth > 2;
+/** Une technologie est disponible quand tous ses prérequis sont remplis. */
+const isAvailable = (option: TechOption): boolean => option.requirementsMet && option.labOk;
 
 export function Research({ navigate }: { navigate?: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
@@ -67,9 +67,10 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
     };
   };
 
-  const visible = (option: TechOption): boolean => filter === 'all' || !isFuture(option);
-  const futureOptions = previews.research.filter(isFuture);
+  const visible = (option: TechOption): boolean => filter === 'all' || isAvailable(option);
+  const lockedCount = previews.research.filter((option) => !isAvailable(option)).length;
   const researchSpeed = 1 + previews.laboratoryLevel;
+  const capital = capitalPlanet(view.world, view.playerEmpireId);
 
   const renderCard = (option: TechOption): JSX.Element => (
     <TechCard
@@ -77,6 +78,8 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
       option={option}
       tour={`research-${option.id}`}
       queue={queueFor(option.id)}
+      available={capital.resources}
+      canQueue={order !== null}
       onResearch={async () => {
         const ok = await runCommand(
           session,
@@ -142,14 +145,11 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
         );
       })}
 
-      {filter === 'available' ? (
-        <FutureCards
-          count={futureOptions.length}
-          label="Voir les technologies futures"
-          lockedLabel="verrouillées"
-        >
-          {futureOptions.map(renderCard)}
-        </FutureCards>
+      {filter === 'available' && lockedCount > 0 ? (
+        <p className="small muted">
+          {lockedCount} technologie{lockedCount > 1 ? 's' : ''} verrouillée
+          {lockedCount > 1 ? 's' : ''} — « Tout afficher » les révèle.
+        </p>
       ) : null}
     </div>
   );

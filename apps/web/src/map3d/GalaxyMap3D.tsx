@@ -821,37 +821,42 @@ export function GalaxyMap3D({
               />
               Haute qualité
             </label>
-            <button type="button" className="btn btn--ghost" onClick={onFallback}>
-              Vue 2D
-            </button>
           </div>
           <span className="map3d__hud" ref={hudRef} aria-label="Performances de la carte">
             mesure…
           </span>
         </div>
-        <div className="map3d__filters" aria-label="Filtres de la carte">
-          {(
-            [
-              ['military', 'Militaire'],
-              ['economic', 'Économique'],
-              ['relations', 'Relations'],
-              ['activity', 'Activité'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="chip-toggle">
+        {mode === 'galaxy' ? (
+          <div className="map3d__filters" aria-label="Filtres de la carte">
+            {(
+              [
+                ['military', 'Militaire'],
+                ['economic', 'Économique'],
+                ['relations', 'Relations'],
+                ['activity', 'Activité'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="chip-toggle">
+                <input
+                  type="checkbox"
+                  checked={filters[key]}
+                  onChange={(event) =>
+                    setFilters((current) => ({ ...current, [key]: event.target.checked }))
+                  }
+                />
+                {label}
+              </label>
+            ))}
+            <label className="chip-toggle">
               <input
                 type="checkbox"
-                checked={filters[key]}
-                onChange={(event) => setFilters((current) => ({ ...current, [key]: event.target.checked }))}
+                checked={heatmap}
+                onChange={(event) => setHeatmap(event.target.checked)}
               />
-              {label}
+              Heatmap
             </label>
-          ))}
-          <label className="chip-toggle">
-            <input type="checkbox" checked={heatmap} onChange={(event) => setHeatmap(event.target.checked)} />
-            Heatmap
-          </label>
-        </div>
+          </div>
+        ) : null}
         <p className="sr-only" aria-live="polite" ref={liveRef} />
         <p className="map3d__hint small muted">
           Glisser pour tourner · molette pour zoomer · clic sur un système ou une planète · Échap
