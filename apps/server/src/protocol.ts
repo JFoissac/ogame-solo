@@ -7,6 +7,9 @@ const COMMAND_TYPES = new Set([
   'cancelBuilding',
   'enqueueResearch',
   'cancelResearch',
+  'queueResearch',
+  'cancelQueuedResearch',
+  'moveQueuedResearch',
   'enqueueUnit',
   'cancelUnit',
   'launchFleet',
@@ -68,6 +71,20 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
       };
     case 'cancelResearch':
       return { type: 'cancelResearch' };
+    case 'queueResearch':
+      if (typeof value['researchId'] !== 'string') return null;
+      return { type: 'queueResearch', researchId: value['researchId'] as ResearchId };
+    case 'cancelQueuedResearch':
+      if (!integer(value['queueId'])) return null;
+      return { type: 'cancelQueuedResearch', queueId: value['queueId'] };
+    case 'moveQueuedResearch':
+      if (!integer(value['queueId'])) return null;
+      if (value['direction'] !== -1 && value['direction'] !== 1) return null;
+      return {
+        type: 'moveQueuedResearch',
+        queueId: value['queueId'],
+        direction: value['direction'],
+      };
     case 'enqueueUnit':
       if (!integer(value['planetId']) || typeof value['unitId'] !== 'string' || !integer(value['count'])) {
         return null;
