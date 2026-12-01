@@ -1,6 +1,6 @@
 import type { Catalog } from '@ogame/data';
 import { accruePlanet, planetCapacity } from '../economy.ts';
-import { ITEM_BY_ID, retentionOf } from '../retention.ts';
+import { ITEM_BY_ID, retentionOf } from './core.ts';
 import type { ItemId, World } from '../types.ts';
 
 /**

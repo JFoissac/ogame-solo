@@ -1,6 +1,6 @@
 import { zeroResources } from '../economy.ts';
 import { nextReportId } from '../state.ts';
-import type { FleetTarget, MissionReportKind } from '../flight.ts';
+import type { FleetTarget, MissionReportKind } from './navigation.ts';
 import type { MissionOutcome, MissionReport, ResourcesMilli, World } from '../types.ts';
 
 /**
