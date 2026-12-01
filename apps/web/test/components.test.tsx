@@ -271,8 +271,8 @@ describe('barre de ressources', () => {
         <ResourceBar onOpenSettings={() => undefined} />
       </SessionContext.Provider>,
     );
-    expect(screen.getByText('5,0 k')).toBeInTheDocument();
-    expect(screen.getByText('+239/h')).toBeInTheDocument();
+    expect(screen.getByText(/5\s000/)).toBeInTheDocument();
+    expect(screen.getByText(/\+239\/h/)).toBeInTheDocument();
     expect(screen.getByText('79/63')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'énergie' })).toBeInTheDocument();
   });

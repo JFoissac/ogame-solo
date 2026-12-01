@@ -537,7 +537,16 @@ export function fleetSlots(empire: Empire): number {
 
 export function activeFleetCount(world: World, empireId: number): number {
   let count = 0;
-  for (const fleet of world.fleets) if (fleet.ownerId === empireId) count += 1;
+  for (const fleet of world.fleets) {
+    if (fleet.ownerId !== empireId) continue;
+    // Une flotte stationnée sur une planète du même empire est à domicile :
+    // elle ne consomme pas d'emplacement.
+    if (fleet.status === 'stationed') {
+      const planet = world.planets.find((item) => item.id === fleet.targetPlanetId);
+      if (planet !== undefined && planet.ownerId === empireId) continue;
+    }
+    count += 1;
+  }
   return count;
 }
 

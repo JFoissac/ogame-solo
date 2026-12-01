@@ -145,25 +145,37 @@ describe('lunes — destruction', () => {
     const world = testWorld(2);
     const planet = home(world, 0);
     const moon = forceMoon(world, planet);
-    setResources(planet, 10_000_000, 10_000_000, 10_000_000);
-    planet.lastAccrualMs = 0;
-    planet.ships.lightFighter = 2;
+    const ally = home(world, 1);
+    world.empires[1]!.relations['0'] = {
+  state: 'alliance' as const,
+  score: 50,
+  grudge: 0,
+  lastChangeAt: 0,
+  warsDeclared: 0,
+  peaceOffers: 0,
+  lastBetrayalAt: null,
+  proposal: null,
+};
+    setResources(ally, 10_000_000, 10_000_000, 10_000_000);
+    ally.lastAccrualMs = 0;
+    ally.ships.lightFighter = 2;
+    // Un stationnement à domicile fusionne : on teste une flotte alliée en orbite.
     const fleet = launchFleet(
       world,
       catalog,
-      0,
-      planet.id,
+      1,
+      ally.id,
       { planetId: moon.id, coord: moon.coord },
       'station',
       { lightFighter: 2 },
     );
     sim(world).advanceTo(fleet.arriveAt);
     expect(fleet.status).toBe('stationed');
-    const before = world.empires[0]?.stats.shipsLost ?? 0;
+    const before = world.empires[1]?.stats.shipsLost ?? 0;
     const destruction = maybeDestroyMoon(world, moon, 1_000, 1);
     expect(destruction.destroyed).toBe(true);
     expect(world.fleets.some((item) => item.id === fleet.id)).toBe(false);
-    expect(world.empires[0]?.stats.shipsLost).toBe(before + 2);
+    expect(world.empires[1]?.stats.shipsLost).toBe(before + 2);
   });
 
   it('détruit une lune avec assez d’étoiles de la mort et redirige les flottes', () => {

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { formatGameDate, formatRate, formatResource } from '../format.ts';
+import { formatExactResource, formatGameDate, formatRate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import { computePlanetEconomy } from '@ogame/sim';
 import { catalog } from '@ogame/data';
 import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar } from './ui.tsx';
 import { GlossaryTerm } from './Glossary.tsx';
+import { useLiveResource } from '../liveResources.ts';
 
 type ResourceTone = 'cyan' | 'amber' | 'red' | 'green';
 
@@ -17,31 +18,7 @@ interface ResourceView {
   rate: number;
   fill: number;
   capacity: number;
-}
-
-function useAnimatedNumber(target: number, duration = 350): number {
-  const [display, setDisplay] = useState(target);
-  const current = useRef(target);
-
-  useEffect(() => {
-    const from = current.current;
-    const to = target;
-    if (from === to) return;
-    const start = performance.now();
-    let timer = 0;
-    const tick = (): void => {
-      const t = Math.min(1, (performance.now() - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const next = Math.round(from + (to - from) * eased);
-      current.current = next;
-      setDisplay(next);
-      if (t < 1) timer = window.setTimeout(tick, 16);
-    };
-    timer = window.setTimeout(tick, 16);
-    return () => window.clearTimeout(timer);
-  }, [target, duration]);
-
-  return display;
+  anchorMs: number;
 }
 
 function useSpendDelta(value: number): { id: number; value: number } | null {
@@ -64,7 +41,12 @@ function useSpendDelta(value: number): { id: number; value: number } | null {
 }
 
 function ResourceCell({ resource }: { resource: ResourceView }): JSX.Element {
-  const display = useAnimatedNumber(resource.value);
+  const display = useLiveResource({
+    value: resource.value,
+    ratePerHour: resource.rate,
+    capacity: resource.capacity,
+    anchorMs: resource.anchorMs,
+  });
   const delta = useSpendDelta(resource.value);
   const percent = Math.round(resource.fill * 100);
   return (
@@ -77,10 +59,16 @@ function ResourceCell({ resource }: { resource: ResourceView }): JSX.Element {
       </span>
       <div className="res__body">
         <div className="res__line">
-          <b data-resource={resource.id} data-value={resource.value}>
-            {formatResource(display)}
+          <b
+            data-resource={resource.id}
+            data-value={resource.value}
+            title={formatResource(resource.value)}
+          >
+            {formatExactResource(display)}
           </b>
-          <small>{formatRate(resource.rate)}</small>
+          <small>
+            {formatRate(resource.rate)} · {formatResource(resource.rate / 60)}/min
+          </small>
         </div>
         <ProgressBar
           value={resource.fill}
@@ -123,6 +111,7 @@ export function ResourceBar({
       rate: economy.ratesMilli.metal,
       fill: previews.fill.metal,
       capacity: previews.storage.metal,
+      anchorMs: view.world.nowMs,
     },
     {
       id: 'crystal',
@@ -132,6 +121,7 @@ export function ResourceBar({
       rate: economy.ratesMilli.crystal,
       fill: previews.fill.crystal,
       capacity: previews.storage.crystal,
+      anchorMs: view.world.nowMs,
     },
     {
       id: 'deuterium',
@@ -141,6 +131,7 @@ export function ResourceBar({
       rate: economy.ratesMilli.deuterium,
       fill: previews.fill.deuterium,
       capacity: previews.storage.deuterium,
+      anchorMs: view.world.nowMs,
     },
   ];
   const alertCount =

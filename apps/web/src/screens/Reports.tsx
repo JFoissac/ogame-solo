@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
@@ -43,6 +43,12 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
   const [combat3dNew, setCombat3dNew] = useState(false);
   const [combat3dFallback, setCombat3dFallback] = useState<string | null>(null);
   const player = view.playerEmpireId;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('hs:overlay', { detail: combat3d || combat3dNew }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('hs:overlay', { detail: false }));
+    };
+  }, [combat3d, combat3dNew]);
 
   const combats = useMemo(
     () =>

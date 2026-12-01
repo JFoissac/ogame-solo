@@ -184,9 +184,14 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
             {previews.activeFleets}/{previews.fleetSlots}
           </p>
         </div>
-        <button type="button" className="btn" onClick={() => navigate('galaxy')}>
-          Choisir dans la galaxie
-        </button>
+        <div className="chips">
+          <span className="badge" aria-live="polite">
+            Emplacements {previews.activeFleets} / {previews.fleetSlots}
+          </span>
+          <button type="button" className="btn" onClick={() => navigate('galaxy')}>
+            Choisir dans la galaxie
+          </button>
+        </div>
       </div>
 
       <div className="split">
@@ -194,7 +199,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
           <Panel title="Vos vaisseaux" subtitle="Saisissez les effectifs à envoyer.">
             {SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
               <EmptyState
-                title="Aucun vaisseau"
+                title="Aucun vaisseau sur cette planète"
                 icon="fleet"
                 action={
                   <button type="button" className="btn btn--primary" onClick={() => navigate('shipyard')}>

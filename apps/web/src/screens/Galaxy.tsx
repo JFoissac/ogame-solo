@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import {
   playerObservationForPlanet,
@@ -35,6 +35,12 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const player = view.playerEmpireId;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('hs:overlay', { detail: viewMode !== '2d' }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('hs:overlay', { detail: false }));
+    };
+  }, [viewMode]);
   const inhabited = view.world.planets;
   const cinemaSnapshot = useMemo(
     () =>

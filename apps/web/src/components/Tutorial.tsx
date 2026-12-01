@@ -33,6 +33,7 @@ export function Tutorial({
   const [progress, setProgress] = useState<TutorialProgress>(() => loadTutorial(seed, empireId));
   const [rect, setRect] = useState<Rect | null>(null);
   const [restartTick, setRestartTick] = useState(0);
+  const [overlayOpen, setOverlayOpen] = useState(false);
   const scrolledFor = useRef<string | null>(null);
 
   useEffect(() => {
@@ -64,6 +65,13 @@ export function Tutorial({
     saveTutorial(seed, empireId, progress);
   }, [progress, seed, empireId]);
 
+  useEffect(() => {
+    const onOverlay = (event: Event): void => {
+      setOverlayOpen((event as CustomEvent<boolean>).detail === true);
+    };
+    window.addEventListener('hs:overlay', onOverlay);
+    return () => window.removeEventListener('hs:overlay', onOverlay);
+  }, []);
   const disabled = progress.done || progress.skipped || tutorialDisabledByQuery();
   const replay = progress.replay === true;
   useEffect(() => {
@@ -74,7 +82,9 @@ export function Tutorial({
       window.dispatchEvent(new CustomEvent('hs:tutorial-active', { detail: false }));
     };
   }, [disabled, replay]);
-  const hidden = disabled || progress.step >= TUTORIAL_STEPS.length;
+  // Un panneau plein écran (carte 3D, rejeu de combat) masque le tutoriel :
+  // il réapparaît à la fermeture plutôt que de recouvrir la scène.
+  const hidden = disabled || progress.step >= TUTORIAL_STEPS.length || overlayOpen;
   const stepIndex = Math.min(progress.step, TUTORIAL_STEPS.length);
   const step = hidden ? undefined : TUTORIAL_STEPS[stepIndex];
 

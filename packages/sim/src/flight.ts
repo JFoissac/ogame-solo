@@ -737,6 +737,51 @@ function handleStationArrival(
     startReturn(world, cat, fleet);
     return;
   }
+  // Stationnement sur une planète du même empire : la flotte est intégrée à la
+  // planète (vaisseaux + soute) et sort de world.fleets. Un stationnement à
+  // domicile ne doit ni bloquer un emplacement ni rester en orbite.
+  if (own) {
+    accruePlanetWithRetention(world, cat, targetPlanet, empire.research, world.nowMs);
+    const caps = planetCapacity(cat, targetPlanet);
+    const delivered = {
+      metal: Math.max(0, Math.min(caps.metal - targetPlanet.resources.metal, fleet.cargo.metal)),
+      crystal: Math.max(
+        0,
+        Math.min(caps.crystal - targetPlanet.resources.crystal, fleet.cargo.crystal),
+      ),
+      deuterium: Math.max(
+        0,
+        Math.min(caps.deuterium - targetPlanet.resources.deuterium, fleet.cargo.deuterium),
+      ),
+    };
+    targetPlanet.resources.metal += delivered.metal;
+    targetPlanet.resources.crystal += delivered.crystal;
+    targetPlanet.resources.deuterium += delivered.deuterium;
+    for (const [unitId, count] of Object.entries(fleet.ships) as [ShipId, number | undefined][]) {
+      if (count === undefined || count <= 0) continue;
+      targetPlanet.ships[unitId] += count;
+    }
+    const index = world.fleets.findIndex((item) => item.id === fleet.id);
+    if (index >= 0) world.fleets.splice(index, 1);
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: 'station',
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'success',
+      text: `Flotte intégrée à ${targetPlanet.name} (${coordLabel(fleet.targetCoord)}).`,
+    });
+    log(
+      world,
+      world.nowMs,
+      'milestone',
+      `${empire.name} intègre une flotte stationnée à ${coordLabel(fleet.targetCoord)}.`,
+      { empireId: empire.id, planetId: targetPlanet.id },
+    );
+    return;
+  }
+
   fleet.status = 'stationed';
   fleet.stationedAt = world.nowMs;
   fleet.returnAt = null;
