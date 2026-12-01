@@ -15,7 +15,7 @@ import {
 import { useGame } from '../gameContext.ts';
 import { useToast } from './Toast.tsx';
 import { runCommand } from '../actions.ts';
-import { formatDuration, formatGameDate, formatResource } from '../format.ts';
+import { formatDuration, formatGameDate, formatResource, plural } from '../format.ts';
 import { Panel } from './ui.tsx';
 import { GlossaryTerm } from './Glossary.tsx';
 import { Illustration } from './Illustration.tsx';
@@ -75,14 +75,16 @@ export function Ritual(): JSX.Element | null {
           <section className="ritual__card" aria-labelledby="ritual-return">
             <h3 id="ritual-return">Rapport de retour</h3>
             <p>
-              {report.daysAbsent} jour(s) d’absence · {report.combats} combat(s) · {report.losses}{' '}
-              vaisseau(x) perdu(s).
+              {plural(report.daysAbsent, 'jour')} d’absence · {plural(report.combats, 'combat')} ·{' '}
+              {plural(report.losses, 'vaisseau', 'vaisseaux')} perdu
+              {report.losses > 1 ? 's' : ''}.
             </p>
             <p className="small muted">
               Pack&nbsp;: {formatResource(report.reward.metal ?? 0)} métal,{' '}
               {formatResource(report.reward.crystal ?? 0)} cristal,{' '}
               {formatResource(report.reward.deuterium ?? 0)} deutérium,{' '}
-              {report.reward.fragments ?? 0} fragment(s). Protection {report.protectionHours} h.
+              {plural(report.reward.fragments ?? 0, 'fragment')}. Protection{' '}
+              {report.protectionHours} h.
             </p>
             <button
               type="button"
@@ -99,7 +101,7 @@ export function Ritual(): JSX.Element | null {
             <p className="muted">
               {report.daysAbsent === 0
                 ? 'Aucune absence longue depuis votre dernière visite.'
-                : `${report.daysAbsent} jour(s) d’absence, aucun nouveau pack disponible.`}
+                : `${plural(report.daysAbsent, 'jour')} d’absence, aucun nouveau pack disponible.`}
             </p>
             <p className="small muted">
               Production estimée&nbsp;: {formatResource(report.productionEstimate.metal)} métal,{' '}
@@ -156,15 +158,21 @@ export function Ritual(): JSX.Element | null {
                     <span>{ORDER_LABELS[order.kind]}</span>
                     <span className="small muted">
                       {progress?.current ?? 0}/{progress?.target ?? order.target} ·{' '}
-                      {order.reward.fragments ?? 0} fragment(s)
-                      {order.reward.relics === undefined ? '' : ` · ${order.reward.relics} relique`}
+                      {plural(order.reward.fragments ?? 0, 'fragment')}
+                      {order.reward.relics === undefined
+                        ? ''
+                        : ` · ${plural(order.reward.relics, 'relique')}`}
                     </span>
                     {order.claimed ? (
                       <span className="good">Réclamé</span>
                     ) : (
                       <button
                         type="button"
-                        className={progress?.done === true && !disabled ? 'btn btn--primary' : 'btn'}
+                        className={
+                          progress?.done === true && !disabled
+                            ? 'btn btn--primary'
+                            : 'btn btn--ghost'
+                        }
                         disabled={disabled || !(progress?.done ?? false)}
                         onClick={() =>
                           void send({ type: 'claimOrder', orderId: order.id }, 'Ordre réclamé.')
@@ -236,10 +244,10 @@ export function Ritual(): JSX.Element | null {
         <section className="ritual__card" aria-labelledby="ritual-collection">
           <h3 id="ritual-collection">Collection</h3>
           <p className="small">
-            {retention.relics} relique(s) · {retention.items.blueprintFragment ?? 0}/10 fragment(s) ·
-            {' '}
-            {retention.blueprints.length} blueprint(s) · {retention.titles.length} titre(s) ·{' '}
-            {retention.achievements.length}/{ACHIEVEMENTS.length} succès.
+            {plural(retention.relics, 'relique')} · {retention.items.blueprintFragment ?? 0}/10
+            fragments · {plural(retention.blueprints.length, 'blueprint', 'blueprints')} ·{' '}
+            {plural(retention.titles.length, 'titre')} · {retention.achievements.length}/
+            {ACHIEVEMENTS.length} succès.
           </p>
           {retention.achievements.length === 0 ? (
             <p className="muted">Les succès se débloquent en jouant et en revenant.</p>

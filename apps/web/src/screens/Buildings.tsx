@@ -12,7 +12,7 @@ import {
   ProgressBar,
   type CardFilter,
 } from '../components/ui.tsx';
-import { formatDurationPrecise, formatResource } from '../format.ts';
+import { formatDurationPrecise, formatResource, plural } from '../format.ts';
 import { buildingName } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { tutorialAssistActive } from '../tutorial.ts';
@@ -122,7 +122,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
         <p className="banner" role="status">
           {previews.availableFields < 1
             ? 'Plus aucun champ libre et Nanite absente : exportez la sauvegarde ou reprenez une partie antérieure.'
-            : `Il reste ${previews.availableFields} champ(s) : construisez la Nanite avant la saturation.`}
+            : `Il reste ${plural(previews.availableFields, 'champ')} : construisez la Nanite avant la saturation.`}
         </p>
       ) : null}
 

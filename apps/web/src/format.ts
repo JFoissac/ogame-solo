@@ -83,6 +83,11 @@ export function formatPercent(value: number): string {
   return `${Math.round(value * 100)} %`;
 }
 
+/** « 1 planète », « 2 planètes » : accord simple sans « (s) ». */
+export function plural(count: number, singular: string, pluralForm?: string): string {
+  return `${count} ${count > 1 ? (pluralForm ?? `${singular}s`) : singular}`;
+}
+
 export function formatWallDate(ms: number): string {
   const date = new Date(ms);
   return date.toLocaleString('fr-FR', {

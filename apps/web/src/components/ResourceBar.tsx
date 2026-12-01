@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { formatExactResource, formatGameDate, formatRate, formatResource } from '../format.ts';
+import { formatExactResource, formatGameDate, formatRate, formatResource, plural } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import { computePlanetEconomy } from '@ogame/sim';
 import { catalog } from '@ogame/data';
@@ -176,7 +176,7 @@ export function ResourceBar({
           {formatGameDate(view.world.nowMs)}
         </time>
         {alertCount > 0 ? (
-          <span className="alert-badge" title={`${alertCount} alerte(s)`}>
+          <span className="alert-badge" title={plural(alertCount, 'alerte')}>
             <Icon name="alert" /> {alertCount}
           </span>
         ) : null}

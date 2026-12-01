@@ -6,7 +6,7 @@ import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
 import { EmptyState, Panel, Stat } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
-import { formatDuration, formatResource } from '../format.ts';
+import { formatDuration, formatResource, plural } from '../format.ts';
 import { missionLabel, unitName } from '../labels.ts';
 
 export default function Moon({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
@@ -33,13 +33,13 @@ export default function Moon({ navigate }: { navigate: (route: Route) => void })
         title="Aucune lune"
         icon="galaxy"
         action={
-          <button type="button" className="btn btn--primary" onClick={() => navigate('reports')}>
-            Ouvrir les rapports
+          <button type="button" className="btn btn--primary" onClick={() => navigate('fleet')}>
+            Composer une flotte
           </button>
         }
       >
         Un combat important laisse des débris ; une lune peut alors se former autour de la planète.
-        Ouvrez les Rapports pour suivre vos combats.
+        Composez une flotte d’attaque depuis l’écran Flotte pour provoquer ce combat.
       </EmptyState>
     );
   }
@@ -124,7 +124,7 @@ export default function Moon({ navigate }: { navigate: (route: Route) => void })
               <dt>Base lunaire</dt>
               <dd>niveau {moon.buildings.lunarBase}</dd>
               <dt>Phalange de capteurs</dt>
-              <dd>niveau {level} · portée {range} système(s)</dd>
+              <dd>niveau {level} · portée {plural(range, 'système')}</dd>
               <dt>Porte spatiale</dt>
               <dd>niveau {moon.buildings.jumpGate}</dd>
               <dt>Déblocage</dt>
@@ -145,7 +145,7 @@ export default function Moon({ navigate }: { navigate: (route: Route) => void })
 
           <Panel
             title="Phalange de capteurs"
-            subtitle={`Coût : 5 000 deutérium · portée ${range} système(s).`}
+            subtitle={`Coût : 5 000 deutérium · portée ${plural(range, 'système')}.`}
           >
             {level < 1 ? (
               <p className="muted">
@@ -184,7 +184,8 @@ export default function Moon({ navigate }: { navigate: (route: Route) => void })
                   <div style={{ marginTop: 'var(--space-3)' }}>
                     <h3 className="small">
                       Dernier scan · système {report.system} ·{' '}
-                      {report.fleets.length} flotte(s) détectée(s)
+                      {plural(report.fleets.length, 'flotte')} détectée
+                      {report.fleets.length > 1 ? 's' : ''}
                     </h3>
                     {report.fleets.length === 0 ? (
                       <p className="muted small">Aucune flotte en vol dans la portée.</p>

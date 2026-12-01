@@ -127,14 +127,16 @@ test('carte 3D : brouillard, picking, panneaux, filtres et budget de draw calls'
   await expect(panel.getByText('Sonde d’espionnage', { exact: false }).first()).toBeVisible();
   await expect(panel.getByText('Ressources observées', { exact: false })).toBeVisible();
 
+  // Échap revient à la galaxie : les filtres y sont, pas en vue Système.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: /Galaxie 1/ })).toBeVisible();
+  await expect(page.getByLabel('Relations')).toBeVisible();
+
   // Filtres : relations et activité sont des cases réelles, pas des boutons morts.
   await page.getByLabel('Relations').uncheck();
   await page.getByLabel('Activité').uncheck();
   await page.getByLabel('Militaire').check();
 
-  // Échap revient à la galaxie, Espace met en pause.
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { name: /Galaxie 1/ })).toBeVisible();
   await page.locator('.map3d__stage').focus();
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: 'Reprendre' })).toBeVisible();

@@ -4227,3 +4227,12 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
   }
 }
 
+/* ---------- P2/P3 : métriques masquées, sélecteur lisible ---------- */
+.map3d__hud--hidden {
+  display: none;
+}
+
+.planet-selector select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}

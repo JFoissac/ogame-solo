@@ -8,7 +8,7 @@ import {
 } from '@ogame/sim';
 import { EmptyState, Panel } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
-import { formatAge, formatResource } from '../format.ts';
+import { formatAge, formatResource, plural } from '../format.ts';
 import { relationLabel } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 
@@ -236,8 +236,8 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                           const { detail, ageMs } = observation;
                           return (
                             <span className="small">
-                              {sumShips(detail.ships)} vaisseau(x) ·{' '}
-                              {sumDefenses(detail.defenses)} défense(s) ·{' '}
+                              {plural(sumShips(detail.ships), 'vaisseau', 'vaisseaux')} ·{' '}
+                              {plural(sumDefenses(detail.defenses), 'défense', 'défenses')} ·{' '}
                               {formatResource(totalResourceValue(detail.resources))} ressources ·{' '}
                               {formatAge(ageMs)}
                             </span>

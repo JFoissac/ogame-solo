@@ -9,6 +9,9 @@ import { Shell, type Route } from '../src/components/Shell.tsx';
 import { Buildings } from '../src/screens/Buildings.tsx';
 import { Research } from '../src/screens/Research.tsx';
 import { Fleet } from '../src/screens/Fleet.tsx';
+import Moon from '../src/screens/Moon.tsx';
+import { LockedScreen } from '../src/components/LockedScreen.tsx';
+import { Ritual } from '../src/components/Ritual.tsx';
 import { Reports } from '../src/screens/Reports.tsx';
 import type { BuildOption, TechOption, UnitOption } from '../src/session/types.ts';
 
@@ -443,6 +446,44 @@ describe('flotte', () => {
       </SessionContext.Provider>,
     );
     expect(screen.getByRole('button', { name: 'Envoyer la flotte' })).toBeDisabled();
+  });
+});
+
+describe('polish des écrans verrouillés et du rituel', () => {
+  it('garde les boutons Réclamer non dorés tant que l’ordre est incomplet', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    await session.advanceBy(86_400_000);
+    render(
+      <SessionContext.Provider value={session}>
+        <Ritual />
+      </SessionContext.Provider>,
+    );
+    const buttons = screen.getAllByRole('button', { name: 'Réclamer' });
+    const locked = buttons.filter((button) => button.hasAttribute('disabled'));
+    expect(locked.length).toBeGreaterThan(0);
+    for (const button of locked) expect(button).not.toHaveClass('btn--primary');
+  });
+
+  it('accorde l’écran verrouillé et renvoie la Lune vers Flotte', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const { unmount } = render(
+      <SessionContext.Provider value={session}>
+        <LockedScreen route="moon" navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'L’écran Lune est verrouillé' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/remplir dans l’écran Flotte/)).toBeInTheDocument();
+    unmount();
+    render(
+      <SessionContext.Provider value={session}>
+        <Moon navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: 'Composer une flotte' })).toBeInTheDocument();
   });
 });
 

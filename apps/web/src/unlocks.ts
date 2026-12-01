@@ -244,7 +244,7 @@ export const UNLOCK_GUIDE: readonly UnlockGuideEntry[] = [
   { route: 'shipyard', requirement: 'Usine robotique 2', where: 'buildings' },
   { route: 'fleet', requirement: 'Chantier spatial 1 (après Usine robotique 2)', where: 'buildings' },
   { route: 'galaxy', requirement: 'Premier vaisseau construit', where: 'shipyard' },
-  { route: 'moon', requirement: 'Première lune issue des débris d’un combat', where: 'reports' },
+  { route: 'moon', requirement: 'Première lune issue des débris d’un combat', where: 'fleet' },
   { route: 'reports', requirement: 'Première mission envoyée', where: 'fleet' },
   {
     route: 'diplomacy',

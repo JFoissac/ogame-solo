@@ -8,6 +8,7 @@ import {
 } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { plural } from '../format.ts';
 import { DEFENSE_IDS, SHIP_IDS } from '@ogame/data';
 import { type Fleet, type Planet, type World } from '@ogame/sim';
 import {
@@ -173,6 +174,7 @@ export function GalaxyMap3D({
   const [quality, setQuality] = useState<Quality>('auto');
   const [paused, setPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showHud, setShowHud] = useState(false);
 
   const reducedMotion = useMemo(prefersReducedMotion, []);
   const effectiveQuality: 'high' | 'low' =
@@ -821,8 +823,20 @@ export function GalaxyMap3D({
               />
               Haute qualité
             </label>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              aria-pressed={showHud}
+              onClick={() => setShowHud((value) => !value)}
+            >
+              Performances
+            </button>
           </div>
-          <span className="map3d__hud" ref={hudRef} aria-label="Performances de la carte">
+          <span
+            className={`map3d__hud${showHud ? '' : ' map3d__hud--hidden'}`}
+            ref={hudRef}
+            aria-label="Performances de la carte"
+          >
             mesure…
           </span>
         </div>
@@ -898,7 +912,7 @@ export function GalaxyMap3D({
                     onClick={() => openSystem(node.system)}
                   >
                     <span>
-                      Système {node.system} · {node.planets.length} planète(s)
+                      Système {node.system} · {plural(node.planets.length, 'planète')}
                     </span>
                     <span className="small muted">
                       {node.control
@@ -919,8 +933,8 @@ export function GalaxyMap3D({
             </div>
             <h2>Système {system}</h2>
             <p className="small muted">
-              {systemPlanets.length} planète(s) et lune(s) dans le modèle. Clic sur une planète
-              pour ses données.
+              {systemPlanets.length} corps (planètes et lunes) dans le modèle. Cliquez sur une
+              planète pour ses données.
             </p>
             <ul className="map3d__list">
               {systemPlanets.map((planet) => {
@@ -976,8 +990,8 @@ export function GalaxyMap3D({
                       </p>
                     ) : null}
                     <p className="small">
-                      {totalShipsOf(knowledge.ships ?? {})} vaisseau(x) ·{' '}
-                      {totalDefensesOf(knowledge.defenses ?? {})} défense(s)
+                      {plural(totalShipsOf(knowledge.ships ?? {}), 'vaisseau', 'vaisseaux')} ·{' '}
+                      {plural(totalDefensesOf(knowledge.defenses ?? {}), 'défense', 'défenses')}
                     </p>
                     <p className="small">
                       Ressources observées :{' '}

@@ -13,6 +13,7 @@ export type IconName =
   | 'reports'
   | 'diplomacy'
   | 'settings'
+  | 'menu'
   | 'metal'
   | 'crystal'
   | 'deuterium'
@@ -31,6 +32,7 @@ const paths: Record<IconName, string> = {
   reports: 'M6 3h9l4 4v14H6zM15 3v5h4M9 12h7M9 16h7M9 8h2',
   diplomacy: 'M7 11a3 3 0 100-6 3 3 0 000 6zM17 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 2-5 5-5s5 2 5 5M12 20c0-3 2-5 5-5s5 2 5 5',
   settings: 'M12 9a3 3 0 100 6 3 3 0 000-6zM19 12l2-2-2-3-2 1a7 7 0 00-2-1V4h-4v2a7 7 0 00-2 1L7 6 5 9l2 2a7 7 0 000 2l-2 2 2 3 2-1a7 7 0 002 1v2h4v-2a7 7 0 002-1l2 1 2-3-2-2a7 7 0 000-2z',
+  menu: 'M4 7h16M4 12h16M4 17h16',
   metal: 'M4 18l4-12h8l4 12zM8 18v2M16 18v2M9 10h6',
   crystal: 'M12 3l6 6-6 12-6-12zM6 9h12M12 3v18',
   deuterium: 'M12 3c3 4 6 7 6 10a6 6 0 11-12 0c0-3 3-6 6-10z',

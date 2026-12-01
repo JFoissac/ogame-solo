@@ -4,7 +4,7 @@ import { computePlanetEconomy, totalFields } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
-import { formatResource } from '../format.ts';
+import { formatResource, plural } from '../format.ts';
 import { personalityLabel } from '../labels.ts';
 import { Panel } from '../components/ui.tsx';
 
@@ -21,7 +21,8 @@ export function Empire(): JSX.Element {
         <div>
           <h1>Empire</h1>
           <p>
-            {empire?.name} · {personalityLabel(empire?.personality ?? '')} · {planets.length} planète(s)
+            {empire?.name} · {personalityLabel(empire?.personality ?? '')} ·{' '}
+            {plural(planets.length, 'planète')}
           </p>
         </div>
       </div>

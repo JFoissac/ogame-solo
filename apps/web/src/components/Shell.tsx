@@ -270,7 +270,7 @@ export function Shell({
             aria-controls="nav-more-panel"
             onClick={() => setMobileMenuOpen((open) => !open)}
           >
-            <Icon name="settings" />
+            <Icon name="menu" />
             <span>Menu</span>
           </button>
           <button type="button" className="nav__item nav__help" onClick={() => setHelpOpen(true)} data-tour="nav-help">
