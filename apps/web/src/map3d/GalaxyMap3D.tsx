@@ -15,10 +15,12 @@ import {
   fleetView,
   fleetVisible,
   galaxySystems,
+  heatmapCaption,
   knownDefenseCount,
   maxSystemPower,
   planetKnowledge,
   planetPosition,
+  powerLabel,
   relationLinks,
   systemCenter,
   systemCount,
@@ -868,16 +870,12 @@ export function GalaxyMap3D({
             <h3>Heatmap</h3>
             {heatmapData.available ? (
               <>
-                <p className="small">
-                  Puissance publique par système (somme des <code>lastPower</code>), maximum{' '}
-                  {Math.round(maxPower).toLocaleString('fr-FR')}. Le contrôle affiché est le nombre
-                  de planètes par propriétaire, pas une règle de jeu.
-                </p>
+                <p className="small">{heatmapCaption(maxPower)}</p>
                 <ul className="map3d__legend">
                   {world.empires.map((empire) => (
                     <li key={empire.id}>
                       <span className="map3d__swatch" style={{ background: empireColor(empire.id) }} />
-                      {empire.name} · {Math.round(empire.lastPower).toLocaleString('fr-FR')}
+                      {empire.name} · {powerLabel(empire.lastPower)}
                     </li>
                   ))}
                 </ul>
