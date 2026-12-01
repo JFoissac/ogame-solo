@@ -12,6 +12,7 @@ import { schedule } from './events.ts';
 import { fleetSlowestSpeed, shipEffectiveStats, totalShips, astrophysicsForPosition } from './formulas.ts';
 import { distance, flightTimeMs, fuelCostMilli } from './math.ts';
 import { log, milestone } from './journal.ts';
+import { archetypeForPlanet, journalToReplayLog } from './combatReplay.ts';
 import { deriveRng, mix32, nextInt, nextRange } from './rng.ts';
 import { canColonize, activeFleetCount, fleetSlots } from './rules.ts';
 import { maybeCreateMoon, maybeDestroyMoon, parentPlanetOf } from './moon.ts';
@@ -1189,7 +1190,23 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
   fleet.combatId = combatId;
 
   addDebris(world, targetPlanet.coord, result.debris.metal, result.debris.crystal);
-  maybeCreateMoon(world, targetPlanet, result.debris.metal, result.debris.crystal, combatId);
+  const createdMoon = maybeCreateMoon(world, targetPlanet, result.debris.metal, result.debris.crystal, combatId);
+  if (journal !== undefined) {
+    // Rejeu 3D borné : uniquement pour les combats journalisés du joueur
+    // (20 derniers), aucune donnée inventée : conversion pure du journal.
+    record.replayLog = journalToReplayLog(record, journal, {
+      attackerName: empire.name,
+      defenderName: targetOwner.name,
+      location: {
+        galaxy: targetPlanet.coord.galaxy,
+        system: targetPlanet.coord.system,
+        position: targetPlanet.coord.position,
+        planetName: targetPlanet.name,
+        planetArchetype: archetypeForPlanet(targetPlanet.id),
+      },
+      moonCreated: createdMoon !== null,
+    });
+  }
   if (targetPlanet.isMoon && result.winner === 'attacker') {
     const deathstars = fleet.ships.deathstar;
     if (deathstars > 0) {

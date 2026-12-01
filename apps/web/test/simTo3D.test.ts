@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import { journalToReplayLog } from '@ogame/sim';
+import type { CombatJournal, CombatRecord, World } from '@ogame/sim';
+import {
+  worldViewToGalaxySnapshot,
+  worldViewToSystemSnapshot,
+} from '../src/render/simTo3DAdapter.ts';
+
+function worldStub(): World {
+  const planet = (id: number, system: number, position: number, ownerId: number) => ({
+    id,
+    ownerId,
+    name: `P${id}`,
+    coord: { galaxy: 1, system, position },
+    isMoon: false,
+    moonDiameter: null,
+    fields: 100,
+    maxTemp: 40,
+    minTemp: -10,
+    buildings: {},
+    defenses: { rocketLauncher: 2 },
+    ships: { lightFighter: 5 },
+    resources: { metal: 1_000_000, crystal: 500_000, deuterium: 100_000 },
+    accrualRemainder: { metal: 0, crystal: 0, deuterium: 0 },
+    overflowLost: { metal: 0, crystal: 0, deuterium: 0 },
+    lastAccrualMs: 0,
+    buildingQueue: [],
+    shipyardQueue: [],
+    colonizedAt: 0,
+    jumpGateReadyAt: 0,
+  });
+  return {
+    seed: 7,
+    catalogVersion: 'ruleset-2',
+    saveVersion: 8,
+    humanEmpireId: 0,
+    nowMs: 1_000,
+    plannedEndMs: 0,
+    nextEntityId: 100,
+    nextOrderId: 100,
+    nextEventSeq: 1000,
+    nextCombatId: 10,
+    nextReportId: 10,
+    empires: [
+      { id: 0, name: 'Moi', relations: { '1': { state: 'war' } } },
+      { id: 1, name: 'Rival', relations: {} },
+    ],
+    planets: [planet(1, 1, 3, 0), planet(2, 1, 7, 1), planet(3, 4, 9, 1)],
+    fleets: [
+      {
+        id: 5,
+        ownerId: 0,
+        originPlanetId: 1,
+        targetPlanetId: 2,
+        targetCoord: { galaxy: 1, system: 1, position: 7 },
+        mission: 'attack',
+        ships: { lightFighter: 4 },
+        cargo: { metal: 0, crystal: 0, deuterium: 0 },
+        departAt: 100,
+        arriveAt: 500,
+        returnAt: null,
+        status: 'outbound',
+        fuelMilli: 0,
+        speedPercent: 100,
+        slowestSpeed: 10,
+        combatId: null,
+        fuelRefunded: false,
+        stationedAt: null,
+      },
+    ],
+    debrisFields: [{ galaxy: 1, system: 1, position: 7, metal: 10, crystal: 5 }],
+  } as unknown as World;
+}
+
+describe('adaptateur sim → 3D', () => {
+  it('mappe les systèmes, la relation de guerre et les flottes', () => {
+    const snapshot = worldViewToGalaxySnapshot({
+      world: worldStub(),
+      playerEmpireId: 0,
+      selectedPlanetId: 1,
+    });
+    expect(snapshot.systems).toHaveLength(4);
+    expect(snapshot.systems[0]?.relation).toBe('player');
+    expect(snapshot.systems[0]?.hasActiveWar).toBe(true);
+    expect(snapshot.fleets).toHaveLength(1);
+    expect(snapshot.fleets[0]?.shipCount).toBe(4);
+  });
+
+  it('mappe un système avec ses planètes et son champ de débris', () => {
+    const snapshot = worldViewToSystemSnapshot(
+      { world: worldStub(), playerEmpireId: 0, selectedPlanetId: 1 },
+      1,
+    );
+    expect(snapshot.systemIndex).toBe(1);
+    expect(snapshot.planets).toHaveLength(2);
+    expect(snapshot.planets[1]?.debrisTotal).toBe(15);
+    expect(snapshot.planets[1]?.relation).toBe('war');
+  });
+});
+
+describe('conversion du journal en rejeu', () => {
+  it('produit groupes, tirs et explosions sans hasard', () => {
+    const record = {
+      id: 3,
+      at: 1_000,
+      seed: 11,
+      winner: 'attacker',
+      attackerShipsBefore: { lightFighter: 2 },
+      defenderShipsBefore: { cruiser: 1 },
+      defenderDefensesBefore: {},
+      loot: { metal: 1, crystal: 2, deuterium: 3 },
+      debris: { metal: 4, crystal: 5 },
+    } as unknown as CombatRecord;
+    const journal = {
+      version: 1,
+      truncated: false,
+      totalShots: 1,
+      rounds: 1,
+      winner: 'attacker',
+      attackerShipsBefore: { lightFighter: 2 },
+      defenderShipsBefore: { cruiser: 1 },
+      defenderDefensesBefore: {},
+      defensesRebuilt: {},
+      events: [
+        {
+          round: 1,
+          side: 'attacker',
+          shooter: 'lightFighter',
+          target: 'cruiser',
+          attack: 500,
+          shieldAbsorbed: 100,
+          hullDamage: 300,
+          killed: true,
+          exploded: false,
+          rapid: false,
+        },
+      ],
+    } as unknown as CombatJournal;
+    const log = journalToReplayLog(record, journal, {
+      attackerName: 'Moi',
+      defenderName: 'Rival',
+      location: { galaxy: 1, system: 1, position: 7, planetName: 'P2', planetArchetype: 'ocean' },
+      moonCreated: false,
+    });
+    expect(log.groups).toHaveLength(2);
+    expect(log.events.filter((event) => event.type === 'shot')).toHaveLength(1);
+    expect(log.events.filter((event) => event.type === 'explode')).toHaveLength(1);
+    expect(log.sampled).toBe(true);
+    expect(log.rounds[0]?.defenderPowerEnd).toBe(0);
+  });
+});

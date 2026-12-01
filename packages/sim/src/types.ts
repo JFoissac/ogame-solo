@@ -465,6 +465,8 @@ export interface GlobalMetrics {
 }
 
 /** Journal structuré d'un combat, rejouable avec sa graine et ses entrées. */
+import type { CombatReplayLog } from './combat-log.ts';
+
 export interface CombatRecord {
   id: number;
   at: GameMs;
@@ -485,6 +487,8 @@ export interface CombatRecord {
   debris: { metal: number; crystal: number };
   loot: ResourcesMilli;
   lootCredited: ResourcesMilli;
+  /** Rejeu 3D (Phases 7/8) présent pour les combats du joueur journalisés. */
+  replayLog?: CombatReplayLog;
 }
 
 /**

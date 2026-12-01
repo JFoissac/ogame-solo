@@ -10,14 +10,18 @@ import { EmptyState, Panel } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatAge, formatResource } from '../format.ts';
 import { relationLabel } from '../labels.ts';
+import { worldViewToGalaxySnapshot } from '../render/simTo3DAdapter.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 
 const GalaxyMap3D = lazy(() =>
   import('../map3d/GalaxyMap3D.tsx').then((module) => ({ default: module.GalaxyMap3D })),
 );
+const Viewport3D = lazy(() =>
+  import('../components/Viewport3D.tsx').then((module) => ({ default: module.Viewport3D })),
+);
 
 type Filter = 'all' | 'mine' | 'free';
-type ViewMode = '3d' | '2d';
+type ViewMode = '3d' | '2d' | 'cinema';
 
 export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
@@ -28,6 +32,15 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
   const [query, setQuery] = useState('');
   const player = view.playerEmpireId;
   const inhabited = view.world.planets;
+  const cinemaSnapshot = useMemo(
+    () =>
+      worldViewToGalaxySnapshot({
+        world: view.world,
+        playerEmpireId: player,
+        selectedPlanetId: view.selectedPlanetId,
+      }),
+    [view, player],
+  );
   const systems = Array.from({ length: 250 }, (_, index) => index + 1);
 
   const rows = useMemo(() => {
@@ -80,6 +93,14 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         </button>
         <button
           type="button"
+          className={`btn ${viewMode === 'cinema' ? 'btn--primary' : ''}`}
+          onClick={() => setViewMode('cinema')}
+          aria-pressed={viewMode === 'cinema'}
+        >
+          3D cinéma
+        </button>
+        <button
+          type="button"
           className={`btn ${viewMode === '2d' ? 'btn--primary' : ''}`}
           onClick={() => setViewMode('2d')}
           aria-pressed={viewMode === '2d'}
@@ -88,7 +109,24 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         </button>
       </div>
 
-      {viewMode === '3d' ? (
+      {viewMode === 'cinema' ? (
+        <div data-map-mode="cinema" style={{ height: '70vh', minHeight: 380 }}>
+          <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
+            <Viewport3D
+              mode="galaxy"
+              galaxySnapshot={cinemaSnapshot}
+              onFallback2D={() => setViewMode('2d')}
+              onPick={(event) => {
+                if (event.kind === 'system') {
+                  setFilter('all');
+                  setQuery(`1:${event.systemIndex}:`);
+                  setViewMode('2d');
+                }
+              }}
+            />
+          </Suspense>
+        </div>
+      ) : viewMode === '3d' ? (
         <div data-map-mode="3d">
           <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
             <GalaxyMap3D

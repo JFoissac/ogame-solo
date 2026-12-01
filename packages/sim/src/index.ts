@@ -98,3 +98,5 @@ export * from './newgame.ts';
 export type { CommandErrorCode, CommandResult, PlayerCommand } from './commands.ts';
 
 export * from './combat-log.ts';
+
+export * from './combatReplay.ts';
