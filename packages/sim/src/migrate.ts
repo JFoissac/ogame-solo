@@ -38,7 +38,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 6 &&
     version !== 7 &&
     version !== 8 &&
-    version !== 9
+    version !== 9 &&
+    version !== 10
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -249,6 +250,16 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 9;
   }
+  // v10 : moteur corrigé (bonus Plasma dédoublé, expéditions, phalange,
+  // ricochet). Le schéma ne change pas ; seul le hash de référence est réaligné.
+  if (version < 10) {
+    world.saveVersion = 10;
+    warnings.push(
+      'Sauvegarde migrée en v10 : correctifs moteur appliqués, comportement de simulation mis à jour.',
+    );
+  } else {
+    world.saveVersion = 10;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -359,7 +370,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 9) fail(`version ${String(world.saveVersion)} ≠ 9`);
+  if (world.saveVersion !== 10) fail(`version ${String(world.saveVersion)} ≠ 10`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
@@ -467,3 +478,4 @@ export function validateWorldV9(world: World): void {
 export const validateWorldV6 = validateWorldV9;
 export const validateWorldV7 = validateWorldV9;
 export const validateWorldV8 = validateWorldV9;
+export const validateWorldV10 = validateWorldV9;

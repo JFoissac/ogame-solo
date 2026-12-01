@@ -30,7 +30,7 @@ test('mesure fps carte 3D', async ({ page }) => {
   await page.getByRole('button', { name: 'Carte 3D' }).click();
   await expect(page.locator('[data-map-mode="3d"] canvas')).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(2000);
-  await sampleFps(page, '__map3d.info', 60);
+  await sampleFps(page, '__viewport3d.info', 60);
 });
 
 test('mesure fps combat 3D', async ({ page }) => {
@@ -40,7 +40,7 @@ test('mesure fps combat 3D', async ({ page }) => {
   await page.locator('nav').getByRole('button', { name: /^Rapports/ }).click();
   await page.getByRole('button', { name: 'Détail' }).first().click();
   await page.getByRole('button', { name: 'Rejouer en 3D' }).click();
-  await expect(page.locator('[data-combat3d] canvas')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-viewport-mode="combat"] canvas')).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(2000);
-  await sampleFps(page, '__combat3d.info', 60);
+  await sampleFps(page, '__viewport3d.info', 60);
 });

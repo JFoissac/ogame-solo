@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blend, contrastRatio, parseColorTokens } from '../src/contrast.ts';
 
-const css = readFileSync(resolve(process.cwd(), 'apps/web/src/styles.css'), 'utf8');
+const css = readFileSync(resolve(process.cwd(), 'apps/web/src/styles/tokens.css'), 'utf8');
 const tokens = parseColorTokens(css);
 const MIN = 4.5;
 

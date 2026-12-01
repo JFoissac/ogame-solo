@@ -4,17 +4,18 @@ import type { Route } from '../components/Shell.tsx';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
 import { formatAge, formatGameDate, formatResource } from '../format.ts';
 import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts';
-import { espionageSourceLabel, type EspionageDetail } from '@ogame/sim';
+import { espionageSourceLabel, type CombatReplayLog, type EspionageDetail } from '@ogame/sim';
 import { Illustration } from '../components/Illustration.tsx';
 import { missionIllustration } from '../illustration.ts';
 import { replayLogFor } from '../combatReplay.ts';
+import { CombatSim, type CombatSimPrefill } from '../components/CombatSim.tsx';
 
 const CombatViewer = lazy(() => import('../components/CombatViewer.tsx'));
 const Viewport3D = lazy(() =>
   import('../components/Viewport3D.tsx').then((module) => ({ default: module.Viewport3D })),
 );
 
-type Tab = 'journal' | 'combats' | 'missions';
+type Tab = 'journal' | 'combats' | 'missions' | 'sim';
 type JournalFilter =
   | 'mine'
   | 'all'
@@ -29,7 +30,7 @@ type JournalFilter =
   | 'milestone';
 
 export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
-  const { view } = useGame();
+  const { view, session } = useGame();
   const [tab, setTab] = useState<Tab>('combats');
   const [filter, setFilter] = useState<JournalFilter>('mine');
   const [page, setPage] = useState(0);
@@ -38,6 +39,11 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
   const [openCombat, setOpenCombat] = useState<number | null>(null);
   const [combat3d, setCombat3d] = useState(false);
   const [combat3dFallback, setCombat3dFallback] = useState<string | null>(null);
+  const [fetchedReplay, setFetchedReplay] = useState<{
+    id: number;
+    log: CombatReplayLog | null;
+  } | null>(null);
+  const [simPrefill, setSimPrefill] = useState<CombatSimPrefill | null>(null);
   const player = view.playerEmpireId;
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('hs:overlay', { detail: combat3d }));
@@ -87,6 +93,18 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
   );
 
   const open = openCombat === null ? undefined : combats.find((combat) => combat.id === openCombat);
+  const openId = open?.id ?? null;
+
+  useEffect(() => {
+    if (!combat3d || openId === null) return;
+    let cancelled = false;
+    void session.combatReplay(openId).then((log) => {
+      if (!cancelled) setFetchedReplay({ id: openId, log });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [combat3d, openId, session]);
 
   return (
     <div>
@@ -106,11 +124,13 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
             { id: 'missions', label: 'Missions' },
             { id: 'combats', label: 'Combats' },
             { id: 'journal', label: 'Journal' },
+            { id: 'sim', label: 'Simulateur' },
           ]}
           active={tab}
           onChange={setTab}
         />
       </div>
+      {tab === 'sim' ? <CombatSim prefill={simPrefill} /> : null}
       {tab === 'missions' ? (
         <Panel
           title="Rapports de mission"
@@ -159,7 +179,14 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                       </div>
                       <p>{report.text}</p>
                       {report.espionage === undefined ? null : (
-                        <EspionageDetailView detail={report.espionage} nowMs={view.world.nowMs} />
+                        <EspionageDetailView
+                          detail={report.espionage}
+                          nowMs={view.world.nowMs}
+                          onSimulate={(prefill) => {
+                            setSimPrefill(prefill);
+                            setTab('sim');
+                          }}
+                        />
                       )}
                       {report.resources.metal +
                         report.resources.crystal +
@@ -443,7 +470,8 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                 </p>
               );
             }
-            const replayLog = replayLogFor(view.world, open, journal);
+            const exact = combat3d && fetchedReplay?.id === open.id ? fetchedReplay.log : null;
+            const replayLog = exact ?? replayLogFor(view.world, open, journal);
             return (
               <>
                 <div className="chips combat-3d-toggle">
@@ -503,9 +531,11 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
 function EspionageDetailView({
   detail,
   nowMs,
+  onSimulate,
 }: {
   detail: EspionageDetail;
   nowMs: number;
+  onSimulate?: (prefill: CombatSimPrefill) => void;
 }): JSX.Element {
   const ships = Object.entries(detail.ships).filter(([, count]) => (count ?? 0) > 0);
   const defenses = Object.entries(detail.defenses).filter(([, count]) => (count ?? 0) > 0);
@@ -553,8 +583,23 @@ function EspionageDetailView({
         D
       </p>
       <p className="small muted">
-        Rapport figé au moment du scan : aucun mouvement futur ni flotte en vol n’est révélé.
+        Rapport figé au moment du scan : aucun mouvement futur ni flotte en vol n'est révélé.
       </p>
+      {onSimulate === undefined ? null : (
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() =>
+            onSimulate({
+              label: `espionnage ${detail.coord.galaxy}:${detail.coord.system}:${detail.coord.position}`,
+              ships: detail.ships,
+              defenses: detail.defenses,
+            })
+          }
+        >
+          Simuler ce combat
+        </button>
+      )}
     </div>
   );
 }

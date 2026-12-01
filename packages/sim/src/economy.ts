@@ -166,8 +166,11 @@ function computeEconomyCore(
 
   const mine = (id: 'metalMine' | 'crystalMine' | 'deuteriumSynthesizer', plasmaBp: number): number => {
     let value = mineRatePerHour(cat, id, b[id], planet.maxTemp);
-    value = mulFloor(value, 100 + plasma, 100);
-    if (id !== 'metalMine') value = mulFloor(value, 10_000 + plasmaBp * plasma, 10_000);
+    if (id === 'metalMine') {
+      value = mulFloor(value, 100 + plasma, 100);
+    } else {
+      value = mulFloor(value, 10_000 + plasmaBp * plasma, 10_000);
+    }
     value = mulFloor(value, 10_000 + bonusBp, 10_000);
     value = mulFloor(value, ratioNum, ratioDen);
     return value;
@@ -268,9 +271,9 @@ export function accruePlanet(
       const cap = caps[key];
       const missing = cap - planet.resources[key];
       if (missing <= 0) continue;
-      const msToCap = Math.ceil(
-        Math.max(0, missing * 3_600_000 - planet.accrualRemainder[key]) / rate,
-      );
+      const num = BigInt(missing) * 3_600_000n - BigInt(planet.accrualRemainder[key]);
+      const msToCapBig = num <= 0n ? 0n : (num + BigInt(rate) - 1n) / BigInt(rate);
+      const msToCap = msToCapBig > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(msToCapBig);
       if (msToCap <= 0) {
         planet.resources[key] = cap;
         planet.accrualRemainder[key] = 0;
@@ -282,12 +285,13 @@ export function accruePlanet(
     }
     const deutRate = economy.ratesMilli.deuterium;
     if (economy.fusionActive && deutRate < 0 && planet.resources.deuterium > 0) {
-      const msToEmpty = Math.floor((planet.resources.deuterium * 3_600_000) / -deutRate);
+      const msToEmptyBig = (BigInt(planet.resources.deuterium) * 3_600_000n) / BigInt(-deutRate);
+      const msToEmpty = msToEmptyBig > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(msToEmptyBig);
       if (msToEmpty <= 0) {
         planet.resources.deuterium = 0;
         continue;
       }
-      if (msToEmpty < toMs - planet.lastAccrualMs) {
+      if (msToEmpty < segmentEnd - planet.lastAccrualMs) {
         segmentEnd = planet.lastAccrualMs + msToEmpty;
       }
     }

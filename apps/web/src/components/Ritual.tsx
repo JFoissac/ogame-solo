@@ -15,6 +15,7 @@ import {
 import { useGame } from '../gameContext.ts';
 import { useToast } from './Toast.tsx';
 import { runCommand } from '../actions.ts';
+import { soundEngine } from '../audio/SoundEngine.ts';
 import { formatDuration, formatGameDate, formatResource, plural } from '../format.ts';
 import { Panel } from './ui.tsx';
 import { GlossaryTerm } from './Glossary.tsx';
@@ -40,7 +41,13 @@ export function Ritual(): JSX.Element | null {
     success: string,
   ): Promise<void> => {
     const ok = await runCommand(session, command, notify);
-    if (ok) notify(success, 'success');
+    if (ok) {
+      if (command.type === 'chooseDecree') soundEngine().play('decreeActivate');
+      else if (command.type === 'claimDailyGift' || command.type === 'claimOrder' || command.type === 'claimReturnPack') {
+        soundEngine().play('dailyReward');
+      }
+      notify(success, 'success');
+    }
   };
   const disabled = view.readOnly;
 
@@ -269,16 +276,81 @@ export function Ritual(): JSX.Element | null {
             <ul className="ritual__items">
               {Object.entries(retention.items)
                 .filter(([, count]) => (count ?? 0) > 0)
-                .map(([id, count]) => (
-                  <li key={id}>
-                    <Illustration src={itemIllustration(id)} alt="" size="thumb" />
-                    <span>
-                      {itemName(id)} ×{count}
-                    </span>
-                  </li>
-                ))}
+                .map(([id, count]) => {
+                  const usable =
+                    id === 'terraformSeed' ||
+                    id === 'fuelCell' ||
+                    id === 'colonyPack' ||
+                    id === 'repairKit' ||
+                    id === 'researchCatalyst';
+                  return (
+                    <li key={id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Illustration src={itemIllustration(id)} alt="" size="thumb" />
+                      <span>
+                        {itemName(id)} ×{count}
+                      </span>
+                      {usable ? (
+                        <button
+                          type="button"
+                          className="btn btn--ghost small"
+                          disabled={disabled}
+                          onClick={() =>
+                            void send(
+                              {
+                                type: 'useItem',
+                                itemId: id,
+                                planetId: view.selectedPlanetId,
+                              },
+                              `${itemName(id)} utilisé.`,
+                            )
+                          }
+                        >
+                          Utiliser
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
             </ul>
           ) : null}
+          <div style={{ marginTop: 8 }}>
+            <h4>Forge à reliques ({retention.relics} reliques)</h4>
+            <div className="chips" style={{ marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn btn--ghost small"
+                disabled={disabled || retention.relics < 2}
+                onClick={() =>
+                  void send({ type: 'forgeRelic', recipe: 'boostCell' }, 'Cellule d’accélération forgée.')
+                }
+              >
+                ⚡ Cellule (2 rel.)
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost small"
+                disabled={disabled || retention.relics < 3}
+                onClick={() =>
+                  void send(
+                    { type: 'forgeRelic', recipe: 'researchCatalyst' },
+                    'Catalyseur de recherche forgé.',
+                  )
+                }
+              >
+                🔬 Catalyseur (3 rel.)
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost small"
+                disabled={disabled || retention.relics < 5}
+                onClick={() =>
+                  void send({ type: 'forgeRelic', recipe: 'terraformSeed' }, 'Graine terraformée forgée.')
+                }
+              >
+                🌍 Graine +3 champs (5 rel.)
+              </button>
+            </div>
+          </div>
           <div>
             <h4>Chronique</h4>
             {retention.chronicle.length === 0 && (view.llm?.news.length ?? 0) === 0 ? (

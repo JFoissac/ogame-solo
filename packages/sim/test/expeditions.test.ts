@@ -92,4 +92,47 @@ describe('expéditions position 16 (F7)', () => {
     const worldB = testWorld(1);
     expect(run(worldA, 7)).toEqual(run(worldB, 7));
   });
+
+  it('préserve la cargaison existante lors d’une découverte de ressources', () => {
+    const world = testWorld(2);
+    const empire = world.empires[0]!;
+    for (let id = 1; id <= 200; id += 1) {
+      const fleet = fleetStub({
+        id,
+        cargo: { metal: 1_000, crystal: 2_000, deuterium: 3_000 },
+      });
+      const result = resolveExpedition(catalog, world, fleet, empire);
+      if (result.kind === 'resources') {
+        expect(fleet.cargo.metal).toBeGreaterThanOrEqual(1_000);
+        expect(fleet.cargo.crystal).toBeGreaterThanOrEqual(2_000);
+        expect(fleet.cargo.deuterium).toBeGreaterThanOrEqual(3_000);
+        return;
+      }
+    }
+    throw new Error('aucune expédition ressources trouvée');
+  });
+
+  it('ne droppe jamais d’objets non droppables et n’attribue pas d’objet d’une IA au joueur', () => {
+    const world = testWorld(2);
+    const nonDroppable = new Set(['continuitySeal', 'blueprintFragment', 'returnBeacon']);
+    const aiEmpire = world.empires[1]!;
+    const humanEmpire = world.empires[0]!;
+
+    for (let id = 1; id <= 400; id += 1) {
+      const humanFleet = fleetStub({ id, ownerId: humanEmpire.id });
+      const res = resolveExpedition(catalog, world, humanFleet, humanEmpire);
+      if (res.itemId !== undefined) {
+        expect(nonDroppable.has(res.itemId)).toBe(false);
+      }
+    }
+
+    const beforeItems = JSON.stringify(world.retention?.items ?? {});
+    const beforeRelics = world.retention?.relics ?? 0;
+    for (let id = 1; id <= 200; id += 1) {
+      const aiFleet = fleetStub({ id, ownerId: aiEmpire.id });
+      resolveExpedition(catalog, world, aiFleet, aiEmpire);
+    }
+    expect(JSON.stringify(world.retention?.items ?? {})).toBe(beforeItems);
+    expect(world.retention?.relics ?? 0).toBe(beforeRelics);
+  });
 });

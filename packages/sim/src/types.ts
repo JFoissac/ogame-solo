@@ -58,7 +58,7 @@ export interface Personality {
   readonly raidCommitment: number;
 }
 
-export type RelationState = 'neutral' | 'hostile' | 'war' | 'peace' | 'alliance';
+export type RelationState = 'neutral' | 'hostile' | 'war' | 'peace' | 'alliance' | 'vassal';
 
 export type ProposalKind = 'peace' | 'alliance';
 export type ProposalStatus = 'pending' | 'accepted' | 'refused';

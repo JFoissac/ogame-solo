@@ -229,4 +229,41 @@ describe('lunes — missions vers et depuis une lune', () => {
     expect(world.fleets.some((item) => item.id === fleet.id)).toBe(false);
     expect(moon.ships.smallCargo).toBe(1);
   });
+
+  it('la phalange filtre strictement sur le système demandé et ignore les lunes', () => {
+    const world = testWorld(2);
+    const moon = makeMoon(world, 0);
+    moon.buildings.sensorPhalanx = 4; // portée 15 systèmes
+    setResources(moon, 0, 0, 20_000_000);
+    moon.lastAccrualMs = 0;
+
+    const targetPlanet = home(world, 1);
+    const targetMoon = forceMoon(world, targetPlanet);
+    const otherOrigin = home(world, 0);
+    setResources(otherOrigin, 10_000_000, 10_000_000, 10_000_000);
+    otherOrigin.lastAccrualMs = 0;
+    otherOrigin.ships.smallCargo = 2;
+
+    // Flotte vers la lune cible (ne doit pas être vue par la phalange)
+    launchFleet(
+      world,
+      catalog,
+      0,
+      otherOrigin.id,
+      { planetId: targetMoon.id, coord: targetMoon.coord },
+      'transport',
+      { smallCargo: 1 },
+    );
+
+    // Scan d'un système voisin dans la portée mais différent de celui des planètes
+    const emptySystem = moon.coord.system + 2;
+    const report = scanPhalanx(world, catalog, 0, moon.id, emptySystem);
+    expect(report.fleets).toHaveLength(0);
+
+    // Scan du système de la lune cible : une flotte vers/depuis une lune ne doit pas apparaître
+    if (Math.abs(targetPlanet.coord.system - moon.coord.system) <= 15) {
+      const moonSysReport = scanPhalanx(world, catalog, 0, moon.id, targetPlanet.coord.system);
+      expect(moonSysReport.fleets).toHaveLength(0);
+    }
+  });
 });

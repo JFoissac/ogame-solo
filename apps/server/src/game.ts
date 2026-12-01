@@ -12,6 +12,7 @@ import {
   type PlayerCommand,
   type World,
 } from '@ogame/sim';
+import type { CombatReplayLog } from '@ogame/sim';
 import { log } from './log.ts';
 import { WorldStore } from './storage.ts';
 import type { LlmConfig } from './llm/config.ts';
@@ -224,9 +225,30 @@ export class GameService {
       hash: this.lastHash,
       gameMs: this.world.nowMs,
       started: this.started,
-      world: this.world,
+      world: this.publicWorld(),
       ...(this.llm === null ? {} : { llm: this.llm.snapshot() }),
     };
+  }
+
+  /**
+   * Les journaux de rejeu 3D ne sont plus poussés dans chaque snapshot : ils
+   * gonflaient le WebSocket pour un usage ponctuel. Ils restent servis à la
+   * demande par `/api/combats/:id/replay`.
+   */
+  combatReplay(id: number): CombatReplayLog | null {
+    return this.world.combats.find((combat) => combat.id === id)?.replayLog ?? null;
+  }
+
+  private publicWorld(): World {
+    let changed = false;
+    const combats = this.world.combats.map((combat) => {
+      if (combat.replayLog === undefined) return combat;
+      changed = true;
+      const copy = { ...combat };
+      delete copy.replayLog;
+      return copy;
+    });
+    return changed ? { ...this.world, combats } : this.world;
   }
 
   health(): { ok: true; seq: number; hash: string; gameMs: number } {

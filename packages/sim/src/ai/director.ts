@@ -17,11 +17,14 @@ function lastCombatAt(world: World): number {
 }
 
 function isStagnant(world: World): boolean {
-  if (world.nowMs - lastCombatAt(world) > 14 * DAY) return true;
+  const soloMode = world.humanEmpireId !== null;
+  const combatWindow = (soloMode ? 3 : 14) * DAY;
+  const fleetWindow = (soloMode ? 7 : 30) * DAY;
+  if (world.nowMs - lastCombatAt(world) > combatWindow) return true;
   let staleFleets = 0;
   for (const empire of world.empires) {
     if (empire.id === world.humanEmpireId) continue;
-    if (empire.lastFleetAt === null || world.nowMs - empire.lastFleetAt > 30 * DAY) {
+    if (empire.lastFleetAt === null || world.nowMs - empire.lastFleetAt > fleetWindow) {
       staleFleets += 1;
     }
   }
@@ -62,6 +65,31 @@ function closestAiPair(world: World): [Empire, Empire] | null {
 }
 
 /**
+ * Score de tension galactique 0–100 : combats récents, raids en cours,
+ * proportion de guerres et stagnation. Il est recalculé, jamais stocké.
+ */
+export function galacticTension(world: World): number {
+  const now = world.nowMs;
+  let score = 0;
+  const recentCombats = world.combats.filter((combat) => now - combat.at <= 7 * DAY).length;
+  score += Math.min(40, recentCombats * 8);
+  const raids = world.fleets.filter((fleet) => fleet.mission === 'attack').length;
+  score += Math.min(25, raids * 5);
+  let hostile = 0;
+  let pairs = 0;
+  for (const empire of world.empires) {
+    if (!empire.alive || empire.id === world.humanEmpireId) continue;
+    for (const relation of Object.values(empire.relations)) {
+      pairs += 1;
+      if (relation.state === 'war' || relation.state === 'hostile') hostile += 1;
+    }
+  }
+  if (pairs > 0) score += Math.round((20 * hostile) / pairs);
+  if (now - lastCombatAt(world) > 7 * DAY) score += 15;
+  return Math.min(100, score);
+}
+
+/**
  * Directeur déterministe : ne touche jamais aux ressources, vaisseaux,
  * bâtiments ni technologies. Il ne change que relations, rancunes et journal.
  */
@@ -71,6 +99,29 @@ export function runDirector(world: World): void {
   world.director.lastRunAt = now;
   const human = world.humanEmpireId === null ? undefined : world.empires[world.humanEmpireId];
   const ai = world.empires.filter((empire) => empire.alive && empire.id !== world.humanEmpireId);
+
+  // Une capitulation dure 30 jours : l'empire vassal redevient neutre ensuite.
+  if (human !== undefined && human.alive) {
+    for (const empire of ai) {
+      const relation = relationOf(empire, human.id);
+      if (relation?.state !== 'vassal') continue;
+      if (now - relation.lastChangeAt < 30 * DAY) continue;
+      relation.state = 'peace';
+      relation.lastChangeAt = now;
+      const back = relationOf(human, empire.id);
+      if (back !== undefined) {
+        back.state = 'peace';
+        back.lastChangeAt = now;
+      }
+      log(
+        world,
+        now,
+        'peace',
+        `${empire.name} n'est plus sous capitulation : la vassalité prend fin.`,
+        { empireId: human.id, otherId: empire.id },
+      );
+    }
+  }
 
   if (human !== undefined) {
     const others = ai.map((empire) => empire.lastPower).sort((a, b) => b - a);
@@ -91,10 +142,16 @@ export function runDirector(world: World): void {
   }
 
   if (!isStagnant(world)) return;
+  const tension = galacticTension(world);
+  // Dès que la tension monte (guerres, raids, combats récents), le directeur
+  // propose un événement actif plutôt qu'une journée calme.
+  if (tension >= 40) orientDailyEvent(world);
+  if (tension < 55 && now - lastCombatAt(world) <= 3 * DAY) return;
   orientDailyEvent(world);
+  const incidentCooldown = (world.humanEmpireId !== null ? 5 : 14) * DAY;
   if (
     world.director.lastIncidentAt !== null &&
-    now - world.director.lastIncidentAt < 14 * DAY
+    now - world.director.lastIncidentAt < incidentCooldown
   ) {
     return;
   }

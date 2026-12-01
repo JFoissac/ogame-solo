@@ -13,6 +13,7 @@ import {
   formatExactResource,
   formatResource,
 } from '../format.ts';
+import { EntityInfoButton } from './EntityInfoModal.tsx';
 import type {
   BuildGain,
   BuildOption,
@@ -406,8 +407,9 @@ export function BuildCard({
         )}
       </div>
       <div className="card__body">
-      <header className="card__head">
+      <header className="card__head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <h3>{option.name}</h3>
+        <EntityInfoButton kind="building" id={option.id} />
       </header>
       <div className="card__gain-row">
         {option.gain === null ? (
@@ -518,8 +520,9 @@ export function TechCard({
         )}
       </div>
       <div className="card__body">
-      <header className="card__head">
+      <header className="card__head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <h3>{option.name}</h3>
+        <EntityInfoButton kind="research" id={option.id} />
       </header>
       <p className="card__effect">{option.effect}</p>
       <CostLine cost={option.cost} available={available} />
@@ -643,8 +646,9 @@ export function UnitCard({
         )}
       </div>
       <div className="card__body">
-      <header className="card__head">
+      <header className="card__head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <h3>{option.name}</h3>
+        <EntityInfoButton kind={option.kind} id={option.unitId} energyPerUnit={energyPerUnit} />
       </header>
       {energyPerUnit === undefined ? null : (
         <p className="card__effect">

@@ -1,10 +1,12 @@
-import { soundEngine } from '../../audio/SoundEngine.ts';
 /**
- * Phase 8 — Viewer de Combat 3D synchronisé sur CombatReplayLog (B6).
+ * Viewer de Combat 3D façon Elite Dangerous synchronisé sur CombatReplayLog.
  * - Ne recalcule jamais l'issue du combat : rejoue exactement le journal.
- * - Formations d'escadrons en InstancedMesh (60 fps à 500+ unités).
- * - Pool de lasers instanciés, boucliers Fresnel, particules d'explosion.
- * - Modes caméra : 'cinematic' | 'analysis' | 'tactical'.
+ * - Vaisseaux multi-pièces PBR + réacteurs lumineux instanciés.
+ * - Dogfight dynamique : passes courbes et roulis (banking) pour les chasseurs,
+ *   manœuvres lentes de ligne pour les croiseurs et cuirassés.
+ * - Armement différencié (lasers, tirs rapides verts, superlaser Étoile de la mort),
+ *   boucliers Fresnel localisés, explosions + ondes de choc (shockwave rings).
+ * - Zéro fuite mémoire sur loadLog() répétés (battleGroup nettoyé intégralement).
  */
 
 import * as THREE from 'three';
@@ -15,9 +17,11 @@ import type {
   ShipVisualClass,
 } from '@ogame/sim';
 import { computePowerCurve } from '@ogame/sim';
+import { soundEngine } from '../../audio/SoundEngine.ts';
 import type { CombatCameraMode, CombatPlaybackState, PickEvent, RenderQuality } from '../contracts';
 import { RELATION_COLORS } from '../contracts';
 import { disposeObject3D } from '../disposal';
+import { getHullTexturePack } from '../hullTextures';
 import { createPlanetMaterial, createShieldMaterial } from '../shaders';
 import { createShipGeometry } from '../shipGeometries';
 
@@ -25,8 +29,12 @@ interface SlotVisual {
   readonly groupId: string;
   readonly unitId: string;
   readonly visualClass: ShipVisualClass;
+  readonly side: 'attacker' | 'defender';
   readonly instanceIndex: number;
   readonly basePos: THREE.Vector3;
+  readonly currentPos: THREE.Vector3;
+  readonly phase: number;
+  readonly thrusterOffset: number;
   alive: boolean;
 }
 
@@ -34,6 +42,7 @@ interface ActiveLaser {
   from: THREE.Vector3;
   to: THREE.Vector3;
   colorHex: number;
+  thickness: number;
   age: number;
   duration: number;
 }
@@ -46,12 +55,15 @@ interface ActiveExplosion {
 }
 
 const ROUND_DURATION_SEC = 4.5;
-const MAX_LASERS = 160;
-const MAX_EXPLOSIONS = 64;
+const MAX_LASERS = 200;
+const MAX_EXPLOSIONS = 72;
+const MAX_THRUSTERS = 420;
 
 export class CombatScene {
   public readonly root = new THREE.Group();
+  private readonly battleGroup = new THREE.Group();
   private log: CombatReplayLog | null = null;
+  private cachedPowerCurve: ReturnType<typeof computePowerCurve> = [];
 
   private readonly groupMeshes = new Map<string, THREE.InstancedMesh>();
   private readonly groupSlots = new Map<string, SlotVisual[]>();
@@ -59,34 +71,43 @@ export class CombatScene {
 
   private readonly laserMesh: THREE.InstancedMesh;
   private readonly explosionMesh: THREE.InstancedMesh;
+  private readonly shockwaveMesh: THREE.InstancedMesh;
+  private readonly thrusterMesh: THREE.InstancedMesh;
   private activeLasers: ActiveLaser[] = [];
   private activeExplosions: ActiveExplosion[] = [];
 
-  // État de lecture
   private playing = true;
   private speed: 1 | 2 | 4 = 1;
   private currentRound = 1;
   private roundTimeSec = 0;
+  private simTimeSec = 0;
   private eventCursor = 0;
   private cameraMode: CombatCameraMode = 'cinematic';
   private selectedGroupId: string | null = null;
   private shakeIntensity = 0;
+  private readonly focusTarget = new THREE.Vector3(0, 0, 0);
+  private readonly desiredFocus = new THREE.Vector3(0, 0, 0);
 
   private readonly tmpMatrix = new THREE.Matrix4();
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpRollQuat = new THREE.Quaternion();
   private readonly tmpScale = new THREE.Vector3();
   private readonly tmpColor = new THREE.Color();
   private readonly tmpDir = new THREE.Vector3();
   private readonly yAxis = new THREE.Vector3(0, 1, 0);
+  private readonly zAxis = new THREE.Vector3(0, 0, 1);
+  private readonly tacticalCamPos = new THREE.Vector3(0, 50, 4);
 
   constructor(private readonly quality: RenderQuality) {
-    // Pool lasers (cylindre fin aligné sur Y)
-    const laserGeo = new THREE.CylinderGeometry(0.055, 0.055, 1.0, 5);
+    this.root.add(this.battleGroup);
+
+    // Pool lasers (cylindre fin aligné sur Y, couleur par instance)
+    const laserGeo = new THREE.CylinderGeometry(0.075, 0.075, 1.0, 6);
     const laserMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.95,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -95,45 +116,79 @@ export class CombatScene {
     this.root.add(this.laserMesh);
 
     // Pool explosions (sphères additives)
-    const expGeo = new THREE.IcosahedronGeometry(0.9, quality === 'high' ? 1 : 0);
+    const expGeo = new THREE.IcosahedronGeometry(0.95, quality === 'high' ? 1 : 0);
     const expMat = new THREE.MeshBasicMaterial({
       color: 0xffb547,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.explosionMesh = new THREE.InstancedMesh(expGeo, expMat, MAX_EXPLOSIONS);
     this.explosionMesh.count = 0;
     this.root.add(this.explosionMesh);
+
+    // Pool ondes de choc (anneaux en expansion)
+    const waveGeo = new THREE.TorusGeometry(1.0, 0.08, 6, 24);
+    waveGeo.rotateX(Math.PI / 2);
+    const waveMat = new THREE.MeshBasicMaterial({
+      color: 0x7ae7ff,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.shockwaveMesh = new THREE.InstancedMesh(waveGeo, waveMat, MAX_EXPLOSIONS);
+    this.shockwaveMesh.count = 0;
+    this.root.add(this.shockwaveMesh);
+
+    // Pool réacteurs ioniques derrière les vaisseaux
+    const thrusterGeo = new THREE.ConeGeometry(0.18, 0.9, 6);
+    thrusterGeo.rotateX(-Math.PI / 2);
+    const thrusterMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.thrusterMesh = new THREE.InstancedMesh(thrusterGeo, thrusterMat, MAX_THRUSTERS);
+    this.thrusterMesh.count = 0;
+    this.root.add(this.thrusterMesh);
   }
 
   public loadLog(log: CombatReplayLog): void {
     this.clearBattleEntities();
     this.log = log;
+    this.cachedPowerCurve = computePowerCurve(log);
     this.currentRound = 1;
     this.roundTimeSec = 0;
+    this.simTimeSec = 0;
     this.eventCursor = 0;
     this.playing = true;
     this.activeLasers = [];
     this.activeExplosions = [];
+    this.focusTarget.set(0, 0, 0);
+    this.desiredFocus.set(0, 0, 0);
 
     // Diorama : planète du défenseur en contrebas
     const segs = this.quality === 'high' ? 48 : 24;
-    const planetGeo = new THREE.SphereGeometry(18, segs, segs);
+    const planetGeo = new THREE.SphereGeometry(20, segs, segs);
     const planetMat = createPlanetMaterial(log.location.planetArchetype, true, log.seed % 10);
     const planet = new THREE.Mesh(planetGeo, planetMat);
-    planet.position.set(0, -23, -12);
-    this.root.add(planet);
+    planet.position.set(0, -25, -10);
+    this.battleGroup.add(planet);
 
-    // Lumières de scène
-    const dirLight = new THREE.DirectionalLight(0xeef6ff, 1.8);
-    dirLight.position.set(24, 30, 18);
-    this.root.add(dirLight);
-    const ambLight = new THREE.AmbientLight(0x304868, 0.9);
-    this.root.add(ambLight);
+    // Éclairage cinématique 3 points
+    const dirLight = new THREE.DirectionalLight(0xf2f7ff, 2.2);
+    dirLight.position.set(28, 34, 22);
+    this.battleGroup.add(dirLight);
+    const rimLight = new THREE.DirectionalLight(0xff9c4a, 0.95);
+    rimLight.position.set(-24, -10, -26);
+    this.battleGroup.add(rimLight);
+    const ambLight = new THREE.AmbientLight(0x324c70, 0.9);
+    this.battleGroup.add(ambLight);
 
-    // Formations d'escadrons par groupe
     let atkRow = 0;
     let defRow = 0;
     for (const g of log.groups) {
@@ -146,34 +201,47 @@ export class CombatScene {
     const slotCount = Math.max(1, Math.min(80, Math.ceil(g.initialCount / Math.max(1, g.squadronScale))));
     const geo = createShipGeometry(g.visualClass);
     const sideColor = g.side === 'attacker' ? RELATION_COLORS.player : RELATION_COLORS.hostile;
+    const hullPack = getHullTexturePack();
+
     const mat = new THREE.MeshStandardMaterial({
       color: sideColor,
       emissive: sideColor,
-      emissiveIntensity: 0.22,
-      metalness: 0.65,
-      roughness: 0.35,
+      emissiveIntensity: hullPack ? 0.45 : 0.24,
+      metalness: 0.72,
+      roughness: 0.34,
+      ...(hullPack
+        ? {
+            map: hullPack.map,
+            bumpMap: hullPack.bumpMap,
+            bumpScale: 0.05,
+            roughnessMap: hullPack.roughnessMap,
+            emissiveMap: hullPack.emissiveMap,
+          }
+        : {}),
     });
 
     const mesh = new THREE.InstancedMesh(geo, mat, slotCount);
     mesh.userData = { groupId: g.groupId, unitId: g.unitId, visualClass: g.visualClass };
     const slots: SlotVisual[] = [];
 
-    const zBase = g.side === 'attacker' ? -18 - rowIndex * 4.5 : 18 + rowIndex * 4.5;
+    const zBase = g.side === 'attacker' ? -17 - rowIndex * 4.4 : 17 + rowIndex * 4.4;
     const facingQuat = new THREE.Quaternion().setFromAxisAngle(
       this.yAxis,
       g.side === 'attacker' ? 0 : Math.PI,
     );
     const cols = Math.ceil(Math.sqrt(slotCount * 2));
-    const spacing = g.visualClass === 'deathstar' ? 6.0 : g.visualClass === 'battleship' ? 3.2 : 2.1;
+    const spacing = g.visualClass === 'deathstar' ? 6.5 : g.visualClass === 'battleship' ? 3.6 : 2.3;
+    const thrusterOffset =
+      g.visualClass === 'battleship' ? 2.2 : g.visualClass === 'cruiser' ? 1.6 : g.visualClass === 'fighter' ? 1.05 : 0;
 
     for (let i = 0; i < slotCount; i += 1) {
       const col = (i % cols) - (cols - 1) / 2;
       const depth = Math.floor(i / cols);
-      const yOff = ((i % 3) - 1) * 1.15;
+      const yOff = ((i % 3) - 1) * 1.3;
       const pos = new THREE.Vector3(
         col * spacing,
         yOff,
-        zBase + (g.side === 'attacker' ? -depth * spacing * 0.8 : depth * spacing * 0.8),
+        zBase + (g.side === 'attacker' ? -depth * spacing * 0.85 : depth * spacing * 0.85),
       );
       this.tmpScale.setScalar(1.0);
       this.tmpMatrix.compose(pos, facingQuat, this.tmpScale);
@@ -183,26 +251,30 @@ export class CombatScene {
         groupId: g.groupId,
         unitId: g.unitId,
         visualClass: g.visualClass,
+        side: g.side,
         instanceIndex: i,
         basePos: pos,
+        currentPos: pos.clone(),
+        phase: (i * 1.37 + rowIndex * 2.1) % (Math.PI * 2),
+        thrusterOffset,
         alive: true,
       });
     }
 
     mesh.instanceMatrix.needsUpdate = true;
-    this.root.add(mesh);
+    this.battleGroup.add(mesh);
     this.groupMeshes.set(g.groupId, mesh);
     this.groupSlots.set(g.groupId, slots);
 
-    // Dôme de bouclier Fresnel sur les vaisseaux capitaux (Étoile / Cuirassé)
+    // Dôme de bouclier Fresnel sur les vaisseaux capitaux
     if (g.visualClass === 'deathstar' || g.visualClass === 'battleship') {
       const firstSlot = slots[0];
       if (firstSlot) {
-        const sGeo = new THREE.SphereGeometry(g.visualClass === 'deathstar' ? 3.4 : 2.2, 24, 24);
+        const sGeo = new THREE.SphereGeometry(g.visualClass === 'deathstar' ? 3.5 : 2.4, 24, 24);
         const sMat = createShieldMaterial(sideColor);
         const sMesh = new THREE.Mesh(sGeo, sMat);
         sMesh.position.copy(firstSlot.basePos);
-        this.root.add(sMesh);
+        this.battleGroup.add(sMesh);
         this.shieldMaterials.push(sMat);
       }
     }
@@ -228,13 +300,13 @@ export class CombatScene {
     this.activeLasers = [];
     this.activeExplosions = [];
 
-    // Remet tous les slots vivants puis applique les explosions des rounds antérieurs
     for (const [groupId, slots] of this.groupSlots.entries()) {
       const mesh = this.groupMeshes.get(groupId);
       if (!mesh) continue;
       for (const s of slots) {
         s.alive = true;
-        this.tmpQuat.setFromAxisAngle(this.yAxis, groupId.startsWith('atk:') ? 0 : Math.PI);
+        s.currentPos.copy(s.basePos);
+        this.tmpQuat.setFromAxisAngle(this.yAxis, s.side === 'attacker' ? 0 : Math.PI);
         this.tmpScale.setScalar(1.0);
         this.tmpMatrix.compose(s.basePos, this.tmpQuat, this.tmpScale);
         mesh.setMatrixAt(s.instanceIndex, this.tmpMatrix);
@@ -255,8 +327,8 @@ export class CombatScene {
 
   public update(dtSec: number, camera: THREE.PerspectiveCamera, reducedMotion: boolean): void {
     if (!this.log) return;
+    this.simTimeSec += dtSec * (this.playing ? this.speed : 0.25);
 
-    // Mise à jour des shaders de bouclier
     for (const sm of this.shieldMaterials) {
       const ut = sm.uniforms['uTime'];
       if (ut) ut.value = (ut.value as number) + dtSec;
@@ -291,29 +363,105 @@ export class CombatScene {
       }
     }
 
+    if (!reducedMotion) {
+      this.updateShipMotion();
+    }
     this.updateLasers(dtSec);
     this.updateExplosions(dtSec);
 
-    // Caméra cinématique / tactique
+    // Caméra cinématique dynamique avec suivi d'action amorti
+    this.focusTarget.lerp(this.desiredFocus, Math.min(1, dtSec * 2.4));
+    this.desiredFocus.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dtSec * 0.45));
+
     if (!reducedMotion && this.cameraMode === 'cinematic') {
-      const t = performance.now() * 0.00018;
-      camera.position.x = Math.cos(t) * 34;
-      camera.position.y = 14 + Math.sin(t * 1.4) * 3;
-      camera.position.z = Math.sin(t) * 34;
+      const t = performance.now() * 0.00022;
+      camera.position.x = this.focusTarget.x + Math.cos(t) * 32;
+      camera.position.y = this.focusTarget.y + 13 + Math.sin(t * 1.45) * 3.5;
+      camera.position.z = this.focusTarget.z + Math.sin(t) * 32;
       if (this.shakeIntensity > 0.01) {
-        camera.position.x += (Math.sin(t * 90) * this.shakeIntensity);
-        camera.position.y += (Math.cos(t * 110) * this.shakeIntensity);
-        this.shakeIntensity = Math.max(0, this.shakeIntensity - dtSec * 3.0);
+        camera.position.x += Math.sin(t * 110) * this.shakeIntensity;
+        camera.position.y += Math.cos(t * 130) * this.shakeIntensity;
+        this.shakeIntensity = Math.max(0, this.shakeIntensity - dtSec * 2.8);
       }
-      camera.lookAt(0, 0, 0);
+      camera.lookAt(this.focusTarget);
     } else if (this.cameraMode === 'tactical') {
-      camera.position.lerp(new THREE.Vector3(0, 48, 2), Math.min(1, dtSec * 4));
+      camera.position.lerp(this.tacticalCamPos, Math.min(1, dtSec * 4));
       camera.lookAt(0, 0, 0);
     }
   }
 
+  /** Mouvement dogfight Elite Dangerous + réacteurs lumineux. */
+  private updateShipMotion(): void {
+    const t = this.simTimeSec;
+    let thrusterIdx = 0;
+
+    for (const [groupId, slots] of this.groupSlots.entries()) {
+      const mesh = this.groupMeshes.get(groupId);
+      if (!mesh) continue;
+      let dirty = false;
+
+      for (const s of slots) {
+        if (!s.alive) continue;
+        if (s.visualClass === 'defense') continue;
+
+        const dirSign = s.side === 'attacker' ? 1 : -1;
+        let dx = 0;
+        let dy = 0;
+        let dz = 0;
+        let bank = 0;
+
+        if (s.visualClass === 'fighter' || s.visualClass === 'bomber') {
+          // Dogfight courbe : passes dynamiques et inclinaison des ailes (banking)
+          const w = 1.15;
+          dx = Math.sin(t * w + s.phase) * 3.2;
+          dy = Math.cos(t * w * 1.4 + s.phase) * 1.45;
+          dz = Math.sin(t * 0.65 + s.phase) * 4.5 * dirSign;
+          bank = Math.cos(t * w + s.phase) * 0.48;
+        } else {
+          // Vaisseaux capitaux : dérive lente et tangage majestueux
+          dx = Math.sin(t * 0.35 + s.phase) * 0.7;
+          dy = Math.sin(t * 0.5 + s.phase) * 0.45;
+          dz = Math.sin(t * 0.25 + s.phase) * 1.1 * dirSign;
+          bank = Math.cos(t * 0.35 + s.phase) * 0.08;
+        }
+
+        s.currentPos.set(s.basePos.x + dx, s.basePos.y + dy, s.basePos.z + dz);
+        this.tmpQuat.setFromAxisAngle(this.yAxis, s.side === 'attacker' ? 0 : Math.PI);
+        this.tmpRollQuat.setFromAxisAngle(this.zAxis, bank);
+        this.tmpQuat.multiply(this.tmpRollQuat);
+        this.tmpScale.setScalar(1.0);
+        this.tmpMatrix.compose(s.currentPos, this.tmpQuat, this.tmpScale);
+        mesh.setMatrixAt(s.instanceIndex, this.tmpMatrix);
+        dirty = true;
+
+        // Cône de réacteur ionique derrière le vaisseau
+        if (s.thrusterOffset > 0 && thrusterIdx < MAX_THRUSTERS) {
+          const pulse = 0.85 + 0.25 * Math.sin(t * 16 + s.phase);
+          this.tmpPos.set(
+            s.currentPos.x,
+            s.currentPos.y,
+            s.currentPos.z - dirSign * s.thrusterOffset,
+          );
+          this.tmpScale.set(1, 1, pulse);
+          this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+          this.thrusterMesh.setMatrixAt(thrusterIdx, this.tmpMatrix);
+          this.tmpColor.setHex(s.side === 'attacker' ? 0x6ce5ff : 0xff944d);
+          this.thrusterMesh.setColorAt(thrusterIdx, this.tmpColor);
+          thrusterIdx += 1;
+        }
+      }
+
+      if (dirty) mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    this.thrusterMesh.count = thrusterIdx;
+    if (thrusterIdx > 0) {
+      this.thrusterMesh.instanceMatrix.needsUpdate = true;
+      if (this.thrusterMesh.instanceColor) this.thrusterMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
   private dispatchEvent(ev: CombatReplayEvent): void {
-    // Sons uniquement pendant la lecture réelle (jamais pendant un seek).
     if (this.playing) {
       if (ev.type === 'shot') {
         soundEngine().play(
@@ -328,17 +476,22 @@ export class CombatScene {
       const toPos = this.getSlotPos(ev.toGroup, ev.toSlot);
       if (fromPos && toPos && this.activeLasers.length < MAX_LASERS) {
         const isAtk = ev.fromGroup.startsWith('atk:');
+        const isDeathstar = ev.fromGroup.includes('deathstar');
         this.activeLasers.push({
           from: fromPos.clone(),
           to: toPos.clone(),
-          colorHex: ev.rapidFire ? 0x5dffa8 : isAtk ? 0x4fd8ff : 0xff5d6c,
+          colorHex: isDeathstar ? 0x4dff9b : ev.rapidFire ? 0x5dffa8 : isAtk ? 0x4fd8ff : 0xff5d6c,
+          thickness: isDeathstar ? 4.2 : ev.rapidFire ? 1.35 : 1.0,
           age: 0,
-          duration: 0.28,
+          duration: isDeathstar ? 0.55 : 0.28,
         });
         if (ev.shieldAbsorbed > 0) {
+          this.tmpDir.subVectors(fromPos, toPos).normalize();
           for (const sm of this.shieldMaterials) {
             const uh = sm.uniforms['uHitIntensity'];
             if (uh) uh.value = 1.0;
+            const ud = sm.uniforms['uHitDir'];
+            if (ud && ud.value instanceof THREE.Vector3) ud.value.copy(this.tmpDir);
           }
         }
       }
@@ -358,18 +511,22 @@ export class CombatScene {
 
     this.tmpScale.setScalar(0.0001);
     this.tmpQuat.identity();
-    this.tmpMatrix.compose(target.basePos, this.tmpQuat, this.tmpScale);
+    this.tmpMatrix.compose(target.currentPos, this.tmpQuat, this.tmpScale);
     mesh.setMatrixAt(target.instanceIndex, this.tmpMatrix);
     mesh.instanceMatrix.needsUpdate = true;
 
     if (spawnFx && this.activeExplosions.length < MAX_EXPLOSIONS) {
+      const isCapital = target.visualClass === 'deathstar' || target.visualClass === 'battleship';
       this.activeExplosions.push({
-        pos: target.basePos.clone(),
+        pos: target.currentPos.clone(),
         age: 0,
-        duration: 0.65,
-        maxScale: target.visualClass === 'deathstar' ? 5.5 : 2.1,
+        duration: isCapital ? 0.95 : 0.65,
+        maxScale: target.visualClass === 'deathstar' ? 6.2 : isCapital ? 3.4 : 2.1,
       });
-      this.shakeIntensity = Math.min(1.4, this.shakeIntensity + 0.35);
+      this.shakeIntensity = Math.min(1.6, this.shakeIntensity + (isCapital ? 0.65 : 0.3));
+      if (isCapital) {
+        this.desiredFocus.copy(target.currentPos).multiplyScalar(0.45);
+      }
     }
   }
 
@@ -377,7 +534,7 @@ export class CombatScene {
     const slots = this.groupSlots.get(groupId);
     if (!slots || slots.length === 0) return null;
     const s = slots[slotIdx % slots.length];
-    return s ? s.basePos : null;
+    return s ? s.currentPos : null;
   }
 
   private updateLasers(dtSec: number): void {
@@ -394,7 +551,7 @@ export class CombatScene {
       const len = Math.max(0.1, this.tmpDir.length());
       this.tmpDir.divideScalar(len);
       this.tmpQuat.setFromUnitVectors(this.yAxis, this.tmpDir);
-      this.tmpScale.set(1, Math.min(len * 0.35, 5.5), 1);
+      this.tmpScale.set(l.thickness, Math.min(len * 0.42, 6.5), l.thickness);
       this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
 
       this.laserMesh.setMatrixAt(writeIdx, this.tmpMatrix);
@@ -427,13 +584,21 @@ export class CombatScene {
       this.tmpMatrix.compose(e.pos, this.tmpQuat, this.tmpScale);
       this.explosionMesh.setMatrixAt(writeIdx, this.tmpMatrix);
 
+      // Onde de choc qui s'élargit rapidement
+      const waveScale = e.maxScale * (0.4 + t * 2.1);
+      this.tmpScale.set(waveScale, Math.max(0.05, 1 - t), waveScale);
+      this.tmpMatrix.compose(e.pos, this.tmpQuat, this.tmpScale);
+      this.shockwaveMesh.setMatrixAt(writeIdx, this.tmpMatrix);
+
       this.activeExplosions[writeIdx] = e;
       writeIdx += 1;
     }
     this.activeExplosions.length = writeIdx;
     this.explosionMesh.count = writeIdx;
+    this.shockwaveMesh.count = writeIdx;
     if (writeIdx > 0) {
       this.explosionMesh.instanceMatrix.needsUpdate = true;
+      this.shockwaveMesh.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -441,9 +606,8 @@ export class CombatScene {
     const totalRounds = this.log ? Math.max(1, this.log.rounds.length) : 1;
     let atkRatio = 0.5;
     let defRatio = 0.5;
-    if (this.log) {
-      const curve = computePowerCurve(this.log);
-      const pt = curve[Math.min(this.currentRound, curve.length - 1)];
+    if (this.cachedPowerCurve.length > 0) {
+      const pt = this.cachedPowerCurve[Math.min(this.currentRound, this.cachedPowerCurve.length - 1)];
       if (pt) {
         atkRatio = pt.attackerRatio;
         defRatio = pt.defenderRatio;
@@ -480,18 +644,20 @@ export class CombatScene {
   }
 
   private clearBattleEntities(): void {
-    for (const m of this.groupMeshes.values()) {
-      disposeObject3D(m);
-      this.root.remove(m);
-    }
+    disposeObject3D(this.battleGroup);
     this.groupMeshes.clear();
     this.groupSlots.clear();
     this.shieldMaterials.length = 0;
+    this.thrusterMesh.count = 0;
+    this.laserMesh.count = 0;
+    this.explosionMesh.count = 0;
+    this.shockwaveMesh.count = 0;
   }
 
   public dispose(): void {
     this.clearBattleEntities();
     disposeObject3D(this.root);
     this.log = null;
+    this.cachedPowerCurve = [];
   }
 }

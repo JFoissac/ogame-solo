@@ -21,10 +21,13 @@ import {
   claimOrder,
   claimReturnPack,
   chooseDecree,
+  forgeFromRelics,
   raidPirateNest,
   replaceOrders,
+  useRetentionItem,
+  type RelicForgeRecipe,
 } from './retention.ts';
-import type { DecreeBuff } from './types.ts';
+import type { DecreeBuff, ItemId } from './types.ts';
 import type { Coord, GameMs, ResourcesMilli, World } from './types.ts';
 
 export type CommandErrorCode =
@@ -81,7 +84,9 @@ export type PlayerCommand =
   | { type: 'chooseDecree'; buff: DecreeBuff }
   | { type: 'claimReturnPack' }
   | { type: 'claimEvent' }
-  | { type: 'raidPirateNest'; planetId: number };
+  | { type: 'raidPirateNest'; planetId: number }
+  | { type: 'useItem'; itemId: ItemId; planetId?: number }
+  | { type: 'forgeRelic'; recipe: RelicForgeRecipe };
 
 export type CommandResult =
   | { ok: true; at: GameMs }
@@ -243,6 +248,12 @@ export function applyCommand(
         break;
       case 'raidPirateNest':
         raidPirateNest(world, cat, command.planetId);
+        break;
+      case 'useItem':
+        useRetentionItem(world, cat, command.itemId, command.planetId);
+        break;
+      case 'forgeRelic':
+        forgeFromRelics(world, command.recipe);
         break;
       case 'launchFleet':
         launchFleet(

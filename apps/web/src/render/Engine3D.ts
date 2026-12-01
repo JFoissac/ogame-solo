@@ -1,14 +1,17 @@
 /**
- * Moteur WebGL Three.js brut pour Héritage Stellaire (Phases 7 & 8).
+ * Moteur WebGL Three.js façon Elite Dangerous pour Héritage Stellaire.
  * - Aucun re-render React à 60 fps.
- * - Pause automatique quand l'onglet est caché (visibilitychange).
- * - DPR plafonné (2 en high, 1 en low), ACESFilmicToneMapping, SRGBColorSpace.
- * - Transitions de caméra douces (easeInOutCubic), respect prefers-reduced-motion.
+ * - Post-processing EffectComposer + UnrealBloomPass en qualité haute (désactivé en basse).
+ * - Précompilation shaders (compileAsync) + pause automatique visibilitychange.
+ * - Transitions caméra fluides avec impulsion FOV « Frame Shift » (respect prefers-reduced-motion).
  * - Nettoyage complet via dispose() : zéro fuite mémoire GPU.
  */
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { CombatReplayLog } from '@ogame/sim';
 import type {
   CombatCameraMode,
@@ -43,8 +46,11 @@ interface CameraTween {
   readonly startTarget: THREE.Vector3;
   readonly endTarget: THREE.Vector3;
   readonly durationSec: number;
+  readonly warpPulse: boolean;
   elapsedSec: number;
 }
+
+const BASE_FOV = 50;
 
 export class Engine3D {
   private readonly renderer: THREE.WebGLRenderer;
@@ -56,6 +62,8 @@ export class Engine3D {
   private readonly backdropMesh: THREE.Mesh;
   private readonly backdropMat: THREE.ShaderMaterial;
   private readonly resizeObserver: ResizeObserver;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
 
   private mode: SceneMode = 'galaxy';
   private quality: RenderQuality;
@@ -73,7 +81,6 @@ export class Engine3D {
   private cameraTween: CameraTween | null = null;
   private pointerDownPos = { x: 0, y: 0 };
 
-  // Compteurs FPS & HUD throttle
   private fpsAccum = 0;
   private fpsFrames = 0;
   private currentFps = 60;
@@ -100,25 +107,27 @@ export class Engine3D {
       powerPreference: 'high-performance',
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.applyDpr();
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 600);
+    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.2, 700);
     this.camera.position.set(0, 52, 64);
 
     this.controls = new OrbitControls(this.camera, opts.canvas);
     this.controls.enableDamping = !this.reducedMotion;
-    this.controls.dampingFactor = 0.07;
-    this.controls.minDistance = 6;
-    this.controls.maxDistance = 180;
+    this.controls.dampingFactor = 0.065;
+    this.controls.minDistance = 5;
+    this.controls.maxDistance = 190;
 
-    // Skybox procédurale nébuleuse + étoiles
-    const skyGeo = new THREE.SphereGeometry(280, 24, 16);
+    // Skybox procédurale Voie Lactée + étoiles multi-couches
+    const skyGeo = new THREE.SphereGeometry(320, 28, 18);
     this.backdropMat = createNebulaBackdropMaterial();
     this.backdropMesh = new THREE.Mesh(skyGeo, this.backdropMat);
     this.scene.add(this.backdropMesh);
+
+    this.initPostProcessing();
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     if (opts.canvas.parentElement) {
@@ -133,6 +142,21 @@ export class Engine3D {
     this.startLoop();
   }
 
+  private initPostProcessing(): void {
+    try {
+      const composer = new EffectComposer(this.renderer);
+      const renderPass = new RenderPass(this.scene, this.camera);
+      const bloom = new UnrealBloomPass(new THREE.Vector2(800, 600), 0.58, 0.45, 0.62);
+      composer.addPass(renderPass);
+      composer.addPass(bloom);
+      this.composer = composer;
+      this.bloomPass = bloom;
+    } catch {
+      this.composer = null;
+      this.bloomPass = null;
+    }
+  }
+
   private applyDpr(): void {
     const maxDpr = this.quality === 'high' ? 2 : 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
@@ -145,6 +169,14 @@ export class Engine3D {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    this.composer?.setSize(width, height);
+    this.bloomPass?.setSize(width, height);
+  }
+
+  private precompile(): void {
+    if (typeof this.renderer.compileAsync === 'function') {
+      void this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
+    }
   }
 
   private readonly handleVisibilityChange = (): void => {
@@ -160,7 +192,7 @@ export class Engine3D {
 
   private readonly handlePointerUp = (e: PointerEvent): void => {
     const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-    if (dist > 6) return; // Drag de caméra, pas un clic
+    if (dist > 6) return;
 
     const rect = this.opts.canvas.getBoundingClientRect();
     this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -172,13 +204,13 @@ export class Engine3D {
       event = this.galaxyScene.pick(this.raycaster);
       if (event.kind === 'system') {
         const target = this.galaxyScene.getSystemWorldPosition(event.systemIndex);
-        if (target) this.flyTo(target, new THREE.Vector3(0, 14, 18));
+        if (target) this.flyTo(target, new THREE.Vector3(0, 14, 18), true);
       }
     } else if (this.mode === 'system' && this.systemScene) {
       event = this.systemScene.pick(this.raycaster);
       if (event.kind === 'planet') {
         const target = this.systemScene.getPlanetWorldPosition(event.position);
-        if (target) this.flyTo(target, new THREE.Vector3(0, 4.5, 7.5));
+        if (target) this.flyTo(target, new THREE.Vector3(0, 3.8, 6.2), false);
       }
     } else if (this.mode === 'combat' && this.combatScene) {
       event = this.combatScene.pick(this.raycaster);
@@ -188,6 +220,7 @@ export class Engine3D {
   };
 
   public showGalaxy(snapshot: Galaxy3DSnapshot, filter: GalaxyFilterMode = 'relations'): void {
+    const changed = this.mode !== 'galaxy';
     this.switchMode('galaxy');
     if (!this.galaxyScene) {
       this.galaxyScene = new GalaxyScene(this.quality);
@@ -197,7 +230,10 @@ export class Engine3D {
     this.snapshotReceivedWallMs = performance.now();
     this.galaxyScene.setSnapshot(snapshot);
     this.galaxyScene.setFilter(filter);
-    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 56, 68));
+    if (changed) {
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 56, 68), true);
+      this.precompile();
+    }
   }
 
   public setGalaxyFilter(filter: GalaxyFilterMode): void {
@@ -211,7 +247,8 @@ export class Engine3D {
       this.scene.add(this.systemScene.root);
     }
     this.systemScene.setSnapshot(snapshot);
-    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 28, 42));
+    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 24, 38), true);
+    this.precompile();
   }
 
   public showCombat(log: CombatReplayLog): void {
@@ -221,8 +258,9 @@ export class Engine3D {
       this.scene.add(this.combatScene.root);
     }
     this.combatScene.loadLog(log);
-    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 16, 28));
+    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 15, 28), false);
     this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+    this.precompile();
   }
 
   public setCombatPlaying(playing: boolean): void {
@@ -253,15 +291,15 @@ export class Engine3D {
 
   public resetCamera(): void {
     if (this.mode === 'galaxy') {
-      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 56, 68));
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 56, 68), false);
     } else if (this.mode === 'system') {
-      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 28, 42));
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 24, 38), false);
     } else {
-      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 16, 28));
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 15, 28), false);
     }
   }
 
-  private flyTo(target: THREE.Vector3, offset: THREE.Vector3): void {
+  private flyTo(target: THREE.Vector3, offset: THREE.Vector3, warpPulse: boolean): void {
     const endPos = target.clone().add(offset);
     if (this.reducedMotion) {
       this.camera.position.copy(endPos);
@@ -275,7 +313,8 @@ export class Engine3D {
       endPos,
       startTarget: this.controls.target.clone(),
       endTarget: target.clone(),
-      durationSec: 0.75,
+      durationSec: warpPulse ? 0.9 : 0.7,
+      warpPulse,
       elapsedSec: 0,
     };
   }
@@ -310,7 +349,6 @@ export class Engine3D {
       const dtSec = Math.min(0.1, Math.max(0.001, (now - this.lastFrameMs) / 1000));
       this.lastFrameMs = now;
 
-      // FPS glissant
       this.fpsAccum += dtSec;
       this.fpsFrames += 1;
       if (this.fpsAccum >= 0.5) {
@@ -319,14 +357,27 @@ export class Engine3D {
         this.fpsFrames = 0;
       }
 
-      // Tween caméra easeInOutCubic
+      // Tween caméra easeInOutCubic + impulsion FOV « Frame Shift »
       if (this.cameraTween) {
         this.cameraTween.elapsedSec += dtSec;
         const rawT = Math.min(1, this.cameraTween.elapsedSec / this.cameraTween.durationSec);
         const eased = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
         this.camera.position.lerpVectors(this.cameraTween.startPos, this.cameraTween.endPos, eased);
         this.controls.target.lerpVectors(this.cameraTween.startTarget, this.cameraTween.endTarget, eased);
-        if (rawT >= 1) this.cameraTween = null;
+        if (this.cameraTween.warpPulse) {
+          const nextFov = BASE_FOV + Math.sin(rawT * Math.PI) * 11;
+          if (Math.abs(this.camera.fov - nextFov) > 0.05) {
+            this.camera.fov = nextFov;
+            this.camera.updateProjectionMatrix();
+          }
+        }
+        if (rawT >= 1) {
+          if (this.camera.fov !== BASE_FOV) {
+            this.camera.fov = BASE_FOV;
+            this.camera.updateProjectionMatrix();
+          }
+          this.cameraTween = null;
+        }
       }
 
       this.controls.update();
@@ -348,7 +399,11 @@ export class Engine3D {
         }
       }
 
-      this.renderer.render(this.scene, this.camera);
+      if (this.quality === 'high' && this.composer) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -376,6 +431,7 @@ export class Engine3D {
     this.systemScene?.dispose();
     this.combatScene?.dispose();
     disposeObject3D(this.backdropMesh);
+    this.composer?.dispose();
     this.controls.dispose();
     this.renderer.dispose();
   }

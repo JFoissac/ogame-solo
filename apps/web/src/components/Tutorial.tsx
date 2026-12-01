@@ -34,6 +34,7 @@ export function Tutorial({
   const [rect, setRect] = useState<Rect | null>(null);
   const [restartTick, setRestartTick] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
+  const [confirmSkip, setConfirmSkip] = useState(false);
   const scrolledFor = useRef<string | null>(null);
 
   useEffect(() => {
@@ -138,13 +139,11 @@ export function Tutorial({
   };
 
   const skip = (): void => {
-    if (
-      !window.confirm(
-        'Passer le tutoriel ? Vous pourrez le revoir à tout moment depuis « Aide et glossaire ».',
-      )
-    ) {
-      return;
-    }
+    setConfirmSkip(true);
+  };
+
+  const confirmSkipNow = (): void => {
+    setConfirmSkip(false);
     setProgress({ ...progress, skipped: true, replay: false });
   };
 
@@ -168,39 +167,53 @@ export function Tutorial({
         </div>
         <h2>{step.title}</h2>
         <p>{step.text}</p>
-        <div className="tour__actions">
-          {onRoute ? null : (
-            <button type="button" className="btn btn--primary" onClick={() => navigate(step.route as Route)}>
-              Aller à l’écran
-            </button>
-          )}
-          {step.manual || replay ? (
-            !last ? (
-              <button type="button" className="btn btn--primary" onClick={goNext}>
-                Suivant
-              </button>
-            ) : null
-          ) : null}
-          {last ? (
-            <button type="button" className="btn btn--primary" onClick={finish}>
-              J’ai compris, terminer
-            </button>
-          ) : null}
-          <button type="button" className="btn btn--ghost" onClick={skip}>
-            Passer le tutoriel
-          </button>
-        </div>
         <p className="tour__hint muted small">
           {replay
             ? 'Relecture : avancez avec « Suivant », rien ne sera modifié.'
             : !onRoute
-              ? 'Ouvrez l’écran de cette étape avec le bouton « Aller à l’écran ».'
+              ? 'Ouvrez l’écran de cette étape avec le bouton ci-dessous.'
               : rect === null
                 ? 'Recherche de l’élément à utiliser sur cet écran…'
                 : step.manual
-                  ? 'Lisez cette étape, puis utilisez le bouton ci-dessous.'
+                  ? 'Lisez cette étape, puis cliquez sur « Suivant » ci-dessous.'
                   : 'L’élément entouré en bleu est à utiliser. Le tutoriel avance tout seul quand l’action est faite.'}
         </p>
+        {confirmSkip ? (
+          <div className="tour__actions" role="alert">
+            <span className="small muted">
+              Passer le tutoriel ? (Réactivable dans « Aide et glossaire »)
+            </span>
+            <button type="button" className="btn btn--primary" onClick={confirmSkipNow}>
+              Confirmer
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => setConfirmSkip(false)}>
+              Annuler
+            </button>
+          </div>
+        ) : (
+          <div className="tour__actions">
+            {onRoute ? null : (
+              <button type="button" className="btn btn--primary" onClick={() => navigate(step.route as Route)}>
+                Aller à l’écran
+              </button>
+            )}
+            {step.manual || replay ? (
+              !last ? (
+                <button type="button" className="btn btn--primary" onClick={goNext}>
+                  Suivant
+                </button>
+              ) : null
+            ) : null}
+            {last ? (
+              <button type="button" className="btn btn--primary" onClick={finish}>
+                J’ai compris, terminer
+              </button>
+            ) : null}
+            <button type="button" className="btn btn--ghost" onClick={skip}>
+              Passer le tutoriel
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

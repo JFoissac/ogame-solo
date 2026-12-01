@@ -177,7 +177,11 @@ export function createGameServer(config: ServerConfig): GameServer {
     llm: config.llm,
     ...(config.now === undefined ? {} : { now: config.now }),
   });
-  const auth = new Auth(config.password, config.secureCookie);
+  const auth = new Auth(config.password, config.secureCookie, {
+    list: (now) => service.store.sessionList(now),
+    put: (key, expiresAt) => service.store.sessionPut(key, expiresAt),
+    remove: (key) => service.store.sessionRemove(key),
+  });
   const configuredDist = process.env['STATIC_DIR']?.trim();
   const distDir =
     configuredDist !== undefined && configuredDist.length > 0
@@ -236,11 +240,16 @@ export function createGameServer(config: ServerConfig): GameServer {
     // `snapshot()` peut notifier un changement d'horloge ; sans ce garde, le
     // listener ci-dessous rappellerait `broadcast` récursivement.
     if (broadcasting) return;
+    if (wss.clients.size === 0) return;
     broadcasting = true;
     try {
-      const snapshot = service.snapshot();
       const now = Date.now();
-      if (!force && (snapshot.hash === lastPushHash || now - lastPushAt < 1_000)) return;
+      // Les commandes/événements (`force = true`) sont poussés immédiatement ;
+      // le simple accrual passif de ressources est synchronisé toutes les 5 s
+      // (le client interpole déjà en local via liveResources.ts).
+      if (!force && now - lastPushAt < 5_000) return;
+      const snapshot = service.snapshot();
+      if (!force && snapshot.hash === lastPushHash) return;
       lastPushHash = snapshot.hash;
       lastPushAt = now;
       const payload = JSON.stringify({ type: 'state', ...snapshot });
@@ -360,9 +369,21 @@ export function createGameServer(config: ServerConfig): GameServer {
         sendJson(res, 200, service.snapshot());
         return;
       }
+      const replayMatch = /^\/api\/combats\/([0-9]{1,9})\/replay$/.exec(url.pathname);
+      if (replayMatch !== null) {
+        const id = Number(replayMatch[1]);
+        const replay = service.combatReplay(id);
+        if (replay === null) {
+          sendJson(res, 404, { ok: false, code: 'NOT_FOUND', message: 'Rejeu indisponible.' });
+          return;
+        }
+        sendJson(res, 200, { id, replayLog: replay });
+        return;
+      }
       if (url.pathname === '/api/export') {
-        const snapshot = service.snapshot();
-        const world = snapshot.world;
+        service.snapshot();
+        // Le fichier exporté garde les journaux de rejeu, contrairement au snapshot.
+        const world = service.getWorld();
         const humanEmpireId = world.humanEmpireId ?? 0;
         const selectedPlanetId =
           world.planets.find((planet) => planet.ownerId === humanEmpireId)?.id ?? 0;

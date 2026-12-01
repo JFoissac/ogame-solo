@@ -1,6 +1,6 @@
 # Audit — contrôles, invariants et limites connues
 
-Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `dd39030`. À relire dès qu'une valeur du catalogue change (`CATALOG_VERSION`) ou qu'un test doré est modifié.
+Document d'audit du 1er décembre 2026. Référence : branche `master` (fusion de `post-gemini-audit`, qui contient la file de recherche de `patch-pre-playtest`). À relire dès qu'une valeur du catalogue change (`CATALOG_VERSION`) ou qu'un test doré est modifié.
 
 ## 1. Portes automatisées
 
@@ -10,7 +10,7 @@ Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtes
 | `pnpm bench` | moteur 365 j sous 6 s, rattrapage 30 j sous 2 s, hash stable entre passes |
 | `pnpm verify:long` | 18/18 : 3 graines × 6/10 empires × 3 découpages donnent le même hash |
 | `pnpm verify:decade` | 10 ans simulés, graines 7 et 42, monde encore vivant |
-| `pnpm verify:prod-save` | copie de la sauvegarde prod migrée v8 → v9, 10 empires et 10 planètes conservés |
+| `pnpm verify:prod-save` | copie de la sauvegarde prod migrée vers `saveVersion` 10, 10 empires et 10 planètes conservés |
 | `pnpm verify:combat` | cohérence des pertes, du butin et du rejeu |
 | `pnpm verify:moons` | chance de lune, diamètre, destruction |
 | `pnpm verify:contrast` | contrastes WCAG des composants |
@@ -22,15 +22,15 @@ Une porte rouge est un arrêt, pas un avertissement. Le seuil mural du rattrapag
 
 ## 2. Référence dorée
 
-Simulation 100 % IA, graine 42, 10 empires, 365 jours, commit `dd39030` :
+Simulation 100 % IA, graine 42, 10 empires, 365 jours, branche `master` :
 
 ```text
 pnpm sim --seed 42 --days 365 --empires 10
-Hash final : 653cdb2df7ea6871
-Durée mesurée : 6 219 ms de simulation (machine de build, 1er décembre 2026)
+Hash final : 397898606d326d34
+Durée mesurée : 1 928 ms de simulation (machine de build, 1er décembre 2026)
 ```
 
-Les hashes courts sont eux aussi régénérés : 30 j `28d4d3f7b139a17b`, 90 j `d21be21d33af8281`, scénario joueur 7 j `84ebd845c7724041`. Contrôle décennal exécuté le même jour : graine 7 `0a3e3ff118647ccd` (2 648 combats), graine 42 `1604f2fe80a728c2` (2 523 combats), PASS.
+Les hashes courts sont eux aussi régénérés : 30 j `b91f67ab7acba9c7`, 90 j `ac2f29d407325428`, scénario joueur 7 j `a03bba1b1d18bf67`. Contrôle décennal exécuté le même jour : graine 7 `1cdc15460dbe5032` (2 903 combats), graine 42 `3c810224fc6419f0` (2 618 combats), PASS.
 
 Ce hash est un point de comparaison, pas une constante de test. S'il change sans changement de code de simulation, vérifier d'abord `CATALOG_VERSION`, les valeurs de `packages/data`, puis l'ordre des appels. Un hash qui change après une modification cosmétique de l'UI est un signal fort : une valeur de simulation a bougé.
 
@@ -49,7 +49,7 @@ Ce hash est un point de comparaison, pas une constante de test. S'il change sans
 | Recherche | une active + file de 5 relayée par le serveur, démarrage immédiat si aucune active et reprise après annulation, labo effectif = min(somme des labos éligibles, 1 + IRN) | `rules.startNextResearch`, `protocol.ts` |
 | File de recherche | ajout, déplacement et annulation acceptés par le protocole serveur | `apps/server/test/http.test.ts` |
 | Flotte | slots = 1 + Ordinateur ; stationnement à domicile gratuit | `rules.activeFleetCount` |
-| Migration | v8 puis v9 idempotentes, stationnement à domicile fusionné, bonus d'ordres initialisé à `null` | `migrate.ts`, tests dédiés |
+| Migration | v8, v9 puis v10 idempotentes, stationnement à domicile fusionné, bonus d'ordres initialisé à `null`, sessions persistées en SQLite | `migrate.ts`, tests dédiés |
 | Persistance | une commande = une transaction ; refus = recharge | `GameService.command` |
 | Rejeu combat | même graine + mêmes entrées = même résultat | `resolveCombat`, `verify:combat` |
 | Protection | attaque annulée, espionnage toujours possible | `isProtected` |

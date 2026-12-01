@@ -97,6 +97,7 @@ export function Viewport3D({
 
   return (
     <div
+      data-viewport-mode={mode}
       style={{
         position: 'relative',
         width: '100%',

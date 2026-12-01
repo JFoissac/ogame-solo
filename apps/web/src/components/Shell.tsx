@@ -19,6 +19,7 @@ import { Tutorial } from './Tutorial.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 import { AudioBridge } from './AudioBridge.tsx';
+import { DailyGiftModal } from './DailyGiftModal.tsx';
 import { Illustration } from './Illustration.tsx';
 import {
   buildingIllustration,
@@ -149,12 +150,6 @@ export function Shell({
         }
       }
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (document.querySelector('[role="dialog"]') !== null) {
-        // Une fenêtre modale capture déjà Échap ; les raccourcis de navigation
-        // ne doivent pas agir derrière elle.
-        if (event.key === 'Escape') setHelpOpen(false);
-        return;
-      }
       if (event.key === '?') {
         event.preventDefault();
         setHelpOpen(true);
@@ -179,9 +174,63 @@ export function Shell({
     return playerEvents(view.world, view.playerEmpireId, 3);
   }, [view]);
 
+  const incomingRaids = useMemo(() => {
+    const ownIds = new Set(
+      view.world.planets
+        .filter((p) => p.ownerId === view.playerEmpireId)
+        .map((p) => p.id),
+    );
+    return view.world.fleets
+      .filter(
+        (f) =>
+          f.ownerId !== view.playerEmpireId &&
+          f.mission === 'attack' &&
+          f.status === 'outbound' &&
+          f.targetPlanetId !== null &&
+          ownIds.has(f.targetPlanetId),
+      )
+      .sort((a, b) => a.arriveAt - b.arriveAt);
+  }, [view.world.fleets, view.world.planets, view.playerEmpireId]);
+
+  const nextRaid = incomingRaids[0];
+
   return (
     <div className="app">
       <AudioBridge />
+      <DailyGiftModal />
+      {nextRaid !== undefined ? (
+        <div
+          className="raid-alert-banner"
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '8px 16px',
+            background: 'linear-gradient(90deg, rgba(185,28,28,0.92), rgba(127,29,29,0.88))',
+            color: '#fff',
+            borderBottom: '1px solid rgba(255,93,108,0.65)',
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <span>
+            ⚠ RAID HOSTILE EN APPROCHE ({incomingRaids.length}) —{' '}
+            {view.world.empires[nextRaid.ownerId]?.name ?? 'Inconnu'} vers{' '}
+            {view.world.planets.find((p) => p.id === nextRaid.targetPlanetId)?.name ?? 'Colonie'}{' '}
+            · Impact dans {formatDurationPrecise(Math.max(0, nextRaid.arriveAt - view.world.nowMs))}
+          </span>
+          <div className="chips">
+            <button type="button" className="btn btn--ghost" onClick={() => navigate('fleet')}>
+              Flotte
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => navigate('galaxy')}>
+              Galaxie 3D
+            </button>
+          </div>
+        </div>
+      ) : null}
       <a
         className="skip-link"
         href="#main"

@@ -590,4 +590,17 @@ describe('explosion uniquement sur dégâts de coque (BUG #1)', () => {
     expect(shouldRollExplosion(5, 75, 100)).toBe(false);
     expect(shouldRollExplosion(5, 100, 100)).toBe(false);
   });
+
+  it('le ricochet (< 1 % du bouclier) s’applique sur le bouclier max, pas le bouclier entamé', () => {
+    // 1 Étoile de la mort (bouclier max 50 000) vs 1 chasseur lourd + 50 sondes (attaque 0.01)
+    // Une sonde ne doit jamais entamer le bouclier d'un grand dôme même après un tir préalable
+    const result = resolveCombat(
+      catalog,
+      { ships: ships({ cruiser: 1, espionageProbe: 100 }), research: research() },
+      { ships: ships(), defenses: defenses({ largeShieldDome: 1 }), research: research() },
+      createRng(42),
+      { defenseReconstruction: false },
+    );
+    expect(result.defenderDefenseSurvivors.largeShieldDome).toBe(1);
+  });
 });

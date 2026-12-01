@@ -79,7 +79,7 @@ describe('adaptateur sim → 3D', () => {
       playerEmpireId: 0,
       selectedPlanetId: 1,
     });
-    expect(snapshot.systems).toHaveLength(4);
+    expect(snapshot.systems).toHaveLength(250);
     expect(snapshot.systems[0]?.relation).toBe('player');
     expect(snapshot.systems[0]?.hasActiveWar).toBe(true);
     expect(snapshot.fleets).toHaveLength(1);

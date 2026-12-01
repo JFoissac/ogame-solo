@@ -7,6 +7,7 @@ import {
   empirePlanets,
   listEmpireChoices,
   Simulation,
+  type CombatReplayLog,
   type GameMs,
   type World,
 } from '@ogame/sim';
@@ -140,6 +141,10 @@ export class LocalGameSession implements GameSession {
   previewFlight(input: FlightInput): FlightPreviewView | { error: string } {
     if (this.world === null) return { error: 'Aucune partie chargée' };
     return fleetPreview(this.world, this.playerEmpireId, input);
+  }
+
+  async combatReplay(id: number): Promise<CombatReplayLog | null> {
+    return Promise.resolve(this.world?.combats.find((combat) => combat.id === id)?.replayLog ?? null);
   }
 
   hasSave(): Promise<boolean> {

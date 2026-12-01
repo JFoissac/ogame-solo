@@ -140,7 +140,8 @@ export function resolveExpedition(
 
   switch (kind) {
     case 'resources': {
-      const capacity = capacityMilli(cat, fleet.ships);
+      const usedCargo = fleet.cargo.metal + fleet.cargo.crystal + fleet.cargo.deuterium;
+      const capacity = Math.max(0, capacityMilli(cat, fleet.ships) - usedCargo);
       if (capacity <= 0) return { kind: 'empty', text: 'Expédition : aucune soute disponible.' };
       const resourceRoll = nextInt(rng, 100);
       const resource = resourceRoll < 50 ? 'metal' : resourceRoll < 85 ? 'crystal' : 'deuterium';
@@ -151,7 +152,11 @@ export function resolveExpedition(
       const amount = Math.min(capacity, base);
       const resources = { metal: 0, crystal: 0, deuterium: 0 };
       resources[resource] = amount;
-      fleet.cargo = { ...fleet.cargo, ...resources };
+      fleet.cargo = {
+        metal: fleet.cargo.metal + resources.metal,
+        crystal: fleet.cargo.crystal + resources.crystal,
+        deuterium: fleet.cargo.deuterium + resources.deuterium,
+      };
       return {
         kind,
         resources,
@@ -171,12 +176,12 @@ export function resolveExpedition(
       };
     }
     case 'item': {
-      const human = world.humanEmpireId;
-      const state = human === null ? null : retentionOf(world);
+      const isHuman = world.humanEmpireId !== null && empire.id === world.humanEmpireId;
+      const state = isHuman ? retentionOf(world) : null;
       const rarityRoll = nextInt(rng, 100);
       const rarity =
         rarityRoll < 60 ? 'common' : rarityRoll < 90 ? 'rare' : rarityRoll < 99 ? 'epic' : 'legendary';
-      const pool = ITEMS.filter((item) => item.rarity === rarity);
+      const pool = ITEMS.filter((item) => item.rarity === rarity && item.droppable);
       const chosen = pool[nextInt(rng, Math.max(1, pool.length))];
       if (chosen === undefined || state === null) {
         return { kind: 'empty', text: 'Expédition : traces d’une épave déjà pillée.' };

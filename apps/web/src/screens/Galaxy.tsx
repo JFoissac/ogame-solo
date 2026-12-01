@@ -12,21 +12,45 @@ import { formatAge, formatResource, plural } from '../format.ts';
 import { relationLabel } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 
-const GalaxyMap3D = lazy(() =>
-  import('../map3d/GalaxyMap3D.tsx').then((module) => ({ default: module.GalaxyMap3D })),
+import {
+  worldViewToGalaxySnapshot,
+  worldViewToSystemSnapshot,
+} from '../render/simTo3DAdapter.ts';
+import type { PickEvent, Planet3DNode, StarSystemNode } from '../render/contracts.ts';
+
+const Viewport3D = lazy(() =>
+  import('../components/Viewport3D.tsx').then((module) => ({ default: module.Viewport3D })),
 );
 
 type Filter = 'all' | 'mine' | 'free';
 type ViewMode = '3d' | '2d';
 
 export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
-  const { view, session } = useGame();
+  const { view } = useGame();
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth < 640 ? '2d' : '3d',
   );
+  const [sceneDepth, setSceneDepth] = useState<'galaxy' | 'system'>('galaxy');
+  const [activeSystem, setActiveSystem] = useState<number>(1);
+  const [pickedSystem, setPickedSystem] = useState<StarSystemNode | null>(null);
+  const [pickedPlanet, setPickedPlanet] = useState<Planet3DNode | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const player = view.playerEmpireId;
+  const galaxySnapshot = useMemo(() => worldViewToGalaxySnapshot(view), [view]);
+  const systemSnapshot = useMemo(
+    () => worldViewToSystemSnapshot(view, activeSystem),
+    [view, activeSystem],
+  );
+  const handlePick3D = (event: PickEvent): void => {
+    if (event.kind === 'system') {
+      setPickedSystem(event.node);
+      setPickedPlanet(null);
+      setActiveSystem(event.systemIndex);
+    } else if (event.kind === 'planet') {
+      setPickedPlanet(event.node);
+    }
+  };
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('hs:overlay', { detail: viewMode !== '2d' }));
     return () => {
@@ -95,20 +119,75 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
       </div>
 
       {viewMode === '3d' ? (
-        <div data-map-mode="3d">
-          <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
-            <GalaxyMap3D
-              world={view.world}
-              playerEmpireId={player}
-              timeScale={view.timeScale}
-              onFallback={() => setViewMode('2d')}
-              onRefresh={() => void session.refresh()}
-              onTargetPlanet={(planetId) => {
-                window.location.hash = `#/fleet?target=${planetId}`;
-                navigate('fleet');
-              }}
-            />
-          </Suspense>
+        <div data-map-mode="3d" style={{ display: 'grid', gap: 12 }}>
+          <div className="chips" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <div className="chips">
+              <button
+                type="button"
+                className={`btn ${sceneDepth === 'galaxy' ? 'btn--primary' : ''}`}
+                onClick={() => {
+                  setSceneDepth('galaxy');
+                  setPickedPlanet(null);
+                }}
+              >
+                Voie Lactée (250 systèmes)
+              </button>
+              <button
+                type="button"
+                className={`btn ${sceneDepth === 'system' ? 'btn--primary' : ''}`}
+                onClick={() => setSceneDepth('system')}
+              >
+                Système 1:{activeSystem}
+              </button>
+            </div>
+            {pickedSystem && sceneDepth === 'galaxy' ? (
+              <div className="chips">
+                <span className="small muted">
+                  Système 1:{pickedSystem.systemIndex}
+                  {pickedSystem.ownerName ? ` · ${pickedSystem.ownerName}` : ' · Inhabité'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => setSceneDepth('system')}
+                >
+                  Explorer en 3D →
+                </button>
+              </div>
+            ) : null}
+            {pickedPlanet && sceneDepth === 'system' ? (
+              <div className="chips">
+                <span className="small muted">
+                  {pickedPlanet.name} (1:{activeSystem}:{pickedPlanet.position})
+                  {pickedPlanet.ownerName ? ` · ${pickedPlanet.ownerName}` : ''}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => {
+                    const numericId = Number(pickedPlanet.planetId.replace('planet:', ''));
+                    if (Number.isInteger(numericId) && numericId > 0) {
+                      window.location.hash = `#/fleet?target=${numericId}`;
+                      navigate('fleet');
+                    }
+                  }}
+                >
+                  Cibler en Flotte →
+                </button>
+              </div>
+            ) : null}
+          </div>
+          <div style={{ height: '62vh', minHeight: 480 }}>
+            <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
+              <Viewport3D
+                mode={sceneDepth}
+                galaxySnapshot={galaxySnapshot}
+                systemSnapshot={systemSnapshot}
+                onPick={handlePick3D}
+                onFallback2D={() => setViewMode('2d')}
+              />
+            </Suspense>
+          </div>
         </div>
       ) : (
         <div data-map-mode="2d">

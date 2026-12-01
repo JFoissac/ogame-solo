@@ -197,6 +197,24 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
     case 'raidPirateNest':
       if (!integer(value['planetId'])) return null;
       return { type: 'raidPirateNest', planetId: value['planetId'] };
+    case 'useItem': {
+      const itemId = value['itemId'];
+      if (typeof itemId !== 'string' || itemId.length > 64) return null;
+      const planetId = value['planetId'];
+      if (planetId !== undefined && !integer(planetId)) return null;
+      return {
+        type: 'useItem',
+        itemId: itemId as never,
+        ...(planetId === undefined ? {} : { planetId }),
+      };
+    }
+    case 'forgeRelic': {
+      const recipe = value['recipe'];
+      if (recipe !== 'boostCell' && recipe !== 'researchCatalyst' && recipe !== 'terraformSeed') {
+        return null;
+      }
+      return { type: 'forgeRelic', recipe };
+    }
     default:
       return null;
   }

@@ -5,6 +5,7 @@ import type {
   UnitId,
 } from '@ogame/data';
 import type {
+  CombatReplayLog,
   CommandErrorCode,
   CommandResult,
   Coord,
@@ -76,6 +77,8 @@ export interface GameSession {
   getPreviews(): Previews;
   previewUnit(planetId: number, unitId: UnitId, count: number): UnitPreview;
   previewFlight(input: FlightInput): FlightPreviewView | { error: string };
+  /** Rejeu 3D exact d'un combat ; null si le journal n'est pas conservé. */
+  combatReplay(id: number): Promise<CombatReplayLog | null>;
 }
 
 export interface ClientSession extends GameSession {

@@ -17,7 +17,7 @@ import { formatDurationPrecise } from '../format.ts';
 import { unitName } from '../labels.ts';
 import { shipStats } from '../session/previews.ts';
 import { tutorialAssistActive } from '../tutorial.ts';
-import { audio } from '../audio.ts';
+import { soundEngine } from '../audio/SoundEngine.ts';
 import type { Route } from '../components/Shell.tsx';
 import type { UnitOption } from '../session/types.ts';
 
@@ -45,7 +45,7 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
       { type: 'enqueueUnit', planetId: planet.id, unitId, count, assist: tutorialAssistActive() },
       notify,
     );
-    if (ok) audio.play('build');
+    if (ok) soundEngine().play('shipLaunch');
   };
 
   const queueFor = (unitId: UnitId): CardQueue | undefined => {

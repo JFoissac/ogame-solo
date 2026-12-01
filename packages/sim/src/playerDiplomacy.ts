@@ -1,5 +1,7 @@
 import { log, milestone } from './journal.ts';
 import { distance } from './math.ts';
+import { SHIP_IDS } from '@ogame/data';
+import { capitalPlanet } from './rules.ts';
 import { empirePlanets } from './state.ts';
 import { addMemory, hasRecentMemory } from './ai/perception.ts';
 import type {
@@ -119,9 +121,10 @@ export interface DiplomacyActions {
  */
 export function availableDiplomacyActions(state: Relation['state']): DiplomacyActions {
   return {
-    canDeclareWar: state !== 'war',
+    canDeclareWar: state !== 'war' && state !== 'vassal',
     canProposePeace: state === 'war' || state === 'hostile',
-    canProposeAlliance: state !== 'war' && state !== 'hostile' && state !== 'alliance',
+    canProposeAlliance:
+      state !== 'war' && state !== 'hostile' && state !== 'alliance' && state !== 'vassal',
   };
 }
 
@@ -302,18 +305,75 @@ export function proposePeace(world: World, playerId: number, targetId: number): 
   }
   const verdict = evaluateProposal(world, target, playerId, 'peace');
   if (verdict.accept) {
-    applyPeace(world, player, target);
+    const capitulation = isMilitarilyBroken(world, target, player);
+    if (capitulation) applyCapitulation(world, player, target);
+    else applyPeace(world, player, target);
     writeProposal(world, player, target, {
       kind: 'peace',
       fromId: player.id,
       at: world.nowMs,
       status: 'accepted',
       decidedAt: world.nowMs,
-      reason: verdict.reason,
+      reason: capitulation ? 'Capitulation et tribut' : verdict.reason,
     });
   } else {
     refusedProposal(world, player, target, 'peace', verdict.reason);
   }
+}
+
+/** Un empire sans vaisseau et très dominé accepte la paix comme une capitulation. */
+function isMilitarilyBroken(world: World, ai: Empire, player: Empire): boolean {
+  if (ai.lastPower > Math.max(1, player.lastPower) * 0.35) return false;
+  for (const planet of world.planets) {
+    if (planet.ownerId !== ai.id) continue;
+    for (const id of SHIP_IDS) {
+      if (planet.ships[id] > 0) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Capitulation : la cible devient vassale et verse 20 % des ressources de sa
+ * capitale. Elle ne raid plus le joueur tant que la vassalité dure (30 jours).
+ */
+function applyCapitulation(world: World, player: Empire, target: Empire): void {
+  setState(world, player, target, 'vassal', 10);
+  const source = capitalPlanet(world, target.id);
+  const dest = capitalPlanet(world, player.id);
+  for (const key of ['metal', 'crystal', 'deuterium'] as const) {
+    const amount = Math.floor(source.resources[key] * 0.2);
+    source.resources[key] -= amount;
+    dest.resources[key] += amount;
+  }
+  addMemory(target, {
+    at: world.nowMs,
+    kind: 'peace',
+    otherId: player.id,
+    planetId: source.id,
+    magnitude: 1,
+  });
+  addMemory(player, {
+    at: world.nowMs,
+    kind: 'peace',
+    otherId: target.id,
+    planetId: dest.id,
+    magnitude: 1,
+  });
+  log(
+    world,
+    world.nowMs,
+    'peace',
+    `${target.name} capitule devant ${player.name} et verse un tribut.`,
+    { empireId: player.id, otherId: target.id },
+  );
+  milestone(
+    world,
+    `capitulation:${player.id}:${target.id}`,
+    world.nowMs,
+    `${target.name} capitule devant ${player.name}.`,
+    player.id,
+  );
 }
 
 /** Proposition d'alliance du joueur, évaluée immédiatement par l'IA. */
