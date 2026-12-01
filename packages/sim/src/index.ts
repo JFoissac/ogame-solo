@@ -96,3 +96,5 @@ export type { RngState } from './rng.ts';
 export { applyCommand, mapCommandError } from './commands.ts';
 export * from './newgame.ts';
 export type { CommandErrorCode, CommandResult, PlayerCommand } from './commands.ts';
+
+export * from './combat-log.ts';

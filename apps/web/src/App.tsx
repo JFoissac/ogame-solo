@@ -4,6 +4,7 @@ import { ToastProvider } from './components/Toast.tsx';
 import { Background3D } from './components/Background3D.tsx';
 import { Shell, type Route } from './components/Shell.tsx';
 import { NewGame } from './screens/NewGame.tsx';
+import { Demo3D } from './screens/Demo3D.tsx';
 import { Today } from './screens/Today.tsx';
 
 const Empire = lazy(() => import('./screens/Empire.tsx').then((m) => ({ default: m.Empire })));
@@ -226,6 +227,15 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
           navigate('today');
         }}
       />
+    );
+  }
+
+  if (window.location.hash === '#/demo3d') {
+    return (
+      <ToastProvider>
+        <Background3D />
+        <Demo3D />
+      </ToastProvider>
     );
   }
 
