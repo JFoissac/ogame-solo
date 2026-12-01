@@ -186,7 +186,7 @@ describe('GameService', () => {
     service.close();
   });
 
-  it('rattrape 30 jours en moins de 2 secondes sans tick par seconde', () => {
+  it('rattrape 30 jours sans tick par seconde (seuil de temps mesuré par pnpm bench)', () => {
     // Warm-up séparé (JIT, caches de formules) : même principe que `pnpm bench`.
     // La mesure porte sur le rattrapage lui-même, pas sur le premier appel JIT
     // d'un processus de test chargé.
@@ -203,11 +203,10 @@ describe('GameService', () => {
     let now = 1_000_000;
     const service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
     now += 30 * 86_400_000;
-    const started = performance.now();
     service.tick(now);
-    const elapsed = performance.now() - started;
+    // Le seuil mural (2 s) vit dans scripts/bench.ts : sous charge parallèle il
+    // mesurait la machine, pas le code (décision S1-C2).
     expect(service.getWorld().nowMs).toBe(30 * 86_400_000);
-    expect(elapsed).toBeLessThan(2_000);
     service.close();
   });
 });

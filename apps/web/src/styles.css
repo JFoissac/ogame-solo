@@ -2993,6 +2993,29 @@ html[data-density='compact'] .grid {
   color: var(--accent-gold);
 }
 
+/* Le bouton « Réclamer » est une action principale : texte sombre garanti sur
+   le fond or, dans tous les états (repos, survol, focus). Sans cette règle,
+   la couleur or de la ligne d'ordre écrasait le texte du bouton principal. */
+.ritual__orders .btn--primary:not(:disabled),
+.ritual__orders .btn--primary:hover:not(:disabled),
+.ritual__orders .btn--primary:focus-visible:not(:disabled) {
+  color: #1b1204;
+  border-color: transparent;
+}
+
+.ritual__orders .btn--primary:not(:disabled) {
+  background: linear-gradient(135deg, #d99a28, #f5b942);
+}
+
+.ritual__orders .btn--primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f5b942, #fcd985);
+}
+
+.ritual__orders .btn--primary:focus-visible {
+  outline: 2px solid #fcd985;
+  outline-offset: 2px;
+}
+
 /* ---------- progression ---------- */
 .progress {
   height: 6px;

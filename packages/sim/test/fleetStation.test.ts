@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
-import { activeFleetCount, launchFleet } from '../src/index.ts';
+import { activeFleetCount, launchFleet, migrateWorld } from '../src/index.ts';
 import { clearBuildings, home, setResources, sim, testWorld } from './helpers.ts';
 
 describe('stationnement à domicile', () => {
@@ -112,3 +112,42 @@ function relation() {
     proposal: null,
   };
 }
+
+describe('normalisation au chargement', () => {
+  it('fusionne une flotte stationnée à domicile d’une sauvegarde v8', () => {
+    const world = testWorld(1);
+    const planet = home(world);
+    planet.ships.smallCargo = 1;
+    const fleet = {
+      id: 999,
+      ownerId: 0,
+      originPlanetId: planet.id,
+      targetPlanetId: planet.id,
+      targetCoord: { ...planet.coord },
+      mission: 'station',
+      ships: { smallCargo: 2 },
+      cargo: { metal: 0, crystal: 0, deuterium: 0 },
+      departAt: 0,
+      arriveAt: 0,
+      returnAt: null,
+      status: 'stationed',
+      fuelMilli: 0,
+      speedPercent: 100,
+      slowestSpeed: 10,
+      combatId: null,
+      fuelRefunded: false,
+      stationedAt: 0,
+    };
+    (world.fleets as unknown[]).push(fleet);
+    world.saveVersion = 8;
+
+    const migrated = migrateWorld(JSON.parse(JSON.stringify(world)));
+    expect(migrated.world.fleets).toHaveLength(0);
+    expect(migrated.world.planets.find((item) => item.id === planet.id)?.ships.smallCargo).toBe(3);
+    expect(migrated.warnings.some((text) => /stationnée/.test(text))).toBe(true);
+
+    const again = migrateWorld(JSON.parse(JSON.stringify(migrated.world)));
+    expect(again.world.fleets).toHaveLength(0);
+    expect(again.world.planets.find((item) => item.id === planet.id)?.ships.smallCargo).toBe(3);
+  });
+});

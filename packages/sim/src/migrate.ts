@@ -1,6 +1,7 @@
-import { CATALOG_VERSION } from '@ogame/data';
+import { CATALOG_VERSION, catalog } from '@ogame/data';
 import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
+import { planetCapacity } from './economy.ts';
 
 export interface MigrationResult {
   world: World;
@@ -225,6 +226,46 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 8;
   }
+  // Correctif stationnement : une flotte « stationnée » sur une planète du
+  // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
+  // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
+  let mergedStationed = 0;
+  const keptFleets = [];
+  for (const fleet of world.fleets) {
+    const target =
+      fleet.targetPlanetId === null
+        ? undefined
+        : world.planets.find((planet) => planet.id === fleet.targetPlanetId);
+    if (fleet.status !== 'stationed' || target === undefined || target.ownerId !== fleet.ownerId) {
+      keptFleets.push(fleet);
+      continue;
+    }
+    const caps = planetCapacity(catalog, target);
+    target.resources.metal = Math.min(
+      caps.metal,
+      target.resources.metal + Math.max(0, fleet.cargo.metal),
+    );
+    target.resources.crystal = Math.min(
+      caps.crystal,
+      target.resources.crystal + Math.max(0, fleet.cargo.crystal),
+    );
+    target.resources.deuterium = Math.min(
+      caps.deuterium,
+      target.resources.deuterium + Math.max(0, fleet.cargo.deuterium),
+    );
+    for (const [unitId, count] of Object.entries(fleet.ships)) {
+      if (count === undefined || count <= 0) continue;
+      target.ships[unitId as keyof typeof target.ships] += count;
+    }
+    mergedStationed += 1;
+  }
+  if (mergedStationed > 0) {
+    world.fleets = keptFleets;
+    warnings.push(
+      `Sauvegarde normalisée : ${mergedStationed} flotte(s) stationnée(s) à domicile fusionnée(s).`,
+    );
+  }
+
   // Le dépôt d'alliance a quitté le catalogue solo. Les sauvegardes
   // antérieures peuvent encore le contenir : on retire son niveau et ses
   // ordres en file plutôt que de laisser le moteur buter sur un id inconnu.
