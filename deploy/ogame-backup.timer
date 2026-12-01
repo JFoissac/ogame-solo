@@ -1,0 +1,11 @@
+[Unit]
+Description=Sauvegarde quotidienne d'Héritage Stellaire (SQLite WAL à chaud)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=ogame-backup.service
+
+[Install]
+WantedBy=timers.target
