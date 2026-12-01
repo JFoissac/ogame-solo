@@ -46,7 +46,9 @@ COPY --from=build /app/packages/data/package.json ./packages/data/package.json
 COPY --from=build /app/packages/data/src ./packages/data/src
 COPY --from=build /app/packages/sim/package.json ./packages/sim/package.json
 COPY --from=build /app/packages/sim/src ./packages/sim/src
-RUN mkdir -p /data && chown -R node:node /app /data
+# Ancien chemin de sauvegarde du timer de prod (backup.sh -> backup.mjs)
+COPY --from=build /app/scripts/ops/backup.mjs ./scripts/ops/backup.mjs
+RUN chown -R root:root /app && chmod -R a+rX /app && mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]
 EXPOSE 8787
