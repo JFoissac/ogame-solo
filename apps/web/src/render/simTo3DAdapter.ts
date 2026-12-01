@@ -97,6 +97,12 @@ export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
           Object.values(planet.ships).reduce<number>((sum, count) => sum + (count ?? 0), 0),
         0,
       ),
+      // Même sémantique que l'ancienne Heatmap : chaque propriétaire compte
+      // une fois par système, avec sa puissance publique (`lastPower`).
+      publicPower: [...new Set(owned.map((planet) => planet.ownerId))].reduce(
+        (sum, ownerId) => sum + (world.empires[ownerId]?.lastPower ?? 0),
+        0,
+      ),
       economyScore: owned.reduce(
         (totalScore, planet) =>
           totalScore +

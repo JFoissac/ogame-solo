@@ -17,6 +17,8 @@ export interface Viewport3DProps {
   readonly galaxySnapshot?: Galaxy3DSnapshot;
   readonly systemSnapshot?: System3DSnapshot;
   readonly combatLog?: CombatReplayLog;
+  /** Coloration Heatmap de la galaxie (puissance publique par système). */
+  readonly heatmap?: boolean;
   readonly onPick?: (event: PickEvent) => void;
   readonly onFallback2D?: () => void;
 }
@@ -39,6 +41,7 @@ export function Viewport3D({
   galaxySnapshot,
   systemSnapshot,
   combatLog,
+  heatmap = false,
   onPick,
   onFallback2D,
 }: Viewport3DProps) {
@@ -63,7 +66,8 @@ export function Viewport3D({
     engineRef.current = engine;
     // Point d'observation pour les tests E2E (aucune API de jeu exposée).
     (window as unknown as { __viewport3d?: unknown }).__viewport3d = {
-      info: () => ({ mode, ...engine.getStats() }),
+      // Lecture live : le mode change sans remonter le composant.
+      info: () => ({ mode: engine.getMode(), ...engine.getStats(), combat: engine.getCombatState() }),
     };
     return () => {
       delete (window as unknown as { __viewport3d?: unknown }).__viewport3d;
@@ -83,12 +87,13 @@ export function Viewport3D({
     if (!engine) return;
     if (mode === 'galaxy' && galaxySnapshot) {
       engine.showGalaxy(galaxySnapshot, filter);
+      engine.setGalaxyHeatmap(heatmap);
     } else if (mode === 'system' && systemSnapshot) {
       engine.showSystem(systemSnapshot);
     } else if (mode === 'combat' && combatLog) {
       engine.showCombat(combatLog);
     }
-  }, [mode, galaxySnapshot, systemSnapshot, combatLog, filter]);
+  }, [mode, galaxySnapshot, systemSnapshot, combatLog, filter, heatmap]);
 
   const handleFilterChange = (next: GalaxyFilterMode) => {
     setFilter(next);

@@ -58,7 +58,7 @@ test('espionnage : une sonde révèle un rapport détaillé daté et met à jour
   await page.getByRole('button', { name: 'Liste 2D' }).click();
   const updated = page.locator('tr').filter({ hasText: info.coord }).first();
   await expect(updated.getByText('Jamais observée')).toHaveCount(0);
-  await expect(updated.getByText(/vaisseau\(x\)/)).toBeVisible();
+  await expect(updated.getByText(/vaisseaux?/)).toBeVisible();
   await expect(updated.getByText(/à l’instant|il y a/)).toBeVisible();
 
   await nav.getByRole('button', { name: /^Rapports/ }).click();

@@ -20,7 +20,15 @@ const median = (values: number[]): number => {
 };
 
 const server = await startStaticServer(DIST);
-const browser = await chromium.launch({ args: ['--js-flags=--expose-gc'] });
+const browser = await chromium.launch({
+  args: [
+    '--js-flags=--expose-gc',
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--ignore-gpu-blocklist',
+    '--enable-webgl',
+  ],
+});
 const samples: number[] = [];
 const problems: string[] = [];
 const warnings: string[] = [];
@@ -63,7 +71,7 @@ try {
         window.location.hash = '#/galaxy';
       });
       await page.waitForTimeout(500);
-      const canvas = page.locator('.map3d__canvas canvas');
+      const canvas = page.locator('[data-map-mode="3d"] canvas');
       if ((await canvas.count()) > 0) {
         await canvas.waitFor({ timeout: 15_000 }).catch(() => undefined);
         await page.waitForTimeout(500);
@@ -72,6 +80,13 @@ try {
           await list.click();
           await page.waitForTimeout(200);
           await page.getByRole('button', { name: 'Carte 3D' }).click();
+          await page.locator('[data-map-mode="3d"] canvas').waitFor({ timeout: 15_000 }).catch(() => undefined);
+          const mode = await page.evaluate(
+            () =>
+              (window as unknown as { __viewport3d?: { info(): { mode: string } } }).__viewport3d?.info()
+                .mode ?? null,
+          );
+          if (mode !== 'galaxy') problems.push(`3D galaxie non montée (${String(mode)})`);
         }
       }
       await page.evaluate(() => {
@@ -85,9 +100,18 @@ try {
         const replay = page.getByRole('button', { name: 'Rejouer en 3D' });
         if ((await replay.count()) > 0) {
           await replay.click();
-          await page.locator('[data-combat3d] canvas').waitFor({ timeout: 15_000 }).catch(() => undefined);
+          await page
+            .locator('canvas[data-viewport3d="combat"]')
+            .waitFor({ timeout: 15_000 })
+            .catch(() => undefined);
           await page.waitForTimeout(500);
-          const hide = page.getByRole('button', { name: 'Masquer la 3D' });
+          const mode = await page.evaluate(
+            () =>
+              (window as unknown as { __viewport3d?: { info(): { mode: string } } }).__viewport3d?.info()
+                .mode ?? null,
+          );
+          if (mode !== 'combat') problems.push(`3D combat non montée (${String(mode)})`);
+          const hide = page.getByRole('button', { name: 'Journal 2D' });
           if ((await hide.count()) > 0) await hide.click();
         }
       }

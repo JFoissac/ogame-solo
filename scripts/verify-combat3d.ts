@@ -5,6 +5,7 @@ import { chromium, type Browser, type CDPSession, type Page } from '@playwright/
 import { catalog, DEFENSE_IDS, RESEARCH_IDS, SHIP_IDS } from '../packages/data/src/index.ts';
 import { createCombatJournal, resolveCombat } from '../packages/sim/src/combat.ts';
 import { createRng } from '../packages/sim/src/rng.ts';
+import { dismissDailyGift } from '../apps/web/e2e/helpers.ts';
 import type {
   CombatJournal,
   CombatRecord,
@@ -133,26 +134,26 @@ function makeFixture(id: number, total: number): { journal: CombatJournal; recor
   return { journal, record };
 }
 
+interface CombatState {
+  currentRound: number;
+  totalRounds: number;
+  playing: boolean;
+  speed: number;
+}
+
 interface Info {
+  mode: 'galaxy' | 'system' | 'combat';
   fps: number;
-  calls: number;
-  sceneCalls: number;
+  drawCalls: number;
   triangles: number;
   geometries: number;
   textures: number;
-  units: number;
-  attackerAlive: number;
-  defenderAlive: number;
-  eventIndex: number;
-  events: number;
-  round: number;
-  rounds: number;
-  truncated: boolean;
+  combat: CombatState | null;
 }
 
 async function readInfo(page: Page): Promise<Info | null> {
   return page.evaluate(() => {
-    const viewer = (window as unknown as { __combat3d?: { info(): Info } }).__combat3d;
+    const viewer = (window as unknown as { __viewport3d?: { info(): Info } }).__viewport3d;
     return viewer === undefined ? null : viewer.info();
   });
 }
@@ -162,34 +163,23 @@ async function reopenViewer(page: Page, id: number): Promise<void> {
     .locator('nav')
     .getByRole('button', { name: /^Rapports/ })
     .click();
-  const row = page
+  await page
     .getByRole('row')
     .filter({ hasText: String(id) })
-    .first();
-  await row.getByRole('button', { name: 'Détail' }).click();
+    .first()
+    .getByRole('button', { name: 'Détail' })
+    .click();
   await page.getByRole('button', { name: 'Rejouer en 3D' }).click();
-  await page.locator('[data-combat3d] canvas').waitFor({ timeout: 30_000 });
+  await page.locator('canvas[data-viewport3d="combat"]').waitFor({ timeout: 30_000 });
   await page.waitForFunction(
     () => {
-      const viewer = (window as unknown as { __combat3d?: { info(): { events: number } } })
-        .__combat3d;
-      return viewer !== undefined && viewer.info().events > 0;
+      const viewer = (window as unknown as { __viewport3d?: { info(): Info } }).__viewport3d;
+      const info = viewer?.info();
+      return info?.mode === 'combat' && (info.combat?.totalRounds ?? 0) > 0;
     },
     null,
     { timeout: 30_000 },
   );
-  await page.evaluate(() => {
-    const viewer = (
-      window as unknown as {
-        __combat3d?: {
-          setEventIndex(index: number): void;
-          setPlaying(value: boolean): void;
-        };
-      }
-    ).__combat3d;
-    viewer?.setEventIndex(0);
-    viewer?.setPlaying(false);
-  });
 }
 
 async function forceGc(cdp: CDPSession): Promise<void> {
@@ -222,32 +212,34 @@ async function sample(
   seconds: number,
 ): Promise<{
   fps: { median: number; p95: number; min: number; max: number };
-  calls: number;
+  drawCalls: number;
   triangles: number;
-  units: number;
-  events: number;
-  truncated: boolean;
+  round: number;
+  rounds: number;
 }> {
   const fps: number[] = [];
-  let calls = 0;
+  let drawCalls = 0;
   let triangles = 0;
-  let units = 0;
-  let events = 0;
-  let truncated = false;
+  let round = 0;
+  let rounds = 0;
+  let seen = false;
   const end = Date.now() + seconds * 1_000;
   while (Date.now() < end) {
     const info = await readInfo(page);
     if (info !== null) {
+      seen = true;
+      if (info.mode !== 'combat') throw new Error(`scène inattendue : ${info.mode}`);
       if (info.fps > 0) fps.push(info.fps);
-      calls = Math.max(calls, info.calls);
+      drawCalls = Math.max(drawCalls, info.drawCalls);
       triangles = Math.max(triangles, info.triangles);
-      units = info.units;
-      events = info.events;
-      truncated = info.truncated;
+      round = info.combat?.currentRound ?? round;
+      rounds = info.combat?.totalRounds ?? rounds;
     }
     await sleep(400);
   }
-  return { fps: percentiles(fps), calls, triangles, units, events, truncated };
+  if (!seen) throw new Error('__viewport3d absent : la 3D unifiée n’a pas monté');
+  if (fps.length === 0) throw new Error('aucune mesure fps : la 3D ne rend pas');
+  return { fps: percentiles(fps), drawCalls, triangles, round, rounds };
 }
 
 async function createGame(page: Page): Promise<void> {
@@ -255,6 +247,8 @@ async function createGame(page: Page): Promise<void> {
   const fonder = page.getByRole('button', { name: 'Fonder mon empire' });
   if ((await fonder.count()) > 0) await fonder.click();
   await page.getByRole('heading', { name: 'Tableau de bord' }).waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(150);
+  await dismissDailyGift(page);
 }
 
 async function main(): Promise<void> {
@@ -343,10 +337,9 @@ async function main(): Promise<void> {
       const measured = await sample(page, FPS_SECONDS);
       results[String([500, 1_000][index])] = measured;
       console.log(
-        `${[500, 1_000][index]} unités : ${measured.units} unités vivantes, ` +
-          `${measured.events} événements, fps médian ${measured.fps.median}, ` +
-          `${measured.calls} draw calls max, ${measured.triangles} triangles max, ` +
-          `journal tronqué ${measured.truncated ? 'oui' : 'non'}`,
+        `${[500, 1_000][index]} unités : rounds ${measured.round}/${measured.rounds}, ` +
+          `fps médian ${measured.fps.median}, ${measured.drawCalls} draw calls max, ` +
+          `${measured.triangles} triangles max`,
       );
     }
 
@@ -363,15 +356,15 @@ async function main(): Promise<void> {
       textures: number;
       heapMb: number | null;
     }[] = [];
+    const lastId = fixtures[fixtures.length - 1]?.record.id ?? 0;
     for (let mount = 1; mount <= MOUNTS; mount += 1) {
-      await page.locator('.combat3d__controls').getByRole('button', { name: 'Fermer' }).click();
-      await page.getByRole('button', { name: 'Rejouer en 3D' }).click();
-      await page.locator('[data-combat3d] canvas').waitFor({ timeout: 30_000 });
-      await page.waitForFunction(() => {
-        const viewer = (window as unknown as { __combat3d?: { info(): { events: number } } })
-          .__combat3d;
-        return viewer !== undefined && viewer.info().events > 0;
-      });
+      // Remontage complet : quitter la visionneuse puis rouvrir le même combat.
+      await page
+        .locator('nav')
+        .getByRole('button', { name: /Tableau de bord/ })
+        .click();
+      await reopenViewer(page, lastId);
+      await page.locator('canvas[data-viewport3d="combat"]').waitFor({ timeout: 30_000 });
       await sleep(1_200);
       await forceGc(cdp);
       const info = await readInfo(page);
@@ -385,7 +378,7 @@ async function main(): Promise<void> {
     const mountEnd = { info: await readInfo(page), heapMb: await heapMb(page) };
 
     const maxCalls = Math.max(
-      ...Object.values(results).map((value) => (value as { calls: number }).calls),
+      ...Object.values(results).map((value) => (value as { drawCalls: number }).drawCalls),
     );
     if (maxCalls >= 150) throw new Error(`Budget draw calls dépassé : ${maxCalls} ≥ 150`);
 

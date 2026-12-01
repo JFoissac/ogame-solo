@@ -41,17 +41,15 @@ test('missions : boutons, expédition, rappel, recyclage, stationnement et rappo
   await page.getByRole('tab', { name: 'Missions' }).click();
   await expect(page.getByText('Recyclage').first()).toBeVisible();
 
-  // Stationnement sur sa propre planète, puis rappel.
+  // Stationnement sur sa propre planète : la flotte fusionne avec la
+  // planète à l'arrivée, donc aucune ligne « stationnée » ne subsiste.
   await page.locator('nav').getByRole('button', { name: /^Flotte/ }).click();
   await page.getByRole('button', { name: 'Stationnement', exact: true }).click();
   await page.locator('#fleet-target').selectOption({ index: 1 });
   await page.getByLabel('Nombre de Petit transporteur').fill('1');
   await page.getByRole('button', { name: 'Envoyer la flotte' }).click();
+  await expect(page.locator('.fleet-line').filter({ hasText: 'Stationnement' })).toBeVisible();
   await advance(page, 3 * 3_600_000);
   await page.locator('nav').getByRole('button', { name: /^Flotte/ }).click();
-  const stationLine = page.locator('.fleet-line').filter({ hasText: 'stationnée' });
-  await expect(stationLine).toBeVisible();
-  await stationLine.getByRole('button', { name: 'Rappeler' }).click();
-  await advance(page, 3 * 3_600_000);
   await expect(page.locator('.fleet-line').filter({ hasText: 'stationnée' })).toHaveCount(0);
 });
