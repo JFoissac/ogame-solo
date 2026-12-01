@@ -1,6 +1,6 @@
 # Audit — contrôles, invariants et limites connues
 
-Document d'audit du 1er décembre 2026. Référence : `solo100-v3`, commit `6be0f9b`. À relire dès qu'une valeur du catalogue change (`CATALOG_VERSION`) ou qu'un test doré est modifié.
+Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `6c9c77e`. À relire dès qu'une valeur du catalogue change (`CATALOG_VERSION`) ou qu'un test doré est modifié.
 
 ## 1. Portes automatisées
 
@@ -10,6 +10,7 @@ Document d'audit du 1er décembre 2026. Référence : `solo100-v3`, commit `6be0
 | `pnpm bench` | moteur 365 j sous 6 s, rattrapage 30 j sous 2 s, hash stable entre passes |
 | `pnpm verify:long` | 18/18 : 3 graines × 6/10 empires × 3 découpages donnent le même hash |
 | `pnpm verify:decade` | 10 ans simulés, graines 7 et 42, monde encore vivant |
+| `pnpm verify:prod-save` | copie de la sauvegarde prod migrée v8 → v9, 10 empires et 10 planètes conservés |
 | `pnpm verify:combat` | cohérence des pertes, du butin et du rejeu |
 | `pnpm verify:moons` | chance de lune, diamètre, destruction |
 | `pnpm verify:contrast` | contrastes WCAG des composants |
@@ -21,13 +22,15 @@ Une porte rouge est un arrêt, pas un avertissement. Le seuil mural du rattrapag
 
 ## 2. Référence dorée
 
-Simulation 100 % IA, graine 42, 10 empires, 365 jours, commit `6be0f9b` :
+Simulation 100 % IA, graine 42, 10 empires, 365 jours, commit `6c9c77e` :
 
 ```text
 pnpm sim --seed 42 --days 365 --empires 10
-Hash final : e01281ff8fa5032b
-Durée mesurée : 6 636 ms (machine de build, charge normale)
+Hash final : 653cdb2df7ea6871
+Durée mesurée : 6 219 ms de simulation (machine de build, 1er décembre 2026)
 ```
+
+Les hashes courts sont eux aussi régénérés : 30 j `28d4d3f7b139a17b`, 90 j `d21be21d33af8281`, scénario joueur 7 j `84ebd845c7724041`. Contrôle décennal exécuté le même jour : graine 7 `0a3e3ff118647ccd` (2 648 combats), graine 42 `1604f2fe80a728c2` (2 523 combats), PASS.
 
 Ce hash est un point de comparaison, pas une constante de test. S'il change sans changement de code de simulation, vérifier d'abord `CATALOG_VERSION`, les valeurs de `packages/data`, puis l'ordre des appels. Un hash qui change après une modification cosmétique de l'UI est un signal fort : une valeur de simulation a bougé.
 
@@ -43,9 +46,10 @@ Ce hash est un point de comparaison, pas une constante de test. S'il change sans
 | Additivité | 1 saut = N appels quotidiens | `verify:long` |
 | File d'événements | ordre `(at, seq)` stable après rechargement | `hashWorld` trie le tas |
 | Bâtiment | un seul ordre actif, tête de file seulement | `engine.finishBuilding` |
-| Recherche | une active + file de 5, labo = max des planètes | `rules.startNextResearch` |
+| Recherche | une active + file de 5 relayée par le serveur, labo effectif = min(somme des labos éligibles, 1 + IRN) | `rules.startNextResearch`, `protocol.ts` |
+| File de recherche | ajout, déplacement et annulation acceptés par le protocole serveur | `apps/server/test/http.test.ts` |
 | Flotte | slots = 1 + Ordinateur ; stationnement à domicile gratuit | `rules.activeFleetCount` |
-| Migration | v8 idempotente, stationnement à domicile fusionné | `migrate.ts`, test dédié |
+| Migration | v8 puis v9 idempotentes, stationnement à domicile fusionné, bonus d'ordres initialisé à `null` | `migrate.ts`, tests dédiés |
 | Persistance | une commande = une transaction ; refus = recharge | `GameService.command` |
 | Rejeu combat | même graine + mêmes entrées = même résultat | `resolveCombat`, `verify:combat` |
 | Protection | attaque annulée, espionnage toujours possible | `isProtected` |
@@ -77,7 +81,7 @@ pnpm verify:server:crash
 pnpm verify:server:backup
 ```
 
-Attendu : après un `kill -9` puis redémarrage, `seq` ne recule pas, le monde rechargé est identique au dernier commit, le rattrapage ne dépasse pas 365 jours.
+Attendu : après un `kill -9` puis redémarrage, `seq` ne recule pas, le monde rechargé est identique au dernier commit, le rattrapage ne dépasse pas 3 650 jours (10 ans).
 
 ### 4.4 Sauvegarde à chaud
 
@@ -100,14 +104,14 @@ Attendu : mêmes chiffres à l'unité, reste compris.
 
 ## 5. Limites connues
 
-1. **60/30 fps** : non mesuré sur un GPU réel. Les seules mesures sont en rendu logiciel (SwiftShader/Xvfb) : carte ≈ 9 fps, combat ≈ 5,3 fps. C'est un plancher, pas une validation. À faire sur un poste avec WebGL.
+1. **60/30 fps** : l'utilisateur rapporte 60 fps sans problème sur son poste (1er décembre 2026) ; ce n'est pas mesuré par nos outils. Les seules mesures instrumentées restent en rendu logiciel (SwiftShader/Xvfb) : carte ≈ 9 fps, combat ≈ 5,3 fps — un plancher, pas une validation.
 2. **Playtest externe** : jamais réalisé. Les probabilités et l'équilibrage sont cohérents avec le code, pas validés par des joueurs.
 3. **LLM** : aucun appel payant réel en production ; le jeu tourne sans clé et retombe sur le plan déterministe.
 4. **Élimination/défaite (B9)** : absente ; un empire à 0 planète n'a pas de règle de fin explicite.
-5. **Sources d'objets expédition/épave (F7)** : les objets de `DATA-ITEMS` §6.1 ne sont pas tous branchés ; l'expédition rend ressources ou vaisseaux.
+5. **Sources d'objets (F7)** : l'expédition rend désormais des ressources, des vaisseaux, des objets de `DATA-ITEMS` §6.1 et, pile pleine, des reliques ; en revanche l'embuscade ne rend aucun butin (non spécifié) et les autres sources d'objets ne sont pas toutes branchées.
 6. **Multi-onglets/Safari (B14)** : non rouvert ; le verrou multi-onglets existe côté client, pas de test Safari.
 7. **Équilibrage 10 ans** : simulé, pas jugé. Le dominant passif reste à surveiller.
-8. **Audio et Docker/ops** : livrés sur `solo100-v3` (`ded9352`, `c7881f8`), en validation staging au moment de ce document. Contrôles à intégrer après validation : latence de déverrouillage audio (68,9 ms annoncés), saturation à 50 tirs, persistance de la coupure, taille d'image (485 Mo annoncés), restauration WAL (1000/1000 lignes, intégrité ok), mémoire sous 512 Mo, écriture effective en uid 1000.
+8. **Audio et Docker/ops** : livrés et vérifiés en production le 1er décembre 2026 (`89233d3`) : `/app` non inscriptible en `root:root`, écriture réelle dans `/data`, mémoire 55,5 Mo / 512, watchdog `0|ok`, coupure audio persistée après rechargement, sauvegarde `.gz` restaurée avec intégrité et même `seq`.
 
 ## 6. Écarts documentaires relevés
 

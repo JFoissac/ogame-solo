@@ -1,6 +1,6 @@
 # Audit — aléas et combat
 
-Document d'audit du 1er décembre 2026. Référence : `solo100-v3`, commit `6be0f9b`. Toutes les probabilités ci-dessous sont celles du code ; elles ont été relues dans `rng.ts`, `combat.ts`, `flight.ts`, `moon.ts` et `retention.ts`.
+Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `6c9c77e`. Toutes les probabilités ci-dessous sont celles du code ; elles ont été relues dans `rng.ts`, `combat.ts`, `expeditions.ts`, `flight.ts`, `moon.ts` et `retention.ts`.
 
 ## 1. Générateur
 
@@ -22,7 +22,8 @@ Le champ `world.rng` existe et entre dans le hash, mais **aucun code ne l'avance
 | `2, i` | température de la capitale | `state.ts` |
 | `3/4/5, i` | délais IA initiaux (ops, stratégie, diplomatie) | `state.ts` |
 | `500 + empireId, fleetId` | colonisation : champs et température | `flight.ts` |
-| `600 + empireId, fleetId` | expédition : résultat et butin | `flight.ts` |
+| `611 + empireId, fleetId` | expédition : tirage 0..99, ressource, rareté, embuscade | `expeditions.ts` |
+| `613 + empireId, fleetId` | expédition : graine du combat d'embuscade | `expeditions.ts` |
 | `700 + planetId, combatId` | création de lune | `moon.ts` |
 | `800 + moonId, combatId` | destruction de lune | `moon.ts` |
 | `701, jour` | objet du cadeau quotidien | `retention.ts` |
@@ -53,7 +54,7 @@ coque    = structure × (10 + Blindage) × 10
 - Bouclier **rempli au maximum au début de chaque round** ; la coque ne se régénère pas.
 - Un tir dont l'attaque est inférieure à 1 % du bouclier est **absorbé sans dégât** (`attack × 100 < shield`).
 - Sinon : le bouclier absorbe jusqu'à son montant, le reste entame la coque.
-- **Explosion** : si la coque restante est sous 70 % du maximum, chaque tir suivant tue l'exemplaire avec `p = 1 − coque/coqueMax`.
+- **Explosion** : le jet n'a lieu que si le tir vient d'entamer la coque (`hullDamage > 0`) ; si la coque restante est sous 70 % du maximum, l'exemplaire meurt avec `p = 1 − coque/coqueMax`.
 - **Tirs rapides** : après un tir, le tireur recommence avec `p = 1 − 1/rf` (rf = facteur de tir rapide de la cible), sur une nouvelle cible. Chaîne plafonnée à 1 000 tirs, combat plafonné à 1 000 000 de tirs.
 - Vainqueur : le camp à 0 exemplaire perd ; 0/0 = match nul ; après 6 rounds avec les deux camps vivants = match nul.
 - **Reconstruction des défenses** : chaque défense détruite revient avec 70 % de chance après le combat.
@@ -63,7 +64,7 @@ coque    = structure × (10 + Blindage) × 10
 
 ### 3.3 Point subtil
 
-Le jet d'explosion est évalué après **chaque** tir, y compris un tir entièrement absorbé par le bouclier. Un exemplaire déjà sous 70 % de coque peut donc exploser sur un tir qui ne l'a pas touché. C'est le comportement actuel du code ; à garder en tête lors d'un audit de rejeu, car le journal enregistre bien `shieldAbsorbed` et `exploded`.
+Le jet d'explosion n'est évalué qu'après un tir qui a réellement entamé la coque. Un tir absorbé par le bouclier, un ricochet ou un tir qui ne retire que du bouclier ne peut plus détruire une unité déjà entamée — c'est le correctif BUG #1 du patch pré-playtest (D111). Le journal enregistre `shieldAbsorbed`, `hullDamage` et `exploded`, ce qui permet de rejouer et de distinguer les deux cas.
 
 ## 4. Lunes
 
@@ -78,13 +79,19 @@ Le jet d'explosion est évalué après **chaque** tir, y compris un tir entière
 
 ### Expédition (position 16)
 
-Un seul tirage `0..99` :
+Un seul tirage `0..99` sur `deriveRng(seed, 611 + empireId, fleetId)` :
 
 | Tirage | Résultat |
 |---|---|
-| 0–39 | Ressources : 20–80 % de la soute, réparties 50 / 30 / 20 métal / cristal / deut. Bonus ×1,5 si l'expédition est dans le système du secteur du jour. |
-| 40–69 | 1 à 3 vaisseaux parmi chasseur léger, sonde, petit transporteur. |
-| 70–99 | Rien. |
+| 0–33 (34 %) | Ressources : une seule ressource (50 % métal, 35 % cristal, 15 % deutérium), montant = points d'expédition × multiplicateur (10–20 % dans 80 % des cas, 25–50 % dans 18 %, 60–100 % dans 2 %), limité par la soute. |
+| 34–55 (22 %) | Vaisseaux : valeur = points × (8 à 25) × 1 000, convertie en un vaisseau tiré au hasard (tous sauf Étoile de la mort et vaisseau de colonisation). |
+| 56–69 (14 %) | Objet : rareté 60 / 30 / 9 / 1 %, puis tirage uniforme dans la pool ; si la pile est pleine, l'objet est converti en reliques. |
+| 70–81 (12 %) | Embuscade : pirate (70 %, 35 % de la flotte, recherche −3) ou alien (30 %, 45 % de la flotte, recherche +3). Combat synthétique via `resolveCombat`, sans empire ni planète créés, avec `deriveRng(seed, 613 + empireId, fleetId)`. Aucun butin ; flotte anéantie = perdue. |
+| 82–91 (10 %) | Retard ou avance : 30 % en avance (×0,50 à 0,70), sinon retard (×1,30 à 2,00) sur le retour. |
+| 92–98 (7 %) | Rien. |
+| 99 (1 %) | Trou noir : flotte perdue. Si la structure de la flotte est sous 50 000, le tirage retombe sur « rien ». |
+
+Points d'expédition : structure de la flotte / 1 000, plafonnés à `clamp(2 500, 25 000, score × 20)`, où `score` = valeur de structure des flottes du joueur + 500 × somme des recherches + 100 × somme des niveaux de bâtiments. Aucun champ persistant n'est ajouté (formule D111).
 
 ### Colonisation
 
@@ -111,7 +118,8 @@ Pas de hasard : la soute prend le métal puis le cristal du champ, dans la limit
 ### Ordres du jour
 
 - 3 ordres distincts parmi 8 : bâtiment, recherche, construire 5 vaisseaux, espionnage, rapport de mission, combat gagné, expédition, recyclage.
-- Récompense : 1/3 de la production de 10 minutes + 1 fragment (2 pour un combat gagné) ; 10 % de chance d'1 relique.
+- Récompense par ordre : 30 min de production de la capitale, plancher 1 500 / 750 / 250 unités, + 1 fragment ; 10 % de chance d'1 relique.
+- Bonus de complétion 3/3, une seule fois par jour : 60 min de production (plancher 3 000 / 1 500 / 500) + 1 objet commun. Le drapeau `ordersBonusDay` (v9) empêche un double crédit ; il est réarmé au reset de 04:00.
 - Remplacement possible une fois par jour ; la progression repart de la génération.
 
 ### Événement quotidien
@@ -169,6 +177,7 @@ Pour un contrôle manuel : prendre un `CombatRecord`, rejouer `resolveCombat` av
 ## 10. Écarts et points ouverts
 
 - `world.rng` est hashé mais jamais avancé : vestige, sans effet. Le retirer changerait les hashes de toutes les sauvegardes, donc il reste.
-- Le jet d'explosion après un tir absorbé (§3.3) est un choix d'implémentation, pas une règle OGame explicite. À trancher si un audit d'équilibrage le juge trop punitif.
-- L'expédition ne peut pas encore ramener les objets de `DATA-ITEMS` §6.1 (F7) : elle rend des ressources ou des vaisseaux, pas de relique ni d'objet.
+- Le jet d'explosion est désormais conditionné aux dégâts de coque (D111) : c'est une règle de conception assumée, plus une conséquence de l'ordre des appels. À surveiller en équilibrage si les combats deviennent trop longs.
+- L'embuscade d'expédition ne rend aucun butin : le plan ne le spécifiait pas. À trancher si un playtest la juge trop punitive.
+- Les proportions de la table d'expédition ne sont vérifiées que par le fuzz et les tests (1 000 tirages), pas mesurées sur une partie réelle.
 - Le playtest externe n'a pas eu lieu ; les probabilités ci-dessus sont justes par rapport au code, pas validées par des joueurs.

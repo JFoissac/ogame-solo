@@ -1,6 +1,6 @@
 # Audit — économie et production de ressources
 
-Document d'audit du 1er décembre 2026. Référence : `solo100-v3`, commit `6be0f9b`. Les chiffres des exemples ont été produits en exécutant le moteur, pas recopiés d'un document de conception.
+Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `6c9c77e`. Les chiffres des exemples ont été produits en exécutant le moteur, pas recopiés d'un document de conception.
 
 ## 1. Unités
 
@@ -118,7 +118,7 @@ Recherche : floor((métal + cristal) × 3 600 000 / (1 800 × (1 + Labo effectif
 Unité     : floor(structure × 3 600 000 / (4 000 × (1 + Chantier) × 2^Nanite)), minimum 1 ms
 ```
 
-- Le laboratoire effectif est le **maximum** des laboratoires des planètes de l'empire.
+- Le laboratoire effectif est la **somme des laboratoires éligibles** (niveau ≥ minimum requis), limitée à `1 + niveau du Réseau de recherche intergalactique` ; sans IRN, c'est le **maximum** des laboratoires de l'empire.
 - Le décret `research` réduit la durée de 20 %.
 - Le tutoriel (`assist`) plafonne une commande à 6 000 ms.
 - Le temps de bâtiment ne dépend pas du deutérium, seulement du métal + cristal.

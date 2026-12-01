@@ -1,6 +1,6 @@
 # Audit — boucle de jeu et autorité du temps
 
-Document d'audit du 1er décembre 2026. Référence : branche `solo100-v3`, commit `6be0f9b`. Toutes les valeurs et tous les ordres décrits ici ont été relus dans le code et, pour les chiffres, recalculés en exécutant le moteur (`tsx`), pas recopiés d'un rapport de sprint.
+Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `6c9c77e`. Toutes les valeurs et tous les ordres décrits ici ont été relus dans le code et, pour les chiffres, recalculés en exécutant le moteur (`tsx`), pas recopiés d'un rapport de sprint.
 
 ## 1. Où est la vérité
 
@@ -33,7 +33,7 @@ flowchart LR
 - **Une seule autorité** : `GameService` (`apps/server/src/game.ts`). Le client ne calcule pas l'état ; il envoie des commandes et affiche un instantané.
 - **Un tick par seconde** : `setInterval(..., 1000)` dans `server.ts`. Chaque lecture `/api/world` appelle aussi `tick()`, donc l'état est rattrapé même entre deux ticks.
 - **Sauvegarde toutes les 15 s** de temps mural (`SAVE_INTERVAL_MS`), et avant toute commande.
-- **Rattrapage au démarrage** : `min((now − updatedAtWallMs) × timeScale, 365 jours)`. Au-delà de 365 jours d'absence, le temps de jeu s'arrête à 365 jours ; ce n'est pas une perte, c'est le plafond `MAX_CATCHUP_MS`.
+- **Rattrapage au démarrage** : `min((now − updatedAtWallMs) × timeScale, 3 650 jours)` (10 ans). Au-delà de 10 ans d'absence, le temps de jeu s'arrête à 10 ans ; ce n'est pas une perte, c'est le plafond `MAX_CATCHUP_MS`.
 - **`GAME_TIME_SCALE`** multiplie le temps mural. En production il vaut `1` ; toute autre valeur est un outil de debug et change l'économie réelle.
 
 ## 3. Comment le temps avance
@@ -92,7 +92,7 @@ Frontière du jour métier : **04:00** heure de jeu (`DAY_START_OFFSET_MS`). Une
 À chaque settle, pour chaque jour traversé, `settleRetention` :
 
 1. Avance `state.day` d'un jour et génère l'événement du jour (déterministe).
-2. Si les ordres du jour ne sont pas générés : 3 ordres parmi 8, avec récompense indexée sur la production.
+2. Si les ordres du jour ne sont pas générés : 3 ordres parmi 8, chacun récompensé par 30 min de production de la capitale (plancher 1 500 / 750 / 250 unités), et bonus 3/3 une fois par jour.
 3. Ajoute les entrées de chronique et rafraîchit les succès.
 
 Actions du joueur, toutes idempotentes par jour :
@@ -108,8 +108,8 @@ Détail des probabilités : `AUDIT-ALEAS-COMBAT.md` §6.
 ## 7. Boucle de partie (hors rétention)
 
 - **Bâtiment** : une file par planète, un seul ordre actif, coût payé à la mise en file, remboursement à l'annulation.
-- **Recherche** : un ordre actif par empire + file de 5 ; le laboratoire effectif est le maximum des labos des planètes de l'empire ; la recherche suivante démarre automatiquement si finançable, sinon réessai toutes les 60 s.
-- **Chantier** : une file par planète ; vaisseaux et défenses partagent la file.
+- **Recherche** : un ordre actif par empire + file de 5, relayée par le serveur (ajout, déplacement, annulation) ; le laboratoire effectif est la somme des laboratoires dont le niveau atteint le minimum requis, limitée à `1 + niveau du Réseau de recherche intergalactique`, sinon le meilleur laboratoire ; la recherche suivante démarre automatiquement si finançable, sinon réessai toutes les 60 s.
+- **Chantier** : une file par planète ; vaisseaux et défenses partagent la file, et plusieurs lots du même type peuvent s'empiler.
 - **Flotte** : 7 missions (`attack`, `transport`, `colonize`, `espionage`, `station`, `recycle`, `expedition`). Slots = `1 + Ordinateur`. Une flotte stationnée sur une planète du même empire ne consomme pas de slot.
 - **Colonisation** : astrophysique requise selon la position (1/4/6/8), limite `floor((astro+1)/2)` colonies, champs et température tirés à l'arrivée.
 - **Protection** : un empire IA ignore les cibles protégées ; le joueur est protégé par son pack de retour (`protectionUntil`). Les IA ont une protection de départ de 7 jours.
@@ -131,7 +131,7 @@ Même logique pour les bonus de rétention : `accruePlanetWithRetention` découp
 
 - SQLite en WAL (`apps/server/src/storage.ts`), une transaction par commande.
 - Un tick non persisté est sauvegardé avant toute commande ; une commande refusée recharge la base pour ne pas laisser de mutation partielle.
-- Au redémarrage, migration de sauvegarde puis rattrapage. La migration v8 normalise les flottes stationnées à domicile (fusion vaisseaux + soute) ; elle est idempotente.
+- Au redémarrage, migration de sauvegarde puis rattrapage. La migration v8 normalise les flottes stationnées à domicile (fusion vaisseaux + soute) ; la v9 initialise `ordersBonusDay` à `null` (bonus d'ordres crédité une seule fois par jour, jamais rattrapé rétroactivement). Les deux sont idempotentes.
 - Un schéma inconnu ou un catalogue incompatible fait échouer le démarrage explicitement, plutôt que de jouer un état faux.
 
 ## 11. Ce qui n'est pas dans la boucle
