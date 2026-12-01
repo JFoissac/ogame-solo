@@ -22,7 +22,11 @@ if (!row || row.integrity_check !== 'ok') { console.error('integrity_check', row
 
 docker compose cp "game:/data/${TMP}" "${BACKUP_DIR}/world-${STAMP}.sqlite"
 docker compose exec -T game rm -f "/data/${TMP}"
+chown --reference="$BACKUP_DIR" "${BACKUP_DIR}/world-${STAMP}.sqlite" 2>/dev/null || true
+chmod 640 "${BACKUP_DIR}/world-${STAMP}.sqlite"
 gzip -9 -f "${BACKUP_DIR}/world-${STAMP}.sqlite"
+chown --reference="$BACKUP_DIR" "${BACKUP_DIR}/world-${STAMP}.sqlite.gz" 2>/dev/null || true
+chmod 640 "${BACKUP_DIR}/world-${STAMP}.sqlite.gz"
 
 find "$BACKUP_DIR" -name 'world-*.sqlite.gz' -mtime +"$RETENTION_DAYS" -delete
 
