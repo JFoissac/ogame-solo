@@ -17,13 +17,13 @@ describe('économie planétaire', () => {
     expect(economy.energyProduced).toBe(518);
     expect(economy.energyConsumed).toBe(259);
     expect(economy.energyRatioNum).toBe(1);
-    expect(economy.ratesMilli.metal).toBe(808_000);
-    expect(economy.ratesMilli.crystal).toBe(15_000);
+    expect(economy.ratesMilli.metal).toBe(1_227_000);
+    expect(economy.ratesMilli.crystal).toBe(30_000);
     expect(economy.ratesMilli.deuterium).toBe(0);
 
     accruePlanet(catalog, planet, world.empires[0]!.research, 3_600_000);
-    expect(planet.resources.metal).toBe(808_000);
-    expect(planet.resources.crystal).toBe(15_000);
+    expect(planet.resources.metal).toBe(1_227_000);
+    expect(planet.resources.crystal).toBe(30_000);
     expect(planet.resources.deuterium).toBe(0);
   });
 
@@ -82,8 +82,8 @@ describe('économie planétaire', () => {
     expect(economy.energyConsumed).toBe(259);
     expect(economy.energyRatioNum).toBe(22);
     expect(economy.energyRatioDen).toBe(259);
-    // 778 × 22/259 = 66, + 30 de base.
-    expect(economy.ratesMilli.metal).toBe(96_000);
+    // 1167 × 22/259 ≈ 99, + 60 de base.
+    expect(economy.ratesMilli.metal).toBe(159_000);
   });
 
   it('les ressources ne deviennent jamais négatives', () => {

@@ -9,7 +9,7 @@ import { ships } from './ships.ts';
 import type { BuildingDef, Catalog, DefenseDef, ItemDef, ResearchDef, ShipDef } from './types.ts';
 
 /** Version du ruleset : à incrémenter dès qu'une valeur du catalogue change. */
-export const CATALOG_VERSION = 'ruleset-1';
+export const CATALOG_VERSION = 'ruleset-2';
 
 /**
  * Catalogue complet et figé du jeu.
@@ -29,8 +29,8 @@ export const catalog = {
   planetFieldsByPosition,
   planetTempByPosition,
   // Production de base d'une planète, non coupée par le manque d'énergie
-  // (MECANIQUES §2.1) : 30 métal et 15 cristal par heure.
-  baseProductionPerHour: { metal: 30, crystal: 15 },
+  // (MECANIQUES §2.1) : 60 métal et 30 cristal par heure.
+  baseProductionPerHour: { metal: 60, crystal: 30 },
 } satisfies Catalog;
 
 /** Tous les ids d'unités constructibles au chantier : vaisseaux puis défenses. */

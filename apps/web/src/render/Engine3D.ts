@@ -1,0 +1,382 @@
+/**
+ * Moteur WebGL Three.js brut pour Héritage Stellaire (Phases 7 & 8).
+ * - Aucun re-render React à 60 fps.
+ * - Pause automatique quand l'onglet est caché (visibilitychange).
+ * - DPR plafonné (2 en high, 1 en low), ACESFilmicToneMapping, SRGBColorSpace.
+ * - Transitions de caméra douces (easeInOutCubic), respect prefers-reduced-motion.
+ * - Nettoyage complet via dispose() : zéro fuite mémoire GPU.
+ */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { CombatReplayLog } from '@ogame/sim';
+import type {
+  CombatCameraMode,
+  CombatPlaybackState,
+  EngineStats,
+  Galaxy3DSnapshot,
+  GalaxyFilterMode,
+  PickEvent,
+  RenderQuality,
+  SceneMode,
+  System3DSnapshot,
+} from './contracts';
+import { disposeObject3D } from './disposal';
+import { createNebulaBackdropMaterial } from './shaders';
+import { CombatScene } from './scenes/CombatScene';
+import { GalaxyScene } from './scenes/GalaxyScene';
+import { SystemScene } from './scenes/SystemScene';
+
+export interface Engine3DOptions {
+  readonly canvas: HTMLCanvasElement;
+  readonly quality?: RenderQuality;
+  readonly reducedMotion?: boolean;
+  readonly onPick?: (event: PickEvent) => void;
+  readonly onPlaybackUpdate?: (state: CombatPlaybackState) => void;
+  /** Appelé si le contexte WebGL est perdu : l'écran doit basculer en 2D. */
+  readonly onFallback2D?: (reason: string) => void;
+}
+
+interface CameraTween {
+  readonly startPos: THREE.Vector3;
+  readonly endPos: THREE.Vector3;
+  readonly startTarget: THREE.Vector3;
+  readonly endTarget: THREE.Vector3;
+  readonly durationSec: number;
+  elapsedSec: number;
+}
+
+export class Engine3D {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly controls: OrbitControls;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private readonly backdropMesh: THREE.Mesh;
+  private readonly backdropMat: THREE.ShaderMaterial;
+  private readonly resizeObserver: ResizeObserver;
+
+  private mode: SceneMode = 'galaxy';
+  private quality: RenderQuality;
+  private reducedMotion: boolean;
+  private galaxyScene: GalaxyScene | null = null;
+  private systemScene: SystemScene | null = null;
+  private combatScene: CombatScene | null = null;
+
+  private rafId: number | null = null;
+  private lastFrameMs = 0;
+  private disposed = false;
+  private pausedByVisibility = false;
+  private snapshotBaseNowMs = 0;
+  private snapshotReceivedWallMs = 0;
+  private cameraTween: CameraTween | null = null;
+  private pointerDownPos = { x: 0, y: 0 };
+
+  // Compteurs FPS & HUD throttle
+  private fpsAccum = 0;
+  private fpsFrames = 0;
+  private currentFps = 60;
+  private hudEmitAccum = 0;
+
+  private readonly onPick?: (event: PickEvent) => void;
+  private readonly onPlaybackUpdate?: (state: CombatPlaybackState) => void;
+
+  constructor(private readonly opts: Engine3DOptions) {
+    this.quality = opts.quality ?? 'high';
+    this.reducedMotion =
+      opts.reducedMotion ??
+      (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.onPick = opts.onPick;
+    this.onPlaybackUpdate = opts.onPlaybackUpdate;
+    opts.canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      opts.onFallback2D?.('Contexte WebGL perdu');
+    });
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: opts.canvas,
+      antialias: this.quality === 'high',
+      powerPreference: 'high-performance',
+    });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.applyDpr();
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 600);
+    this.camera.position.set(0, 52, 64);
+
+    this.controls = new OrbitControls(this.camera, opts.canvas);
+    this.controls.enableDamping = !this.reducedMotion;
+    this.controls.dampingFactor = 0.07;
+    this.controls.minDistance = 6;
+    this.controls.maxDistance = 180;
+
+    // Skybox procédurale nébuleuse + étoiles
+    const skyGeo = new THREE.SphereGeometry(280, 24, 16);
+    this.backdropMat = createNebulaBackdropMaterial();
+    this.backdropMesh = new THREE.Mesh(skyGeo, this.backdropMat);
+    this.scene.add(this.backdropMesh);
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    if (opts.canvas.parentElement) {
+      this.resizeObserver.observe(opts.canvas.parentElement);
+    }
+    this.handleResize();
+
+    opts.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    opts.canvas.addEventListener('pointerup', this.handlePointerUp);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+
+    this.startLoop();
+  }
+
+  private applyDpr(): void {
+    const maxDpr = this.quality === 'high' ? 2 : 1;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+  }
+
+  private handleResize(): void {
+    const parent = this.opts.canvas.parentElement;
+    const width = Math.max(1, parent ? parent.clientWidth : this.opts.canvas.clientWidth);
+    const height = Math.max(1, parent ? parent.clientHeight : this.opts.canvas.clientHeight);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height, false);
+  }
+
+  private readonly handleVisibilityChange = (): void => {
+    this.pausedByVisibility = document.hidden;
+    if (!document.hidden) {
+      this.lastFrameMs = performance.now();
+    }
+  };
+
+  private readonly handlePointerDown = (e: PointerEvent): void => {
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+  };
+
+  private readonly handlePointerUp = (e: PointerEvent): void => {
+    const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+    if (dist > 6) return; // Drag de caméra, pas un clic
+
+    const rect = this.opts.canvas.getBoundingClientRect();
+    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+
+    let event: PickEvent = { kind: 'none' };
+    if (this.mode === 'galaxy' && this.galaxyScene) {
+      event = this.galaxyScene.pick(this.raycaster);
+      if (event.kind === 'system') {
+        const target = this.galaxyScene.getSystemWorldPosition(event.systemIndex);
+        if (target) this.flyTo(target, new THREE.Vector3(0, 14, 18));
+      }
+    } else if (this.mode === 'system' && this.systemScene) {
+      event = this.systemScene.pick(this.raycaster);
+      if (event.kind === 'planet') {
+        const target = this.systemScene.getPlanetWorldPosition(event.position);
+        if (target) this.flyTo(target, new THREE.Vector3(0, 4.5, 7.5));
+      }
+    } else if (this.mode === 'combat' && this.combatScene) {
+      event = this.combatScene.pick(this.raycaster);
+    }
+
+    this.onPick?.(event);
+  };
+
+  public showGalaxy(snapshot: Galaxy3DSnapshot, filter: GalaxyFilterMode = 'relations'): void {
+    this.switchMode('galaxy');
+    if (!this.galaxyScene) {
+      this.galaxyScene = new GalaxyScene(this.quality);
+      this.scene.add(this.galaxyScene.root);
+    }
+    this.snapshotBaseNowMs = snapshot.nowMs;
+    this.snapshotReceivedWallMs = performance.now();
+    this.galaxyScene.setSnapshot(snapshot);
+    this.galaxyScene.setFilter(filter);
+    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 56, 68));
+  }
+
+  public setGalaxyFilter(filter: GalaxyFilterMode): void {
+    this.galaxyScene?.setFilter(filter);
+  }
+
+  public showSystem(snapshot: System3DSnapshot): void {
+    this.switchMode('system');
+    if (!this.systemScene) {
+      this.systemScene = new SystemScene(this.quality);
+      this.scene.add(this.systemScene.root);
+    }
+    this.systemScene.setSnapshot(snapshot);
+    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 28, 42));
+  }
+
+  public showCombat(log: CombatReplayLog): void {
+    this.switchMode('combat');
+    if (!this.combatScene) {
+      this.combatScene = new CombatScene(this.quality);
+      this.scene.add(this.combatScene.root);
+    }
+    this.combatScene.loadLog(log);
+    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 16, 28));
+    this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+  }
+
+  public setCombatPlaying(playing: boolean): void {
+    this.combatScene?.setPlaying(playing);
+    if (this.combatScene) this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+  }
+
+  public setCombatSpeed(speed: 1 | 2 | 4): void {
+    this.combatScene?.setSpeed(speed);
+    if (this.combatScene) this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+  }
+
+  public seekCombatRound(round: number): void {
+    this.combatScene?.seekRound(round);
+    if (this.combatScene) this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+  }
+
+  public setCombatCameraMode(mode: CombatCameraMode): void {
+    this.combatScene?.setCameraMode(mode);
+    if (this.combatScene) this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+  }
+
+  public setQuality(quality: RenderQuality): void {
+    if (this.quality === quality) return;
+    this.quality = quality;
+    this.applyDpr();
+  }
+
+  public resetCamera(): void {
+    if (this.mode === 'galaxy') {
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 56, 68));
+    } else if (this.mode === 'system') {
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 28, 42));
+    } else {
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 16, 28));
+    }
+  }
+
+  private flyTo(target: THREE.Vector3, offset: THREE.Vector3): void {
+    const endPos = target.clone().add(offset);
+    if (this.reducedMotion) {
+      this.camera.position.copy(endPos);
+      this.controls.target.copy(target);
+      this.controls.update();
+      this.cameraTween = null;
+      return;
+    }
+    this.cameraTween = {
+      startPos: this.camera.position.clone(),
+      endPos,
+      startTarget: this.controls.target.clone(),
+      endTarget: target.clone(),
+      durationSec: 0.75,
+      elapsedSec: 0,
+    };
+  }
+
+  private switchMode(next: SceneMode): void {
+    if (this.mode === next) return;
+    if (this.galaxyScene) {
+      this.scene.remove(this.galaxyScene.root);
+      this.galaxyScene.dispose();
+      this.galaxyScene = null;
+    }
+    if (this.systemScene) {
+      this.scene.remove(this.systemScene.root);
+      this.systemScene.dispose();
+      this.systemScene = null;
+    }
+    if (this.combatScene) {
+      this.scene.remove(this.combatScene.root);
+      this.combatScene.dispose();
+      this.combatScene = null;
+    }
+    this.mode = next;
+  }
+
+  private startLoop(): void {
+    this.lastFrameMs = performance.now();
+    const tick = (now: number): void => {
+      if (this.disposed) return;
+      this.rafId = requestAnimationFrame(tick);
+      if (this.pausedByVisibility) return;
+
+      const dtSec = Math.min(0.1, Math.max(0.001, (now - this.lastFrameMs) / 1000));
+      this.lastFrameMs = now;
+
+      // FPS glissant
+      this.fpsAccum += dtSec;
+      this.fpsFrames += 1;
+      if (this.fpsAccum >= 0.5) {
+        this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
+        this.fpsAccum = 0;
+        this.fpsFrames = 0;
+      }
+
+      // Tween caméra easeInOutCubic
+      if (this.cameraTween) {
+        this.cameraTween.elapsedSec += dtSec;
+        const rawT = Math.min(1, this.cameraTween.elapsedSec / this.cameraTween.durationSec);
+        const eased = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+        this.camera.position.lerpVectors(this.cameraTween.startPos, this.cameraTween.endPos, eased);
+        this.controls.target.lerpVectors(this.cameraTween.startTarget, this.cameraTween.endTarget, eased);
+        if (rawT >= 1) this.cameraTween = null;
+      }
+
+      this.controls.update();
+
+      const ub = this.backdropMat.uniforms['uTime'];
+      if (ub) ub.value = (ub.value as number) + dtSec;
+
+      if (this.mode === 'galaxy' && this.galaxyScene) {
+        const interpNowMs = this.snapshotBaseNowMs + (now - this.snapshotReceivedWallMs);
+        this.galaxyScene.update(dtSec, interpNowMs);
+      } else if (this.mode === 'system' && this.systemScene) {
+        this.systemScene.update(dtSec);
+      } else if (this.mode === 'combat' && this.combatScene) {
+        this.combatScene.update(dtSec, this.camera, this.reducedMotion);
+        this.hudEmitAccum += dtSec;
+        if (this.hudEmitAccum >= 0.1) {
+          this.hudEmitAccum = 0;
+          this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+        }
+      }
+
+      this.renderer.render(this.scene, this.camera);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  public getStats(): EngineStats {
+    return {
+      fps: this.currentFps,
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+    };
+  }
+
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.resizeObserver.disconnect();
+    this.opts.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    this.opts.canvas.removeEventListener('pointerup', this.handlePointerUp);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+
+    this.galaxyScene?.dispose();
+    this.systemScene?.dispose();
+    this.combatScene?.dispose();
+    disposeObject3D(this.backdropMesh);
+    this.controls.dispose();
+    this.renderer.dispose();
+  }
+}

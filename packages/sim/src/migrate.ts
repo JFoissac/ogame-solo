@@ -1,5 +1,7 @@
+import { CATALOG_VERSION, catalog } from '@ogame/data';
 import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
+import { planetCapacity } from './economy.ts';
 
 export interface MigrationResult {
   world: World;
@@ -18,13 +20,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * v5 → v6 ajoute les propositions diplomatiques joueur et le rapport
  * d'espionnage structuré (champ optionnel sur les rapports existants).
  * v6 → v7 ajoute la rétention du joueur (cadeau, série, ordres, objets).
+ * v7 → v8 ajoute la file de recherche séquentielle (vide sur les anciennes
+ * sauvegardes ; rien n'est relancé rétroactivement).
+ * v8 → v9 ajoute l'idempotence du bonus 3/3 des ordres du jour
+ * (`ordersBonusDay`, null sur les anciennes sauvegardes).
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
 export function migrateWorld(raw: unknown): MigrationResult {
   if (!isRecord(raw)) throw new Error('migrateWorld: monde absent ou illisible');
   const version = raw['saveVersion'];
-  if (version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) {
+  if (
+    version !== 2 &&
+    version !== 3 &&
+    version !== 4 &&
+    version !== 5 &&
+    version !== 6 &&
+    version !== 7 &&
+    version !== 8 &&
+    version !== 9
+  ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
   const world = JSON.parse(JSON.stringify(raw)) as World;
@@ -105,7 +120,9 @@ export function migrateWorld(raw: unknown): MigrationResult {
     world.nextReportId = 1;
     world.debrisFields = [];
     world.missionReports = [];
-    warnings.push('Sauvegarde migrée en v4 : champs de débris et rapports de mission initialisés vides.');
+    warnings.push(
+      'Sauvegarde migrée en v4 : champs de débris et rapports de mission initialisés vides.',
+    );
   } else {
     if (!Array.isArray(world.debrisFields)) {
       world.debrisFields = [];
@@ -140,7 +157,9 @@ export function migrateWorld(raw: unknown): MigrationResult {
   }
   if (version < 5) {
     world.saveVersion = 5;
-    warnings.push('Sauvegarde migrée en v5 : journaux de combat et scans phalange initialisés vides.');
+    warnings.push(
+      'Sauvegarde migrée en v5 : journaux de combat et scans phalange initialisés vides.',
+    );
   }
   // v6 : propositions diplomatiques joueur. Les rapports d'espionnage
   // existants restent lisibles ; le champ structuré est optionnel et ne
@@ -166,8 +185,12 @@ export function migrateWorld(raw: unknown): MigrationResult {
   // l'ancre d'absence sont initialisés à l'instant de la migration.
   if (world.retention === undefined || world.retention === null) {
     world.retention = initRetention(world);
-    if (version >= 7) warnings.push('Champ retention absent : rétention initialisée sans rétroactif.');
-  } else if (world.humanEmpireId !== null && world.retention[String(world.humanEmpireId)] === undefined) {
+    if (version >= 7)
+      warnings.push('Champ retention absent : rétention initialisée sans rétroactif.');
+  } else if (
+    world.humanEmpireId !== null &&
+    world.retention[String(world.humanEmpireId)] === undefined
+  ) {
     world.retention = initRetention(world);
     warnings.push('Rétention du joueur absente : initialisée sans rétroactif.');
   }
@@ -179,10 +202,120 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 7;
   }
+  // v8 : file de recherche séquentielle. Une sauvegarde antérieure démarre avec
+  // une file vide ; la recherche éventuellement en cours est conservée telle
+  // quelle (aucun ordre inventé).
+  let queueInitialized = false;
+  for (const empire of world.empires) {
+    if (!Array.isArray(empire.researchQueue)) {
+      empire.researchQueue = [];
+      queueInitialized = true;
+    }
+  }
+  // Le ruleset a changé (équilibrage) : une sauvegarde antérieure est
+  // compatible au niveau du schéma, on réétiquette donc son catalogue.
+  if (world.catalogVersion !== CATALOG_VERSION) {
+    world.catalogVersion = CATALOG_VERSION;
+    if (version >= 8)
+      warnings.push('Catalogue réétiqueté sur le ruleset courant (équilibrage mis à jour).');
+  }
+  if (version < 8) {
+    world.saveVersion = 8;
+    warnings.push(
+      queueInitialized
+        ? 'Sauvegarde migrée en v8 : file de recherche initialisée (vide).'
+        : 'Sauvegarde migrée en v8 : file de recherche absente, initialisée vide.',
+    );
+  } else {
+    world.saveVersion = 8;
+  }
+  // v9 : idempotence du bonus 3/3 des ordres du jour.
+  let bonusDayAdded = false;
+  if (world.retention !== undefined && world.retention !== null) {
+    for (const state of Object.values(world.retention)) {
+      if (state !== undefined && state.ordersBonusDay === undefined) {
+        state.ordersBonusDay = null;
+        bonusDayAdded = true;
+      }
+    }
+  }
+  if (version < 9) {
+    world.saveVersion = 9;
+    warnings.push(
+      bonusDayAdded
+        ? 'Sauvegarde migrée en v9 : bonus 3/3 des ordres réarmé (aucun bonus rétroactif).'
+        : 'Sauvegarde migrée en v9 : ordres du jour inchangés.',
+    );
+  } else {
+    world.saveVersion = 9;
+  }
+  // Correctif stationnement : une flotte « stationnée » sur une planète du
+  // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
+  // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
+  let mergedStationed = 0;
+  const keptFleets = [];
+  for (const fleet of world.fleets) {
+    const target =
+      fleet.targetPlanetId === null
+        ? undefined
+        : world.planets.find((planet) => planet.id === fleet.targetPlanetId);
+    if (fleet.status !== 'stationed' || target === undefined || target.ownerId !== fleet.ownerId) {
+      keptFleets.push(fleet);
+      continue;
+    }
+    const caps = planetCapacity(catalog, target);
+    target.resources.metal = Math.min(
+      caps.metal,
+      target.resources.metal + Math.max(0, fleet.cargo.metal),
+    );
+    target.resources.crystal = Math.min(
+      caps.crystal,
+      target.resources.crystal + Math.max(0, fleet.cargo.crystal),
+    );
+    target.resources.deuterium = Math.min(
+      caps.deuterium,
+      target.resources.deuterium + Math.max(0, fleet.cargo.deuterium),
+    );
+    for (const [unitId, count] of Object.entries(fleet.ships)) {
+      if (count === undefined || count <= 0) continue;
+      target.ships[unitId as keyof typeof target.ships] += count;
+    }
+    mergedStationed += 1;
+  }
+  if (mergedStationed > 0) {
+    world.fleets = keptFleets;
+    warnings.push(
+      `Sauvegarde normalisée : ${mergedStationed} flotte(s) stationnée(s) à domicile fusionnée(s).`,
+    );
+  }
+
+  // Le dépôt d'alliance a quitté le catalogue solo. Les sauvegardes
+  // antérieures peuvent encore le contenir : on retire son niveau et ses
+  // ordres en file plutôt que de laisser le moteur buter sur un id inconnu.
+  let removedAllianceDepot = false;
+  for (const planet of world.planets) {
+    const buildings = planet.buildings as unknown as Record<string, number> | undefined;
+    if (buildings !== undefined && buildings['allianceDepot'] !== undefined) {
+      delete buildings['allianceDepot'];
+      removedAllianceDepot = true;
+    }
+    if (Array.isArray(planet.buildingQueue)) {
+      const before = planet.buildingQueue.length;
+      planet.buildingQueue = planet.buildingQueue.filter(
+        (order) => String(order.buildingId) !== 'allianceDepot',
+      );
+      if (planet.buildingQueue.length !== before) removedAllianceDepot = true;
+    }
+  }
+  if (removedAllianceDepot) {
+    warnings.push(
+      'Dépôt d’alliance retiré de la sauvegarde : bâtiment hors solo, niveau et ordres supprimés.',
+    );
+  }
   // Validation stricte des sauvegardes déjà au format v5+. Les migrations
   // v2–v4 restent tolérantes à des champs optionnels absents (tests de
   // compatibilité) ; un monde v5 réel doit passer ce contrôle.
-  if (version >= 5) validateWorldV7(world);
+  if (version >= 5) validateWorldV9(world);
   return { world, warnings };
 }
 
@@ -193,7 +326,11 @@ function isInt(value: unknown, min = 0): value is number {
 function isProposal(value: unknown): value is DiplomaticProposal {
   if (!isRecord(value)) return false;
   if (value['kind'] !== 'peace' && value['kind'] !== 'alliance') return false;
-  if (value['status'] !== 'pending' && value['status'] !== 'accepted' && value['status'] !== 'refused') {
+  if (
+    value['status'] !== 'pending' &&
+    value['status'] !== 'accepted' &&
+    value['status'] !== 'refused'
+  ) {
     return false;
   }
   return (
@@ -218,19 +355,23 @@ function isCoord(value: unknown): boolean {
  * incohérent plutôt que de laisser le moteurlever plus tard sur un id
  * orphelin. Aucune valeur de jeu n'est inventée ici.
  */
-export function validateWorldV7(world: World): void {
+export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
-    throw new Error(`validateWorldV7: ${message}`);
+    throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 7) fail(`version ${String(world.saveVersion)} ≠ 7`);
+  if (world.saveVersion !== 9) fail(`version ${String(world.saveVersion)} ≠ 9`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
-  if (!Number.isInteger(world.nextEntityId) || world.nextEntityId < 1) fail('nextEntityId invalide');
+  if (!Number.isInteger(world.nextEntityId) || world.nextEntityId < 1)
+    fail('nextEntityId invalide');
   if (!Number.isInteger(world.nextOrderId) || world.nextOrderId < 1) fail('nextOrderId invalide');
-  if (!Number.isInteger(world.nextEventSeq) || world.nextEventSeq < 1) fail('nextEventSeq invalide');
-  if (!Number.isInteger(world.nextCombatId) || world.nextCombatId < 1) fail('nextCombatId invalide');
-  if (!Number.isInteger(world.nextReportId) || world.nextReportId < 1) fail('nextReportId invalide');
+  if (!Number.isInteger(world.nextEventSeq) || world.nextEventSeq < 1)
+    fail('nextEventSeq invalide');
+  if (!Number.isInteger(world.nextCombatId) || world.nextCombatId < 1)
+    fail('nextCombatId invalide');
+  if (!Number.isInteger(world.nextReportId) || world.nextReportId < 1)
+    fail('nextReportId invalide');
   if (!Array.isArray(world.empires) || world.empires.length === 0) fail('empires absents');
   if (!Array.isArray(world.planets)) fail('planètes absentes');
   if (!Array.isArray(world.fleets)) fail('flottes absentes');
@@ -272,10 +413,7 @@ export function validateWorldV7(world: World): void {
     }
     if (!isCoord(planet.coord)) fail(`coordonnée invalide pour la planète ${planet.id}`);
     if (typeof planet.isMoon !== 'boolean') fail(`isMoon invalide pour la planète ${planet.id}`);
-    if (
-      planet.moonDiameter !== null &&
-      (!isInt(planet.moonDiameter) || planet.moonDiameter <= 0)
-    ) {
+    if (planet.moonDiameter !== null && (!isInt(planet.moonDiameter) || planet.moonDiameter <= 0)) {
       fail(`diamètre de lune invalide pour ${planet.id}`);
     }
     for (const key of ['metal', 'crystal', 'deuterium'] as const) {
@@ -297,7 +435,11 @@ export function validateWorldV7(world: World): void {
       fail(`flotte ${fleet.id} de cible orpheline`);
     }
     if (!isCoord(fleet.targetCoord)) fail(`flotte ${fleet.id} sans coordonnée cible`);
-    if (fleet.status !== 'outbound' && fleet.status !== 'returning' && fleet.status !== 'stationed') {
+    if (
+      fleet.status !== 'outbound' &&
+      fleet.status !== 'returning' &&
+      fleet.status !== 'stationed'
+    ) {
       fail(`flotte ${fleet.id} avec statut ${String(fleet.status)}`);
     }
   }
@@ -322,4 +464,6 @@ export function validateWorldV7(world: World): void {
 }
 
 /** Alias historique conservé pour les tests et la revue du Sprint 9. */
-export const validateWorldV6 = validateWorldV7;
+export const validateWorldV6 = validateWorldV9;
+export const validateWorldV7 = validateWorldV9;
+export const validateWorldV8 = validateWorldV9;

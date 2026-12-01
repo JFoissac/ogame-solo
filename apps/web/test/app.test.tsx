@@ -38,10 +38,21 @@ describe('application', () => {
       expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument();
     });
     await user.click(screen.getByRole('button', { name: /^Bâtiments/ }));
-    await user.click(await screen.findByRole('button', { name: /Améliorer Mine de métal/ }, { timeout: 5000 }));
-    expect(await screen.findByText('Amélioration en cours')).toBeInTheDocument();
+    // Attendre le rendu de l'écran puis de la carte avant de viser le bouton :
+    // sous charge parallèle, l'ancien timeout de 5 s expirait au hasard.
+    expect(
+      await screen.findByRole('heading', { name: 'Bâtiments' }, { timeout: 20_000 }),
+    ).toBeInTheDocument();
+    await screen.findByText('Mine de métal', {}, { timeout: 20_000 });
+    const improve = await screen.findByRole(
+      'button',
+      { name: /Améliorer Mine de métal/ },
+      { timeout: 20_000 },
+    );
+    await user.click(improve);
+    expect(await screen.findByText('Amélioration en cours', {}, { timeout: 20_000 })).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Amélioration en cours' })).toBeInTheDocument();
-  });
+  }, 30_000);
 
   it('affiche un message clair quand la sauvegarde est corrompue', async () => {
     const store = new MemorySaveStore();

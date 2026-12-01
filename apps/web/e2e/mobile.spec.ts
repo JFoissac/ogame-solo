@@ -15,6 +15,29 @@ const ROUTES = [
   ['settings', 'Réglages'],
 ] as const;
 
+test('mobile 390 px : navigation sur une ligne, sélecteur de planète et cartes Galaxie', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await newGame(page);
+  await grantFullUnlocks(page);
+
+  const navBox = await page.locator('nav').boundingBox();
+  expect(navBox?.height ?? 999).toBeLessThanOrEqual(64);
+  await expect(page.locator('.topbar__planet select')).toBeVisible();
+
+  await page.locator('nav').getByRole('button', { name: /^Galaxie/ }).click();
+  await page.getByRole('button', { name: 'Liste 2D' }).click();
+  const row = page
+    .locator('.galaxy-table tbody tr')
+    .filter({ has: page.getByRole('button', { name: 'Cibler' }) })
+    .first();
+  await expect(row).toBeVisible();
+  expect(await row.evaluate((element) => getComputedStyle(element).display)).toBe('block');
+  await expect(row.getByRole('button', { name: 'Cibler' })).toBeVisible();
+});
+
 test('mobile 390 px : les onze écrans ne débordent pas horizontalement', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });

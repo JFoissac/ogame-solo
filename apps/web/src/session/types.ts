@@ -17,6 +17,7 @@ import type {
 export type { CommandErrorCode, CommandResult, PlayerCommand };
 
 export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
+export type ResourceKey = 'metal' | 'crystal' | 'deuterium';
 export type TimeScale = 1 | 60 | 600 | 3600;
 
 export interface CatchupState {
@@ -106,6 +107,32 @@ export interface ClientSession extends GameSession {
   getCommandLog(): { at: number; command: PlayerCommand }[];
 }
 
+export type RequirementRoute = 'buildings' | 'research';
+
+/** Prérequis affiché en badge compact sur une carte. */
+export interface RequirementStatus {
+  key: string;
+  label: string;
+  met: boolean;
+  route: RequirementRoute;
+}
+
+/** Gain concret du prochain niveau, sans formule brute. */
+export interface BuildGain {
+  headline: string;
+  /** Consommation d'énergie supplémentaire (négatif = production). */
+  energyDelta?: number;
+  /** Production nette mise en avant (badge avec icône) quand elle existe. */
+  production?: {
+    resource: 'metal' | 'crystal' | 'deuterium' | 'energy';
+    perHour: number;
+    blocked: boolean;
+  };
+  detail?: string;
+  side?: { text: string; tone: 'good' | 'warn' | 'default' };
+  tone: 'good' | 'warn' | 'default';
+}
+
 export interface BuildOption {
   id: BuildingId;
   name: string;
@@ -120,6 +147,14 @@ export interface BuildOption {
   requirementsMet: boolean;
   fieldsOk: boolean;
   blockers: string[];
+  requirements: RequirementStatus[];
+  gain: BuildGain | null;
+  /** Délai estimé avant de pouvoir payer, null si incalculable. */
+  readyInMs: number | null;
+  /** Ressource dont la production bloque l'attente, s'il y en a une. */
+  waitingFor: ResourceKey | null;
+  /** Nombre de paliers manquants avant déblocage (0 = débloqué). */
+  lockDepth: number;
 }
 
 export interface TechOption {
@@ -138,6 +173,13 @@ export interface TechOption {
   laboratory: number;
   laboratoryLevel: number;
   blockers: string[];
+  requirements: RequirementStatus[];
+  /** Délai estimé avant de pouvoir payer depuis la capitale. */
+  readyInMs: number | null;
+  /** Ressource dont la production bloque l'attente, s'il y en a une. */
+  waitingFor: ResourceKey | null;
+  /** Nombre de paliers manquants avant déblocage (0 = débloqué). */
+  lockDepth: number;
 }
 
 export interface UnitPreview {
@@ -147,7 +189,14 @@ export interface UnitPreview {
   durationMs: number;
   affordable: boolean;
   unlocked: boolean;
+  requirementsMet: boolean;
   blockers: string[];
+  requirements: RequirementStatus[];
+  readyInMs: number | null;
+  waitingFor: ResourceKey | null;
+  lockDepth: number;
+  /** Quantité maximale finançable avec les ressources actuelles. */
+  maxCount: number;
 }
 
 export interface UnitOption extends UnitPreview {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import {
   playerObservationForPlanet,
@@ -8,11 +8,9 @@ import {
 } from '@ogame/sim';
 import { EmptyState, Panel } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
-import { formatAge, formatResource } from '../format.ts';
+import { formatAge, formatResource, plural } from '../format.ts';
 import { relationLabel } from '../labels.ts';
-import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
-import { screenIllustration } from '../illustration.ts';
 
 const GalaxyMap3D = lazy(() =>
   import('../map3d/GalaxyMap3D.tsx').then((module) => ({ default: module.GalaxyMap3D })),
@@ -29,6 +27,12 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const player = view.playerEmpireId;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('hs:overlay', { detail: viewMode !== '2d' }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('hs:overlay', { detail: false }));
+    };
+  }, [viewMode]);
   const inhabited = view.world.planets;
   const systems = Array.from({ length: 250 }, (_, index) => index + 1);
 
@@ -61,12 +65,6 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
 
   return (
     <div>
-      <Illustration
-        src={screenIllustration('galaxy')}
-        alt="Carte stylisée de la galaxie avec ses systèmes habités"
-        size="banner"
-        className="screen-banner"
-      />
       <div className="screen-head">
         <div>
           <h1>Galaxie</h1>
@@ -128,7 +126,10 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                   setQuery(`1:${system}:`);
                 }}
               >
-                <span className="sr-only">Système {system}, {count} planète(s) habitée(s)</span>
+                <span className="sr-only">
+                  Système {system}, {count} planète{count > 1 ? 's' : ''} habitée
+                  {count > 1 ? 's' : ''}
+                </span>
                 <span>{system}</span>
                 <small>{count}</small>
               </button>
@@ -164,6 +165,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         {rows.length === 0 ? (
           <EmptyState
             title="Aucun résultat"
+            icon="galaxy"
             action={
               <button
                 type="button"
@@ -180,7 +182,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
             Modifiez le filtre ou la recherche.
           </EmptyState>
         ) : (
-          <table className="data-table">
+          <table className="data-table galaxy-table">
             <thead>
               <tr>
                 <th scope="col">Coordonnée</th>
@@ -202,19 +204,21 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                     : view.world.empires[player]?.relations[String(owner.id)];
                 return (
                   <tr key={`${coord.system}-${coord.position}-${planet?.id ?? 'free'}`}>
-                    <td className="mono">
+                    <td className="mono" data-label="Coordonnée">
                       {coord.galaxy}:{coord.system}:{coord.position}
                       {planet?.isMoon === true ? ' (lune)' : ''}
                     </td>
-                    <td>{owner?.name ?? 'libre'}</td>
-                    <td>{relationLabel(relation?.state)}</td>
-                    <td className="num">{planet === undefined ? '—' : `${planet.maxTemp} °C`}</td>
-                    <td className="num">
+                    <td data-label="Propriétaire">{owner?.name ?? 'libre'}</td>
+                    <td data-label="Relation">{relationLabel(relation?.state)}</td>
+                    <td className="num" data-label="Temp.">
+                      {planet === undefined ? '—' : `${planet.maxTemp} °C`}
+                    </td>
+                    <td className="num" data-label="Puissance">
                       {planet === undefined || owner === undefined
                         ? '—'
                         : formatResource(owner.lastPower)}
                     </td>
-                    <td>
+                    <td data-label="Renseignements">
                       {planet === undefined ? (
                         '—'
                       ) : planet.ownerId === player ? (
@@ -232,8 +236,8 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                           const { detail, ageMs } = observation;
                           return (
                             <span className="small">
-                              {sumShips(detail.ships)} vaisseau(x) ·{' '}
-                              {sumDefenses(detail.defenses)} défense(s) ·{' '}
+                              {plural(sumShips(detail.ships), 'vaisseau', 'vaisseaux')} ·{' '}
+                              {plural(sumDefenses(detail.defenses), 'défense', 'défenses')} ·{' '}
                               {formatResource(totalResourceValue(detail.resources))} ressources ·{' '}
                               {formatAge(ageMs)}
                             </span>
@@ -241,14 +245,14 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                         })()
                       )}
                     </td>
-                    <td className="num">
+                    <td className="num" data-label="Colonisée">
                       {planet === undefined
                         ? '—'
                         : planet.colonizedAt > 0
                           ? `J${Math.floor(planet.colonizedAt / 86_400_000)}`
                           : 'départ'}
                     </td>
-                    <td>
+                    <td data-label="Action">
                       {planet !== undefined && planet.ownerId !== player ? (
                         <button
                           type="button"

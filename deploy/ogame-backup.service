@@ -1,0 +1,11 @@
+[Unit]
+Description=Héritage Stellaire — sauvegarde SQLite à chaud
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/apps/ogame-solo
+ExecStart=/opt/apps/ogame-solo/scripts/backup-sqlite.sh
+Nice=10
+IOSchedulingClass=idle

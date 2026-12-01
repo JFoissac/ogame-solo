@@ -19,7 +19,6 @@ const BUILDING_FILES: Partial<Record<BuildingId, string>> = {
   naniteFactory: 'building-nanite',
   terraformer: 'building-terraformer',
   missileSilo: 'building-missile-silo',
-  allianceDepot: 'building-alliance-depot',
   lunarBase: 'building-lunar-base',
   sensorPhalanx: 'building-sensor-phalanx',
   jumpGate: 'building-jump-gate',

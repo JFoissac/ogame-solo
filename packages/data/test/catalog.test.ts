@@ -21,9 +21,13 @@ import {
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 
 describe('catalogue : exhaustivité des records', () => {
-  it('contient exactement 18 bâtiments, tous les ids déclarés', () => {
-    expect(Object.keys(catalog.buildings)).toHaveLength(18);
+  it('contient exactement 17 bâtiments, tous les ids déclarés', () => {
+    expect(Object.keys(catalog.buildings)).toHaveLength(17);
     expect(sorted(Object.keys(catalog.buildings))).toEqual(sorted(BUILDING_IDS));
+  });
+
+  it('a retiré le dépôt d’alliance, inutile en solo', () => {
+    expect(Object.keys(catalog.buildings)).not.toContain('allianceDepot');
   });
 
   it('contient exactement 16 recherches, tous les ids déclarés', () => {
@@ -41,8 +45,8 @@ describe('catalogue : exhaustivité des records', () => {
     expect(sorted(Object.keys(catalog.defenses))).toEqual(sorted(DEFENSE_IDS));
   });
 
-  it('contient exactement 13 objets, tous les ids déclarés', () => {
-    expect(Object.keys(catalog.items)).toHaveLength(13);
+  it('contient exactement 14 objets, tous les ids déclarés', () => {
+    expect(Object.keys(catalog.items)).toHaveLength(14);
     expect(sorted(Object.keys(catalog.items))).toEqual(sorted(ITEM_IDS));
   });
 
@@ -54,8 +58,8 @@ describe('catalogue : exhaustivité des records', () => {
     for (const id of ITEM_IDS) expect(catalog.items[id].id).toBe(id);
   });
 
-  it('est valide et versionné ruleset-1', () => {
-    expect(catalog.version).toBe('ruleset-1');
+  it('est valide et versionné ruleset-2', () => {
+    expect(catalog.version).toBe('ruleset-2');
     expect(validateCatalog(catalog)).toEqual([]);
     expect(() => assertValidCatalog(catalog)).not.toThrow();
   });
@@ -118,8 +122,8 @@ describe('catalogue : stockage et positions', () => {
     }
   });
 
-  it('production de base par planète : 30 métal et 15 cristal par heure', () => {
-    expect(catalog.baseProductionPerHour).toEqual({ metal: 30, crystal: 15 });
+  it('production de base par planète : 60 métal et 30 cristal par heure', () => {
+    expect(catalog.baseProductionPerHour).toEqual({ metal: 60, crystal: 30 });
   });
 });
 
@@ -127,19 +131,19 @@ describe('catalogue : bâtiments', () => {
   it('mines : production et consommation d’énergie', () => {
     expect(catalog.buildings.metalMine.production).toEqual({
       resource: 'metal',
-      base: 30,
+      base: 45,
       tempFactor: false,
     });
     expect(catalog.buildings.metalMine.energyUse).toEqual({ base: 10, tempFactor: false });
     expect(catalog.buildings.crystalMine.production).toEqual({
       resource: 'crystal',
-      base: 20,
+      base: 30,
       tempFactor: false,
     });
     expect(catalog.buildings.crystalMine.energyUse).toEqual({ base: 10, tempFactor: false });
     expect(catalog.buildings.deuteriumSynthesizer.production).toEqual({
       resource: 'deuterium',
-      base: 10,
+      base: 15,
       tempFactor: true,
     });
     expect(catalog.buildings.deuteriumSynthesizer.energyUse).toEqual({
@@ -162,7 +166,7 @@ describe('catalogue : bâtiments', () => {
     expect(catalog.buildings.metalMine.cost).toEqual({ metal: 60, crystal: 15, deuterium: 0 });
     expect(catalog.buildings.metalMine.factor).toEqual([3, 2]);
     expect(catalog.buildings.crystalMine.cost).toEqual({ metal: 48, crystal: 24, deuterium: 0 });
-    expect(catalog.buildings.crystalMine.factor).toEqual([8, 5]);
+    expect(catalog.buildings.crystalMine.factor).toEqual([31, 20]);
     expect(catalog.buildings.deuteriumSynthesizer.cost).toEqual({
       metal: 225,
       crystal: 75,
@@ -221,19 +225,19 @@ describe('catalogue : bâtiments', () => {
 });
 
 describe('catalogue : recherches', () => {
-  it('graviton : coût 0/0/0 accepté, 300 000 énergie documentée, aucun prérequis de recherche', () => {
+  it('graviton : coût 0/0/0 accepté, 100 000 énergie nette documentée, aucun prérequis de recherche', () => {
     const graviton = catalog.research.gravitonTechnology;
     expect(graviton.cost).toEqual({ metal: 0, crystal: 0, deuterium: 0 });
     expect(graviton.factor).toEqual([3, 1]);
     expect(graviton.laboratory).toBe(12);
     expect(graviton.prerequisites).toEqual([]);
-    expect(graviton.effect).toContain('300 000');
+    expect(graviton.effect).toContain('100 000');
   });
 
-  it('astrophysique : facteur 7/4 et arrondi au multiple de 100', () => {
+  it('astrophysique : facteur 3/2 et arrondi au multiple de 100', () => {
     const astrophysics = catalog.research.astrophysics;
     expect(astrophysics.cost).toEqual({ metal: 4_000, crystal: 8_000, deuterium: 4_000 });
-    expect(astrophysics.factor).toEqual([7, 4]);
+    expect(astrophysics.factor).toEqual([3, 2]);
     expect(astrophysics.roundCostTo).toBe(100);
     expect(astrophysics.laboratory).toBe(3);
     expect(astrophysics.prerequisites).toEqual([

@@ -8,8 +8,8 @@ test('flotte : construire, attaquer, lire le rapport', async ({ page }) => {
   await page.locator('nav').getByRole('button', { name: /Chantier/ }).click();
   const fighter = page.locator('article.card').filter({ hasText: 'Chasseur léger' });
   await fighter.getByLabel('Quantité de Chasseur léger').fill('10');
-  await fighter.getByRole('button', { name: 'Construire' }).click();
-  await expect(page.locator('.queue-line').filter({ hasText: 'Chasseur léger' })).toBeVisible();
+  await fighter.getByRole('button', { name: /Construire/ }).click();
+  await expect(page.locator('.queue-line').filter({ hasText: 'Chasseur léger' }).first()).toBeVisible();
 
   await advance(page, 6 * 3_600_000);
   await page.locator('nav').getByRole('button', { name: /Flotte/ }).click();

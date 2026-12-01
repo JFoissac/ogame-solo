@@ -8,9 +8,9 @@ import type { ResearchDef } from './types.ts';
  * `docs/MECANIQUES-OGAME.md` §4 (prérequis).
  *
  * Cas particuliers :
- * - `astrophysics` : facteur 7/4 et coûts arrondis au multiple de 100.
+ * - `astrophysics` : facteur 3/2 et coûts arrondis au multiple de 100.
  * - `gravitonTechnology` : coût 0/0/0 assumé (aucune ressource), mais il exige
- *   300 000 énergie disponible. Cette exigence n'est pas un `Requirement` du
+ *   100 000 énergie nette. Cette exigence n'est pas un `Requirement` du
  *   modèle (elle ne dépend pas d'un id) : elle est documentée dans `effect` et
  *   devra être vérifiée par le moteur au moment de lancer la recherche.
  */
@@ -119,7 +119,7 @@ export const research = {
     id: 'astrophysics',
     name: 'Astrophysique',
     cost: { metal: 4_000, crystal: 8_000, deuterium: 4_000 },
-    factor: [7, 4],
+    factor: [3, 2],
     laboratory: 3,
     prerequisites: [
       { kind: 'research', id: 'espionageTechnology', level: 4 },
@@ -143,12 +143,12 @@ export const research = {
   gravitonTechnology: {
     id: 'gravitonTechnology',
     name: 'Technologie Graviton',
-    // Coût 0/0/0 assumé : la technologie se paie en énergie (300 000 disponible).
+    // Coût 0/0/0 assumé : la technologie se paie en énergie (100 000 nette requise).
     cost: { metal: 0, crystal: 0, deuterium: 0 },
     factor: [3, 1],
     laboratory: 12,
     prerequisites: [],
-    effect: '300 000 énergie disponible requise ; débloque l’Étoile de la mort',
+    effect: '100 000 énergie nette requise ; débloque l’Étoile de la mort',
   },
   weaponsTechnology: {
     id: 'weaponsTechnology',

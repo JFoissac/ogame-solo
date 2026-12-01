@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '@ogame/sim';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
 import {
@@ -136,7 +137,7 @@ describe('déblocage progressif', () => {
     const view = await freshView();
     const capital = planet(view);
     capital.buildingQueue.length = 0;
-    capital.buildings.roboticsFactory = 1;
+    capital.buildings.roboticsFactory = (DEFAULT_CONFIG.start.buildings.roboticsFactory ?? 0) + 1;
     expect(routeLock(view, 'settings').locked).toBe(false);
   });
 

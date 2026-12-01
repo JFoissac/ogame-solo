@@ -2,7 +2,7 @@ import type { ItemId } from './ids.ts';
 import type { ItemDef } from './types.ts';
 
 /**
- * Les 13 objets.
+ * Les 14 objets.
  *
  * Source : `docs/DATA-ITEMS.md` §6 (effet, durée, pile, source, valeur en
  * reliques) et §6.2 (rareté). Les valeurs « — » de la colonne reliques
@@ -54,6 +54,16 @@ export const items = {
     source: 'Expédition',
     relicValue: 5,
     rarity: 'epic',
+  },
+  boostCell: {
+    id: 'boostCell',
+    name: "Cellule d'accélération",
+    effect: "−30 min sur l'élément actif : recherche, construction ou chantier",
+    duration: 'instantané',
+    maxStack: 10,
+    source: 'Rituel, ordres, butin',
+    relicValue: 1,
+    rarity: 'common',
   },
   researchCatalyst: {
     id: 'researchCatalyst',

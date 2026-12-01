@@ -14,7 +14,9 @@ import {
   fleetView,
   fleetVisible,
   galaxySystems,
+  heatmapCaption,
   knownDefenseCount,
+  powerLabel,
   planetKnowledge,
   planetPosition,
   relationLinks,
@@ -212,6 +214,14 @@ describe('modèle de carte 3D (phase 7)', () => {
     const missing = systemHeatmap(empty);
     expect(missing.available).toBe(false);
     expect(missing.reason).toBeTruthy();
+  });
+
+  it('affiche la heatmap en unités de jeu, sans facteur 1 000 ni jargon', () => {
+    expect(powerLabel(432_000)).toBe('432');
+    const caption = heatmapCaption(432_000);
+    expect(caption).toContain('maximum 432');
+    expect(caption).not.toContain('432 000');
+    expect(caption).not.toContain('lastPower');
   });
 
   it('compte la puissance d’un propriétaire une seule fois par système (Q47/D81)', () => {

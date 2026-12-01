@@ -70,7 +70,7 @@ test('cinq parcours critiques entièrement au clavier', async ({ page }) => {
   const duration = await buildingDuration(page);
   expect(duration).toBeGreaterThan(0);
   await advance(page, duration);
-  await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Construction terminée.' })).toBeVisible();
+  await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Construction terminée.' }).first()).toBeVisible();
 
   // 2. Recherche.
   await page.keyboard.press('4');

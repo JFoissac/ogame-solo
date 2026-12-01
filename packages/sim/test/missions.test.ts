@@ -124,14 +124,24 @@ describe('rappel de flotte', () => {
 });
 
 describe('stationnement', () => {
-  it('reste en orbite, occupe un slot, puis revient au rappel', () => {
-    const { world, origin } = prepare();
+  it('reste en orbite chez un allié, occupe un slot, puis revient au rappel', () => {
+    const { world, origin, target } = prepare();
+    world.empires[0]!.relations['1'] = {
+  state: 'alliance' as const,
+  score: 50,
+  grudge: 0,
+  lastChangeAt: 0,
+  warsDeclared: 0,
+  peaceOffers: 0,
+  lastBetrayalAt: null,
+  proposal: null,
+};
     origin.ships.smallCargo = 3;
     launch(world, {
       type: 'launchFleet',
       planetId: origin.id,
       mission: 'station',
-      target: { planetId: origin.id, coord: origin.coord },
+      target: { planetId: target.id, coord: target.coord },
       ships: { smallCargo: 3 },
       cargo: zeroResources(),
       speedPercent: 50,
@@ -335,7 +345,11 @@ describe('simulation longue avec missions', () => {
         lastStationFleet = world.fleets[world.fleets.length - 1]?.id ?? null;
       }
       sim(world).advanceTo((day + 1) * DAY);
-      if (lastStationFleet !== null && kind === 4) {
+      if (
+        lastStationFleet !== null &&
+        kind === 4 &&
+        world.fleets.some((fleet) => fleet.id === lastStationFleet)
+      ) {
         const result = applyCommand(world, catalog, 0, {
           type: 'recallFleet',
           fleetId: lastStationFleet,

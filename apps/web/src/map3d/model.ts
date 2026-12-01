@@ -266,6 +266,16 @@ export function maxSystemPower(world: World): number {
   return max;
 }
 
+/** Puissance en milli-unités → unités de jeu lisibles (432 000 → 432). */
+export function powerLabel(milli: number): string {
+  return Math.round(milli / 1_000).toLocaleString('fr-FR');
+}
+
+/** Phrase du panneau Heatmap, sans jargon interne. */
+export function heatmapCaption(maxPowerMilli: number): string {
+  return `Puissance publique par système, maximum ${powerLabel(maxPowerMilli)}. Le contrôle affiché est le nombre de planètes par propriétaire.`;
+}
+
 /** Couleur stable par empire, lisible sur fond nuit. */
 export function empireColor(empireId: number): string {
   const palette = ['#57d7ff', '#ffb347', '#7ee787', '#ff7b9c', '#c792ea', '#f2e06b', '#6ee7d6', '#ff9f6e', '#9db4ff', '#d4a5ff'];

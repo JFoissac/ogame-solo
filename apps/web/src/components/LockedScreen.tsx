@@ -3,7 +3,20 @@ import { useGame } from '../gameContext.ts';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 import type { Route } from './Shell.tsx';
 import { Illustration } from './Illustration.tsx';
-import { screenIllustration } from '../illustration.ts';
+import { screenIllustration, type ScreenVisual } from '../illustration.ts';
+
+/** Une illustration propre à l'écran, plutôt que le visuel de chantier partout. */
+const SCREEN_ART: Partial<Record<Route, ScreenVisual>> = {
+  moon: 'galaxy',
+  galaxy: 'galaxy',
+  fleet: 'fleet',
+  reports: 'reports',
+  empire: 'empire',
+  diplomacy: 'empire',
+  research: 'empire',
+  shipyard: 'fleet',
+  settings: 'empire',
+};
 
 export function LockedScreen({
   route,
@@ -17,8 +30,12 @@ export function LockedScreen({
   const guide = UNLOCK_GUIDE.find((entry) => entry.route === route);
   return (
     <div className="empty" role="status">
-      <Illustration src={screenIllustration('emptyQueue')} alt="" size="thumb" />
-      <h1>{routeLabel(route)} verrouillé</h1>
+      <Illustration
+        src={screenIllustration(SCREEN_ART[route] ?? 'emptyQueue')}
+        alt=""
+        size="thumb"
+      />
+      <h1>L’écran {routeLabel(route)} est verrouillé</h1>
       <p>
         <b>{routeLabel(route)} :</b> {guide?.requirement ?? lock.requirement ?? 'action préalable non remplie'}.
       </p>

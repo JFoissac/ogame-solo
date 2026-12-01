@@ -9,15 +9,15 @@ Les prix sont les coûts de base au niveau 1. Le coût du niveau `L` suit `floor
 ## 1. Hypothèses de temps
 
 ```text
-Bâtiment   : (métal + cristal) / (2500 × (1 + Robotique) × 2^Nanites) / vitesse
-Vaisseau   : structure / (2500 × (1 + Chantier) × 2^Nanites) / vitesse
-Défense    : structure / (2500 × (1 + Chantier) × 2^Nanites) / vitesse
-Recherche  : (métal + cristal) / (1000 × (1 + Labo)) / vitesse
+Bâtiment   : (métal + cristal) / (4000 × (1 + Robotique) × 2^Nanites) / vitesse, 12000 sous le niveau 8
+Vaisseau   : structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse
+Défense    : structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse
+Recherche  : (métal + cristal) / (1800 × (1 + Labo)) / vitesse
 ```
 
 Références utilisées dans les tableaux :
 
-- Bâtiments : Robotique 5, Nanites 0.
+- Bâtiments : Robotique 5, Nanites 0 (12000 sous le niveau 8, 4000 ensuite).
 - Vaisseaux et défenses : Chantier au niveau minimum requis, Nanites 0.
 - Recherches : Labo 5.
 - Vitesse : ×1.
@@ -30,22 +30,21 @@ Ces temps servent de repère de balancing, pas de promesse d'affichage en jeu.
 
 | Bâtiment | Base M / C / D | Facteur | Prérequis | Temps niv. 1 | Temps niv. 10 | Effet |
 |---|---:|---:|---|---:|---:|---|
-| Mine de métal | 60 / 15 / 0 | 1,5 | — | 18 s | 11,5 min | +30·L·1,1^L métal/h |
-| Mine de cristal | 48 / 24 / 0 | 1,6 | — | 17 s | 19,8 min | +20·L·1,1^L cristal/h |
-| Synthé deutérium | 225 / 75 / 0 | 1,5 | — | 1,2 min | 46,1 min | +10·L·1,1^L·(1,44−0,004T) deut/h |
-| Centrale solaire | 75 / 30 / 0 | 1,5 | — | 25 s | 16,1 min | +20·L·1,1^L énergie |
-| Réacteur fusion | 900 / 360 / 180 | 1,8 | Synthé deut 5, Énergie 3 | 5,0 min | 16,7 h | +30·L·(1,05+0,01E)^L énergie |
-| Stockage métal | 1 000 / 0 / 0 | 2 | — | 4,0 min | 34,1 h | Capacité métal |
-| Stockage cristal | 1 000 / 500 / 0 | 2 | — | 6,0 min | 51,2 h | Capacité cristal |
-| Tank deutérium | 1 000 / 1 000 / 0 | 2 | — | 8,0 min | 68,3 h | Capacité deutérium |
-| Usine robotique | 400 / 120 / 200 | 2 | — | 2,1 min | 17,8 h | Temps bâtiment / (1+R) |
-| Chantier spatial | 400 / 200 / 100 | 2 | Robotique 2 | 2,4 min | 20,5 h | Temps vaisseaux / (1+S) |
-| Laboratoire | 200 / 400 / 200 | 2 | — | 2,4 min | 20,5 h | Temps recherche / (1+L) |
-| Usine nanites | 1 000 000 / 500 000 / 100 000 | 2 | Robotique 10, Ordinateur 10 | 54,5 h | — | Temps / 2^N |
-| Terraformer | 0 / 50 000 / 100 | 2 | Nanites 1, Énergie 12 | 1,7 h | 35,6 j | +5 champs |
-| Silo à missiles | 20 000 / 20 000 / 1 000 | 2 | Chantier 1 | 2,7 h | 56,9 j | Stocke les missiles |
-| Dépôt d'alliance | 20 000 / 40 000 / 0 | 2 | Chantier 2 | 4,0 h | 85,3 j | Ravitaillement (hors solo) |
-| Base lunaire | 20 000 / 40 000 / 20 000 | 2 | Lune | 4,0 h | 85,3 j | +3 champs, en occupe 1 |
+| Mine de métal | 60 / 15 / 0 | 1,5 | — | 4 s | 7,2 min | +45·L·1,1^L métal/h |
+| Mine de cristal | 48 / 24 / 0 | 1,55 | — | 4 s | 9,3 min | +30·L·1,1^L cristal/h |
+| Synthé deutérium | 225 / 75 / 0 | 1,5 | — | 15 s | 28,8 min | +15·L·1,1^L·(1,44−0,004T) deut/h |
+| Centrale solaire | 75 / 30 / 0 | 1,5 | — | 5 s | 10,1 min | +20·L·1,1^L énergie |
+| Réacteur fusion | 900 / 360 / 180 | 1,8 | Synthé deut 5, Énergie 3 | 1,1 min | 10,4 h | +30·L·(1,05+0,01E)^L énergie |
+| Stockage métal | 1 000 / 0 / 0 | 2 | — | 50 s | 21,3 h | Capacité métal |
+| Stockage cristal | 1 000 / 500 / 0 | 2 | — | 1,3 min | 1,3 j | Capacité cristal |
+| Tank deutérium | 1 000 / 1 000 / 0 | 2 | — | 1,7 min | 1,8 j | Capacité deutérium |
+| Usine robotique | 400 / 120 / 200 | 2 | — | 26 s | 11,1 h | Temps bâtiment / (1+R) |
+| Chantier spatial | 400 / 200 / 100 | 2 | Robotique 2 | 30 s | 12,8 h | Temps vaisseaux / (1+S) |
+| Laboratoire | 200 / 400 / 200 | 2 | — | 30 s | 12,8 h | Temps recherche / (1+L) |
+| Usine nanites | 1 000 000 / 500 000 / 100 000 | 2 | Robotique 10, Ordinateur 10 | 20,8 h | 1333,3 j | Temps / 2^N |
+| Terraformer | 0 / 50 000 / 100 | 2 | Nanites 1, Énergie 12 | 41,7 min | 44,4 j | +5 champs |
+| Silo à missiles | 20 000 / 20 000 / 1 000 | 2 | Chantier 1 | 33,3 min | 35,6 j | Stocke les missiles |
+| Base lunaire | 20 000 / 40 000 / 20 000 | 2 | Lune | 50,0 min | 53,3 j | +3 champs, en occupe 1 |
 | Phalange | 20 000 / 40 000 / 20 000 | 2 | Base lunaire 1 | 4,0 h | 85,3 j | Portée L²−1 systèmes |
 | Porte spatiale | 2 000 000 / 4 000 000 / 2 000 000 | 2 | Base lunaire 1, Hyperespace 7 | 16,7 j | — | Saut instantané, recharge 1 h |
 
@@ -61,24 +60,24 @@ Notes :
 
 | Technologie | Base M / C / D | Facteur | Labo | Prérequis | Temps niv. 1 (Labo 5) | Effet |
 |---|---:|---:|---:|---|---:|---|
-| Énergie | 0 / 800 / 400 | 2 | 1 | — | 8 min | Bonus réacteur fusion |
-| Laser | 200 / 100 / 0 | 2 | 1 | Énergie 2 | 3 min | Déblocages |
-| Ion | 1 000 / 300 / 100 | 2 | 4 | Laser 5, Énergie 4 | 13 min | Déconstruction −4 %/niveau |
-| Hyperespace | 0 / 4 000 / 2 000 | 2 | 7 | Énergie 5, Bouclier 5 | 40 min | +5 % soute/niveau (selon version) |
-| Plasma | 2 000 / 4 000 / 1 000 | 2 | 4 | Énergie 8, Laser 10, Ion 5 | 1 h | +1 % métal, +0,66 % cristal, +0,33 % deut |
-| Combustion | 400 / 0 / 600 | 2 | 1 | Énergie 1 | 4 min | +10 % vitesse combustion/niveau |
-| Impulsion | 2 000 / 4 000 / 600 | 2 | 2 | Énergie 1 | 1 h | +20 % vitesse impulsion/niveau |
-| Hyperdrive | 10 000 / 20 000 / 6 000 | 2 | 7 | Hyperespace 3 | 5 h | +30 % vitesse hyperespace/niveau |
-| Espionnage | 200 / 1 000 / 200 | 2 | 3 | — | 12 min | Rapports plus précis |
-| Ordinateur | 0 / 400 / 600 | 2 | 1 | — | 4 min | +1 slot de flotte/niveau |
-| Astrophysique | 4 000 / 8 000 / 4 000 | 1,75 | 3 | Espionnage 4, Impulsion 3 | 2 h | Colonies et expéditions |
-| Réseau IRN | 240 000 / 400 000 / 160 000 | 2 | 10 | Ordinateur 8, Hyperespace 8 | 106,7 h | Relie les labos |
-| Graviton | 0 / 0 / 0 | 3 | 12 | 300 000 énergie | spécial | Débloque l'Étoile de la mort |
-| Armes | 800 / 200 / 0 | 2 | 4 | — | 10 min | +10 % attaque/niveau |
-| Bouclier | 200 / 600 / 0 | 2 | 6 | Énergie 3 | 8 min | +10 % bouclier/niveau |
-| Blindage | 1 000 / 0 / 0 | 2 | 2 | — | 10 min | +10 % coque/niveau |
+| Énergie | 0 / 800 / 400 | 2 | 1 | — | 4,4 min | Bonus réacteur fusion |
+| Laser | 200 / 100 / 0 | 2 | 1 | Énergie 2 | 1,7 min | Déblocages |
+| Ion | 1 000 / 300 / 100 | 2 | 4 | Laser 5, Énergie 4 | 7,2 min | Déconstruction −4 %/niveau |
+| Hyperespace | 0 / 4 000 / 2 000 | 2 | 7 | Énergie 5, Bouclier 5 | 22,2 min | +5 % soute/niveau (selon version) |
+| Plasma | 2 000 / 4 000 / 1 000 | 2 | 4 | Énergie 8, Laser 10, Ion 5 | 33,3 min | +1 % métal, +0,66 % cristal, +0,33 % deut |
+| Combustion | 400 / 0 / 600 | 2 | 1 | Énergie 1 | 2,2 min | +10 % vitesse combustion/niveau |
+| Impulsion | 2 000 / 4 000 / 600 | 2 | 2 | Énergie 1 | 33,3 min | +20 % vitesse impulsion/niveau |
+| Hyperdrive | 10 000 / 20 000 / 6 000 | 2 | 7 | Hyperespace 3 | 2,8 h | +30 % vitesse hyperespace/niveau |
+| Espionnage | 200 / 1 000 / 200 | 2 | 3 | — | 6,7 min | Rapports plus précis |
+| Ordinateur | 0 / 400 / 600 | 2 | 1 | — | 2,2 min | +1 slot de flotte/niveau |
+| Astrophysique | 4 000 / 8 000 / 4 000 | 1,5 | 3 | Espionnage 4, Impulsion 3 | 1,1 h | Colonies et expéditions |
+| Réseau IRN | 240 000 / 400 000 / 160 000 | 2 | 10 | Ordinateur 8, Hyperespace 8 | 2,5 j | Relie les labos |
+| Graviton | 0 / 0 / 0 | 3 | 12 | 100 000 énergie nette | spécial | Débloque l'Étoile de la mort |
+| Armes | 800 / 200 / 0 | 2 | 4 | — | 5,6 min | +10 % attaque/niveau |
+| Bouclier | 200 / 600 / 0 | 2 | 6 | Énergie 3 | 4,4 min | +10 % bouclier/niveau |
+| Blindage | 1 000 / 0 / 0 | 2 | 2 | — | 5,6 min | +10 % coque/niveau |
 
-L'astrophysique arrondit ses coûts au multiple de 100 le plus proche. Le graviton ne coûte pas de ressources mais exige 300 000 énergie disponible.
+L'astrophysique arrondit ses coûts au multiple de 100 le plus proche. Le graviton ne coûte pas de ressources mais exige 100 000 énergie produite NETTE (production moins consommation).
 
 ---
 
@@ -177,9 +176,9 @@ Les objets ne s'achètent pas avec des ressources et ne s'achètent pas avec de 
 ### 7.1 Production de base
 
 ```text
-Métal   : 30 × L × 1,1^L
-Cristal : 20 × L × 1,1^L
-Deut    : 10 × L × 1,1^L × (1,44 − 0,004 × T)
+Métal   : 45 × L × 1,1^L
+Cristal : 30 × L × 1,1^L
+Deut    : 15 × L × 1,1^L × (1,44 − 0,004 × T)
 Énergie : 20 × L × 1,1^L (solaire)
 ```
 

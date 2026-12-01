@@ -7,6 +7,11 @@ import { BuildCard, TechCard, UnitCard } from '../src/components/ui.tsx';
 import { ResourceBar } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
 import { Buildings } from '../src/screens/Buildings.tsx';
+import { Research } from '../src/screens/Research.tsx';
+import { Fleet } from '../src/screens/Fleet.tsx';
+import Moon from '../src/screens/Moon.tsx';
+import { LockedScreen } from '../src/components/LockedScreen.tsx';
+import { Ritual } from '../src/components/Ritual.tsx';
 import { Reports } from '../src/screens/Reports.tsx';
 import type { BuildOption, TechOption, UnitOption } from '../src/session/types.ts';
 
@@ -25,6 +30,15 @@ function buildOption(overrides: Partial<BuildOption> = {}): BuildOption {
     requirementsMet: true,
     fieldsOk: true,
     blockers: [],
+    requirements: [],
+    gain: {
+      headline: '+42 métal/h',
+      detail: '205/h → 247/h',
+      tone: 'good',
+    },
+    readyInMs: 0,
+    waitingFor: null,
+    lockDepth: 0,
     ...overrides,
   };
 }
@@ -44,6 +58,10 @@ function techOption(overrides: Partial<TechOption> = {}): TechOption {
     laboratory: 1,
     laboratoryLevel: 0,
     blockers: ['Laboratoire 1 requis'],
+    requirements: [{ key: 'lab:1', label: 'Labo 1', met: true, route: 'buildings' }],
+    readyInMs: 0,
+    waitingFor: null,
+    lockDepth: 0,
     ...overrides,
   };
 }
@@ -58,7 +76,13 @@ function unitOption(overrides: Partial<UnitOption> = {}): UnitOption {
     durationMs: 1_800_000,
     affordable: true,
     unlocked: true,
+    requirementsMet: true,
     blockers: [],
+    requirements: [],
+    readyInMs: 0,
+    waitingFor: null,
+    lockDepth: 0,
+    maxCount: 10,
     ...overrides,
   };
 }
@@ -66,12 +90,60 @@ function unitOption(overrides: Partial<UnitOption> = {}): UnitOption {
 describe('cartes de construction', () => {
   it('affiche le coût total d’un lot sans le multiplier une seconde fois', () => {
     const { container } = render(
-      <UnitCard option={unitOption()} count={10} onCount={() => undefined} onBuild={() => undefined} />,
+      <UnitCard
+        option={unitOption()}
+        count={10}
+        onCount={() => undefined}
+        onBuild={() => undefined}
+      />,
     );
     const text = container.textContent ?? '';
     expect(text).toContain('30,0 k');
     expect(text).not.toContain('300,0 k');
     expect(text).toContain('30 min');
+  });
+
+  it('affiche un badge de production net avec un libellé accessible', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          gain: {
+            headline: '+445 métal/h',
+            tone: 'good',
+            production: { resource: 'metal', perHour: 445, blocked: false },
+          },
+        })}
+        onBuild={() => undefined}
+      />,
+    );
+    expect(screen.getByLabelText('Produit 445 métal par heure')).toBeInTheDocument();
+  });
+
+  it('colore en rouge chaque ressource manquante sur la ligne de coût', () => {
+    const { container } = render(
+      <BuildCard
+        option={buildOption()}
+        onBuild={() => undefined}
+        available={{ metal: 100_000, crystal: 50_000, deuterium: 0 }}
+      />,
+    );
+    const missing = container.querySelectorAll('.cost__missing');
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toHaveTextContent('202');
+  });
+
+  it('passe le bouton en ambre quand la mine dépasserait le solde d’énergie', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          gain: { headline: '+42 métal/h', tone: 'good', energyDelta: 36 },
+        })}
+        onBuild={() => undefined}
+        energySpare={20}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toHaveClass('btn--amber');
+    expect(screen.getByText(/dépasse le solde d’énergie/)).toBeInTheDocument();
   });
 
   it('désactive une carte bloquée et expose le motif', () => {
@@ -92,16 +164,90 @@ describe('cartes de construction', () => {
     expect(onBuild).toHaveBeenCalledTimes(1);
   });
 
-  it('nomme le bouton par bâtiment et affiche la production de base', () => {
+  it('affiche le gain concret et réserve la formule à l’info-bulle', () => {
     render(<BuildCard option={buildOption()} onBuild={() => undefined} />);
     expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toBeInTheDocument();
-    expect(screen.getByText(/dont \+30\/h de base/)).toBeInTheDocument();
+    expect(screen.getByText('+42 métal/h')).toBeInTheDocument();
+    expect(screen.getByText('205/h → 247/h')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Formule de Mine de métal' })).toBeInTheDocument();
   });
 
-  it('n’affiche pas un temps de recherche quand le laboratoire manque', () => {
-    render(<TechCard option={techOption({ labOk: false })} onResearch={() => undefined} />);
+  it('cache l’action et les contrôles d’une carte verrouillée', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          requirementsMet: false,
+          requirements: [
+            { key: 'b:shipyard:2', label: 'Chantier 2', met: false, route: 'buildings' },
+          ],
+        })}
+        onBuild={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Améliorer/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Chantier 2/ })).toBeInTheDocument();
+  });
+
+  it('affiche le délai d’attente quand les ressources manquent', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          affordable: false,
+          blockers: ['Ressources insuffisantes'],
+          readyInMs: 3_600_000,
+        })}
+        onBuild={() => undefined}
+      />,
+    );
+    const button = screen.getByRole('button', { name: /Améliorer Mine de métal/ });
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Prêt dans 1 h 00');
+  });
+
+  it('nomme la production manquante quand elle est nulle', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          affordable: false,
+          blockers: ['Ressources insuffisantes'],
+          readyInMs: null,
+          waitingFor: 'deuterium',
+        })}
+        onBuild={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toHaveTextContent(
+      'Production deutérium requise',
+    );
+  });
+
+  it('cache le bouton de recherche quand le laboratoire manque', () => {
+    render(
+      <TechCard
+        option={techOption({
+          labOk: false,
+          requirements: [{ key: 'lab:1', label: 'Labo 1', met: false, route: 'buildings' }],
+        })}
+        onResearch={() => undefined}
+      />,
+    );
     expect(screen.getByText('Temps : — (labo 1 requis)')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rechercher Technologie Énergie' })).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Rechercher Technologie Énergie' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/Labo 1/)).toBeInTheDocument();
+  });
+
+  it('n’affiche « Ajouter à la file » que pendant une recherche active', () => {
+    const onQueue = (): void => undefined;
+    const { rerender } = render(
+      <TechCard option={techOption()} onResearch={() => undefined} onQueue={onQueue} canQueue={false} />,
+    );
+    expect(screen.queryByRole('button', { name: 'Ajouter à la file' })).not.toBeInTheDocument();
+    rerender(
+      <TechCard option={techOption()} onResearch={() => undefined} onQueue={onQueue} canQueue />,
+    );
+    expect(screen.getByRole('button', { name: 'Ajouter à la file' })).toBeInTheDocument();
   });
 
   it('n’anime que le bouton cliqué, sans état partagé entre les cartes', async () => {
@@ -134,6 +280,65 @@ describe('cartes de construction', () => {
   });
 });
 
+describe('cartes de chantier', () => {
+  it('affiche « Prêt dans » sur le Chantier quand les ressources manquent', () => {
+    render(
+      <UnitCard
+        option={unitOption({
+          affordable: false,
+          blockers: ['Ressources insuffisantes'],
+          readyInMs: 3_600_000,
+        })}
+        count={1}
+        onCount={() => undefined}
+        onBuild={() => undefined}
+      />,
+    );
+    const button = screen.getByRole('button', { name: /Construire Chasseur léger/ });
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Prêt dans 1 h 00');
+  });
+
+  it('masque stats et quantité d’un vaisseau verrouillé', () => {
+    render(
+      <UnitCard
+        option={unitOption({
+          requirementsMet: false,
+          requirements: [
+            { key: 'r:combustionDrive:2', label: 'Combustion 2', met: false, route: 'research' },
+          ],
+        })}
+        count={1}
+        onCount={() => undefined}
+        onBuild={() => undefined}
+        stats={{ structure: 4_000, shield: 10, attack: 50, cargo: 50, speed: 12_500, fuel: 20 }}
+      />,
+    );
+    expect(screen.queryByLabelText('Quantité de Chasseur léger')).not.toBeInTheDocument();
+    expect(screen.queryByText('Structure')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Construire' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Combustion 2/ })).toBeInTheDocument();
+  });
+
+  it('applique +10, +100 et Max au compteur de lot', () => {
+    const onCount = vi.fn();
+    render(
+      <UnitCard
+        option={unitOption({ maxCount: 42 })}
+        count={1}
+        onCount={onCount}
+        onBuild={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '+10' }));
+    expect(onCount).toHaveBeenLastCalledWith(11);
+    fireEvent.click(screen.getByRole('button', { name: '+100' }));
+    expect(onCount).toHaveBeenLastCalledWith(101);
+    fireEvent.click(screen.getByRole('button', { name: 'Max' }));
+    expect(onCount).toHaveBeenLastCalledWith(42);
+  });
+});
+
 describe('barre de ressources', () => {
   it('affiche les ressources, le taux et l’énergie de la planète sélectionnée', async () => {
     const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
@@ -143,8 +348,8 @@ describe('barre de ressources', () => {
         <ResourceBar onOpenSettings={() => undefined} />
       </SessionContext.Provider>,
     );
-    expect(screen.getByText('2,0 k')).toBeInTheDocument();
-    expect(screen.getByText('+149/h')).toBeInTheDocument();
+    expect(screen.getByText(/5\s000/)).toBeInTheDocument();
+    expect(screen.getByText(/\+239\/h/)).toBeInTheDocument();
     expect(screen.getByText('79/63')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'énergie' })).toBeInTheDocument();
   });
@@ -167,7 +372,7 @@ describe('avertissements et filtres', () => {
         <Buildings />
       </SessionContext.Provider>,
     );
-    expect(screen.getByRole('status')).toHaveTextContent(/Nanite avant la saturation/);
+    expect(screen.getByText(/Nanite avant la saturation/)).toBeInTheDocument();
   });
 
   it('explique la réduction énergétique quand la consommation dépasse la production', async () => {
@@ -186,6 +391,19 @@ describe('avertissements et filtres', () => {
     expect(screen.getByText(/Production réduite à \d+ %/)).toBeInTheDocument();
   });
 
+  it('le filtre Disponibles masque réellement les technologies verrouillées', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Research />
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByText('Réseau de recherche intergalactique')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tout afficher' }));
+    expect(screen.getByText('Réseau de recherche intergalactique')).toBeInTheDocument();
+  });
+
   it('expose les filtres Incident et Alliance dans Rapports', async () => {
     const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
     await session.newGame({ seed: 42, empireId: 0 });
@@ -198,7 +416,74 @@ describe('avertissements et filtres', () => {
     fireEvent.click(journal);
     expect(screen.getByRole('option', { name: 'Incident' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Alliance' })).toBeInTheDocument();
-    expect(screen.getByText(/0 \/ 2 000 combats · 0 \/ 30 000 entrées de journal/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/0 \/ 2 000 combats · 0 \/ 30 000 entrées de journal/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('flotte', () => {
+  it('lit le flux de gauche à droite 1 → 2 → 3 sans bloc Sélection', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Fleet navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('heading', { name: '1. Composition de la flotte' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '2. Mission et cible' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '3. Résumé et envoi' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sélection' })).not.toBeInTheDocument();
+  });
+
+  it('garde l’envoi désactivé sans vaisseau ni cible', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Fleet navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: 'Envoyer la flotte' })).toBeDisabled();
+  });
+});
+
+describe('polish des écrans verrouillés et du rituel', () => {
+  it('garde les boutons Réclamer non dorés tant que l’ordre est incomplet', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    await session.advanceBy(86_400_000);
+    render(
+      <SessionContext.Provider value={session}>
+        <Ritual />
+      </SessionContext.Provider>,
+    );
+    const buttons = screen.getAllByRole('button', { name: 'Réclamer' });
+    const locked = buttons.filter((button) => button.hasAttribute('disabled'));
+    expect(locked.length).toBeGreaterThan(0);
+    for (const button of locked) expect(button).not.toHaveClass('btn--primary');
+  });
+
+  it('accorde l’écran verrouillé et renvoie la Lune vers Flotte', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const { unmount } = render(
+      <SessionContext.Provider value={session}>
+        <LockedScreen route="moon" navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'L’écran Lune est verrouillé' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/remplir dans l’écran Flotte/)).toBeInTheDocument();
+    unmount();
+    render(
+      <SessionContext.Provider value={session}>
+        <Moon navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: 'Composer une flotte' })).toBeInTheDocument();
   });
 });
 

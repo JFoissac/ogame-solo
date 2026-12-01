@@ -3,6 +3,7 @@ import {
   RESEARCH_IDS,
   SHIP_IDS,
   catalog,
+  type BuildingDef,
   type BuildingId,
   type ResearchId,
   type ShipId,
@@ -10,6 +11,8 @@ import {
   type Requirement,
 } from '@ogame/data';
 import { tutorialAssistActive } from '../tutorial.ts';
+import { formatResource } from '../format.ts';
+import { shortName } from '../labels.ts';
 import {
   activeFleetCount,
   astrophysicsForPosition,
@@ -24,10 +27,10 @@ import {
   findDebrisField,
   debrisValue,
   laboratoryLevel,
+  nextBuildingLevel,
   meetsRequirements,
   planetCapacity,
   previewFlight,
-  queuedBuildingLevels,
   researchCost,
   researchTimeMs,
   shipEffectiveStats,
@@ -38,16 +41,22 @@ import {
 } from '@ogame/sim';
 import type { Planet, ResourcesMilli, World, Coord } from '@ogame/sim';
 import type {
+  BuildGain,
   BuildOption,
   FlightInput,
   FlightPreviewView,
   Previews,
+  RequirementStatus,
   TechOption,
   UnitOption,
   UnitPreview,
 } from './types.ts';
 
-const costMilli = (cost: { metal: number; crystal: number; deuterium: number }): ResourcesMilli => ({
+const costMilli = (cost: {
+  metal: number;
+  crystal: number;
+  deuterium: number;
+}): ResourcesMilli => ({
   metal: cost.metal * 1000,
   crystal: cost.crystal * 1000,
   deuterium: cost.deuterium * 1000,
@@ -56,29 +65,206 @@ const costMilli = (cost: { metal: number; crystal: number; deuterium: number }):
 const has = (res: ResourcesMilli, cost: ResourcesMilli): boolean =>
   res.metal >= cost.metal && res.crystal >= cost.crystal && res.deuterium >= cost.deuterium;
 
+const RESOURCE_KEYS = ['metal', 'crystal', 'deuterium'] as const;
+
+const RESOURCE_LABELS: Record<(typeof RESOURCE_KEYS)[number], string> = {
+  metal: 'métal',
+  crystal: 'cristal',
+  deuterium: 'deutérium',
+};
+
+function formatRate(value: number): string {
+  return `${formatResource(value * 1000)}/h`;
+}
+
+function formatAmount(value: number): string {
+  return formatResource(value * 1000);
+}
+
+function requirementStatuses(
+  def: { prerequisites: readonly Requirement[] },
+  planet: Planet,
+  empire: { research: Record<string, number> },
+): RequirementStatus[] {
+  const statuses: RequirementStatus[] = [];
+  for (const req of def.prerequisites) {
+    if (req.kind === 'building') {
+      statuses.push({
+        key: `b:${req.id}:${req.level}`,
+        label: `${shortName(req.id)} ${req.level}`,
+        met: planet.buildings[req.id] >= req.level,
+        route: 'buildings',
+      });
+    } else if (req.kind === 'research') {
+      statuses.push({
+        key: `r:${req.id}:${req.level}`,
+        label: `${shortName(req.id)} ${req.level}`,
+        met: (empire.research[req.id] ?? 0) >= req.level,
+        route: 'research',
+      });
+    } else {
+      statuses.push({
+        key: 'moon',
+        label: 'Lune',
+        met: planet.isMoon,
+        route: 'buildings',
+      });
+    }
+  }
+  return statuses;
+}
+
+function dedupeRequirements(statuses: RequirementStatus[]): RequirementStatus[] {
+  const seen = new Set<string>();
+  return statuses.filter((status) => {
+    if (seen.has(status.key)) return false;
+    seen.add(status.key);
+    return true;
+  });
+}
 
 function missingRequirementLabels(
   def: { prerequisites: readonly Requirement[] },
   planet: Planet,
   empire: { research: Record<string, number> },
 ): string[] {
-  const missing: string[] = [];
+  return requirementStatuses(def, planet, empire)
+    .filter((status) => !status.met)
+    .map((status) => status.label);
+}
+
+function requirementGap(
+  def: { prerequisites: readonly Requirement[] },
+  planet: Planet,
+  empire: { research: Record<string, number> },
+): number {
+  let gap = 0;
   for (const req of def.prerequisites) {
     if (req.kind === 'building') {
-      const level = planet.buildings[req.id];
-      if (level < req.level) {
-        missing.push(`${catalog.buildings[req.id].name} niveau ${req.level}`);
-      }
+      gap = Math.max(gap, req.level - planet.buildings[req.id]);
     } else if (req.kind === 'research') {
-      const level = empire.research[req.id] ?? 0;
-      if (level < req.level) {
-        missing.push(`${catalog.research[req.id].name} niveau ${req.level}`);
-      }
-    } else if (req.kind === 'moon') {
-      missing.push('Une lune');
+      gap = Math.max(gap, req.level - (empire.research[req.id] ?? 0));
     }
   }
-  return missing;
+  return Math.max(0, gap);
+}
+
+interface AffordabilityWait {
+  readyInMs: number | null;
+  waitingFor: (typeof RESOURCE_KEYS)[number] | null;
+}
+
+function timeUntilAffordable(
+  resources: ResourcesMilli,
+  ratesMilli: ResourcesMilli,
+  cost: ResourcesMilli,
+): AffordabilityWait {
+  let longest = 0;
+  let blockedBy: (typeof RESOURCE_KEYS)[number] | null = null;
+  for (const key of RESOURCE_KEYS) {
+    const deficit = cost[key] - resources[key];
+    if (deficit <= 0) continue;
+    const rate = ratesMilli[key];
+    if (rate <= 0) {
+      blockedBy ??= key;
+      continue;
+    }
+    longest = Math.max(longest, Math.ceil((deficit * 3_600_000) / rate));
+  }
+  if (blockedBy !== null) return { readyInMs: null, waitingFor: blockedBy };
+  return { readyInMs: longest, waitingFor: null };
+}
+
+function speedGain(label: string, from: number, to: number): BuildGain {
+  const reduction = Math.round((1 - from / to) * 100);
+  return {
+    headline: `${label} : ×${from} → ×${to}`,
+    detail: `−${reduction} % de temps`,
+    tone: 'good',
+  };
+}
+
+function buildingGain(
+  world: World,
+  planet: Planet,
+  id: BuildingId,
+  targetLevel: number,
+): BuildGain | null {
+  const def: BuildingDef = catalog.buildings[id];
+  const empire = world.empires[planet.ownerId];
+  if (empire === undefined) return null;
+  const level = planet.buildings[id];
+  if (def.storage) {
+    const from =
+      catalog.storageCapacity[Math.max(0, Math.min(level, catalog.storageCapacity.length - 1))] ??
+      0;
+    const to =
+      catalog.storageCapacity[
+        Math.max(0, Math.min(targetLevel, catalog.storageCapacity.length - 1))
+      ] ?? 0;
+    return {
+      headline: `${formatAmount(from)} → ${formatAmount(to)}`,
+      detail: `+${formatAmount(to - from)} de capacité`,
+      tone: 'good',
+    };
+  }
+  if (id === 'roboticsFactory')
+    return speedGain('Vitesse construction', 1 + level, 1 + targetLevel);
+  if (id === 'naniteFactory')
+    return speedGain('Vitesse construction', 2 ** level, 2 ** targetLevel);
+  if (id === 'shipyard') return speedGain('Vitesse chantier', 1 + level, 1 + targetLevel);
+  if (id === 'researchLab') return speedGain('Vitesse recherche', 1 + level, 1 + targetLevel);
+  if (id === 'terraformer') {
+    return { headline: '+5 champs', detail: `Occupe 1 champ`, tone: 'good' };
+  }
+
+  const before = computePlanetEconomy(catalog, planet, empire.research);
+  const projected = {
+    ...planet,
+    buildings: { ...planet.buildings, [id]: targetLevel },
+  };
+  const after = computePlanetEconomy(catalog, projected, empire.research);
+
+  if (def.production !== undefined) {
+    const resource = def.production.resource;
+    const from = Math.round(before.ratesMilli[resource] / 1000);
+    const to = Math.round(after.ratesMilli[resource] / 1000);
+    const delta = to - from;
+    const energyDelta = after.energyConsumed - before.energyConsumed;
+    const ratio =
+      after.energyConsumed > 0 ? Math.min(1, after.energyProduced / after.energyConsumed) : 1;
+    return {
+      headline: `${delta >= 0 ? '+' : ''}${formatAmount(delta)} ${RESOURCE_LABELS[resource]}/h`,
+      production: { resource, perHour: delta, blocked: ratio < 1 },
+      energyDelta,
+      detail: `${formatRate(from)} → ${formatRate(to)}`,
+      side:
+        energyDelta > 0
+          ? {
+              text: `−${formatAmount(energyDelta)} énergie`,
+              tone: ratio < 1 ? 'warn' : 'default',
+            }
+          : undefined,
+      tone: delta > 0 ? 'good' : 'warn',
+    };
+  }
+
+  if (def.energyProduction !== undefined) {
+    const from = Math.round(before.energyProduced);
+    const to = Math.round(after.energyProduced);
+    const delta = to - from;
+    const deutDelta = Math.round((after.ratesMilli.deuterium - before.ratesMilli.deuterium) / 1000);
+    return {
+      headline: `+${formatAmount(delta)} énergie`,
+      production: { resource: 'energy', perHour: delta, blocked: false },
+      detail: `${formatAmount(from)} → ${formatAmount(to)} énergie`,
+      side:
+        deutDelta < 0 ? { text: `−${formatAmount(-deutDelta)} deut/h`, tone: 'warn' } : undefined,
+      tone: 'good',
+    };
+  }
+
+  return null;
 }
 
 const RESOURCE_BUILDINGS: readonly BuildingId[] = [
@@ -98,13 +284,13 @@ const INFRASTRUCTURE_BUILDINGS: readonly BuildingId[] = [
   'shipyard',
   'researchLab',
   'terraformer',
-  'allianceDepot',
 ];
 
 export function buildOptions(world: World, planet: Planet): BuildOption[] {
   const assist = tutorialAssistActive();
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) return [];
+  const economy = computePlanetEconomy(catalog, planet, empire.research);
   const options: BuildOption[] = [];
   for (const id of [...RESOURCE_BUILDINGS, ...INFRASTRUCTURE_BUILDINGS]) {
     const def = catalog.buildings[id];
@@ -112,7 +298,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       // Le laboratoire n'est utile que sur la capitale pour cette version.
       continue;
     }
-    const targetLevel = planet.buildings[id] + 1;
+    const targetLevel = nextBuildingLevel(planet, id);
     const cost = buildingCost(catalog, id, targetLevel);
     const costMilliValue = costMilli(cost);
     const requirementsMet = meetsRequirements(catalog, empire, planet, def.prerequisites);
@@ -126,11 +312,15 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       planet.buildings.naniteFactory,
     );
     const blockers: string[] = [];
+    const requirements = requirementStatuses(def, planet, empire);
     const missing = missingRequirementLabels(def, planet, empire);
     if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
-    if (queuedBuildingLevels(planet, id) > 0) blockers.push('Déjà en file de construction');
     if (!fieldsOk) blockers.push('Champs insuffisants');
-    if (!assist && !has(planet.resources, costMilliValue)) blockers.push('Ressources insuffisantes');
+    if (!assist && !has(planet.resources, costMilliValue))
+      blockers.push('Ressources insuffisantes');
+    const wait = has(planet.resources, costMilliValue)
+      ? { readyInMs: 0, waitingFor: null }
+      : timeUntilAffordable(planet.resources, economy.ratesMilli, costMilliValue);
     options.push({
       id,
       name: def.name,
@@ -143,6 +333,15 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       requirementsMet,
       fieldsOk,
       blockers,
+      requirements,
+      gain: buildingGain(world, planet, id, targetLevel),
+      readyInMs: wait.readyInMs,
+      waitingFor: wait.waitingFor,
+      lockDepth: requirementsMet
+        ? fieldsOk
+          ? 0
+          : 1
+        : Math.max(1, requirementGap(def, planet, empire)),
     });
   }
   return options;
@@ -162,11 +361,27 @@ export function techOptions(world: World, empireId: number): TechOption[] {
     const requirementsMet = meetsRequirements(catalog, empire, capital, def.prerequisites);
     const labOk = labLevel >= def.laboratory;
     const blockers: string[] = [];
-    const missing = missingRequirementLabels(def, capital, empire);
+    const requirements = dedupeRequirements([
+      {
+        key: `lab:${def.laboratory}`,
+        label: `Labo ${def.laboratory}`,
+        met: labOk,
+        route: 'buildings',
+      },
+      ...requirementStatuses(def, capital, empire),
+    ]);
+    const missing = requirementStatuses(def, capital, empire)
+      .filter((status) => !status.met)
+      .map((status) => status.label);
     if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
     if (!labOk) blockers.push(`Laboratoire niveau ${def.laboratory} requis`);
     if (empire.researchOrder !== null) blockers.push('Recherche déjà en cours');
-    if (!assist && !has(capital.resources, costMilliValue)) blockers.push('Ressources insuffisantes (capitale)');
+    if (!assist && !has(capital.resources, costMilliValue))
+      blockers.push('Ressources insuffisantes (capitale)');
+    const economy = computePlanetEconomy(catalog, capital, empire.research);
+    const wait = has(capital.resources, costMilliValue)
+      ? { readyInMs: 0, waitingFor: null }
+      : timeUntilAffordable(capital.resources, economy.ratesMilli, costMilliValue);
     return {
       id,
       name: def.name,
@@ -181,6 +396,17 @@ export function techOptions(world: World, empireId: number): TechOption[] {
       laboratory: def.laboratory,
       laboratoryLevel: labLevel,
       blockers,
+      requirements,
+      readyInMs: wait.readyInMs,
+      waitingFor: wait.waitingFor,
+      lockDepth:
+        requirementsMet && labOk
+          ? 0
+          : Math.max(
+              1,
+              requirementGap(def, capital, empire),
+              labOk ? 0 : def.laboratory - labLevel,
+            ),
     };
   });
 }
@@ -212,7 +438,8 @@ function unitBlockers(world: World, planet: Planet, id: UnitId, count: number): 
     crystal: unit.crystal * count * 1000,
     deuterium: unit.deuterium * count * 1000,
   };
-  if (!tutorialAssistActive() && !has(planet.resources, total)) blockers.push('Ressources insuffisantes');
+  if (!tutorialAssistActive() && !has(planet.resources, total))
+    blockers.push('Ressources insuffisantes');
   return blockers;
 }
 
@@ -231,29 +458,85 @@ export function unitPreview(
       durationMs: 0,
       affordable: false,
       unlocked: false,
+      requirementsMet: false,
       blockers: ['Planète inconnue'],
+      requirements: [],
+      readyInMs: null,
+      waitingFor: null,
+      lockDepth: 1,
+      maxCount: 1,
     };
   }
-  const def = unitCost(catalog, id);
+  const isShip = (SHIP_IDS as readonly string[]).includes(id);
+  const def = isShip
+    ? catalog.ships[id as keyof typeof catalog.ships]
+    : catalog.defenses[id as keyof typeof catalog.defenses];
+  const empire = world.empires[planet.ownerId];
   const cost = {
-    metal: def.metal * count * 1000,
-    crystal: def.crystal * count * 1000,
-    deuterium: def.deuterium * count * 1000,
+    metal: def.cost.metal * count * 1000,
+    crystal: def.cost.crystal * count * 1000,
+    deuterium: def.cost.deuterium * count * 1000,
   };
   const blockers = unitBlockers(world, planet, id, count);
+  const shipyardOk = planet.buildings.shipyard >= def.shipyard;
+  const prerequisitesMet =
+    empire !== undefined && meetsRequirements(catalog, empire, planet, def.prerequisites);
+  const requirementsMet = shipyardOk && prerequisitesMet;
+  const requirements = dedupeRequirements([
+    {
+      key: `b:shipyard:${def.shipyard}`,
+      label: `Chantier ${def.shipyard}`,
+      met: shipyardOk,
+      route: 'buildings',
+    },
+    ...(empire === undefined ? [] : requirementStatuses(def, planet, empire)),
+  ]);
+  const economy =
+    empire === undefined ? null : computePlanetEconomy(catalog, planet, empire.research);
+  const limits: number[] = [];
+  for (const key of RESOURCE_KEYS) {
+    const unitCostMilli = def.cost[key] * 1000;
+    if (unitCostMilli > 0) limits.push(Math.floor(planet.resources[key] / unitCostMilli));
+  }
+  let maxCount = limits.length === 0 ? 1 : Math.min(...limits);
+  if (id === 'smallShieldDome' || id === 'largeShieldDome') maxCount = 1;
+  maxCount = Math.max(1, Math.min(maxCount, 1_000_000));
+  const affordable = has(planet.resources, cost);
+  const wait = affordable
+    ? { readyInMs: 0, waitingFor: null }
+    : economy === null
+      ? { readyInMs: null, waitingFor: null }
+      : timeUntilAffordable(planet.resources, economy.ratesMilli, cost);
   return {
     unitId: id,
     count,
     cost,
     durationMs:
       unitTimeMs(catalog, id, planet.buildings.shipyard, planet.buildings.naniteFactory) * count,
-    affordable: tutorialAssistActive() || has(planet.resources, cost),
+    affordable: tutorialAssistActive() || affordable,
     unlocked: blockers.length === 0,
+    requirementsMet,
     blockers,
+    requirements,
+    readyInMs: wait.readyInMs,
+    waitingFor: wait.waitingFor,
+    lockDepth: requirementsMet
+      ? 0
+      : Math.max(
+          1,
+          shipyardOk ? 0 : def.shipyard - planet.buildings.shipyard,
+          empire === undefined ? 1 : requirementGap(def, planet, empire),
+        ),
+    maxCount,
   };
 }
 
-function unitOption(world: World, planet: Planet, id: UnitId, kind: 'ship' | 'defense'): UnitOption {
+function unitOption(
+  world: World,
+  planet: Planet,
+  id: UnitId,
+  kind: 'ship' | 'defense',
+): UnitOption {
   const def =
     kind === 'ship'
       ? catalog.ships[id as keyof typeof catalog.ships]
@@ -304,7 +587,8 @@ export function fleetPreview(
     if (!canColonize(world, empire)) return { error: 'Limite de colonies atteinte' };
   } else if (input.mission === 'expedition') {
     if (input.target.planetId !== null) return { error: 'Expédition sans planète cible' };
-    if (input.target.coord.position !== 16) return { error: 'Position 16 requise pour une expédition' };
+    if (input.target.coord.position !== 16)
+      return { error: 'Position 16 requise pour une expédition' };
   } else if (input.mission === 'recycle') {
     if ((input.ships.recycler ?? 0) < 1) return { error: 'Recycleur requis' };
     const field = findDebrisField(world, input.target.coord);
@@ -315,11 +599,13 @@ export function fleetPreview(
     if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
     if (targetPlanet.ownerId !== playerEmpireId) {
       const relation = empire.relations[String(targetPlanet.ownerId)];
-      if (relation?.state !== 'alliance') return { error: 'Stationnement sur une planète alliée uniquement' };
+      if (relation?.state !== 'alliance')
+        return { error: 'Stationnement sur une planète alliée uniquement' };
     }
   } else if (input.mission === 'espionage') {
     if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
-    if (targetPlanet.ownerId === playerEmpireId) return { error: 'Espionnage de sa propre planète impossible' };
+    if (targetPlanet.ownerId === playerEmpireId)
+      return { error: 'Espionnage de sa propre planète impossible' };
     if ((input.ships.espionageProbe ?? 0) < 1) return { error: 'Sonde requise' };
   } else {
     if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
@@ -403,7 +689,11 @@ export function buildPreviews(world: World, playerEmpireId: number, planetId: nu
   };
 }
 
-export function shipStats(id: ShipId, world: World, empireId: number): {
+export function shipStats(
+  id: ShipId,
+  world: World,
+  empireId: number,
+): {
   structure: number;
   shield: number;
   attack: number;

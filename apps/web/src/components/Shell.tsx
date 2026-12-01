@@ -1,18 +1,30 @@
-import { availableFields, totalFields } from '@ogame/sim';
+import {
+  activeDecree,
+  DECREE_LABELS,
+  availableFields,
+  businessDay,
+  orderProgress,
+  retentionOf,
+  totalFields,
+} from '@ogame/sim';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatDurationPrecise, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
-import { eventLabel, buildingName, playerEvents, researchName } from '../labels.ts';
+import { eventLabel, buildingName, playerEvents, researchName, unitName } from '../labels.ts';
 import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { Modal, ProgressBar } from './ui.tsx';
 import { GlossaryList } from './Glossary.tsx';
-import { NextStep } from './NextStep.tsx';
 import { Tutorial } from './Tutorial.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
-import { loadTutorial, tutorialDisabledByQuery } from '../tutorial.ts';
 import { AudioBridge } from './AudioBridge.tsx';
+import { Illustration } from './Illustration.tsx';
+import {
+  buildingIllustration,
+  researchIllustration,
+  unitIllustration,
+} from '../illustration.ts';
 
 export type Route =
   | 'today'
@@ -41,6 +53,46 @@ const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string
   { id: 'settings', label: 'Réglages', icon: 'settings', key: 's', tour: 'nav-settings' },
 ];
 
+/** Écrans critiques gardés sur la barre mobile à une ligne. */
+const MOBILE_PRIMARY: readonly Route[] = ['today', 'buildings', 'fleet', 'galaxy'];
+
+/** ⚡ −30 min sur l'élément actif, visible seulement si une cellule est en stock. */
+function BoostButton({
+  target,
+  planetId,
+}: {
+  target: 'research' | 'building' | 'shipyard';
+  planetId?: number;
+}): JSX.Element {
+  const { view, session } = useGame();
+  const { notify } = useToast();
+  const state = retentionOf(view.world);
+  const cells = state?.items.boostCell ?? 0;
+  const [pending, setPending] = useState(false);
+  const disabled = cells < 1 || pending;
+  return (
+    <button
+      type="button"
+      className="btn btn--ghost small"
+      disabled={disabled}
+      title={cells < 1 ? "Aucune cellule d'accélération en stock" : 'Retirer 30 minutes'}
+      aria-busy={pending}
+      onClick={() => {
+        if (disabled) return;
+        setPending(true);
+        void session
+          .command({ type: 'accelerate', target, planetId })
+          .then((result) => {
+            if (!result.ok) notify(result.message ?? 'Accélération refusée', 'error');
+          })
+          .finally(() => setPending(false));
+      }}
+    >
+      {cells < 1 ? '⚡ 0' : '⚡ −30 min'}
+    </button>
+  );
+}
+
 export function Shell({
   route,
   navigate,
@@ -53,19 +105,17 @@ export function Shell({
   const { view, session } = useGame();
   const { notify } = useToast();
   const [helpOpen, setHelpOpen] = useState(false);
-  const [tutorialActive, setTutorialActive] = useState(() => {
-    const stored = loadTutorial(view.world.seed, view.playerEmpireId);
-    return !stored.done && !stored.skipped && !tutorialDisabledByQuery();
-  });
-  useEffect(() => {
-    const onTutorial = (event: Event): void => {
-      setTutorialActive((event as CustomEvent<boolean>).detail === true);
-    };
-    window.addEventListener('hs:tutorial-active', onTutorial);
-    return () => window.removeEventListener('hs:tutorial-active', onTutorial);
-  }, []);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
+  const researchQueue = view.world.empires[view.playerEmpireId]?.researchQueue ?? [];
+  const retention = retentionOf(view.world);
+  const decree = activeDecree(retention, view.world.nowMs);
+  const orderStatus = retention === null ? [] : orderProgress(view.world, retention);
+  const rewardReady =
+    retention !== null &&
+    (retention.lastClaimedDay !== businessDay(view.world.nowMs) ||
+      retention.orders.some((order, index) => !order.claimed && (orderStatus[index]?.done ?? false)));
   const visibleNav = NAV.filter((item) => !routeLock(view, item.id).locked);
   const visibleKeys = visibleNav.map((item) => item.id).join(',');
   const knownUnlocks = useRef<Set<string> | null>(null);
@@ -112,6 +162,7 @@ export function Shell({
       }
       if (event.key === 'Escape') {
         setHelpOpen(false);
+        setMobileMenuOpen(false);
         return;
       }
       const match = visibleNav.find((item) => item.key === event.key.toLowerCase());
@@ -141,6 +192,11 @@ export function Shell({
       >
         Aller au contenu
       </a>
+      {decree === null ? null : (
+        <div className="decree-badge" role="status" aria-live="polite">
+          <span aria-hidden="true">✦</span> Décret actif : {DECREE_LABELS[decree]}
+        </div>
+      )}
       <ResourceBar
         onOpenSettings={() => {
           const lock = routeLock(view, 'settings');
@@ -154,15 +210,30 @@ export function Shell({
       <div className="layout">
         <nav className="nav" aria-label="Navigation principale">
           <div className="nav__brand">
-            <span>HÉRITAGE</span>
-            <small>STELLAIRE</small>
+            <img
+              className="nav__brand-full"
+              src="/logo-heritage-stellaire.svg"
+              alt="Héritage Stellaire"
+              width={144}
+              height={36}
+            />
+            <img
+              className="nav__brand-compact"
+              src="/logo-emblem.svg"
+              alt="Héritage Stellaire"
+              width={32}
+              height={32}
+            />
           </div>
           <div className="nav__planet">
             <PlanetSelector />
           </div>
           <ul className="nav__list">
             {visibleNav.map((item) => (
-              <li key={item.id}>
+              <li
+                key={item.id}
+                className={MOBILE_PRIMARY.includes(item.id) ? 'nav__primary' : 'nav__secondary'}
+              >
                 <button
                   type="button"
                   className={`nav__item ${route === item.id ? 'nav__item--active' : ''}`}
@@ -173,6 +244,14 @@ export function Shell({
                 >
                   <Icon name={item.icon} />
                   <span>{item.label}</span>
+                  {item.id === 'today' && rewardReady ? (
+                    <span
+                      className="nav__dot"
+                      role="img"
+                      aria-label="Récompense à réclamer"
+                      title="Récompense à réclamer"
+                    />
+                  ) : null}
                   <kbd
                     className="nav__shortcut"
                     title={`Raccourci ${item.key}`}
@@ -184,10 +263,47 @@ export function Shell({
               </li>
             ))}
           </ul>
+          <button
+            type="button"
+            className="nav__item nav__more"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="nav-more-panel"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            <Icon name="menu" />
+            <span>Menu</span>
+          </button>
           <button type="button" className="nav__item nav__help" onClick={() => setHelpOpen(true)} data-tour="nav-help">
             <span>Aide et glossaire</span>
             <kbd>?</kbd>
           </button>
+          {mobileMenuOpen ? (
+            <div className="nav__drawer" id="nav-more-panel" role="group" aria-label="Autres écrans">
+              <div className="nav__drawer-head">
+                <span>Autres écrans</span>
+                <button type="button" className="btn btn--ghost small" onClick={() => setMobileMenuOpen(false)}>
+                  Fermer
+                </button>
+              </div>
+              <ul>
+                {visibleNav.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={`nav__item ${route === item.id ? 'nav__item--active' : ''}`}
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        navigate(item.id);
+                      }}
+                    >
+                      <Icon name={item.icon} />
+                      <span>{item.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </nav>
         <main id="main" className="main" tabIndex={-1}>
           {session.mode === 'server' && view.readOnly ? (
@@ -203,50 +319,179 @@ export function Shell({
               </button>
             </p>
           )}
-          {route === 'today' || tutorialActive ? null : <NextStep navigate={navigate} />}
           {children}
         </main>
-        <aside className="context" aria-label="Panneau de contexte">
-          <section>
+        <aside className="context" aria-label="Centre de contrôle">
+          <div className="context__eyebrow">
+            <span>Centre de contrôle</span>
+            <span className="context__pulse" aria-hidden="true" />
+          </div>
+          <section className="context__section" data-tour="context-build-queue">
             <h2>File de construction</h2>
             {planet === undefined || planet.buildingQueue.length === 0 ? (
-              <p className="muted">Aucune construction.</p>
+              <p className="context__empty">Aucune construction.</p>
             ) : (
-              planet.buildingQueue.map((order) => (
-                <div key={order.id} className="queue-line">
-                  <span>
-                    {buildingName(order.buildingId)} → {order.targetLevel}
-                  </span>
-                  <small>{formatDurationPrecise(Math.max(0, order.finishAt - view.world.nowMs))}</small>
-                  <ProgressBar
-                    value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
-                    label={`${buildingName(order.buildingId)} ${order.targetLevel}`}
+              planet.buildingQueue.map((order) => {
+                const remaining = Math.max(0, order.finishAt - view.world.nowMs);
+                return (
+                  <div key={order.id} className="queue-line queue-card">
+                    <Illustration
+                      src={buildingIllustration(order.buildingId)}
+                      alt=""
+                      size="icon"
+                      className="queue-card__art"
+                    />
+                    <div className="queue-card__body">
+                      <div className="queue-card__top">
+                        <span>{buildingName(order.buildingId)}</span>
+                        <small>{formatDurationPrecise(remaining)}</small>
+                      </div>
+                      <div className="queue-card__sub">Niveau {order.targetLevel} · fin {formatGameDate(order.finishAt)}</div>
+                      <ProgressBar
+                        value={1 - remaining / order.durationMs}
+                        label={`${buildingName(order.buildingId)} ${order.targetLevel}`}
+                      />
+                      <BoostButton target="building" planetId={planet?.id} />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </section>
+          <section className="context__section">
+            <h2>Recherche</h2>
+            {research === null || research === undefined ? (
+              <p className="context__empty">Aucune recherche.</p>
+            ) : (
+              (() => {
+                const remaining = Math.max(0, research.finishAt - view.world.nowMs);
+                return (
+                  <div className="queue-line queue-card">
+                    <Illustration
+                      src={researchIllustration(research.researchId)}
+                      alt=""
+                      size="icon"
+                      className="queue-card__art"
+                    />
+                    <div className="queue-card__body">
+                      <div className="queue-card__top">
+                        <span>{researchName(research.researchId)}</span>
+                        <small>{formatDurationPrecise(remaining)}</small>
+                      </div>
+                      <div className="queue-card__sub">Niveau {research.targetLevel} · fin {formatGameDate(research.finishAt)}</div>
+                      <ProgressBar
+                        value={1 - remaining / research.durationMs}
+                        label="recherche"
+                      />
+                      <BoostButton target="research" />
+                    </div>
+                  </div>
+                );
+              })()
+            )}
+          </section>
+          <section className="context__section" data-tour="context-research-queue">
+            <h2>File de recherche</h2>
+            {researchQueue.length === 0 ? (
+              <p className="context__empty">Aucune recherche en file.</p>
+            ) : (
+              researchQueue.map((item, index) => (
+                <div key={item.id} className="queue-line queue-card">
+                  <Illustration
+                    src={researchIllustration(item.researchId)}
+                    alt=""
+                    size="icon"
+                    className="queue-card__art"
                   />
+                  <div className="queue-card__body">
+                    <div className="queue-card__top">
+                      <span>
+                        {index + 1}. {researchName(item.researchId)}
+                      </span>
+                      <small>en attente</small>
+                    </div>
+                    <div className="queue-card__actions">
+                      <button
+                        type="button"
+                        className="btn btn--ghost small"
+                        disabled={index === 0}
+                        aria-label={`Monter ${researchName(item.researchId)}`}
+                        onClick={() =>
+                          void session.command({
+                            type: 'moveQueuedResearch',
+                            queueId: item.id,
+                            direction: -1,
+                          })
+                        }
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost small"
+                        disabled={index === researchQueue.length - 1}
+                        aria-label={`Descendre ${researchName(item.researchId)}`}
+                        onClick={() =>
+                          void session.command({
+                            type: 'moveQueuedResearch',
+                            queueId: item.id,
+                            direction: 1,
+                          })
+                        }
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost small"
+                        aria-label={`Annuler ${researchName(item.researchId)}`}
+                        onClick={() =>
+                          void session.command({ type: 'cancelQueuedResearch', queueId: item.id })
+                        }
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ))
             )}
           </section>
-          <section>
-            <h2>Recherche</h2>
-            {research === null || research === undefined ? (
-              <p className="muted">Aucune recherche.</p>
+          <section className="context__section">
+            <h2>Chantier</h2>
+            {planet === undefined || planet.shipyardQueue.length === 0 ? (
+              <p className="context__empty">Aucun lot en chantier.</p>
             ) : (
-              <div className="queue-line">
-                <span>
-                  {researchName(research.researchId)} → {research.targetLevel}
-                </span>
-                <small>{formatDurationPrecise(Math.max(0, research.finishAt - view.world.nowMs))}</small>
-                <ProgressBar
-                  value={1 - Math.max(0, research.finishAt - view.world.nowMs) / research.durationMs}
-                  label="recherche"
-                />
-              </div>
+              planet.shipyardQueue.map((order) => {
+                const remaining = Math.max(0, order.finishAt - view.world.nowMs);
+                return (
+                  <div key={order.id} className="queue-line queue-card">
+                    <Illustration
+                      src={unitIllustration(order.unitId)}
+                      alt=""
+                      size="icon"
+                      className="queue-card__art"
+                    />
+                    <div className="queue-card__body">
+                      <div className="queue-card__top">
+                        <span>
+                          {unitName(order.unitId)} ×{order.count}
+                        </span>
+                        <small>{formatDurationPrecise(remaining)}</small>
+                      </div>
+                      <div className="queue-card__sub">Lot en cours · fin {formatGameDate(order.finishAt)}</div>
+                      <ProgressBar value={1 - remaining / order.durationMs} label="chantier" />
+                      <BoostButton target="shipyard" planetId={planet?.id} />
+                    </div>
+                  </div>
+                );
+              })
             )}
           </section>
-          <section>
+          <section className="context__section">
             <h2>Prochains événements</h2>
             {nextEvents.length === 0 ? (
-              <p className="muted">Rien de planifié.</p>
+              <p className="context__empty">Rien de planifié.</p>
             ) : (
               nextEvents.map((event) => (
                 <div key={`${event.at}-${event.seq}`} className="event-line">
@@ -256,7 +501,7 @@ export function Shell({
               ))
             )}
           </section>
-          <section>
+          <section className="context__section context__section--selection">
             <h2>Sélection</h2>
             {planet === undefined ? null : (
               <>
@@ -321,10 +566,6 @@ export function Shell({
             );
           })}
         </dl>
-        <p className="muted small">
-          Ces seuils sont des hypothèses de conception, pas une règle confirmée : ils sont
-          identiques sur l’écran verrouillé.
-        </p>
         <h3>Glossaire</h3>
         <GlossaryList />
       </Modal>

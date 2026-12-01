@@ -690,7 +690,7 @@ Règles de présentation (hypothèses nommées, pas des règles OGame) :
   qualité. `prefers-reduced-motion` coupe l'auto-rotation.
 - **Performance** : 5 à 7 draw calls par vue mesurés via `renderer.info` ;
   le 60 fps n'a pas pu être prouvé sur ce VPS sans GPU (rendu logiciel
-  SwiftShader), voir `RAPPORT-SPRINT-7.md`.
+  SwiftShader), voir `AUDIT-CONTROLES.md` §5.
 
 ### D82 — La visionneuse de combat 3D est une présentation en lecture seule du journal
 
@@ -1074,3 +1074,29 @@ le drapeau est porté par la commande (`assist`), jamais déduit du monde, et il
 n'entre ni dans `World` ni dans le hash. Hors tutoriel et pour l'IA, le
 comportement normal (coût et durée réels) est strictement identique. Les textes
 des étapes annoncent « gratuit et immédiat » pour ne pas mentir au joueur.
+
+### D111 — Patch pré-playtest : ordres, expéditions, IRN, robustesse combat
+
+Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
+
+- **Explosion (BUG #1)** : le jet d'explosion n'a lieu que si le tir a
+  réellement entamé la coque (`hullDamage > 0`) ; un tir absorbé par le
+  bouclier ou un ricochet ne peut plus détruire une unité entamée.
+- **Ordres du jour (BUG #2)** : 30 min de production de la capitale par ordre,
+  plancher 1 500 / 750 / 250 unités ; bonus 3/3 = 60 min (plancher 3 000 /
+  1 500 / 500) + 1 objet commun, crédité une seule fois par jour via
+  `ordersBonusDay` (saveVersion 9, migration : null = jamais crédité).
+- **Expéditions (F7)** : table déterministe 34/22/14/12/10/7/1 %, embuscades
+  pirates/aliens résolues par `resolveCombat` synthétique (aucun empire ni
+  planète créés), objets par rareté avec conversion en reliques si pile pleine,
+  retards/avances sur le retour, trou noir interdit sous 50 000 de structure.
+  Points = structure de flotte / 1000, plafond `clamp(2 500..25 000, score×20)`
+  où `score` = valeur de structure des flottes du joueur + 500×somme des
+  recherches + 100×somme des niveaux de bâtiments (aucun champ persistant).
+- **IRN (correctif #4)** : laboratoire effectif = somme des laboratoires dont le
+  niveau atteint le minimum requis, limitée à `1 + niveau IRN` ; sinon meilleur
+  laboratoire (comportement v3).
+- **ResourceBar** : format adaptatif et interpolation 250 ms (web uniquement),
+  documentés dans le code (`liveResources.ts`).
+- **Hashes dorés** : régénérés après vérification que deux exécutions de la même
+  graine donnent le même hash (30/90/365 jours stables).

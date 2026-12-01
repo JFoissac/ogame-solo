@@ -18,6 +18,7 @@
  */
 
 import type { Catalog, Cost, DefenseId, ShipId, UnitId } from '@ogame/data';
+import type { CombatTrace } from './combatReplay.ts';
 import { DEFENSE_IDS, SHIP_IDS } from '@ogame/data';
 import { canonical } from './canonical.ts';
 import { hashString } from './hash.ts';
@@ -126,7 +127,7 @@ export function resolveCombat(
   attacker: CombatAttacker,
   defender: CombatDefender,
   rng: RngState,
-  options?: { defenseReconstruction?: boolean; journal?: CombatJournal },
+  options?: { defenseReconstruction?: boolean; journal?: CombatJournal; trace?: CombatTrace },
 ): CombatResult {
   assertCounts(attacker.ships, cat.ships, 'vaisseau', 'attaquant');
   assertCounts(defender.ships, cat.ships, 'vaisseau', 'défenseur');
@@ -140,6 +141,7 @@ export function resolveCombat(
   const defRapidFire = buildRapidFire(def.types, atk.types);
   const counter: ShotCounter = { shots: 0 };
   const journal = options?.journal;
+  const trace = options?.trace;
   if (journal !== undefined) {
     journal.version = 1;
     journal.events = [];
@@ -170,9 +172,20 @@ export function resolveCombat(
         type.shield.fill(type.shieldMax, 0, type.count);
       }
 
-      runPhase(rng, counter, atk, def, atkRapidFire, 'attacker', round, journal);
-      runPhase(rng, counter, def, atk, defRapidFire, 'defender', round, journal);
+      const traceRoundStartAtk = sideTotal(atk);
+      const traceRoundStartDef = sideTotal(def);
+      runPhase(rng, counter, atk, def, atkRapidFire, 'attacker', round, journal, trace);
+      runPhase(rng, counter, def, atk, defRapidFire, 'defender', round, journal, trace);
       rounds = round;
+      if (trace !== undefined) {
+        trace.rounds.push({
+          round,
+          attackerAliveStart: traceRoundStartAtk,
+          defenderAliveStart: traceRoundStartDef,
+          attackerAliveEnd: sideTotal(atk),
+          defenderAliveEnd: sideTotal(def),
+        });
+      }
 
       const atkAlive = sideTotal(atk);
       const defAlive = sideTotal(def);
@@ -421,6 +434,7 @@ function runPhase(
   side: 'attacker' | 'defender',
   round: number,
   journal: CombatJournal | undefined,
+  trace: CombatTrace | undefined,
 ): void {
   for (let typeIndex = 0; typeIndex < shooters.types.length; typeIndex += 1) {
     const shooter = shooters.types[typeIndex];
@@ -430,9 +444,27 @@ function runPhase(
       let targetIndex = weightedIndex(rng, targets.weights);
       if (targetIndex < 0) return;
       let chain = 0;
+      const tNorm = Math.min(1000, Math.round((volley / Math.max(1, volleys)) * 1000));
       for (;;) {
         const outcome = resolveShot(rng, shooter.attack, targets, targetIndex);
         counter.shots += 1;
+        if (trace !== undefined && trace.shots.length < 4000) {
+          const targetType = targets.types[targetIndex];
+          trace.shots.push({
+            round,
+            t: tNorm,
+            side,
+            fromUnit: shooter.id,
+            toUnit: targetType?.id ?? shooter.id,
+            fromSlot: volley,
+            toSlot: outcome.slot,
+            damage: shooter.attack,
+            shieldAbsorbed: outcome.shieldAbsorbed,
+            hullDamage: outcome.hullDamage,
+            rapid: chain > 0,
+            killed: outcome.killed,
+          });
+        }
         if (journal !== undefined && journal.events.length < MAX_JOURNAL_EVENTS) {
           const target = targets.types[targetIndex];
           if (target !== undefined) {
@@ -468,6 +500,8 @@ interface ShotOutcome {
   hullDamage: number;
   killed: boolean;
   exploded: boolean;
+  /** Emplacement de l'exemplaire ciblé (pour le rejeu 3D). */
+  slot: number;
 }
 
 /** Applique un tir sur un exemplaire tiré au hasard dans le type ciblé. */
@@ -485,7 +519,7 @@ function resolveShot(
   const shield = target.shield[unitIndex] ?? 0;
 
   if (attack * 100 < shield) {
-    return { shieldAbsorbed: 0, hullDamage: 0, killed: false, exploded: false };
+    return { shieldAbsorbed: 0, hullDamage: 0, killed: false, exploded: false, slot: unitIndex };
   }
 
   let shieldAbsorbed = 0;
@@ -503,19 +537,28 @@ function resolveShot(
     target.hull[unitIndex] = remaining;
     if (remaining <= 0) {
       removeUnit(targets, typeIndex, unitIndex);
-      return { shieldAbsorbed, hullDamage, killed: true, exploded: false };
+      return { shieldAbsorbed, hullDamage, killed: true, exploded: false, slot: unitIndex };
     }
   }
 
   const hull = target.hull[unitIndex] ?? 0;
-  if (hull * 10 < target.hullMax * 7) {
+  if (shouldRollExplosion(hullDamage, hull, target.hullMax)) {
     const p = 1 - hull / target.hullMax;
     if (nextU32(rng) / U32_SCALE < p) {
       removeUnit(targets, typeIndex, unitIndex);
-      return { shieldAbsorbed, hullDamage, killed: true, exploded: true };
+      return { shieldAbsorbed, hullDamage, killed: true, exploded: true, slot: unitIndex };
     }
   }
-  return { shieldAbsorbed, hullDamage, killed: false, exploded: false };
+  return { shieldAbsorbed, hullDamage, killed: false, exploded: false, slot: unitIndex };
+}
+
+/**
+ * Jet d'explosion uniquement si le tir a réellement entamé la coque : un tir
+ * absorbé par le bouclier (ou un ricochet) ne peut pas faire exploser une unité
+ * déjà entamée (BUG #1 du plan pré-playtest).
+ */
+export function shouldRollExplosion(hullDamage: number, hull: number, hullMax: number): boolean {
+  return hullDamage > 0 && hull > 0 && hull * 10 < hullMax * 7;
 }
 
 /** Retire un exemplaire mort : échange avec le dernier vivant du type. */

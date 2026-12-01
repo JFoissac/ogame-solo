@@ -16,7 +16,7 @@ export function Illustration({
       className={`illustration illustration--${size} ${className}`.trim()}
       src={src}
       alt={alt}
-      loading={size === 'banner' ? 'eager' : 'lazy'}
+      loading={size === 'banner' || size === 'thumb' ? 'eager' : 'lazy'}
       decoding="async"
     />
   );

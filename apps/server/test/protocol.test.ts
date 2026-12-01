@@ -42,6 +42,33 @@ describe('validation réseau des commandes diplomatiques (B4)', () => {
     expect(validatePlayerCommand({ type: 'raidPirateNest', planetId: -1 })).toBeNull();
   });
 
+  it('accepte les trois commandes de file de recherche et valide leurs charges', () => {
+    expect(validatePlayerCommand({ type: 'queueResearch', researchId: 'energyTechnology' })).toEqual(
+      { type: 'queueResearch', researchId: 'energyTechnology' },
+    );
+    expect(validatePlayerCommand({ type: 'cancelQueuedResearch', queueId: 7 })).toEqual({
+      type: 'cancelQueuedResearch',
+      queueId: 7,
+    });
+    expect(
+      validatePlayerCommand({ type: 'moveQueuedResearch', queueId: 7, direction: -1 }),
+    ).toEqual({ type: 'moveQueuedResearch', queueId: 7, direction: -1 });
+    expect(validatePlayerCommand({ type: 'moveQueuedResearch', queueId: 7, direction: 1 })).toEqual({
+      type: 'moveQueuedResearch',
+      queueId: 7,
+      direction: 1,
+    });
+    expect(validatePlayerCommand({ type: 'queueResearch', researchId: 42 })).toBeNull();
+    expect(validatePlayerCommand({ type: 'cancelQueuedResearch', queueId: -1 })).toBeNull();
+    expect(validatePlayerCommand({ type: 'cancelQueuedResearch', queueId: 1.5 })).toBeNull();
+    expect(
+      validatePlayerCommand({ type: 'moveQueuedResearch', queueId: 7, direction: 0 }),
+    ).toBeNull();
+    expect(
+      validatePlayerCommand({ type: 'moveQueuedResearch', queueId: 7, direction: 2 }),
+    ).toBeNull();
+  });
+
   it('refuse un identifiant hors bornes ou une réponse non booléenne', () => {
     expect(validatePlayerCommand({ type: 'declareWar', targetEmpireId: -1 })).toBeNull();
     expect(validatePlayerCommand({ type: 'declareWar', targetEmpireId: 1.5 })).toBeNull();

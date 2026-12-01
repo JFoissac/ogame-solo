@@ -1,8 +1,11 @@
 import { lazy, Suspense, useEffect, useState, type JSX } from 'react';
 import { SessionContext, useGame } from './gameContext.ts';
+import { routeHash } from './navigation.ts';
 import { ToastProvider } from './components/Toast.tsx';
+import { Background3D } from './components/Background3D.tsx';
 import { Shell, type Route } from './components/Shell.tsx';
 import { NewGame } from './screens/NewGame.tsx';
+import { Demo3D } from './screens/Demo3D.tsx';
 import { Today } from './screens/Today.tsx';
 
 const Empire = lazy(() => import('./screens/Empire.tsx').then((m) => ({ default: m.Empire })));
@@ -190,7 +193,9 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   }, [mode, session]);
 
   const navigate = (next: Route): void => {
-    window.location.hash = `#/${next}`;
+    // Conserve ?target=… quand on navigue vers la route déjà demandée
+    // (Galaxie -> Flotte), sinon le paramètre serait écrasé.
+    window.location.hash = routeHash(next, window.location.hash);
     setRoute(next);
   };
 
@@ -228,9 +233,19 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
     );
   }
 
+  if (window.location.hash === '#/demo3d') {
+    return (
+      <ToastProvider>
+        <Background3D />
+        <Demo3D />
+      </ToastProvider>
+    );
+  }
+
   if (mode === 'menu') {
     return (
       <ToastProvider>
+        <Background3D />
         {error === null ? null : (
           <div className="menu-error">
             <ErrorState message={error} />
@@ -252,6 +267,7 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   return (
     <SessionContext.Provider value={session}>
       <ToastProvider>
+        <Background3D />
         <GameShell route={route} navigate={navigate} />
       </ToastProvider>
     </SessionContext.Provider>
@@ -287,7 +303,6 @@ function LoginScreen({
   return (
     <div className="welcome">
       <div className="welcome__panel">
-        <Illustration src={screenIllustration('welcome')} alt="Un empire spatial et ses planètes" size="banner" />
         <p className="welcome__eyebrow">Héritage Stellaire</p>
         <h1>Retrouver mon empire</h1>
         <p className="welcome__lead">Le monde est sauvegardé côté serveur. Entrez le mot de passe pour reprendre la partie.</p>
@@ -338,11 +353,11 @@ function Screen({ route, navigate }: { route: Route; navigate: (route: Route) =>
     case 'empire':
       return <Empire />;
     case 'buildings':
-      return <Buildings />;
+      return <Buildings navigate={navigate} />;
     case 'research':
-      return <Research />;
+      return <Research navigate={navigate} />;
     case 'shipyard':
-      return <Shipyard />;
+      return <Shipyard navigate={navigate} />;
     case 'fleet':
       return <Fleet navigate={navigate} />;
     case 'galaxy':

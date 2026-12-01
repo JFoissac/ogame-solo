@@ -3,49 +3,111 @@ import type { UnitId } from '@ogame/data';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
-import { EmptyState, Panel, ProgressBar, Tabs, UnitCard } from '../components/ui.tsx';
+import {
+  CardFilterToggle,
+  EmptyState,
+  Panel,
+  ProgressBar,
+  Tabs,
+  UnitCard,
+  type CardFilter,
+  type CardQueue,
+} from '../components/ui.tsx';
 import { formatDurationPrecise } from '../format.ts';
 import { unitName } from '../labels.ts';
 import { shipStats } from '../session/previews.ts';
 import { tutorialAssistActive } from '../tutorial.ts';
+import { audio } from '../audio.ts';
+import type { Route } from '../components/Shell.tsx';
+import type { UnitOption } from '../session/types.ts';
 
 type Kind = 'ships' | 'defenses';
 
-export function Shipyard(): JSX.Element {
+/** Une carte est disponible quand ses prérequis sont remplis. */
+const isAvailable = (option: UnitOption): boolean => option.requirementsMet;
+
+export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
   const { notify } = useToast();
   const [tab, setTab] = useState<Kind>('ships');
+  const [filter, setFilter] = useState<CardFilter>('available');
   const [counts, setCounts] = useState<Partial<Record<UnitId, number>>>({});
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   if (planet === undefined) return <EmptyState title="Planète absente" />;
   const options = tab === 'ships' ? previews.ships : previews.defenses;
+  const lockedCount = options.filter((option) => !isAvailable(option)).length;
+  const visibleOptions = options.filter((option) => filter === 'all' || isAvailable(option));
 
   const build = async (unitId: UnitId): Promise<void> => {
     const count = counts[unitId] ?? 1;
-    await runCommand(
+    const ok = await runCommand(
       session,
       { type: 'enqueueUnit', planetId: planet.id, unitId, count, assist: tutorialAssistActive() },
       notify,
     );
+    if (ok) audio.play('build');
   };
 
-  const queueFor = (unitId: UnitId): { value: number; remainingMs: number } | undefined => {
-    const order = planet.shipyardQueue.find((item) => item.unitId === unitId);
-    if (order === undefined) return undefined;
-    const remainingMs = Math.max(0, order.finishAt - view.world.nowMs);
-    return { value: 1 - remainingMs / order.durationMs, remainingMs };
+  const queueFor = (unitId: UnitId): CardQueue | undefined => {
+    const orders = planet.shipyardQueue.filter((order) => order.unitId === unitId);
+    const first = orders[0];
+    if (first === undefined) return undefined;
+    const last = orders[orders.length - 1] ?? first;
+    const remainingMs = Math.max(0, first.finishAt - view.world.nowMs);
+    return {
+      value: first.durationMs > 0 ? 1 - remainingMs / first.durationMs : 1,
+      remainingMs,
+      count: orders.length,
+      totalRemainingMs: Math.max(0, last.finishAt - view.world.nowMs),
+    };
+  };
+
+  const renderCard = (option: UnitOption): JSX.Element => {
+    const count = counts[option.unitId] ?? 1;
+    const preview = session.previewUnit(planet.id, option.unitId, count);
+    // Les stats affichées sont celles du catalogue, complétées par la recherche.
+    const stats = option.kind === 'ship' ? shipStats(option.unitId as never, view.world, view.playerEmpireId) : undefined;
+    const merged = {
+      ...option,
+      cost: preview.cost,
+      durationMs: preview.durationMs,
+      affordable: preview.affordable,
+      blockers: preview.blockers,
+      readyInMs: preview.readyInMs,
+      maxCount: preview.maxCount,
+    };
+    return (
+      <UnitCard
+        key={option.unitId}
+        option={merged}
+        tour={`unit-${option.unitId}`}
+        queue={queueFor(option.unitId)}
+        count={count}
+        onCount={(value) => setCounts((current) => ({ ...current, [option.unitId]: value }))}
+        onBuild={() => build(option.unitId)}
+        stats={option.unitId === 'solarSatellite' ? undefined : stats}
+        energyPerUnit={
+          option.unitId === 'solarSatellite'
+            ? Math.floor((planet.maxTemp + 140) / 5)
+            : undefined
+        }
+        onNavigate={navigate}
+        available={planet.resources}
+      />
+    );
   };
 
   return (
     <div>
-      <div className="screen-head">
+      <div className="screen-head screen-hero screen-hero--shipyard">
         <div>
           <h1>Chantier</h1>
           <p>
             {planet.name} · chantier niveau {planet.buildings.shipyard} ·{' '}
-            {planet.shipyardQueue.length} lot(s) en file
+            {planet.shipyardQueue.length} lot{planet.shipyardQueue.length > 1 ? 's' : ''} en file
           </p>
         </div>
+        <CardFilterToggle value={filter} onChange={setFilter} />
       </div>
       <Tabs
         tabs={[
@@ -57,33 +119,22 @@ export function Shipyard(): JSX.Element {
       />
       <Panel title={tab === 'ships' ? 'Vaisseaux' : 'Défenses'} tour="shipyard-list">
         <div className="grid grid--wide">
-          {options.map((option) => {
-            const count = counts[option.unitId] ?? 1;
-            const preview = session.previewUnit(planet.id, option.unitId, count);
-            // Les stats affichées sont celles du catalogue, complétées par la recherche.
-            const stats = option.kind === 'ship' ? shipStats(option.unitId as never, view.world, view.playerEmpireId) : undefined;
-            const merged = {
-              ...option,
-              cost: preview.cost,
-              durationMs: preview.durationMs,
-              affordable: preview.affordable,
-              blockers: preview.blockers,
-            };
-            return (
-              <UnitCard
-                key={option.unitId}
-                option={merged}
-                tour={`unit-${option.unitId}`}
-                queue={queueFor(option.unitId)}
-                count={count}
-                onCount={(value) => setCounts((current) => ({ ...current, [option.unitId]: value }))}
-                onBuild={() => build(option.unitId)}
-                stats={stats}
-              />
-            );
-          })}
+          {visibleOptions.map(renderCard)}
         </div>
       </Panel>
+      {filter === 'available' && lockedCount > 0 ? (
+        <p className="small muted">
+          {lockedCount}{' '}
+          {tab === 'ships'
+            ? lockedCount > 1
+              ? 'vaisseaux'
+              : 'vaisseau'
+            : lockedCount > 1
+              ? 'défenses'
+              : 'défense'}{' '}
+          verrouillé{lockedCount > 1 ? 's' : ''} — « Tout afficher » les révèle.
+        </p>
+      ) : null}
       {planet.shipyardQueue.length > 0 ? (
         <Panel title="File de chantier">
           {planet.shipyardQueue.map((order) => (

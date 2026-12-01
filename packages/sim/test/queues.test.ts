@@ -20,7 +20,7 @@ describe('files de construction, recherche et chantier', () => {
     planet.lastAccrualMs = 0;
     const order = enqueueBuilding(world, catalog, planet, 'metalMine');
     expect(order.targetLevel).toBe(1);
-    expect(order.durationMs).toBe(108_000);
+    expect(order.durationMs).toBe(22_500);
     expect(planet.resources.metal).toBe(1_000_000 - 60_000);
     expect(planet.buildingQueue).toHaveLength(1);
     sim(world).advanceTo(order.finishAt);
@@ -28,16 +28,18 @@ describe('files de construction, recherche et chantier', () => {
     expect(planet.buildingQueue).toHaveLength(0);
   });
 
-  it('interdit de relancer la même amélioration tant qu’elle est en file', () => {
+  it('empile la même amélioration : niveaux successifs', () => {
     const world = testWorld(1);
     const planet = home(world);
     clearBuildings(planet);
-    setResources(planet, 1_000_000, 1_000_000, 0);
+    setResources(planet, 1_000_000_000, 1_000_000_000, 0);
     planet.lastAccrualMs = 0;
-    enqueueBuilding(world, catalog, planet, 'metalMine');
-    expect(checkBuilding(world, catalog, planet, 'metalMine').ok).toBe(false);
-    expect(() => enqueueBuilding(world, catalog, planet, 'metalMine')).toThrow(/file/);
-    expect(planet.buildingQueue).toHaveLength(1);
+    const first = enqueueBuilding(world, catalog, planet, 'metalMine');
+    expect(checkBuilding(world, catalog, planet, 'metalMine').ok).toBe(true);
+    const second = enqueueBuilding(world, catalog, planet, 'metalMine');
+    expect(first.targetLevel).toBe(1);
+    expect(second.targetLevel).toBe(2);
+    expect(planet.buildingQueue).toHaveLength(2);
   });
 
   it('durée réelle : niveau 1 autour de la minute et croissante avec le niveau', () => {
@@ -47,7 +49,7 @@ describe('files de construction, recherche et chantier', () => {
     setResources(planet, 1_000_000_000, 1_000_000_000, 0);
     planet.lastAccrualMs = 0;
     const level1 = checkBuilding(world, catalog, planet, 'metalMine').durationMs ?? 0;
-    expect(level1).toBeGreaterThanOrEqual(60_000);
+    expect(level1).toBeGreaterThanOrEqual(20_000);
     expect(level1).toBeLessThan(5 * 60_000);
     const first = enqueueBuilding(world, catalog, planet, 'metalMine');
     sim(world).advanceTo(first.finishAt);
@@ -137,7 +139,7 @@ describe('files de construction, recherche et chantier', () => {
     planet.lastAccrualMs = 0;
     const order = enqueueUnit(world, catalog, planet, 'lightFighter', 3);
     expect(order.count).toBe(3);
-    expect(order.finishAt - order.startedAt).toBe(3 * 2_880_000);
+    expect(order.finishAt - order.startedAt).toBe(3 * 1_800_000);
     expect(planet.ships.lightFighter).toBe(0);
     sim(world).advanceTo(order.finishAt);
     expect(planet.ships.lightFighter).toBe(3);

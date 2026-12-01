@@ -8,6 +8,7 @@ import {
 } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { plural } from '../format.ts';
 import { DEFENSE_IDS, SHIP_IDS } from '@ogame/data';
 import { type Fleet, type Planet, type World } from '@ogame/sim';
 import {
@@ -15,10 +16,12 @@ import {
   fleetView,
   fleetVisible,
   galaxySystems,
+  heatmapCaption,
   knownDefenseCount,
   maxSystemPower,
   planetKnowledge,
   planetPosition,
+  powerLabel,
   relationLinks,
   systemCenter,
   systemCount,
@@ -171,6 +174,7 @@ export function GalaxyMap3D({
   const [quality, setQuality] = useState<Quality>('auto');
   const [paused, setPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showHud, setShowHud] = useState(false);
 
   const reducedMotion = useMemo(prefersReducedMotion, []);
   const effectiveQuality: 'high' | 'low' =
@@ -507,6 +511,16 @@ export function GalaxyMap3D({
     resizeRef.current?.();
   }, [effectiveQuality]);
 
+  // Premier affichage : la taille du conteneur peut être 0 au montage (grille
+  // ou onglet en cours de layout). On force un redimensionnement après la
+  // première frame pour éviter un canvas noir jusqu'au prochain resize.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      resizeRef.current?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   // --- Reconstruction de la scène quand la structure change ----------------
   const planetSig = world.planets
       .map((planet) => `${planet.id}:${planet.ownerId}:${planet.coord.system}:${planet.coord.position}:${planet.isMoon ? 1 : 0}`)
@@ -809,37 +823,54 @@ export function GalaxyMap3D({
               />
               Haute qualité
             </label>
-            <button type="button" className="btn btn--ghost" onClick={onFallback}>
-              Vue 2D
+            <button
+              type="button"
+              className="btn btn--ghost"
+              aria-pressed={showHud}
+              onClick={() => setShowHud((value) => !value)}
+            >
+              Performances
             </button>
           </div>
-          <span className="map3d__hud" ref={hudRef} aria-label="Performances de la carte">
+          <span
+            className={`map3d__hud${showHud ? '' : ' map3d__hud--hidden'}`}
+            ref={hudRef}
+            aria-label="Performances de la carte"
+          >
             mesure…
           </span>
         </div>
-        <div className="map3d__filters" aria-label="Filtres de la carte">
-          {(
-            [
-              ['military', 'Militaire'],
-              ['economic', 'Économique'],
-              ['relations', 'Relations'],
-              ['activity', 'Activité'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="chip-toggle">
+        {mode === 'galaxy' ? (
+          <div className="map3d__filters" aria-label="Filtres de la carte">
+            {(
+              [
+                ['military', 'Militaire'],
+                ['economic', 'Économique'],
+                ['relations', 'Relations'],
+                ['activity', 'Activité'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="chip-toggle">
+                <input
+                  type="checkbox"
+                  checked={filters[key]}
+                  onChange={(event) =>
+                    setFilters((current) => ({ ...current, [key]: event.target.checked }))
+                  }
+                />
+                {label}
+              </label>
+            ))}
+            <label className="chip-toggle">
               <input
                 type="checkbox"
-                checked={filters[key]}
-                onChange={(event) => setFilters((current) => ({ ...current, [key]: event.target.checked }))}
+                checked={heatmap}
+                onChange={(event) => setHeatmap(event.target.checked)}
               />
-              {label}
+              Heatmap
             </label>
-          ))}
-          <label className="chip-toggle">
-            <input type="checkbox" checked={heatmap} onChange={(event) => setHeatmap(event.target.checked)} />
-            Heatmap
-          </label>
-        </div>
+          </div>
+        ) : null}
         <p className="sr-only" aria-live="polite" ref={liveRef} />
         <p className="map3d__hint small muted">
           Glisser pour tourner · molette pour zoomer · clic sur un système ou une planète · Échap
@@ -858,16 +889,12 @@ export function GalaxyMap3D({
             <h3>Heatmap</h3>
             {heatmapData.available ? (
               <>
-                <p className="small">
-                  Puissance publique par système (somme des <code>lastPower</code>), maximum{' '}
-                  {Math.round(maxPower).toLocaleString('fr-FR')}. Le contrôle affiché est le nombre
-                  de planètes par propriétaire, pas une règle de jeu.
-                </p>
+                <p className="small">{heatmapCaption(maxPower)}</p>
                 <ul className="map3d__legend">
                   {world.empires.map((empire) => (
                     <li key={empire.id}>
                       <span className="map3d__swatch" style={{ background: empireColor(empire.id) }} />
-                      {empire.name} · {Math.round(empire.lastPower).toLocaleString('fr-FR')}
+                      {empire.name} · {powerLabel(empire.lastPower)}
                     </li>
                   ))}
                 </ul>
@@ -885,7 +912,7 @@ export function GalaxyMap3D({
                     onClick={() => openSystem(node.system)}
                   >
                     <span>
-                      Système {node.system} · {node.planets.length} planète(s)
+                      Système {node.system} · {plural(node.planets.length, 'planète')}
                     </span>
                     <span className="small muted">
                       {node.control
@@ -906,8 +933,8 @@ export function GalaxyMap3D({
             </div>
             <h2>Système {system}</h2>
             <p className="small muted">
-              {systemPlanets.length} planète(s) et lune(s) dans le modèle. Clic sur une planète
-              pour ses données.
+              {systemPlanets.length} corps (planètes et lunes) dans le modèle. Cliquez sur une
+              planète pour ses données.
             </p>
             <ul className="map3d__list">
               {systemPlanets.map((planet) => {
@@ -963,8 +990,8 @@ export function GalaxyMap3D({
                       </p>
                     ) : null}
                     <p className="small">
-                      {totalShipsOf(knowledge.ships ?? {})} vaisseau(x) ·{' '}
-                      {totalDefensesOf(knowledge.defenses ?? {})} défense(s)
+                      {plural(totalShipsOf(knowledge.ships ?? {}), 'vaisseau', 'vaisseaux')} ·{' '}
+                      {plural(totalDefensesOf(knowledge.defenses ?? {}), 'défense', 'défenses')}
                     </p>
                     <p className="small">
                       Ressources observées :{' '}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
@@ -7,11 +7,11 @@ import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts'
 import { espionageSourceLabel, type EspionageDetail } from '@ogame/sim';
 import { Illustration } from '../components/Illustration.tsx';
 import { missionIllustration } from '../illustration.ts';
-import { screenIllustration } from '../illustration.ts';
+import { replayLogFor } from '../combatReplay.ts';
 
 const CombatViewer = lazy(() => import('../components/CombatViewer.tsx'));
-const CombatScene = lazy(() =>
-  import('../combat3d/CombatScene.tsx').then((module) => ({ default: module.CombatScene })),
+const Viewport3D = lazy(() =>
+  import('../components/Viewport3D.tsx').then((module) => ({ default: module.Viewport3D })),
 );
 
 type Tab = 'journal' | 'combats' | 'missions';
@@ -39,6 +39,12 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
   const [combat3d, setCombat3d] = useState(false);
   const [combat3dFallback, setCombat3dFallback] = useState<string | null>(null);
   const player = view.playerEmpireId;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('hs:overlay', { detail: combat3d }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('hs:overlay', { detail: false }));
+    };
+  }, [combat3d]);
 
   const combats = useMemo(
     () =>
@@ -84,18 +90,13 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
 
   return (
     <div>
-      <Illustration
-        src={screenIllustration('reports')}
-        alt="Rapports de mission et de combat"
-        size="banner"
-        className="screen-banner"
-      />
       <div className="screen-head">
         <div>
           <h1>Rapports</h1>
           <p>
-            {missions.length} rapports de mission · {combats.length} / 2 000 combats ·{' '}
-            {view.world.journal.length} / 30 000 entrées de journal
+            {missions.length} rapport{missions.length > 1 ? 's' : ''} de mission ·{' '}
+            {combats.length} / 2 000 combats · {view.world.journal.length} / 30 000 entrées de
+            journal
           </p>
         </div>
       </div>
@@ -118,6 +119,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
           {missions.length === 0 ? (
             <EmptyState
               title="Aucun rapport de mission"
+              icon="fleet"
               action={
                 <button type="button" className="btn btn--primary" onClick={() => navigate('fleet')}>
                   Envoyer une flotte
@@ -239,7 +241,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
           }
         >
           {journal.length === 0 ? (
-            <EmptyState title="Aucune entrée">Aucun événement pour ce filtre.</EmptyState>
+            <EmptyState title="Aucune entrée" icon="reports">Aucun événement pour ce filtre.</EmptyState>
           ) : (
             <>
               <div className="timeline">
@@ -284,6 +286,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
           {combats.length === 0 ? (
             <EmptyState
               title="Aucun combat"
+              icon="reports"
               action={
                 <button type="button" className="btn btn--primary" onClick={() => navigate('fleet')}>
                   Composer une flotte
@@ -440,6 +443,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                 </p>
               );
             }
+            const replayLog = replayLogFor(view.world, open, journal);
             return (
               <>
                 <div className="chips combat-3d-toggle">
@@ -452,12 +456,12 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                       setCombat3dFallback(null);
                     }}
                   >
-                    {combat3d ? 'Masquer la 3D' : 'Rejouer en 3D'}
+                    {combat3d ? 'Journal 2D' : 'Rejouer en 3D'}
                   </button>
                   <span className="small muted">
                     {combat3d
-                      ? 'Visionneuse 3D · le journal 2D reste disponible en repli.'
-                      : 'La visionneuse 2D du journal reste le repli.'}
+                      ? 'Journal détaillé 2D (repli aussi utilisé sans WebGL).'
+                      : 'Le journal 2D reste accessible dans le panneau.'}
                   </span>
                 </div>
                 {combat3dFallback === null ? null : (
@@ -465,21 +469,23 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                     {combat3dFallback}
                   </p>
                 )}
-                {combat3d ? (
-                  <Suspense
-                    fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
-                  >
-                    <CombatScene
-                      journal={journal}
-                      record={open}
-                      playerEmpireId={player}
-                      onClose={() => setCombat3d(false)}
-                      onFallback={(reason) => {
-                        setCombat3d(false);
-                        setCombat3dFallback(reason);
-                      }}
-                    />
-                  </Suspense>
+                {combat3d && replayLog !== undefined ? (
+                  <div style={{ height: '60vh', minHeight: 320 }}>
+                    <Suspense
+                      fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
+                    >
+                      <Viewport3D
+                        mode="combat"
+                        combatLog={replayLog}
+                        onFallback2D={() => {
+                          setCombat3d(false);
+                          setCombat3dFallback(
+                            'WebGL indisponible sur ce poste : journal 2D affiché à la place.',
+                          );
+                        }}
+                      />
+                    </Suspense>
+                  </div>
                 ) : null}
                 <h3>Journal détaillé (2D)</h3>
                 <Suspense fallback={<p className="muted small">Chargement de la visionneuse…</p>}>

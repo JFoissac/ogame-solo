@@ -204,6 +204,8 @@ export interface Empire {
   posture: 'expand' | 'consolidate' | 'raid' | 'defend';
   research: ResearchLevels;
   researchOrder: ResearchOrder | null;
+  /** File de recherche séquentielle (max 5), vide par défaut. */
+  researchQueue: QueuedResearch[];
   /** Clé = id d'empire, sérialisée en texte. */
   relations: Record<string, Relation>;
   stats: EmpireStats;
@@ -263,6 +265,16 @@ export interface ResearchOrder {
   finishAt: GameMs;
   durationMs: number;
   costPaid: ResourcesMilli;
+}
+
+/**
+ * Entrée de la file de recherche : démarrée automatiquement à la fin de la
+ * recherche précédente. Le coût et la durée sont calculés au démarrage, pas à
+ * la mise en file (les niveaux et la production ont pu changer entre-temps).
+ */
+export interface QueuedResearch {
+  id: number;
+  researchId: ResearchId;
 }
 
 export interface Planet {
@@ -383,11 +395,20 @@ export interface MissionReport {
   shipsGained: Partial<Record<string, number>>;
   /** Présent uniquement pour une mission d'espionnage (B3, v6). */
   espionage?: EspionageDetail;
+  /** Objets récupérés (expéditions, F7). */
+  items?: ItemId[];
+  /** Reliques créditées quand la pile d'un objet était pleine. */
+  relics?: number;
+  /** Multiplicateur de délai appliqué au retour (>1 retard, <1 avance). */
+  delayMultiplier?: number;
+  /** Embuscade subie lors d'une expédition. */
+  ambush?: 'pirate' | 'alien';
 }
 
 export type SimEventKind =
   | 'buildingDone'
   | 'researchDone'
+  | 'researchRetry'
   | 'shipyardDone'
   | 'fleetArrive'
   | 'fleetReturn'
@@ -399,6 +420,7 @@ export type SimEventKind =
 export type SimEvent =
   | { kind: 'buildingDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
   | { kind: 'researchDone'; empireId: EmpireId; orderId: number; finishAt: GameMs }
+  | { kind: 'researchRetry'; empireId: EmpireId }
   | { kind: 'shipyardDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
   | { kind: 'fleetArrive'; fleetId: FleetId }
   | { kind: 'fleetReturn'; fleetId: FleetId }
@@ -451,6 +473,8 @@ export interface GlobalMetrics {
 }
 
 /** Journal structuré d'un combat, rejouable avec sa graine et ses entrées. */
+import type { CombatReplayLog } from './combat-log.ts';
+
 export interface CombatRecord {
   id: number;
   at: GameMs;
@@ -471,6 +495,8 @@ export interface CombatRecord {
   debris: { metal: number; crystal: number };
   loot: ResourcesMilli;
   lootCredited: ResourcesMilli;
+  /** Rejeu 3D (Phases 7/8) présent pour les combats du joueur journalisés. */
+  replayLog?: CombatReplayLog;
 }
 
 /**
@@ -562,6 +588,8 @@ export type ItemId =
   | 'decryptionKey'
   | 'continuitySeal'
   | 'blueprintFragment'
+  /** Cellule d'accélération : −30 min sur l'élément actif du Centre de contrôle. */
+  | 'boostCell'
   | 'returnBeacon';
 
 export type ItemRarity = 'common' | 'rare' | 'epic' | 'legendary';
@@ -661,6 +689,8 @@ export interface RetentionState {
   ordersReplacedDay: number | null;
   orders: RetentionOrder[];
   orderBaseline: Record<string, number>;
+  /** Jour du bonus 3/3 déjà crédité (idempotence), null si jamais. */
+  ordersBonusDay: number | null;
   decree: DecreeState | null;
   sector: SectorState | null;
   items: Partial<Record<ItemId, number>>;

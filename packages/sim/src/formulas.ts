@@ -119,7 +119,9 @@ export function buildingTimeMs(
   naniteLevel: number,
 ): number {
   const cost = buildingCost(cat, id, targetLevel);
-  return timeFromCostMs(cost, 2_500n, roboticsLevel, naniteLevel);
+  // Profil Solo-100 v2 : diviseur 4000, porte a 12000 sous le niveau 8.
+  const divisor = targetLevel < 8 ? 12_000n : 4_000n;
+  return timeFromCostMs(cost, divisor, roboticsLevel, naniteLevel);
 }
 
 /** Temps de recherche, en ms, avec le niveau de laboratoire effectif. */
@@ -132,7 +134,7 @@ export function researchTimeMs(
   if (id === 'gravitonTechnology') return GRAVITON_MIN_MS; // TODO(source) Q3
   const cost = researchCost(cat, id, targetLevel);
   const num = BigInt(cost.metal + cost.crystal) * MS_PER_HOUR;
-  const den = 1_000n * BigInt(1 + laboratoryLevel);
+  const den = 1_800n * BigInt(1 + laboratoryLevel);
   return Number(num / den);
 }
 
@@ -145,7 +147,7 @@ export function unitTimeMs(
 ): number {
   const def = cat.ships[id as ShipId] ?? cat.defenses[id as keyof typeof cat.defenses];
   const num = BigInt(def.structure) * MS_PER_HOUR;
-  const den = 2_500n * BigInt(1 + shipyardLevel) * (1n << BigInt(naniteLevel));
+  const den = 4_000n * BigInt(1 + shipyardLevel) * (1n << BigInt(naniteLevel));
   const ms = Number(num / den);
   return Math.max(1, ms);
 }
@@ -239,7 +241,7 @@ export function fusionDeuteriumUsePerHour(cat: Catalog, level: number): number {
 
 /** Énergie produite par un satellite solaire, selon la température. */
 export function satelliteEnergy(maxTemp: number): number {
-  return Math.max(0, Math.floor((maxTemp + 140) / 6));
+  return Math.max(0, Math.floor((maxTemp + 140) / 5));
 }
 
 /** Capacité de stockage pour un niveau de bâtiment de stockage. */

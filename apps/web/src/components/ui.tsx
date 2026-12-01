@@ -1,8 +1,28 @@
 import type { JSX } from 'react';
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { formatDuration, formatDurationPrecise, formatExactResource, formatResource } from '../format.ts';
-import type { BuildOption, TechOption, UnitOption } from '../session/types.ts';
-import { Icon } from './icons.tsx';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
+import {
+  formatDuration,
+  formatDurationPrecise,
+  formatExactResource,
+  formatResource,
+} from '../format.ts';
+import type {
+  BuildGain,
+  BuildOption,
+  RequirementRoute,
+  RequirementStatus,
+  ResourceKey,
+  TechOption,
+  UnitOption,
+} from '../session/types.ts';
+import { Icon, type IconName } from './icons.tsx';
 import { Illustration } from './Illustration.tsx';
 import {
   buildingIllustration,
@@ -91,6 +111,10 @@ export interface CardQueue {
   value: number;
   /** Temps restant en millisecondes. */
   remainingMs: number;
+  /** Nombre d'ordres en file pour cet élément (>= 1). */
+  count?: number;
+  /** Temps restant total de la file en millisecondes. */
+  totalRemainingMs?: number;
 }
 
 function QueueProgress({ label, queue }: { label: string; queue: CardQueue }): JSX.Element {
@@ -107,21 +131,216 @@ function QueueProgress({ label, queue }: { label: string; queue: CardQueue }): J
 
 export function CostLine({
   cost,
+  available,
 }: {
   cost: { metal: number; crystal: number; deuterium: number };
+  /** Ressources du compte débité, pour colorer chaque manque. */
+  available?: { metal: number; crystal: number; deuterium: number };
 }): JSX.Element {
+  const missing = (key: 'metal' | 'crystal' | 'deuterium'): boolean =>
+    available !== undefined && cost[key] > available[key];
   return (
     <div className="cost">
-      <span title={`${formatExactResource(cost.metal)} métal`}>
+      <span
+        className={missing('metal') ? 'cost__missing' : undefined}
+        title={`${formatExactResource(cost.metal)} métal`}
+      >
         <Icon name="metal" /> {formatResource(cost.metal)}
       </span>
-      <span title={`${formatExactResource(cost.crystal)} cristal`}>
+      <span
+        className={missing('crystal') ? 'cost__missing' : undefined}
+        title={`${formatExactResource(cost.crystal)} cristal`}
+      >
         <Icon name="crystal" /> {formatResource(cost.crystal)}
       </span>
-      <span title={`${formatExactResource(cost.deuterium)} deutérium`}>
+      <span
+        className={missing('deuterium') ? 'cost__missing' : undefined}
+        title={`${formatExactResource(cost.deuterium)} deutérium`}
+      >
         <Icon name="deuterium" /> {formatResource(cost.deuterium)}
       </span>
     </div>
+  );
+}
+
+export type CardFilter = 'available' | 'all';
+
+export function CardFilterToggle({
+  value,
+  onChange,
+}: {
+  value: CardFilter;
+  onChange: (value: CardFilter) => void;
+}): JSX.Element {
+  return (
+    <div className="filter-toggle" role="group" aria-label="Filtrer les cartes">
+      <button
+        type="button"
+        className={`filter-toggle__btn ${value === 'available' ? 'filter-toggle__btn--active' : ''}`}
+        aria-pressed={value === 'available'}
+        onClick={() => onChange('available')}
+      >
+        Disponibles
+      </button>
+      <button
+        type="button"
+        className={`filter-toggle__btn ${value === 'all' ? 'filter-toggle__btn--active' : ''}`}
+        aria-pressed={value === 'all'}
+        onClick={() => onChange('all')}
+      >
+        Tout afficher
+      </button>
+    </div>
+  );
+}
+
+function InfoTip({
+  text,
+  label = 'Voir la formule exacte',
+}: {
+  text: string;
+  label?: string;
+}): JSX.Element {
+  const id = useId();
+  return (
+    <span className="info-tip">
+      <button type="button" className="info-tip__btn" aria-label={label} aria-describedby={id}>
+        i
+      </button>
+      <span className="info-tip__bubble" role="tooltip" id={id}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
+function RequirementBadges({
+  items,
+  onNavigate,
+}: {
+  items: RequirementStatus[];
+  onNavigate?: (route: RequirementRoute) => void;
+}): JSX.Element | null {
+  if (items.length === 0) return null;
+  return (
+    <div className="reqs" aria-label="Prérequis">
+      {items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          className={`req ${item.met ? 'req--met' : 'req--missing'}`}
+          onClick={() => onNavigate?.(item.route)}
+          title={
+            item.met
+              ? `${item.label} : acquis`
+              : `${item.label} : manquant — aller à l’écran concerné`
+          }
+        >
+          {item.met ? '✓' : '✕'} {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function BuildGainView({ gain }: { gain: BuildGain }): JSX.Element {
+  const labels = { metal: 'métal', crystal: 'cristal', deuterium: 'deutérium', energy: 'énergie' };
+  const icons = { metal: 'metal', crystal: 'crystal', deuterium: 'deuterium', energy: 'energy' } as const;
+  return (
+    <div className="card__gain">
+      {gain.production === undefined ? (
+        <span className={`gain gain--${gain.tone}`}>{gain.headline}</span>
+      ) : (
+        <span
+          className={`prod-badge prod-badge--${gain.production.resource}${
+            gain.production.blocked ? ' prod-badge--blocked' : ''
+          }${gain.production.perHour <= 0 ? ' prod-badge--muted' : ''}`}
+          aria-label={`Produit ${Math.abs(gain.production.perHour)} ${labels[gain.production.resource]} par heure`}
+          title={
+            gain.production.blocked
+              ? 'Production réduite : énergie insuffisante'
+              : undefined
+          }
+        >
+          <Icon name={icons[gain.production.resource]} />
+          {gain.production.perHour >= 0 ? '+' : '−'}
+          {Math.abs(gain.production.perHour)} {labels[gain.production.resource]}/h
+          {gain.production.blocked ? ' · énergie insuffisante' : ''}
+        </span>
+      )}
+      {gain.detail === undefined ? null : <span className="gain__detail">{gain.detail}</span>}
+      {gain.side === undefined ? null : (
+        <span className={`gain__side gain__side--${gain.side.tone}`}>{gain.side.text}</span>
+      )}
+    </div>
+  );
+}
+
+type CardState = 'available' | 'waiting' | 'locked';
+
+function cardState(
+  locked: boolean,
+  affordable: boolean,
+  blockers: string[],
+  queued: boolean,
+): CardState {
+  void queued;
+  if (locked) return 'locked';
+  // Une file existante n'empêche plus d'empiler : seule l'accessibilité compte.
+  if (affordable && blockers.length === 0) return 'available';
+  return 'waiting';
+}
+
+const WAIT_RESOURCE_LABELS: Record<ResourceKey, string> = {
+  metal: 'métal',
+  crystal: 'cristal',
+  deuterium: 'deutérium',
+};
+
+function waitingLabel(
+  blockers: string[],
+  readyInMs: number | null,
+  waitingFor: ResourceKey | null,
+): string {
+  const resourceBlocked = blockers.some((blocker) => blocker.startsWith('Ressources'));
+  if (resourceBlocked || blockers.length === 0) {
+    if (waitingFor !== null) return `Production ${WAIT_RESOURCE_LABELS[waitingFor]} requise`;
+    return readyInMs === null || readyInMs <= 0
+      ? 'Ressources insuffisantes'
+      : `Prêt dans ${formatDurationPrecise(readyInMs)}`;
+  }
+  return blockers[0] ?? 'Indisponible';
+}
+
+function nonRequirementBlockers(blockers: string[]): string[] {
+  return blockers.filter(
+    (blocker) =>
+      !blocker.startsWith('Prérequis') &&
+      !blocker.startsWith('Laboratoire niveau') &&
+      !blocker.startsWith('Ressources'),
+  );
+}
+
+export function FutureCards({
+  count,
+  label,
+  lockedLabel = 'verrouillés',
+  children,
+}: {
+  count: number;
+  label: string;
+  lockedLabel?: 'verrouillés' | 'verrouillées';
+  children: ReactNode;
+}): JSX.Element | null {
+  if (count === 0) return null;
+  const agreement = count > 1 ? lockedLabel : lockedLabel.replace(/s$/, '');
+  return (
+    <details className="future-cards">
+      <summary>
+        {label} ({count} {agreement})
+      </summary>
+      <div className="grid future-cards__grid">{children}</div>
+    </details>
   );
 }
 
@@ -131,66 +350,112 @@ export function BuildCard({
   actionLabel = 'Améliorer',
   tour,
   queue,
+  onNavigate,
+  available,
+  energySpare,
 }: {
   option: BuildOption;
   onBuild: () => void | Promise<unknown>;
   actionLabel?: string;
   tour?: string;
   queue?: CardQueue;
+  onNavigate?: (route: RequirementRoute) => void;
+  /** Ressources de la planète, pour le rouge des coûts manquants. */
+  available?: { metal: number; crystal: number; deuterium: number };
+  /** Solde d'énergie actuel ; la mine passe en ambre si elle le dépasse. */
+  energySpare?: number;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
-  const blocked = option.blockers.length > 0;
   const locked = !option.requirementsMet || !option.fieldsOk;
-  const lockLabel = !option.requirementsMet
-    ? 'Verrouillé'
-    : !option.fieldsOk
-      ? 'Champs insuffisants'
-      : 'Indisponible';
+  const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
+  const otherBlockers = nonRequirementBlockers(option.blockers);
+  const energyWarning =
+    state === 'available' &&
+    energySpare !== undefined &&
+    (option.gain?.energyDelta ?? 0) > Math.max(0, energySpare);
+  const buttonLabel = pending
+    ? 'Envoi…'
+    : state === 'available'
+      ? actionLabel
+      : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
+  const actionName = `${actionLabel} ${option.name}, niveau ${option.targetLevel}`;
   const run = (): void => {
-    if (pending) return;
+    if (pending || state !== 'available') return;
     setPending(true);
     void Promise.resolve(onBuild()).finally(() => {
       setPending(false);
     });
   };
   return (
-    <article className={`card ${locked ? 'card--locked' : ''}`} data-tour={tour}>
-      <Illustration src={buildingIllustration(option.id)} alt="" size="thumb" className="card__art" />
-      <header className="card__head">
-        <h3>{option.name}</h3>
+    <article className={`card card--${state}${queue === undefined ? '' : ' card--queued'}`} data-tour={tour}>
+      <div className="card__media">
+        <Illustration
+          src={buildingIllustration(option.id)}
+          alt=""
+          size="thumb"
+          className="card__art"
+        />
         <span className="badge">
           Niv. {option.level} → {option.targetLevel}
         </span>
-      </header>
-      <p className="card__effect">{option.effect}</p>
-      <CostLine cost={option.cost} />
-      <div className="card__meta">
-        Temps : {formatDuration(option.durationMs)}
-        {option.id === 'metalMine'
-          ? ' · dont +30/h de base'
-          : option.id === 'crystalMine'
-            ? ' · dont +15/h de base'
-            : ''}
+        {queue === undefined ? null : (
+          <span className="card__status">
+            <span className="card__status-dot" aria-hidden="true" />
+            En cours…
+          </span>
+        )}
       </div>
-      {blocked && queue === undefined ? (
-        <p className="card__blocked">
-          <b>{lockLabel}</b> — {option.blockers.join(' · ')}
+      <div className="card__body">
+      <header className="card__head">
+        <h3>{option.name}</h3>
+      </header>
+      <div className="card__gain-row">
+        {option.gain === null ? (
+          <p className="card__effect">{option.effect}</p>
+        ) : (
+          <BuildGainView gain={option.gain} />
+        )}
+        <InfoTip text={option.effect} label={`Formule de ${option.name}`} />
+      </div>
+      <CostLine cost={option.cost} available={available} />
+      <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
+      <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
+      {otherBlockers.length > 0 && queue === undefined ? (
+        <p className="card__blocked">{otherBlockers.join(' · ')}</p>
+      ) : null}
+      {energyWarning ? (
+        <p className="card__blocked" role="status">
+          ⚠ Cette amélioration dépasse le solde d’énergie : construisez une centrale solaire.
         </p>
       ) : null}
       {queue === undefined ? null : (
-        <QueueProgress label="Amélioration en cours" queue={queue} />
+        <>
+          <QueueProgress label="Amélioration en cours" queue={queue} />
+          {queue.count === undefined || queue.count < 2 ? null : (
+            <p className="small muted">
+              File : {queue.count} ordres · reste{' '}
+              {formatDuration(queue.totalRemainingMs ?? queue.remainingMs)}
+            </p>
+          )}
+        </>
       )}
-      <button
-        type="button"
-        className="btn"
-        onClick={run}
-        disabled={blocked || pending}
-        aria-busy={pending}
-        data-tour={tour === undefined ? undefined : `${tour}-btn`}
-        aria-label={`${actionLabel} ${option.name}, niveau ${option.targetLevel}`}
-      >
-        {pending ? 'Envoi…' : actionLabel}
-      </button>
+      {state === 'locked' ? null : (
+        <button
+          type="button"
+          className={`btn ${state === 'available' ? 'btn--primary' : ''}${
+            energyWarning ? ' btn--amber' : ''
+          }`}
+          onClick={run}
+          disabled={state !== 'available' || pending}
+          aria-busy={pending}
+          data-tour={tour === undefined ? undefined : `${tour}-btn`}
+          aria-label={buttonLabel === actionLabel ? actionName : `${buttonLabel} — ${actionName}`}
+          title={energyWarning ? 'Cette mine mettrait l’énergie en déficit' : undefined}
+        >
+          {buttonLabel}
+        </button>
+      )}
+      </div>
     </article>
   );
 }
@@ -198,58 +463,116 @@ export function BuildCard({
 export function TechCard({
   option,
   onResearch,
+  onQueue,
   tour,
   queue,
+  onNavigate,
+  available,
+  canQueue = false,
 }: {
   option: TechOption;
   onResearch: () => void | Promise<unknown>;
+  onQueue?: () => void | Promise<unknown>;
   tour?: string;
   queue?: CardQueue;
+  onNavigate?: (route: RequirementRoute) => void;
+  /** Ressources de la capitale, qui paie la recherche. */
+  available?: { metal: number; crystal: number; deuterium: number };
+  /** La mise en file n'a de sens que si une recherche est en cours. */
+  canQueue?: boolean;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
-  const blocked = option.blockers.length > 0;
+  const [queuePending, setQueuePending] = useState(false);
   const locked = !option.requirementsMet || !option.labOk;
-  const lockLabel = !option.requirementsMet || !option.labOk ? 'Verrouillé' : 'Indisponible';
+  const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
+  const otherBlockers = nonRequirementBlockers(option.blockers);
+  const buttonLabel = pending
+    ? 'Envoi…'
+    : state === 'available'
+      ? 'Rechercher'
+      : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
   const run = (): void => {
-    if (pending) return;
+    if (pending || state !== 'available') return;
     setPending(true);
     void Promise.resolve(onResearch()).finally(() => {
       setPending(false);
     });
   };
   return (
-    <article className={`card ${locked ? 'card--locked' : ''}`} data-tour={tour}>
-      <Illustration src={researchIllustration(option.id)} alt="" size="thumb" className="card__art" />
-      <header className="card__head">
-        <h3>{option.name}</h3>
+    <article className={`card card--${state}${queue === undefined ? '' : ' card--queued'}`} data-tour={tour}>
+      <div className="card__media">
+        <Illustration
+          src={researchIllustration(option.id)}
+          alt=""
+          size="thumb"
+          className="card__art"
+        />
         <span className="badge">
           Niv. {option.level} → {option.targetLevel}
         </span>
+        {queue === undefined ? null : (
+          <span className="card__status">
+            <span className="card__status-dot" aria-hidden="true" />
+            En cours…
+          </span>
+        )}
+      </div>
+      <div className="card__body">
+      <header className="card__head">
+        <h3>{option.name}</h3>
       </header>
       <p className="card__effect">{option.effect}</p>
-      <CostLine cost={option.cost} />
+      <CostLine cost={option.cost} available={available} />
       <div className="card__meta">
         {option.labOk
           ? `Temps : ${formatDuration(option.durationMs)} · Labo ${option.laboratory}`
           : `Temps : — (labo ${option.laboratory} requis)`}
       </div>
-      {blocked && queue === undefined ? (
-        <p className="card__blocked">
-          <b>{lockLabel}</b> — {option.blockers.join(' · ')}
-        </p>
+      <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
+      {otherBlockers.length > 0 && queue === undefined ? (
+        <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
-      {queue === undefined ? null : <QueueProgress label="Recherche en cours" queue={queue} />}
-      <button
-        type="button"
-        className="btn"
-        onClick={run}
-        disabled={blocked || pending}
-        aria-busy={pending}
-        data-tour={tour === undefined ? undefined : `${tour}-btn`}
-        aria-label={`Rechercher ${option.name}`}
-      >
-        {pending ? 'Envoi…' : 'Rechercher'}
-      </button>
+      {queue === undefined ? null : (
+        <>
+          <QueueProgress label="Recherche en cours" queue={queue} />
+          {queue.count === undefined || queue.count < 2 ? null : (
+            <p className="small muted">File : {queue.count} recherches en attente</p>
+          )}
+        </>
+      )}
+      {state === 'locked' ? null : (
+        <button
+          type="button"
+          className={`btn ${state === 'available' ? 'btn--primary' : ''}`}
+          onClick={run}
+          disabled={state !== 'available' || pending}
+          aria-busy={pending}
+          data-tour={tour === undefined ? undefined : `${tour}-btn`}
+          aria-label={
+            buttonLabel === 'Rechercher'
+              ? `Rechercher ${option.name}`
+              : `${buttonLabel} — Rechercher ${option.name}`
+          }
+        >
+          {buttonLabel}
+        </button>
+      )}
+      {onQueue === undefined || locked || !canQueue ? null : (
+        <button
+          type="button"
+          className="btn btn--ghost"
+          disabled={queuePending}
+          aria-busy={queuePending}
+          onClick={() => {
+            if (queuePending) return;
+            setQueuePending(true);
+            void Promise.resolve(onQueue()).finally(() => setQueuePending(false));
+          }}
+        >
+          {queuePending ? 'Ajout…' : 'Ajouter à la file'}
+        </button>
+      )}
+      </div>
     </article>
   );
 }
@@ -260,37 +583,75 @@ export function UnitCard({
   onCount,
   onBuild,
   stats,
+  energyPerUnit,
   tour,
   queue,
+  onNavigate,
+  available,
 }: {
   option: UnitOption;
+  energyPerUnit?: number;
   count: number;
   onCount: (value: number) => void;
   onBuild: () => void | Promise<unknown>;
-  stats?: { structure: number; shield: number; attack: number; cargo: number; speed: number; fuel: number };
+  stats?: {
+    structure: number;
+    shield: number;
+    attack: number;
+    cargo: number;
+    speed: number;
+    fuel: number;
+  };
   tour?: string;
   queue?: CardQueue;
+  onNavigate?: (route: RequirementRoute) => void;
+  /** Ressources de la planète, pour le rouge des coûts manquants. */
+  available?: { metal: number; crystal: number; deuterium: number };
 }): JSX.Element {
   const [pending, setPending] = useState(false);
-  const blocked = option.blockers.length > 0;
-  const lockedByRequirement = option.blockers.some(
-    (blocker) => blocker.startsWith('Prérequis') || blocker.startsWith('Chantier'),
-  );
+  const locked = !option.requirementsMet;
+  const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
+  const otherBlockers = nonRequirementBlockers(option.blockers);
+  const reason = waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
+  const buttonLabel = pending
+    ? 'Envoi…'
+    : state === 'available'
+      ? 'Construire'
+      : reason;
   const run = (): void => {
-    if (pending) return;
+    if (pending || state !== 'available') return;
     setPending(true);
     void Promise.resolve(onBuild()).finally(() => {
       setPending(false);
     });
   };
   return (
-    <article className={`card ${lockedByRequirement ? 'card--locked' : ''}`} data-tour={tour}>
-      <Illustration src={unitIllustration(option.unitId)} alt="" size="thumb" className="card__art" />
+    <article className={`card card--${state}${queue === undefined ? '' : ' card--queued'}`} data-tour={tour}>
+      <div className="card__media">
+        <Illustration
+          src={unitIllustration(option.unitId)}
+          alt=""
+          size="thumb"
+          className="card__art"
+        />
+        <span className="badge">{option.kind === 'ship' ? 'Vaisseau' : 'Défense'}</span>
+        {queue === undefined ? null : (
+          <span className="card__status">
+            <span className="card__status-dot" aria-hidden="true" />
+            En cours…
+          </span>
+        )}
+      </div>
+      <div className="card__body">
       <header className="card__head">
         <h3>{option.name}</h3>
-        <span className="badge">{option.kind === 'ship' ? 'Vaisseau' : 'Défense'}</span>
       </header>
-      {stats === undefined ? null : (
+      {energyPerUnit === undefined ? null : (
+        <p className="card__effect">
+          Énergie : +{energyPerUnit} E par satellite
+        </p>
+      )}
+      {locked || stats === undefined ? null : (
         <dl className="stats-grid">
           <div>
             <dt>Structure</dt>
@@ -318,39 +679,89 @@ export function UnitCard({
           </div>
         </dl>
       )}
-      <div className="qty">
-        <button type="button" className="btn btn--ghost" onClick={() => onCount(Math.max(1, count - 1))} aria-label="Diminuer">
-          −
-        </button>
-        <input
-          aria-label={`Quantité de ${option.name}`}
-          type="number"
-          min={1}
-          value={count}
-          onChange={(event) => onCount(Math.max(1, Math.floor(Number(event.target.value) || 1)))}
-        />
-        <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 1)} aria-label="Augmenter">
-          +
-        </button>
-      </div>
-      <CostLine cost={option.cost} />
+      {locked ? null : (
+        <>
+          <div className="qty">
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => onCount(Math.max(1, count - 1))}
+              aria-label="Diminuer"
+            >
+              −
+            </button>
+            <input
+              aria-label={`Quantité de ${option.name}`}
+              type="number"
+              min={1}
+              value={count}
+              onChange={(event) =>
+                onCount(Math.max(1, Math.floor(Number(event.target.value) || 1)))
+              }
+            />
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => onCount(count + 1)}
+              aria-label="Augmenter"
+            >
+              +
+            </button>
+          </div>
+          <div className="qty qty--quick">
+            <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 10)}>
+              +10
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 100)}>
+              +100
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => onCount(Math.max(1, option.maxCount))}
+            >
+              Max
+            </button>
+          </div>
+        </>
+      )}
+      <CostLine cost={option.cost} available={available} />
       <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
-      {blocked && queue === undefined ? (
-        <p className="card__blocked">
-          <b>{lockedByRequirement ? 'Verrouillé' : 'Indisponible'}</b> — {option.blockers.join(' · ')}
-        </p>
+      <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
+      {otherBlockers.length > 0 && queue === undefined && !locked ? (
+        <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
-      {queue === undefined ? null : <QueueProgress label="Construction en cours" queue={queue} />}
-      <button
-        type="button"
-        className="btn"
-        onClick={run}
-        disabled={blocked || pending}
-        aria-busy={pending}
-        data-tour={tour === undefined ? undefined : `${tour}-btn`}
-      >
-        {pending ? 'Envoi…' : 'Construire'}
-      </button>
+      {queue === undefined ? null : (
+        <>
+          <QueueProgress label="Construction en cours" queue={queue} />
+          {queue.count === undefined || queue.count < 2 ? null : (
+            <p className="small muted">
+              File : {queue.count} lots · reste {formatDuration(queue.totalRemainingMs ?? queue.remainingMs)}
+            </p>
+          )}
+        </>
+      )}
+      {locked || state === 'available' ? null : (
+        <p className={`card__availability card__availability--${state}`}>{reason}</p>
+      )}
+      {locked ? null : (
+        <button
+          type="button"
+          className={`btn ${state === 'available' ? 'btn--primary' : ''}`}
+          onClick={run}
+          disabled={state !== 'available' || pending}
+          aria-busy={pending}
+          data-tour={tour === undefined ? undefined : `${tour}-btn`}
+          aria-label={
+            buttonLabel === 'Construire'
+              ? `Construire ${option.name}`
+              : `${buttonLabel} — Construire ${option.name}`
+          }
+        >
+          {buttonLabel}
+        </button>
+      )}
+      </div>
     </article>
   );
 }
@@ -359,16 +770,24 @@ export function EmptyState({
   title,
   children,
   art,
+  icon,
   action,
 }: {
   title: string;
   children?: ReactNode;
   art?: string;
+  icon?: IconName;
   action?: ReactNode;
 }): JSX.Element {
   return (
     <div className="empty" role="status">
-      <Illustration src={art ?? screenIllustration('emptyQueue')} alt="" size="thumb" />
+      {icon === undefined ? (
+        <Illustration src={art ?? screenIllustration('emptyQueue')} alt="" size="thumb" />
+      ) : (
+        <span className="empty__icon" aria-hidden="true">
+          <Icon name={icon} width={32} height={32} />
+        </span>
+      )}
       <h3>{title}</h3>
       {children === undefined ? null : <p>{children}</p>}
       {action === undefined ? null : <div className="chips empty__action">{action}</div>}
@@ -376,7 +795,13 @@ export function EmptyState({
   );
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }): JSX.Element {
+export function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}): JSX.Element {
   return (
     <div className="error-state" role="alert">
       <h3>Erreur</h3>
@@ -502,13 +927,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div className="modal-backdrop" role="presentation">
-      <div
-        ref={containerRef}
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
+      <div ref={containerRef} className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal__head">
           <h2>{title}</h2>
           <button

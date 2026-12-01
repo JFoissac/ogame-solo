@@ -8,7 +8,7 @@ import type {
   ShipId,
   UnitId,
 } from '@ogame/data';
-import type { ResourcesMilli } from './types.ts';
+import type { QueuedResearch, ResourcesMilli } from './types.ts';
 import { computePlanetEconomy, planetCapacity, resourcesAtLeast, subtractResources, addResources } from './economy.ts';
 import {
   buildingCost,
@@ -25,6 +25,7 @@ import { accruePlanetWithRetention, activeDecree, retentionOf } from './retentio
 import type {
   BuildingOrder,
   Empire,
+  GameMs,
   Planet,
   ResearchOrder,
   ShipyardOrder,
@@ -32,13 +33,33 @@ import type {
 } from './types.ts';
 
 /** Niveau de laboratoire effectif d'un empire : le meilleur labo de ses planètes. */
-export function laboratoryLevel(world: World, empireId: number): number {
-  let best = 0;
+/**
+ * Niveau de laboratoire effectif avec le Réseau de recherche intergalactique :
+ * somme des laboratoires éligibles (niveau >= minimum requis), limitée à
+ * 1 + niveau IRN. Sans IRN, on garde le meilleur laboratoire (comportement v3).
+ */
+export function computeEffectiveLabLevel(
+  labLevels: readonly number[],
+  minLabRequired: number,
+  irnLevel: number,
+): number {
+  const eligible = labLevels
+    .filter((level) => level >= minLabRequired)
+    .sort((a, b) => b - a);
+  if (eligible.length === 0) return 0;
+  const linked = 1 + Math.max(0, irnLevel);
+  return eligible.slice(0, linked).reduce((sum, level) => sum + level, 0);
+}
+
+export function laboratoryLevel(world: World, empireId: number, minLabRequired = 1): number {
+  const empire = world.empires[empireId];
+  if (empire === undefined) return 0;
+  const levels: number[] = [];
   for (const planet of world.planets) {
     if (planet.ownerId !== empireId) continue;
-    if (planet.buildings.researchLab > best) best = planet.buildings.researchLab;
+    levels.push(planet.buildings.researchLab);
   }
-  return best;
+  return computeEffectiveLabLevel(levels, minLabRequired, empire.research.intergalacticResearchNetwork);
 }
 
 export function capitalPlanet(world: World, empireId: number): Planet {
@@ -132,10 +153,8 @@ export function checkBuilding(
   const def = cat.buildings[id];
   const missing = missingRequirement(cat, empire, planet, def.prerequisites);
   if (missing !== null) return { ok: false, reason: missing };
-  if (queuedBuildingLevels(planet, id) > 0) {
-    return { ok: false, reason: 'amélioration déjà en file' };
-  }
-  const target = planet.buildings[id] + 1;
+  // Empilement autorisé : le niveau visé tient compte de la file.
+  const target = nextBuildingLevel(planet, id);
   const extraField = id === 'terraformer' ? 4 : 0;
   if (usedFields(planet) + planet.buildingQueue.length + 1 > totalFields(planet) + extraField) {
     return { ok: false, reason: 'champs insuffisants' };
@@ -230,28 +249,32 @@ export function checkResearch(
   empire: Empire,
   id: ResearchId,
   assist = false,
+  allowBusy = false,
 ): BuildCheck {
   const def = cat.research[id];
   const missing = missingRequirement(cat, empire, capitalPlanet(world, empire.id), def.prerequisites);
   if (missing !== null) return { ok: false, reason: missing };
-  if (laboratoryLevel(world, empire.id) < def.laboratory) {
+  const effectiveLab = laboratoryLevel(world, empire.id, def.laboratory);
+  if (effectiveLab < def.laboratory) {
     return { ok: false, reason: `laboratoire niveau ${def.laboratory} requis` };
   }
-  if (empire.researchOrder !== null) return { ok: false, reason: 'recherche déjà en cours' };
+  if (!allowBusy && empire.researchOrder !== null)
+    return { ok: false, reason: 'recherche déjà en cours' };
   const target = empire.research[id] + 1;
   const cost = researchCost(cat, id, target);
   const capital = capitalPlanet(world, empire.id);
   accruePlanetWithRetention(world, cat, capital, empire.research, world.nowMs);
   if (id === 'gravitonTechnology') {
-    const energy = computePlanetEconomy(cat, capital, empire.research).energyProduced;
-    if (energy < 300_000) {
-      return { ok: false, reason: '300 000 énergie produite requise' };
+    const eco = computePlanetEconomy(cat, capital, empire.research);
+    const net = eco.energyProduced - eco.energyConsumed;
+    if (net < 100_000) {
+      return { ok: false, reason: '100 000 énergie nette requise' };
     }
   }
   if (!assist && !resourcesAtLeast(capital.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }
-  const baseDuration = researchTimeMs(cat, id, target, laboratoryLevel(world, empire.id));
+  const baseDuration = researchTimeMs(cat, id, target, effectiveLab);
   const decree = activeDecree(retentionOf(world), world.nowMs);
   const duration =
     decree === 'research' && empire.id === world.humanEmpireId
@@ -260,7 +283,7 @@ export function checkResearch(
   return { ok: true, cost, durationMs: duration };
 }
 
-export function enqueueResearch(
+function startResearch(
   world: World,
   cat: Catalog,
   empire: Empire,
@@ -286,6 +309,129 @@ export function enqueueResearch(
   empire.researchOrder = order;
   schedule(world, { kind: 'researchDone', empireId: empire.id, orderId: order.id, finishAt: order.finishAt }, order.finishAt);
   return order;
+}
+
+export function enqueueResearch(
+  world: World,
+  cat: Catalog,
+  empire: Empire,
+  id: ResearchId,
+  assist = false,
+): ResearchOrder {
+  return startResearch(world, cat, empire, id, assist);
+}
+
+/** Une cellule d'accélération retire 30 min à l'élément actif visé. */
+export const BOOST_CELL_MS = 30 * 60 * 1000;
+
+export type BoostTarget = 'research' | 'building' | 'shipyard';
+
+/**
+ * Consomme une cellule d'accélération sur l'élément actif :
+ * recherche en cours, tête de file de construction ou de chantier.
+ * Le temps restant est borné à 0 (fin immédiate dans ce cas).
+ */
+export function accelerate(
+  world: World,
+  empire: Empire,
+  target: BoostTarget,
+  planetId?: number,
+): number {
+  const state = retentionOf(world);
+  if (state === null) throw new Error('accelerate: rétention absente');
+  if ((state.items.boostCell ?? 0) < 1) {
+    throw new Error('accelerate: aucune cellule d’accélération');
+  }
+  let order: { id: number; finishAt: GameMs } | undefined;
+  let planet: Planet | undefined;
+  if (target === 'research') {
+    order = empire.researchOrder ?? undefined;
+    if (order === undefined) throw new Error('accelerate: aucune recherche active');
+  } else {
+    planet = world.planets.find((item) => item.id === planetId && item.ownerId === empire.id);
+    if (planet === undefined) throw new Error('accelerate: planète inconnue');
+    const queue = target === 'building' ? planet.buildingQueue : planet.shipyardQueue;
+    order = queue[0];
+    if (order === undefined) throw new Error('accelerate: file vide');
+  }
+  if (order.finishAt <= world.nowMs) {
+    throw new Error('accelerate: élément déjà terminé');
+  }
+  const next = Math.max(world.nowMs, order.finishAt - BOOST_CELL_MS);
+  order.finishAt = next;
+  if (target === 'research') {
+    schedule(
+      world,
+      { kind: 'researchDone', empireId: empire.id, orderId: order.id, finishAt: next },
+      next,
+    );
+  } else if (planet !== undefined) {
+    schedule(
+      world,
+      target === 'building'
+        ? { kind: 'buildingDone', planetId: planet.id, orderId: order.id, finishAt: next }
+        : { kind: 'shipyardDone', planetId: planet.id, orderId: order.id, finishAt: next },
+      next,
+    );
+  }
+  state.items.boostCell = (state.items.boostCell ?? 0) - 1;
+  return next - world.nowMs;
+}
+
+/** Taille maximale de la file de recherche (au-delà, le bouton est refusé). */
+export const RESEARCH_QUEUE_MAX = 5;
+
+/**
+ * Met une recherche en file sans la démarrer : elle partira à la fin de la
+ * recherche active (ou tout de suite si aucune). Le coût n'est pas débité
+ * maintenant ; il sera vérifié et payé au démarrage.
+ */
+export function queueResearch(world: World, cat: Catalog, empire: Empire, id: ResearchId): QueuedResearch {
+  if (cat.research[id] === undefined) throw new Error(`queueResearch(${id}): recherche inconnue`);
+  if (empire.researchQueue.length >= RESEARCH_QUEUE_MAX) {
+    throw new Error(`queueResearch: file pleine (${RESEARCH_QUEUE_MAX})`);
+  }
+  const check = checkResearch(world, cat, empire, id, false, true);
+  if (!check.ok && check.reason !== 'ressources insuffisantes') {
+    throw new Error(`queueResearch(${id}): ${check.reason ?? 'refusé'}`);
+  }
+  const item: QueuedResearch = { id: nextOrderId(world), researchId: id };
+  empire.researchQueue.push(item);
+  return item;
+}
+
+export function cancelQueuedResearch(empire: Empire, queueId: number): void {
+  const index = empire.researchQueue.findIndex((item) => item.id === queueId);
+  if (index < 0) throw new Error(`cancelQueuedResearch(${queueId}): entrée absente`);
+  empire.researchQueue.splice(index, 1);
+}
+
+/** Réordonne une entrée de la file (−1 = plus tôt, +1 = plus tard). */
+export function moveQueuedResearch(empire: Empire, queueId: number, direction: -1 | 1): void {
+  const index = empire.researchQueue.findIndex((item) => item.id === queueId);
+  if (index < 0) throw new Error(`moveQueuedResearch(${queueId}): entrée absente`);
+  const target = index + direction;
+  if (target < 0 || target >= empire.researchQueue.length) return;
+  const [item] = empire.researchQueue.splice(index, 1);
+  if (item !== undefined) empire.researchQueue.splice(target, 0, item);
+}
+
+/**
+ * Démarre la tête de file si aucune recherche n'est active.
+ * @returns l'ordre démarré, ou null si la file est vide ou le démarrage refusé
+ * (ressources insuffisantes) : l'entrée reste alors en tête.
+ */
+export function startNextResearch(world: World, cat: Catalog, empire: Empire): ResearchOrder | null {
+  if (empire.researchOrder !== null) return null;
+  const next = empire.researchQueue[0];
+  if (next === undefined) return null;
+  try {
+    const order = startResearch(world, cat, empire, next.researchId, false);
+    empire.researchQueue.shift();
+    return order;
+  } catch {
+    return null;
+  }
 }
 
 export function cancelResearch(world: World, cat: Catalog, empire: Empire): void {
@@ -404,7 +550,16 @@ export function fleetSlots(empire: Empire): number {
 
 export function activeFleetCount(world: World, empireId: number): number {
   let count = 0;
-  for (const fleet of world.fleets) if (fleet.ownerId === empireId) count += 1;
+  for (const fleet of world.fleets) {
+    if (fleet.ownerId !== empireId) continue;
+    // Une flotte stationnée sur une planète du même empire est à domicile :
+    // elle ne consomme pas d'emplacement.
+    if (fleet.status === 'stationed') {
+      const planet = world.planets.find((item) => item.id === fleet.targetPlanetId);
+      if (planet !== undefined && planet.ownerId === empireId) continue;
+    }
+    count += 1;
+  }
   return count;
 }
 

@@ -1,9 +1,13 @@
-node_modules
+**/node_modules
+**/dist
+**/.vite
 .git
+.git/**
 out
 data
-apps/web/dist
+backups
 playwright-report
 test-results
 *.log
 .env
+.env.*
