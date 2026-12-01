@@ -17,6 +17,7 @@ import type {
 export type { CommandErrorCode, CommandResult, PlayerCommand };
 
 export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
+export type ResourceKey = 'metal' | 'crystal' | 'deuterium';
 export type TimeScale = 1 | 60 | 600 | 3600;
 
 export interface CatchupState {
@@ -142,6 +143,8 @@ export interface BuildOption {
   gain: BuildGain | null;
   /** Délai estimé avant de pouvoir payer, null si incalculable. */
   readyInMs: number | null;
+  /** Ressource dont la production bloque l'attente, s'il y en a une. */
+  waitingFor: ResourceKey | null;
   /** Nombre de paliers manquants avant déblocage (0 = débloqué). */
   lockDepth: number;
 }
@@ -165,6 +168,8 @@ export interface TechOption {
   requirements: RequirementStatus[];
   /** Délai estimé avant de pouvoir payer depuis la capitale. */
   readyInMs: number | null;
+  /** Ressource dont la production bloque l'attente, s'il y en a une. */
+  waitingFor: ResourceKey | null;
   /** Nombre de paliers manquants avant déblocage (0 = débloqué). */
   lockDepth: number;
 }
@@ -180,6 +185,7 @@ export interface UnitPreview {
   blockers: string[];
   requirements: RequirementStatus[];
   readyInMs: number | null;
+  waitingFor: ResourceKey | null;
   lockDepth: number;
   /** Quantité maximale finançable avec les ressources actuelles. */
   maxCount: number;

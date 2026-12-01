@@ -16,6 +16,7 @@ export type IconName =
   | 'metal'
   | 'crystal'
   | 'deuterium'
+  | 'energy'
   | 'alert';
 
 const paths: Record<IconName, string> = {
@@ -33,6 +34,7 @@ const paths: Record<IconName, string> = {
   metal: 'M4 18l4-12h8l4 12zM8 18v2M16 18v2M9 10h6',
   crystal: 'M12 3l6 6-6 12-6-12zM6 9h12M12 3v18',
   deuterium: 'M12 3c3 4 6 7 6 10a6 6 0 11-12 0c0-3 3-6 6-10z',
+  energy: 'M13 2L4 14h6l-1 8 9-12h-6z',
   alert: 'M12 3l9 17H3zM12 9v5M12 17v1',
 };
 

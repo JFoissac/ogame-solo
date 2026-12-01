@@ -1,13 +1,107 @@
-import type { JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { formatGameDate, formatRate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import { computePlanetEconomy } from '@ogame/sim';
 import { catalog } from '@ogame/data';
-import { Icon } from './icons.tsx';
+import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar } from './ui.tsx';
-import { Illustration } from './Illustration.tsx';
 import { GlossaryTerm } from './Glossary.tsx';
-import { resourceIllustration } from '../illustration.ts';
+
+type ResourceTone = 'cyan' | 'amber' | 'red' | 'green';
+
+interface ResourceView {
+  id: 'metal' | 'crystal' | 'deuterium';
+  label: string;
+  icon: IconName;
+  value: number;
+  rate: number;
+  fill: number;
+  capacity: number;
+}
+
+function useAnimatedNumber(target: number, duration = 350): number {
+  const [display, setDisplay] = useState(target);
+  const current = useRef(target);
+
+  useEffect(() => {
+    const from = current.current;
+    const to = target;
+    if (from === to) return;
+    const start = performance.now();
+    let timer = 0;
+    const tick = (): void => {
+      const t = Math.min(1, (performance.now() - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = Math.round(from + (to - from) * eased);
+      current.current = next;
+      setDisplay(next);
+      if (t < 1) timer = window.setTimeout(tick, 16);
+    };
+    timer = window.setTimeout(tick, 16);
+    return () => window.clearTimeout(timer);
+  }, [target, duration]);
+
+  return display;
+}
+
+function useSpendDelta(value: number): { id: number; value: number } | null {
+  const previous = useRef(value);
+  const [delta, setDelta] = useState<{ id: number; value: number } | null>(null);
+
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = value;
+    if (value < before) setDelta({ id: Date.now(), value: value - before });
+  }, [value]);
+
+  useEffect(() => {
+    if (delta === null) return;
+    const timer = window.setTimeout(() => setDelta(null), 850);
+    return () => window.clearTimeout(timer);
+  }, [delta]);
+
+  return delta;
+}
+
+function ResourceCell({ resource }: { resource: ResourceView }): JSX.Element {
+  const display = useAnimatedNumber(resource.value);
+  const delta = useSpendDelta(resource.value);
+  const percent = Math.round(resource.fill * 100);
+  return (
+    <div
+      className={`res res--cell ${resource.fill >= 1 ? 'res--warn' : ''}`}
+      title={`${resource.label} : ${formatResource(resource.value)} / ${formatResource(resource.capacity)} (${percent} %)`}
+    >
+      <span className="res__icon">
+        <Icon name={resource.icon} />
+      </span>
+      <div className="res__body">
+        <div className="res__line">
+          <b data-resource={resource.id} data-value={resource.value}>
+            {formatResource(display)}
+          </b>
+          <small>{formatRate(resource.rate)}</small>
+        </div>
+        <ProgressBar
+          value={resource.fill}
+          tone={storageTone(resource.fill)}
+          label={`Stockage ${resource.label.toLowerCase()}`}
+        />
+      </div>
+      {delta === null ? null : (
+        <span className="res__delta" key={delta.id} aria-hidden="true">
+          {formatResource(delta.value).replace('-', '−')}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function storageTone(fill: number): ResourceTone {
+  if (fill >= 0.999) return 'red';
+  if (fill > 0.85) return 'amber';
+  return 'cyan';
+}
 
 export function ResourceBar({
   onOpenSettings,
@@ -20,37 +114,69 @@ export function ResourceBar({
   if (planet === undefined || empire === undefined) return <header className="topbar" />;
   const economy = computePlanetEconomy(catalog, planet, empire.research);
   const energyRatio = previews.energy.ratio;
+  const resources: ResourceView[] = [
+    {
+      id: 'metal',
+      label: 'Métal',
+      icon: 'metal',
+      value: planet.resources.metal,
+      rate: economy.ratesMilli.metal,
+      fill: previews.fill.metal,
+      capacity: previews.storage.metal,
+    },
+    {
+      id: 'crystal',
+      label: 'Cristal',
+      icon: 'crystal',
+      value: planet.resources.crystal,
+      rate: economy.ratesMilli.crystal,
+      fill: previews.fill.crystal,
+      capacity: previews.storage.crystal,
+    },
+    {
+      id: 'deuterium',
+      label: 'Deutérium',
+      icon: 'deuterium',
+      value: planet.resources.deuterium,
+      rate: economy.ratesMilli.deuterium,
+      fill: previews.fill.deuterium,
+      capacity: previews.storage.deuterium,
+    },
+  ];
   const alertCount =
     (energyRatio < 1 ? 1 : 0) +
-    (previews.fill.metal > 0.98 || previews.fill.crystal > 0.98 || previews.fill.deuterium > 0.98 ? 1 : 0);
+    (previews.fill.metal >= 1 || previews.fill.crystal >= 1 || previews.fill.deuterium >= 1
+      ? 1
+      : 0);
   return (
     <header className="topbar">
       <div className="res-group">
-        <span className="res" title={`${formatResource(planet.resources.metal)} métal`}>
-          <Illustration src={resourceIllustration('metal')} alt="Métal" size="icon" />
-          <b data-resource="metal" data-value={planet.resources.metal}>{formatResource(planet.resources.metal)}</b>
-          <small>{formatRate(economy.ratesMilli.metal)}</small>
-        </span>
-        <span className="res" title={`${formatResource(planet.resources.crystal)} cristal`}>
-          <Illustration src={resourceIllustration('crystal')} alt="Cristal" size="icon" />
-          <b data-resource="crystal" data-value={planet.resources.crystal}>{formatResource(planet.resources.crystal)}</b>
-          <small>{formatRate(economy.ratesMilli.crystal)}</small>
-        </span>
-        <span className="res" title={`${formatResource(planet.resources.deuterium)} deutérium`}>
-          <Illustration src={resourceIllustration('deuterium')} alt="Deutérium" size="icon" />
-          <b data-resource="deuterium" data-value={planet.resources.deuterium}>{formatResource(planet.resources.deuterium)}</b>
-          <small>{formatRate(economy.ratesMilli.deuterium)}</small>
-        </span>
-        <span className={`res res--energy ${energyRatio < 1 ? 'res--warn' : ''}`} title={`Énergie : ${economy.energyProduced} produite / ${economy.energyConsumed} consommée`}>
-          <Illustration src={resourceIllustration('energy')} alt="" size="icon" />
-          <b>
-            {economy.energyProduced}/{economy.energyConsumed}
-          </b>
-          <small>
-            <GlossaryTerm id="energy">énergie</GlossaryTerm>
-          </small>
-          <ProgressBar value={energyRatio} tone={energyRatio < 0.99 ? 'amber' : 'cyan'} label="énergie" />
-        </span>
+        {resources.map((resource) => (
+          <ResourceCell key={resource.id} resource={resource} />
+        ))}
+        <div
+          className={`res res--cell res--energy ${energyRatio < 1 ? 'res--warn' : ''}`}
+          title={`Énergie : ${economy.energyProduced} produite / ${economy.energyConsumed} consommée`}
+        >
+          <span className="res__icon">
+            <Icon name="energy" />
+          </span>
+          <div className="res__body">
+            <div className="res__line">
+              <b>
+                {economy.energyProduced}/{economy.energyConsumed}
+              </b>
+              <small>
+                <GlossaryTerm id="energy">énergie</GlossaryTerm>
+              </small>
+            </div>
+            <ProgressBar
+              value={energyRatio}
+              tone={energyRatio < 0.99 ? 'amber' : 'green'}
+              label="énergie"
+            />
+          </div>
+        </div>
       </div>
       <div className="topbar__right">
         {view.timeScale !== 1 ? <span className="badge">×{view.timeScale}</span> : null}

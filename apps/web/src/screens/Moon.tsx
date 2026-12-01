@@ -8,8 +8,6 @@ import { EmptyState, Panel, Stat } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatDuration, formatResource } from '../format.ts';
 import { missionLabel, unitName } from '../labels.ts';
-import { Illustration } from '../components/Illustration.tsx';
-import { screenIllustration } from '../illustration.ts';
 
 export default function Moon({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
@@ -33,7 +31,7 @@ export default function Moon({ navigate }: { navigate: (route: Route) => void })
     return (
       <EmptyState
         title="Aucune lune"
-        art={screenIllustration('emptyFleet')}
+        icon="galaxy"
         action={
           <button type="button" className="btn btn--primary" onClick={() => navigate('reports')}>
             Ouvrir les rapports
@@ -94,12 +92,6 @@ export default function Moon({ navigate }: { navigate: (route: Route) => void })
 
   return (
     <div>
-      <Illustration
-        src={screenIllustration('fleet')}
-        alt="Une lune et sa base lunaire au-dessus d’une planète"
-        size="banner"
-        className="screen-banner"
-      />
       <div className="screen-head">
         <div>
           <h1>Lune</h1>

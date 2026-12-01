@@ -68,8 +68,12 @@ describe('migration v2/v3/v4/v5 → v6', () => {
   });
 
   it('refuse les versions inconnues', () => {
-    expect(() => migrateWorld({ saveVersion: 1, empires: [], planets: [] })).toThrow(/incompatible/);
-    expect(() => migrateWorld({ saveVersion: 99, empires: [], planets: [] })).toThrow(/incompatible/);
+    expect(() => migrateWorld({ saveVersion: 1, empires: [], planets: [] })).toThrow(
+      /incompatible/,
+    );
+    expect(() => migrateWorld({ saveVersion: 99, empires: [], planets: [] })).toThrow(
+      /incompatible/,
+    );
   });
 
   it('migre une sauvegarde v3 et ajoute les champs de débris et rapports', () => {
@@ -124,9 +128,11 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     expect(migrated.world.saveVersion).toBe(7);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.missionReports.map((report) => report.id)).toEqual(reportIds);
-    expect(migrated.world.empires.every((empire) =>
-      Object.values(empire.relations).every((relation) => relation.proposal === null),
-    )).toBe(true);
+    expect(
+      migrated.world.empires.every((empire) =>
+        Object.values(empire.relations).every((relation) => relation.proposal === null),
+      ),
+    ).toBe(true);
     expect(migrated.warnings.some((warning) => warning.includes('v6'))).toBe(true);
   });
 
@@ -138,8 +144,34 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     expect(() => migrateWorld(v6)).toThrow(/dupliquée/);
   });
 
+  it('retire le dépôt d’alliance d’une sauvegarde antérieure', () => {
+    const world = JSON.parse(
+      JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 2 }, catalog)),
+    ) as World;
+    const planet = world.planets[0]!;
+    (planet.buildings as unknown as Record<string, number>)['allianceDepot'] = 2;
+    planet.buildingQueue.push({
+      id: world.nextOrderId,
+      buildingId: 'allianceDepot' as never,
+      targetLevel: 3,
+      startedAt: 0,
+      finishAt: 1_000,
+      durationMs: 1_000,
+      costPaid: { metal: 0, crystal: 0, deuterium: 0 },
+    });
+    world.nextOrderId += 1;
+    const migrated = migrateWorld(world);
+    expect(
+      (migrated.world.planets[0]!.buildings as unknown as Record<string, number>)['allianceDepot'],
+    ).toBeUndefined();
+    expect(migrated.world.planets[0]!.buildingQueue).toEqual([]);
+    expect(migrated.warnings.some((warning) => warning.includes('Dépôt d’alliance'))).toBe(true);
+  });
+
   it('migre une v4 en v6 sans perdre planètes, flottes ni combats', () => {
-    const v4 = JSON.parse(JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 2 }, catalog))) as World;
+    const v4 = JSON.parse(
+      JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 2 }, catalog)),
+    ) as World;
     v4.saveVersion = 4;
     delete (v4 as Partial<World>).combatJournals;
     delete (v4 as Partial<World>).phalanxReports;
@@ -160,5 +192,4 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     expect(migrated.world.phalanxReports).toEqual([]);
     expect(migrated.world.planets.every((planet) => planet.jumpGateReadyAt === 0)).toBe(true);
   });
-
 });

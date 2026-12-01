@@ -7,6 +7,7 @@ import { BuildCard, TechCard, UnitCard } from '../src/components/ui.tsx';
 import { ResourceBar } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
 import { Buildings } from '../src/screens/Buildings.tsx';
+import { Fleet } from '../src/screens/Fleet.tsx';
 import { Reports } from '../src/screens/Reports.tsx';
 import type { BuildOption, TechOption, UnitOption } from '../src/session/types.ts';
 
@@ -32,6 +33,7 @@ function buildOption(overrides: Partial<BuildOption> = {}): BuildOption {
       tone: 'good',
     },
     readyInMs: 0,
+    waitingFor: null,
     lockDepth: 0,
     ...overrides,
   };
@@ -52,10 +54,9 @@ function techOption(overrides: Partial<TechOption> = {}): TechOption {
     laboratory: 1,
     laboratoryLevel: 0,
     blockers: ['Laboratoire 1 requis'],
-    requirements: [
-      { key: 'lab:1', label: 'Labo 1', met: true, route: 'buildings' },
-    ],
+    requirements: [{ key: 'lab:1', label: 'Labo 1', met: true, route: 'buildings' }],
     readyInMs: 0,
+    waitingFor: null,
     lockDepth: 0,
     ...overrides,
   };
@@ -75,6 +76,7 @@ function unitOption(overrides: Partial<UnitOption> = {}): UnitOption {
     blockers: [],
     requirements: [],
     readyInMs: 0,
+    waitingFor: null,
     lockDepth: 0,
     maxCount: 10,
     ...overrides,
@@ -84,7 +86,12 @@ function unitOption(overrides: Partial<UnitOption> = {}): UnitOption {
 describe('cartes de construction', () => {
   it('affiche le coût total d’un lot sans le multiplier une seconde fois', () => {
     const { container } = render(
-      <UnitCard option={unitOption()} count={10} onCount={() => undefined} onBuild={() => undefined} />,
+      <UnitCard
+        option={unitOption()}
+        count={10}
+        onCount={() => undefined}
+        onBuild={() => undefined}
+      />,
     );
     const text = container.textContent ?? '';
     expect(text).toContain('30,0 k');
@@ -115,7 +122,56 @@ describe('cartes de construction', () => {
     expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toBeInTheDocument();
     expect(screen.getByText('+42 métal/h')).toBeInTheDocument();
     expect(screen.getByText('205/h → 247/h')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Voir la formule exacte' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Formule de Mine de métal' })).toBeInTheDocument();
+  });
+
+  it('cache l’action et les contrôles d’une carte verrouillée', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          requirementsMet: false,
+          requirements: [
+            { key: 'b:shipyard:2', label: 'Chantier 2', met: false, route: 'buildings' },
+          ],
+        })}
+        onBuild={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Améliorer/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Chantier 2/ })).toBeInTheDocument();
+  });
+
+  it('affiche le délai d’attente quand les ressources manquent', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          affordable: false,
+          blockers: ['Ressources insuffisantes'],
+          readyInMs: 3_600_000,
+        })}
+        onBuild={() => undefined}
+      />,
+    );
+    const button = screen.getByRole('button', { name: /Améliorer Mine de métal/ });
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Prêt dans 1 h 00');
+  });
+
+  it('nomme la production manquante quand elle est nulle', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          affordable: false,
+          blockers: ['Ressources insuffisantes'],
+          readyInMs: null,
+          waitingFor: 'deuterium',
+        })}
+        onBuild={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toHaveTextContent(
+      'Production deutérium requise',
+    );
   });
 
   it('cache le bouton de recherche quand le laboratoire manque', () => {
@@ -129,7 +185,9 @@ describe('cartes de construction', () => {
       />,
     );
     expect(screen.getByText('Temps : — (labo 1 requis)')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Rechercher Technologie Énergie' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Rechercher Technologie Énergie' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(/Labo 1/)).toBeInTheDocument();
   });
 
@@ -160,6 +218,47 @@ describe('cartes de construction', () => {
     await waitFor(() => {
       expect(metal).toHaveTextContent('Améliorer');
     });
+  });
+});
+
+describe('cartes de chantier', () => {
+  it('masque stats et quantité d’un vaisseau verrouillé', () => {
+    render(
+      <UnitCard
+        option={unitOption({
+          requirementsMet: false,
+          requirements: [
+            { key: 'r:combustionDrive:2', label: 'Combustion 2', met: false, route: 'research' },
+          ],
+        })}
+        count={1}
+        onCount={() => undefined}
+        onBuild={() => undefined}
+        stats={{ structure: 4_000, shield: 10, attack: 50, cargo: 50, speed: 12_500, fuel: 20 }}
+      />,
+    );
+    expect(screen.queryByLabelText('Quantité de Chasseur léger')).not.toBeInTheDocument();
+    expect(screen.queryByText('Structure')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Construire' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Combustion 2/ })).toBeInTheDocument();
+  });
+
+  it('applique +10, +100 et Max au compteur de lot', () => {
+    const onCount = vi.fn();
+    render(
+      <UnitCard
+        option={unitOption({ maxCount: 42 })}
+        count={1}
+        onCount={onCount}
+        onBuild={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '+10' }));
+    expect(onCount).toHaveBeenLastCalledWith(11);
+    fireEvent.click(screen.getByRole('button', { name: '+100' }));
+    expect(onCount).toHaveBeenLastCalledWith(101);
+    fireEvent.click(screen.getByRole('button', { name: 'Max' }));
+    expect(onCount).toHaveBeenLastCalledWith(42);
   });
 });
 
@@ -227,7 +326,22 @@ describe('avertissements et filtres', () => {
     fireEvent.click(journal);
     expect(screen.getByRole('option', { name: 'Incident' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Alliance' })).toBeInTheDocument();
-    expect(screen.getByText(/0 \/ 2 000 combats · 0 \/ 30 000 entrées de journal/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/0 \/ 2 000 combats · 0 \/ 30 000 entrées de journal/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('flotte', () => {
+  it('garde l’envoi désactivé sans vaisseau ni cible', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Fleet navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: 'Envoyer la flotte' })).toBeDisabled();
   });
 });
 

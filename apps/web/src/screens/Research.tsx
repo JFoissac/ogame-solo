@@ -15,6 +15,7 @@ import {
 import { formatDurationPrecise } from '../format.ts';
 import { researchName } from '../labels.ts';
 import { tutorialAssistActive } from '../tutorial.ts';
+import { audio } from '../audio.ts';
 import type { Route } from '../components/Shell.tsx';
 import type { TechOption } from '../session/types.ts';
 
@@ -68,13 +69,15 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
       option={option}
       tour={`research-${option.id}`}
       queue={queueFor(option.id)}
-      onResearch={() =>
-        runCommand(
+      onResearch={async () => {
+        const ok = await runCommand(
           session,
           { type: 'enqueueResearch', researchId: option.id, assist: tutorialAssistActive() },
           notify,
-        )
-      }
+        );
+        if (ok) audio.play('research');
+        return ok;
+      }}
       onNavigate={navigate}
     />
   );

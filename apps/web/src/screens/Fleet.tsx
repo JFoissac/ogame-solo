@@ -9,7 +9,7 @@ import { formatDuration, formatResource } from '../format.ts';
 import { fleetStatusLabel, missionLabel, unitName } from '../labels.ts';
 import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
-import { missionIllustration, screenIllustration, type MissionVisual } from '../illustration.ts';
+import { missionIllustration, type MissionVisual } from '../illustration.ts';
 import type { Mission } from '@ogame/sim';
 
 type MissionChoice = Exclude<Mission, never>;
@@ -384,7 +384,19 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
               {mission === 'recycle' ? (
                 debrisFields.length === 0 ? (
-                  <EmptyState title="Aucun champ de débris" art={screenIllustration('emptyFleet')}>
+                  <EmptyState
+                    title="Aucun champ de débris"
+                    icon="fleet"
+                    action={
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => navigate('reports')}
+                      >
+                        Ouvrir les rapports
+                      </button>
+                    }
+                  >
                     Un combat laisse des débris à sa coordonnée ; un recycleur pourra les récupérer.
                   </EmptyState>
                 ) : (

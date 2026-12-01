@@ -1,8 +1,8 @@
-import { availableFields, totalFields } from '@ogame/sim';
+import { availableFields, businessDay, orderProgress, retentionOf, totalFields } from '@ogame/sim';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatDurationPrecise, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
-import { eventLabel, buildingName, playerEvents, researchName } from '../labels.ts';
+import { eventLabel, buildingName, playerEvents, researchName, unitName } from '../labels.ts';
 import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { Modal, ProgressBar } from './ui.tsx';
@@ -13,6 +13,12 @@ import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 import { loadTutorial, tutorialDisabledByQuery } from '../tutorial.ts';
 import { AudioBridge } from './AudioBridge.tsx';
+import { Illustration } from './Illustration.tsx';
+import {
+  buildingIllustration,
+  researchIllustration,
+  unitIllustration,
+} from '../illustration.ts';
 
 export type Route =
   | 'today'
@@ -66,6 +72,12 @@ export function Shell({
   }, []);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
+  const retention = retentionOf(view.world);
+  const orderStatus = retention === null ? [] : orderProgress(view.world, retention);
+  const rewardReady =
+    retention !== null &&
+    (retention.lastClaimedDay !== businessDay(view.world.nowMs) ||
+      retention.orders.some((order, index) => !order.claimed && (orderStatus[index]?.done ?? false)));
   const visibleNav = NAV.filter((item) => !routeLock(view, item.id).locked);
   const visibleKeys = visibleNav.map((item) => item.id).join(',');
   const knownUnlocks = useRef<Set<string> | null>(null);
@@ -173,6 +185,14 @@ export function Shell({
                 >
                   <Icon name={item.icon} />
                   <span>{item.label}</span>
+                  {item.id === 'today' && rewardReady ? (
+                    <span
+                      className="nav__dot"
+                      role="img"
+                      aria-label="Récompense à réclamer"
+                      title="Récompense à réclamer"
+                    />
+                  ) : null}
                   <kbd
                     className="nav__shortcut"
                     title={`Raccourci ${item.key}`}
@@ -206,47 +226,107 @@ export function Shell({
           {route === 'today' || tutorialActive ? null : <NextStep navigate={navigate} />}
           {children}
         </main>
-        <aside className="context" aria-label="Panneau de contexte">
-          <section>
+        <aside className="context" aria-label="Centre de contrôle">
+          <div className="context__eyebrow">
+            <span>Centre de contrôle</span>
+            <span className="context__pulse" aria-hidden="true" />
+          </div>
+          <section className="context__section" data-tour="context-build-queue">
             <h2>File de construction</h2>
             {planet === undefined || planet.buildingQueue.length === 0 ? (
-              <p className="muted">Aucune construction.</p>
+              <p className="context__empty">Aucune construction.</p>
             ) : (
-              planet.buildingQueue.map((order) => (
-                <div key={order.id} className="queue-line">
-                  <span>
-                    {buildingName(order.buildingId)} → {order.targetLevel}
-                  </span>
-                  <small>{formatDurationPrecise(Math.max(0, order.finishAt - view.world.nowMs))}</small>
-                  <ProgressBar
-                    value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
-                    label={`${buildingName(order.buildingId)} ${order.targetLevel}`}
-                  />
-                </div>
-              ))
+              planet.buildingQueue.map((order) => {
+                const remaining = Math.max(0, order.finishAt - view.world.nowMs);
+                return (
+                  <div key={order.id} className="queue-line queue-card">
+                    <Illustration
+                      src={buildingIllustration(order.buildingId)}
+                      alt=""
+                      size="icon"
+                      className="queue-card__art"
+                    />
+                    <div className="queue-card__body">
+                      <div className="queue-card__top">
+                        <span>{buildingName(order.buildingId)}</span>
+                        <small>{formatDurationPrecise(remaining)}</small>
+                      </div>
+                      <div className="queue-card__sub">Niveau {order.targetLevel} · fin {formatGameDate(order.finishAt)}</div>
+                      <ProgressBar
+                        value={1 - remaining / order.durationMs}
+                        label={`${buildingName(order.buildingId)} ${order.targetLevel}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })
             )}
           </section>
-          <section>
+          <section className="context__section">
             <h2>Recherche</h2>
             {research === null || research === undefined ? (
-              <p className="muted">Aucune recherche.</p>
+              <p className="context__empty">Aucune recherche.</p>
             ) : (
-              <div className="queue-line">
-                <span>
-                  {researchName(research.researchId)} → {research.targetLevel}
-                </span>
-                <small>{formatDurationPrecise(Math.max(0, research.finishAt - view.world.nowMs))}</small>
-                <ProgressBar
-                  value={1 - Math.max(0, research.finishAt - view.world.nowMs) / research.durationMs}
-                  label="recherche"
-                />
-              </div>
+              (() => {
+                const remaining = Math.max(0, research.finishAt - view.world.nowMs);
+                return (
+                  <div className="queue-line queue-card">
+                    <Illustration
+                      src={researchIllustration(research.researchId)}
+                      alt=""
+                      size="icon"
+                      className="queue-card__art"
+                    />
+                    <div className="queue-card__body">
+                      <div className="queue-card__top">
+                        <span>{researchName(research.researchId)}</span>
+                        <small>{formatDurationPrecise(remaining)}</small>
+                      </div>
+                      <div className="queue-card__sub">Niveau {research.targetLevel} · fin {formatGameDate(research.finishAt)}</div>
+                      <ProgressBar
+                        value={1 - remaining / research.durationMs}
+                        label="recherche"
+                      />
+                    </div>
+                  </div>
+                );
+              })()
             )}
           </section>
-          <section>
+          <section className="context__section">
+            <h2>Chantier</h2>
+            {planet === undefined || planet.shipyardQueue.length === 0 ? (
+              <p className="context__empty">Aucun lot en chantier.</p>
+            ) : (
+              planet.shipyardQueue.map((order) => {
+                const remaining = Math.max(0, order.finishAt - view.world.nowMs);
+                return (
+                  <div key={order.id} className="queue-line queue-card">
+                    <Illustration
+                      src={unitIllustration(order.unitId)}
+                      alt=""
+                      size="icon"
+                      className="queue-card__art"
+                    />
+                    <div className="queue-card__body">
+                      <div className="queue-card__top">
+                        <span>
+                          {unitName(order.unitId)} ×{order.count}
+                        </span>
+                        <small>{formatDurationPrecise(remaining)}</small>
+                      </div>
+                      <div className="queue-card__sub">Lot en cours · fin {formatGameDate(order.finishAt)}</div>
+                      <ProgressBar value={1 - remaining / order.durationMs} label="chantier" />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </section>
+          <section className="context__section">
             <h2>Prochains événements</h2>
             {nextEvents.length === 0 ? (
-              <p className="muted">Rien de planifié.</p>
+              <p className="context__empty">Rien de planifié.</p>
             ) : (
               nextEvents.map((event) => (
                 <div key={`${event.at}-${event.seq}`} className="event-line">
@@ -256,7 +336,7 @@ export function Shell({
               ))
             )}
           </section>
-          <section>
+          <section className="context__section context__section--selection">
             <h2>Sélection</h2>
             {planet === undefined ? null : (
               <>

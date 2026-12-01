@@ -28,7 +28,7 @@ test('états vides actionnables et quatre menus au départ', async ({ page }) =>
   await page.keyboard.press('6');
   await expect(page.getByRole('heading', { level: 1, name: 'Flotte' })).toBeVisible();
   await expect(page.getByText('Aucun vaisseau')).toBeVisible();
-  await page.getByRole('button', { name: 'Ouvrir le Chantier' }).click();
+  await page.getByRole('button', { name: 'Construire mon premier vaisseau' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Chantier' })).toBeVisible();
 
   await grantFullUnlocks(page);

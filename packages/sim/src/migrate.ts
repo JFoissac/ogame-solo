@@ -24,7 +24,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function migrateWorld(raw: unknown): MigrationResult {
   if (!isRecord(raw)) throw new Error('migrateWorld: monde absent ou illisible');
   const version = raw['saveVersion'];
-  if (version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) {
+  if (
+    version !== 2 &&
+    version !== 3 &&
+    version !== 4 &&
+    version !== 5 &&
+    version !== 6 &&
+    version !== 7
+  ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
   const world = JSON.parse(JSON.stringify(raw)) as World;
@@ -105,7 +112,9 @@ export function migrateWorld(raw: unknown): MigrationResult {
     world.nextReportId = 1;
     world.debrisFields = [];
     world.missionReports = [];
-    warnings.push('Sauvegarde migrée en v4 : champs de débris et rapports de mission initialisés vides.');
+    warnings.push(
+      'Sauvegarde migrée en v4 : champs de débris et rapports de mission initialisés vides.',
+    );
   } else {
     if (!Array.isArray(world.debrisFields)) {
       world.debrisFields = [];
@@ -140,7 +149,9 @@ export function migrateWorld(raw: unknown): MigrationResult {
   }
   if (version < 5) {
     world.saveVersion = 5;
-    warnings.push('Sauvegarde migrée en v5 : journaux de combat et scans phalange initialisés vides.');
+    warnings.push(
+      'Sauvegarde migrée en v5 : journaux de combat et scans phalange initialisés vides.',
+    );
   }
   // v6 : propositions diplomatiques joueur. Les rapports d'espionnage
   // existants restent lisibles ; le champ structuré est optionnel et ne
@@ -166,8 +177,12 @@ export function migrateWorld(raw: unknown): MigrationResult {
   // l'ancre d'absence sont initialisés à l'instant de la migration.
   if (world.retention === undefined || world.retention === null) {
     world.retention = initRetention(world);
-    if (version >= 7) warnings.push('Champ retention absent : rétention initialisée sans rétroactif.');
-  } else if (world.humanEmpireId !== null && world.retention[String(world.humanEmpireId)] === undefined) {
+    if (version >= 7)
+      warnings.push('Champ retention absent : rétention initialisée sans rétroactif.');
+  } else if (
+    world.humanEmpireId !== null &&
+    world.retention[String(world.humanEmpireId)] === undefined
+  ) {
     world.retention = initRetention(world);
     warnings.push('Rétention du joueur absente : initialisée sans rétroactif.');
   }
@@ -178,6 +193,29 @@ export function migrateWorld(raw: unknown): MigrationResult {
     );
   } else {
     world.saveVersion = 7;
+  }
+  // Le dépôt d'alliance a quitté le catalogue solo. Les sauvegardes
+  // antérieures peuvent encore le contenir : on retire son niveau et ses
+  // ordres en file plutôt que de laisser le moteur buter sur un id inconnu.
+  let removedAllianceDepot = false;
+  for (const planet of world.planets) {
+    const buildings = planet.buildings as unknown as Record<string, number> | undefined;
+    if (buildings !== undefined && buildings['allianceDepot'] !== undefined) {
+      delete buildings['allianceDepot'];
+      removedAllianceDepot = true;
+    }
+    if (Array.isArray(planet.buildingQueue)) {
+      const before = planet.buildingQueue.length;
+      planet.buildingQueue = planet.buildingQueue.filter(
+        (order) => String(order.buildingId) !== 'allianceDepot',
+      );
+      if (planet.buildingQueue.length !== before) removedAllianceDepot = true;
+    }
+  }
+  if (removedAllianceDepot) {
+    warnings.push(
+      'Dépôt d’alliance retiré de la sauvegarde : bâtiment hors solo, niveau et ordres supprimés.',
+    );
   }
   // Validation stricte des sauvegardes déjà au format v5+. Les migrations
   // v2–v4 restent tolérantes à des champs optionnels absents (tests de
@@ -193,7 +231,11 @@ function isInt(value: unknown, min = 0): value is number {
 function isProposal(value: unknown): value is DiplomaticProposal {
   if (!isRecord(value)) return false;
   if (value['kind'] !== 'peace' && value['kind'] !== 'alliance') return false;
-  if (value['status'] !== 'pending' && value['status'] !== 'accepted' && value['status'] !== 'refused') {
+  if (
+    value['status'] !== 'pending' &&
+    value['status'] !== 'accepted' &&
+    value['status'] !== 'refused'
+  ) {
     return false;
   }
   return (
@@ -226,11 +268,15 @@ export function validateWorldV7(world: World): void {
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
-  if (!Number.isInteger(world.nextEntityId) || world.nextEntityId < 1) fail('nextEntityId invalide');
+  if (!Number.isInteger(world.nextEntityId) || world.nextEntityId < 1)
+    fail('nextEntityId invalide');
   if (!Number.isInteger(world.nextOrderId) || world.nextOrderId < 1) fail('nextOrderId invalide');
-  if (!Number.isInteger(world.nextEventSeq) || world.nextEventSeq < 1) fail('nextEventSeq invalide');
-  if (!Number.isInteger(world.nextCombatId) || world.nextCombatId < 1) fail('nextCombatId invalide');
-  if (!Number.isInteger(world.nextReportId) || world.nextReportId < 1) fail('nextReportId invalide');
+  if (!Number.isInteger(world.nextEventSeq) || world.nextEventSeq < 1)
+    fail('nextEventSeq invalide');
+  if (!Number.isInteger(world.nextCombatId) || world.nextCombatId < 1)
+    fail('nextCombatId invalide');
+  if (!Number.isInteger(world.nextReportId) || world.nextReportId < 1)
+    fail('nextReportId invalide');
   if (!Array.isArray(world.empires) || world.empires.length === 0) fail('empires absents');
   if (!Array.isArray(world.planets)) fail('planètes absentes');
   if (!Array.isArray(world.fleets)) fail('flottes absentes');
@@ -272,10 +318,7 @@ export function validateWorldV7(world: World): void {
     }
     if (!isCoord(planet.coord)) fail(`coordonnée invalide pour la planète ${planet.id}`);
     if (typeof planet.isMoon !== 'boolean') fail(`isMoon invalide pour la planète ${planet.id}`);
-    if (
-      planet.moonDiameter !== null &&
-      (!isInt(planet.moonDiameter) || planet.moonDiameter <= 0)
-    ) {
+    if (planet.moonDiameter !== null && (!isInt(planet.moonDiameter) || planet.moonDiameter <= 0)) {
       fail(`diamètre de lune invalide pour ${planet.id}`);
     }
     for (const key of ['metal', 'crystal', 'deuterium'] as const) {
@@ -297,7 +340,11 @@ export function validateWorldV7(world: World): void {
       fail(`flotte ${fleet.id} de cible orpheline`);
     }
     if (!isCoord(fleet.targetCoord)) fail(`flotte ${fleet.id} sans coordonnée cible`);
-    if (fleet.status !== 'outbound' && fleet.status !== 'returning' && fleet.status !== 'stationed') {
+    if (
+      fleet.status !== 'outbound' &&
+      fleet.status !== 'returning' &&
+      fleet.status !== 'stationed'
+    ) {
       fail(`flotte ${fleet.id} avec statut ${String(fleet.status)}`);
     }
   }

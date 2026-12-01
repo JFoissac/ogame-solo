@@ -44,7 +44,6 @@ Ces temps servent de repère de balancing, pas de promesse d'affichage en jeu.
 | Usine nanites | 1 000 000 / 500 000 / 100 000 | 2 | Robotique 10, Ordinateur 10 | 20,8 h | 1333,3 j | Temps / 2^N |
 | Terraformer | 0 / 50 000 / 100 | 2 | Nanites 1, Énergie 12 | 41,7 min | 44,4 j | +5 champs |
 | Silo à missiles | 20 000 / 20 000 / 1 000 | 2 | Chantier 1 | 33,3 min | 35,6 j | Stocke les missiles |
-| Dépôt d'alliance | 20 000 / 40 000 / 0 | 2 | Chantier 2 | 4,0 h | 85,3 j | Ravitaillement (hors solo) |
 | Base lunaire | 20 000 / 40 000 / 20 000 | 2 | Lune | 50,0 min | 53,3 j | +3 champs, en occupe 1 |
 | Phalange | 20 000 / 40 000 / 20 000 | 2 | Base lunaire 1 | 4,0 h | 85,3 j | Portée L²−1 systèmes |
 | Porte spatiale | 2 000 000 / 4 000 000 / 2 000 000 | 2 | Base lunaire 1, Hyperespace 7 | 16,7 j | — | Saut instantané, recharge 1 h |

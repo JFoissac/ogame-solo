@@ -7,12 +7,18 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
-import { formatDuration, formatDurationPrecise, formatExactResource, formatResource } from '../format.ts';
+import {
+  formatDuration,
+  formatDurationPrecise,
+  formatExactResource,
+  formatResource,
+} from '../format.ts';
 import type {
   BuildGain,
   BuildOption,
   RequirementRoute,
   RequirementStatus,
+  ResourceKey,
   TechOption,
   UnitOption,
 } from '../session/types.ts';
@@ -170,16 +176,17 @@ export function CardFilterToggle({
   );
 }
 
-function InfoTip({ text }: { text: string }): JSX.Element {
+function InfoTip({
+  text,
+  label = 'Voir la formule exacte',
+}: {
+  text: string;
+  label?: string;
+}): JSX.Element {
   const id = useId();
   return (
     <span className="info-tip">
-      <button
-        type="button"
-        className="info-tip__btn"
-        aria-label="Voir la formule exacte"
-        aria-describedby={id}
-      >
+      <button type="button" className="info-tip__btn" aria-label={label} aria-describedby={id}>
         i
       </button>
       <span className="info-tip__bubble" role="tooltip" id={id}>
@@ -232,16 +239,32 @@ function BuildGainView({ gain }: { gain: BuildGain }): JSX.Element {
 
 type CardState = 'available' | 'waiting' | 'locked';
 
-function cardState(locked: boolean, affordable: boolean, blockers: string[], queued: boolean): CardState {
+function cardState(
+  locked: boolean,
+  affordable: boolean,
+  blockers: string[],
+  queued: boolean,
+): CardState {
   if (locked) return 'locked';
   if (queued) return 'waiting';
   if (affordable && blockers.length === 0) return 'available';
   return 'waiting';
 }
 
-function waitingLabel(blockers: string[], readyInMs: number | null): string {
+const WAIT_RESOURCE_LABELS: Record<ResourceKey, string> = {
+  metal: 'métal',
+  crystal: 'cristal',
+  deuterium: 'deutérium',
+};
+
+function waitingLabel(
+  blockers: string[],
+  readyInMs: number | null,
+  waitingFor: ResourceKey | null,
+): string {
   const resourceBlocked = blockers.some((blocker) => blocker.startsWith('Ressources'));
   if (resourceBlocked || blockers.length === 0) {
+    if (waitingFor !== null) return `Production ${WAIT_RESOURCE_LABELS[waitingFor]} requise`;
     return readyInMs === null || readyInMs <= 0
       ? 'Ressources insuffisantes'
       : `Prêt dans ${formatDurationPrecise(readyInMs)}`;
@@ -304,7 +327,7 @@ export function BuildCard({
     ? 'Envoi…'
     : state === 'available'
       ? actionLabel
-      : waitingLabel(option.blockers, option.readyInMs);
+      : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
   const actionName = `${actionLabel} ${option.name}, niveau ${option.targetLevel}`;
   const run = (): void => {
     if (pending || state !== 'available') return;
@@ -314,13 +337,27 @@ export function BuildCard({
     });
   };
   return (
-    <article className={`card card--${state}`} data-tour={tour}>
-      <Illustration src={buildingIllustration(option.id)} alt="" size="thumb" className="card__art" />
-      <header className="card__head">
-        <h3>{option.name}</h3>
+    <article className={`card card--${state}${queue === undefined ? '' : ' card--queued'}`} data-tour={tour}>
+      <div className="card__media">
+        <Illustration
+          src={buildingIllustration(option.id)}
+          alt=""
+          size="thumb"
+          className="card__art"
+        />
         <span className="badge">
           Niv. {option.level} → {option.targetLevel}
         </span>
+        {queue === undefined ? null : (
+          <span className="card__status">
+            <span className="card__status-dot" aria-hidden="true" />
+            En cours…
+          </span>
+        )}
+      </div>
+      <div className="card__body">
+      <header className="card__head">
+        <h3>{option.name}</h3>
       </header>
       <div className="card__gain-row">
         {option.gain === null ? (
@@ -328,7 +365,7 @@ export function BuildCard({
         ) : (
           <BuildGainView gain={option.gain} />
         )}
-        <InfoTip text={option.effect} />
+        <InfoTip text={option.effect} label={`Formule de ${option.name}`} />
       </div>
       <CostLine cost={option.cost} />
       <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
@@ -336,9 +373,7 @@ export function BuildCard({
       {otherBlockers.length > 0 && queue === undefined ? (
         <p className="card__blocked">{otherBlockers.join(' · ')}</p>
       ) : null}
-      {queue === undefined ? null : (
-        <QueueProgress label="Amélioration en cours" queue={queue} />
-      )}
+      {queue === undefined ? null : <QueueProgress label="Amélioration en cours" queue={queue} />}
       {state === 'locked' || queue !== undefined ? null : (
         <button
           type="button"
@@ -352,6 +387,7 @@ export function BuildCard({
           {buttonLabel}
         </button>
       )}
+      </div>
     </article>
   );
 }
@@ -377,7 +413,7 @@ export function TechCard({
     ? 'Envoi…'
     : state === 'available'
       ? 'Rechercher'
-      : waitingLabel(option.blockers, option.readyInMs);
+      : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
   const run = (): void => {
     if (pending || state !== 'available') return;
     setPending(true);
@@ -386,18 +422,29 @@ export function TechCard({
     });
   };
   return (
-    <article className={`card card--${state}`} data-tour={tour}>
-      <Illustration src={researchIllustration(option.id)} alt="" size="thumb" className="card__art" />
-      <header className="card__head">
-        <h3>{option.name}</h3>
+    <article className={`card card--${state}${queue === undefined ? '' : ' card--queued'}`} data-tour={tour}>
+      <div className="card__media">
+        <Illustration
+          src={researchIllustration(option.id)}
+          alt=""
+          size="thumb"
+          className="card__art"
+        />
         <span className="badge">
           Niv. {option.level} → {option.targetLevel}
         </span>
-      </header>
-      <div className="card__gain-row">
-        <p className="card__effect">{option.effect}</p>
-        <InfoTip text={option.effect} />
+        {queue === undefined ? null : (
+          <span className="card__status">
+            <span className="card__status-dot" aria-hidden="true" />
+            En cours…
+          </span>
+        )}
       </div>
+      <div className="card__body">
+      <header className="card__head">
+        <h3>{option.name}</h3>
+      </header>
+      <p className="card__effect">{option.effect}</p>
       <CostLine cost={option.cost} />
       <div className="card__meta">
         {option.labOk
@@ -426,6 +473,7 @@ export function TechCard({
           {buttonLabel}
         </button>
       )}
+      </div>
     </article>
   );
 }
@@ -444,7 +492,14 @@ export function UnitCard({
   count: number;
   onCount: (value: number) => void;
   onBuild: () => void | Promise<unknown>;
-  stats?: { structure: number; shield: number; attack: number; cargo: number; speed: number; fuel: number };
+  stats?: {
+    structure: number;
+    shield: number;
+    attack: number;
+    cargo: number;
+    speed: number;
+    fuel: number;
+  };
   tour?: string;
   queue?: CardQueue;
   onNavigate?: (route: RequirementRoute) => void;
@@ -453,6 +508,11 @@ export function UnitCard({
   const locked = !option.requirementsMet;
   const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
   const otherBlockers = nonRequirementBlockers(option.blockers);
+  const buttonLabel = pending
+    ? 'Envoi…'
+    : state === 'available'
+      ? 'Construire'
+      : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
   const run = (): void => {
     if (pending || state !== 'available') return;
     setPending(true);
@@ -461,11 +521,25 @@ export function UnitCard({
     });
   };
   return (
-    <article className={`card card--${state}`} data-tour={tour}>
-      <Illustration src={unitIllustration(option.unitId)} alt="" size="thumb" className="card__art" />
+    <article className={`card card--${state}${queue === undefined ? '' : ' card--queued'}`} data-tour={tour}>
+      <div className="card__media">
+        <Illustration
+          src={unitIllustration(option.unitId)}
+          alt=""
+          size="thumb"
+          className="card__art"
+        />
+        <span className="badge">{option.kind === 'ship' ? 'Vaisseau' : 'Défense'}</span>
+        {queue === undefined ? null : (
+          <span className="card__status">
+            <span className="card__status-dot" aria-hidden="true" />
+            En cours…
+          </span>
+        )}
+      </div>
+      <div className="card__body">
       <header className="card__head">
         <h3>{option.name}</h3>
-        <span className="badge">{option.kind === 'ship' ? 'Vaisseau' : 'Défense'}</span>
       </header>
       {locked || stats === undefined ? null : (
         <dl className="stats-grid">
@@ -498,7 +572,12 @@ export function UnitCard({
       {locked ? null : (
         <>
           <div className="qty">
-            <button type="button" className="btn btn--ghost" onClick={() => onCount(Math.max(1, count - 1))} aria-label="Diminuer">
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => onCount(Math.max(1, count - 1))}
+              aria-label="Diminuer"
+            >
               −
             </button>
             <input
@@ -506,9 +585,16 @@ export function UnitCard({
               type="number"
               min={1}
               value={count}
-              onChange={(event) => onCount(Math.max(1, Math.floor(Number(event.target.value) || 1)))}
+              onChange={(event) =>
+                onCount(Math.max(1, Math.floor(Number(event.target.value) || 1)))
+              }
             />
-            <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 1)} aria-label="Augmenter">
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => onCount(count + 1)}
+              aria-label="Augmenter"
+            >
               +
             </button>
           </div>
@@ -527,10 +613,10 @@ export function UnitCard({
               Max
             </button>
           </div>
-          <CostLine cost={option.cost} />
-          <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
         </>
       )}
+      <CostLine cost={option.cost} />
+      <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
       <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
       {otherBlockers.length > 0 && queue === undefined && !locked ? (
         <p className="card__blocked">{otherBlockers.join(' · ')}</p>
@@ -544,14 +630,16 @@ export function UnitCard({
           disabled={state !== 'available' || pending}
           aria-busy={pending}
           data-tour={tour === undefined ? undefined : `${tour}-btn`}
+          aria-label={
+            buttonLabel === 'Construire'
+              ? `Construire ${option.name}`
+              : `${buttonLabel} — Construire ${option.name}`
+          }
         >
-          {pending
-            ? 'Envoi…'
-            : state === 'available'
-              ? 'Construire'
-              : waitingLabel(option.blockers, option.readyInMs)}
+          {buttonLabel}
         </button>
       )}
+      </div>
     </article>
   );
 }
@@ -585,7 +673,13 @@ export function EmptyState({
   );
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }): JSX.Element {
+export function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}): JSX.Element {
   return (
     <div className="error-state" role="alert">
       <h3>Erreur</h3>
@@ -711,13 +805,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div className="modal-backdrop" role="presentation">
-      <div
-        ref={containerRef}
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
+      <div ref={containerRef} className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal__head">
           <h2>{title}</h2>
           <button

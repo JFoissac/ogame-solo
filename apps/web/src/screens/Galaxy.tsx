@@ -10,9 +10,7 @@ import { EmptyState, Panel } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatAge, formatResource } from '../format.ts';
 import { relationLabel } from '../labels.ts';
-import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
-import { screenIllustration } from '../illustration.ts';
 
 const GalaxyMap3D = lazy(() =>
   import('../map3d/GalaxyMap3D.tsx').then((module) => ({ default: module.GalaxyMap3D })),
@@ -61,12 +59,6 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
 
   return (
     <div>
-      <Illustration
-        src={screenIllustration('galaxy')}
-        alt="Carte stylisée de la galaxie avec ses systèmes habités"
-        size="banner"
-        className="screen-banner"
-      />
       <div className="screen-head">
         <div>
           <h1>Galaxie</h1>
@@ -164,6 +156,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         {rows.length === 0 ? (
           <EmptyState
             title="Aucun résultat"
+            icon="galaxy"
             action={
               <button
                 type="button"

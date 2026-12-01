@@ -1,4 +1,5 @@
 import { useMemo, type JSX } from 'react';
+import { useAdviceCompletion } from '../components/useAdviceCompletion.ts';
 import { formatDuration, formatGameDate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
@@ -56,6 +57,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
   });
   const nextEvents = playerEvents(view.world, player, 3);
   const advice = recommendedAction(view, previews);
+  const adviceCompleted = useAdviceCompletion(advice.title);
   const storageAlert =
     previews.fill.metal > 0.98 || previews.fill.crystal > 0.98 || previews.fill.deuterium > 0.98;
   const energyAlert = previews.energy.ratio < 0.999;
@@ -81,14 +83,14 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         </button>
       </div>
 
-      <Ritual />
-
       <section className="objective" data-tour="today-objective" aria-label="Objectif conseillé">
         <span className="objective__icon" aria-hidden="true">
           <Icon name={ADVICE_ICONS[advice.route]} width={30} height={30} />
         </span>
         <div className="objective__text">
-          <span className="next-step__label">Prochaine étape conseillée</span>
+          <span className={`next-step__label${adviceCompleted ? ' is-done' : ''}`}>
+            {adviceCompleted ? '✓ Étape complétée !' : 'Prochaine étape conseillée'}
+          </span>
           <h2>{advice.title}</h2>
           <p>{advice.text}</p>
         </div>
@@ -96,6 +98,8 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           {advice.action}
         </button>
       </section>
+
+      <Ritual />
 
       <div className="stats-row">
         <Stat label="Planètes" value={planets.length} sub={`${previews.availableFields} champs libres`} />
@@ -141,7 +145,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
             subtitle={`${combats.length} combat(s), ${since.length} événement(s) depuis la dernière visite`}
           >
             {combats.length === 0 && since.length === 0 ? (
-              <EmptyState title="Rien de nouveau">
+              <EmptyState title="Rien de nouveau" icon="today">
                 Votre empire a produit pendant votre absence, sans incident.
               </EmptyState>
             ) : (

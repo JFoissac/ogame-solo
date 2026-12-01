@@ -26,6 +26,10 @@ describe('catalogue : exhaustivité des records', () => {
     expect(sorted(Object.keys(catalog.buildings))).toEqual(sorted(BUILDING_IDS));
   });
 
+  it('a retiré le dépôt d’alliance, inutile en solo', () => {
+    expect(Object.keys(catalog.buildings)).not.toContain('allianceDepot');
+  });
+
   it('contient exactement 16 recherches, tous les ids déclarés', () => {
     expect(Object.keys(catalog.research)).toHaveLength(16);
     expect(sorted(Object.keys(catalog.research))).toEqual(sorted(RESEARCH_IDS));

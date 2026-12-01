@@ -52,7 +52,11 @@ import type {
   UnitPreview,
 } from './types.ts';
 
-const costMilli = (cost: { metal: number; crystal: number; deuterium: number }): ResourcesMilli => ({
+const costMilli = (cost: {
+  metal: number;
+  crystal: number;
+  deuterium: number;
+}): ResourcesMilli => ({
   metal: cost.metal * 1000,
   crystal: cost.crystal * 1000,
   deuterium: cost.deuterium * 1000,
@@ -60,7 +64,6 @@ const costMilli = (cost: { metal: number; crystal: number; deuterium: number }):
 
 const has = (res: ResourcesMilli, cost: ResourcesMilli): boolean =>
   res.metal >= cost.metal && res.crystal >= cost.crystal && res.deuterium >= cost.deuterium;
-
 
 const RESOURCE_KEYS = ['metal', 'crystal', 'deuterium'] as const;
 
@@ -146,20 +149,30 @@ function requirementGap(
   return Math.max(0, gap);
 }
 
+interface AffordabilityWait {
+  readyInMs: number | null;
+  waitingFor: (typeof RESOURCE_KEYS)[number] | null;
+}
+
 function timeUntilAffordable(
   resources: ResourcesMilli,
   ratesMilli: ResourcesMilli,
   cost: ResourcesMilli,
-): number | null {
+): AffordabilityWait {
   let longest = 0;
+  let blockedBy: (typeof RESOURCE_KEYS)[number] | null = null;
   for (const key of RESOURCE_KEYS) {
     const deficit = cost[key] - resources[key];
     if (deficit <= 0) continue;
     const rate = ratesMilli[key];
-    if (rate <= 0) return null;
+    if (rate <= 0) {
+      blockedBy ??= key;
+      continue;
+    }
     longest = Math.max(longest, Math.ceil((deficit * 3_600_000) / rate));
   }
-  return longest;
+  if (blockedBy !== null) return { readyInMs: null, waitingFor: blockedBy };
+  return { readyInMs: longest, waitingFor: null };
 }
 
 function speedGain(label: string, from: number, to: number): BuildGain {
@@ -171,22 +184,34 @@ function speedGain(label: string, from: number, to: number): BuildGain {
   };
 }
 
-function buildingGain(world: World, planet: Planet, id: BuildingId, targetLevel: number): BuildGain | null {
+function buildingGain(
+  world: World,
+  planet: Planet,
+  id: BuildingId,
+  targetLevel: number,
+): BuildGain | null {
   const def: BuildingDef = catalog.buildings[id];
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) return null;
   const level = planet.buildings[id];
   if (def.storage) {
-    const from = catalog.storageCapacity[Math.max(0, Math.min(level, catalog.storageCapacity.length - 1))] ?? 0;
-    const to = catalog.storageCapacity[Math.max(0, Math.min(targetLevel, catalog.storageCapacity.length - 1))] ?? 0;
+    const from =
+      catalog.storageCapacity[Math.max(0, Math.min(level, catalog.storageCapacity.length - 1))] ??
+      0;
+    const to =
+      catalog.storageCapacity[
+        Math.max(0, Math.min(targetLevel, catalog.storageCapacity.length - 1))
+      ] ?? 0;
     return {
       headline: `${formatAmount(from)} → ${formatAmount(to)}`,
       detail: `+${formatAmount(to - from)} de capacité`,
       tone: 'good',
     };
   }
-  if (id === 'roboticsFactory') return speedGain('Vitesse construction', 1 + level, 1 + targetLevel);
-  if (id === 'naniteFactory') return speedGain('Vitesse construction', 2 ** level, 2 ** targetLevel);
+  if (id === 'roboticsFactory')
+    return speedGain('Vitesse construction', 1 + level, 1 + targetLevel);
+  if (id === 'naniteFactory')
+    return speedGain('Vitesse construction', 2 ** level, 2 ** targetLevel);
   if (id === 'shipyard') return speedGain('Vitesse chantier', 1 + level, 1 + targetLevel);
   if (id === 'researchLab') return speedGain('Vitesse recherche', 1 + level, 1 + targetLevel);
   if (id === 'terraformer') {
@@ -207,9 +232,7 @@ function buildingGain(world: World, planet: Planet, id: BuildingId, targetLevel:
     const delta = to - from;
     const energyDelta = after.energyConsumed - before.energyConsumed;
     const ratio =
-      after.energyConsumed > 0
-        ? Math.min(1, after.energyProduced / after.energyConsumed)
-        : 1;
+      after.energyConsumed > 0 ? Math.min(1, after.energyProduced / after.energyConsumed) : 1;
     return {
       headline: `${delta >= 0 ? '+' : ''}${formatAmount(delta)} ${RESOURCE_LABELS[resource]}/h`,
       detail: `${formatRate(from)} → ${formatRate(to)}`,
@@ -233,9 +256,7 @@ function buildingGain(world: World, planet: Planet, id: BuildingId, targetLevel:
       headline: `+${formatAmount(delta)} énergie`,
       detail: `${formatAmount(from)} → ${formatAmount(to)} énergie`,
       side:
-        deutDelta < 0
-          ? { text: `−${formatAmount(-deutDelta)} deut/h`, tone: 'warn' }
-          : undefined,
+        deutDelta < 0 ? { text: `−${formatAmount(-deutDelta)} deut/h`, tone: 'warn' } : undefined,
       tone: 'good',
     };
   }
@@ -266,6 +287,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
   const assist = tutorialAssistActive();
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) return [];
+  const economy = computePlanetEconomy(catalog, planet, empire.research);
   const options: BuildOption[] = [];
   for (const id of [...RESOURCE_BUILDINGS, ...INFRASTRUCTURE_BUILDINGS]) {
     const def = catalog.buildings[id];
@@ -292,8 +314,11 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
     if (queuedBuildingLevels(planet, id) > 0) blockers.push('Déjà en file de construction');
     if (!fieldsOk) blockers.push('Champs insuffisants');
-    if (!assist && !has(planet.resources, costMilliValue)) blockers.push('Ressources insuffisantes');
-    const economy = computePlanetEconomy(catalog, planet, empire.research);
+    if (!assist && !has(planet.resources, costMilliValue))
+      blockers.push('Ressources insuffisantes');
+    const wait = has(planet.resources, costMilliValue)
+      ? { readyInMs: 0, waitingFor: null }
+      : timeUntilAffordable(planet.resources, economy.ratesMilli, costMilliValue);
     options.push({
       id,
       name: def.name,
@@ -308,9 +333,8 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       blockers,
       requirements,
       gain: buildingGain(world, planet, id, targetLevel),
-      readyInMs: has(planet.resources, costMilliValue)
-        ? 0
-        : timeUntilAffordable(planet.resources, economy.ratesMilli, costMilliValue),
+      readyInMs: wait.readyInMs,
+      waitingFor: wait.waitingFor,
       lockDepth: requirementsMet
         ? fieldsOk
           ? 0
@@ -350,8 +374,12 @@ export function techOptions(world: World, empireId: number): TechOption[] {
     if (missing.length > 0) blockers.push(`Prérequis : ${missing.join(', ')}`);
     if (!labOk) blockers.push(`Laboratoire niveau ${def.laboratory} requis`);
     if (empire.researchOrder !== null) blockers.push('Recherche déjà en cours');
-    if (!assist && !has(capital.resources, costMilliValue)) blockers.push('Ressources insuffisantes (capitale)');
+    if (!assist && !has(capital.resources, costMilliValue))
+      blockers.push('Ressources insuffisantes (capitale)');
     const economy = computePlanetEconomy(catalog, capital, empire.research);
+    const wait = has(capital.resources, costMilliValue)
+      ? { readyInMs: 0, waitingFor: null }
+      : timeUntilAffordable(capital.resources, economy.ratesMilli, costMilliValue);
     return {
       id,
       name: def.name,
@@ -367,12 +395,16 @@ export function techOptions(world: World, empireId: number): TechOption[] {
       laboratoryLevel: labLevel,
       blockers,
       requirements,
-      readyInMs: has(capital.resources, costMilliValue)
-        ? 0
-        : timeUntilAffordable(capital.resources, economy.ratesMilli, costMilliValue),
-      lockDepth: requirementsMet && labOk
-        ? 0
-        : Math.max(1, requirementGap(def, capital, empire), labOk ? 0 : def.laboratory - labLevel),
+      readyInMs: wait.readyInMs,
+      waitingFor: wait.waitingFor,
+      lockDepth:
+        requirementsMet && labOk
+          ? 0
+          : Math.max(
+              1,
+              requirementGap(def, capital, empire),
+              labOk ? 0 : def.laboratory - labLevel,
+            ),
     };
   });
 }
@@ -404,7 +436,8 @@ function unitBlockers(world: World, planet: Planet, id: UnitId, count: number): 
     crystal: unit.crystal * count * 1000,
     deuterium: unit.deuterium * count * 1000,
   };
-  if (!tutorialAssistActive() && !has(planet.resources, total)) blockers.push('Ressources insuffisantes');
+  if (!tutorialAssistActive() && !has(planet.resources, total))
+    blockers.push('Ressources insuffisantes');
   return blockers;
 }
 
@@ -427,6 +460,7 @@ export function unitPreview(
       blockers: ['Planète inconnue'],
       requirements: [],
       readyInMs: null,
+      waitingFor: null,
       lockDepth: 1,
       maxCount: 1,
     };
@@ -465,23 +499,25 @@ export function unitPreview(
   let maxCount = limits.length === 0 ? 1 : Math.min(...limits);
   if (id === 'smallShieldDome' || id === 'largeShieldDome') maxCount = 1;
   maxCount = Math.max(1, Math.min(maxCount, 1_000_000));
+  const affordable = has(planet.resources, cost);
+  const wait = affordable
+    ? { readyInMs: 0, waitingFor: null }
+    : economy === null
+      ? { readyInMs: null, waitingFor: null }
+      : timeUntilAffordable(planet.resources, economy.ratesMilli, cost);
   return {
     unitId: id,
     count,
     cost,
     durationMs:
       unitTimeMs(catalog, id, planet.buildings.shipyard, planet.buildings.naniteFactory) * count,
-    affordable: tutorialAssistActive() || has(planet.resources, cost),
+    affordable: tutorialAssistActive() || affordable,
     unlocked: blockers.length === 0,
     requirementsMet,
     blockers,
     requirements,
-    readyInMs:
-      has(planet.resources, cost) || economy === null
-        ? has(planet.resources, cost)
-          ? 0
-          : null
-        : timeUntilAffordable(planet.resources, economy.ratesMilli, cost),
+    readyInMs: wait.readyInMs,
+    waitingFor: wait.waitingFor,
     lockDepth: requirementsMet
       ? 0
       : Math.max(
@@ -493,7 +529,12 @@ export function unitPreview(
   };
 }
 
-function unitOption(world: World, planet: Planet, id: UnitId, kind: 'ship' | 'defense'): UnitOption {
+function unitOption(
+  world: World,
+  planet: Planet,
+  id: UnitId,
+  kind: 'ship' | 'defense',
+): UnitOption {
   const def =
     kind === 'ship'
       ? catalog.ships[id as keyof typeof catalog.ships]
@@ -544,7 +585,8 @@ export function fleetPreview(
     if (!canColonize(world, empire)) return { error: 'Limite de colonies atteinte' };
   } else if (input.mission === 'expedition') {
     if (input.target.planetId !== null) return { error: 'Expédition sans planète cible' };
-    if (input.target.coord.position !== 16) return { error: 'Position 16 requise pour une expédition' };
+    if (input.target.coord.position !== 16)
+      return { error: 'Position 16 requise pour une expédition' };
   } else if (input.mission === 'recycle') {
     if ((input.ships.recycler ?? 0) < 1) return { error: 'Recycleur requis' };
     const field = findDebrisField(world, input.target.coord);
@@ -555,11 +597,13 @@ export function fleetPreview(
     if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
     if (targetPlanet.ownerId !== playerEmpireId) {
       const relation = empire.relations[String(targetPlanet.ownerId)];
-      if (relation?.state !== 'alliance') return { error: 'Stationnement sur une planète alliée uniquement' };
+      if (relation?.state !== 'alliance')
+        return { error: 'Stationnement sur une planète alliée uniquement' };
     }
   } else if (input.mission === 'espionage') {
     if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
-    if (targetPlanet.ownerId === playerEmpireId) return { error: 'Espionnage de sa propre planète impossible' };
+    if (targetPlanet.ownerId === playerEmpireId)
+      return { error: 'Espionnage de sa propre planète impossible' };
     if ((input.ships.espionageProbe ?? 0) < 1) return { error: 'Sonde requise' };
   } else {
     if (targetPlanet === undefined) return { error: 'Planète cible inconnue' };
@@ -643,7 +687,11 @@ export function buildPreviews(world: World, playerEmpireId: number, planetId: nu
   };
 }
 
-export function shipStats(id: ShipId, world: World, empireId: number): {
+export function shipStats(
+  id: ShipId,
+  world: World,
+  empireId: number,
+): {
   structure: number;
   shield: number;
   attack: number;

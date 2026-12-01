@@ -110,7 +110,7 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   await nav.getByRole('button', { name: /Chantier/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Chantier' })).toBeVisible();
   const fighter = page.locator('article.card').filter({ hasText: 'Chasseur léger' });
-  await fighter.getByRole('button', { name: 'Construire' }).click();
+  await fighter.getByRole('button', { name: /Construire/ }).click();
   await expect(page.locator('.queue-line').filter({ hasText: 'Chasseur léger' }).first()).toBeVisible();
   await advance(page, 2 * 3_600_000);
   await expect(tour.getByText('Étape 9 / 10')).toBeVisible();

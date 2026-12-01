@@ -187,7 +187,6 @@ Chaque niveau occupe un champ de la planète. La planète mère fait 163 champs 
 | Usine nanites | 1 000 000 / 500 000 / 100 000 | 2 | Robotique 10, Ordinateur 10 | Temps / 2^N |
 | Terraformer | 0 / 50 000 / 100 | 2 | Nanites 1, Énergie 12 | +5 champs |
 | Silo à missiles | 20 000 / 20 000 / 1 000 | 2 | Chantier 1* | Stocke les missiles |
-| Dépôt d'alliance | 20 000 / 40 000 / 0 | 2 | Chantier 2* | Ravitaillement (hors solo) |
 | Base lunaire | 20 000 / 40 000 / 20 000 | 2 | Lune | +3 champs, en occupe 1 |
 | Phalange | 20 000 / 40 000 / 20 000 | 2 | Base lunaire 1 | Portée L²−1 systèmes |
 | Porte spatiale | 2 000 000 / 4 000 000 / 2 000 000 | 2 | Base lunaire 1, Hyperespace 7 | Saut instantané, recharge 1 h |
@@ -197,7 +196,7 @@ Chaque niveau occupe un champ de la planète. La planète mère fait 163 champs 
 Notes :
 
 - Les missiles (interplanétaires et anti-ballistiques) ne servent qu'au PvP ; on peut les couper en solo.
-- Le dépôt d'alliance ne sert qu'aux flottes alliées ; on peut le couper.
+- Le dépôt d'alliance a été retiré du catalogue solo : sans alliance jouable, il ne sert à rien.
 - La phalange et la porte spatiale gardent un intérêt si les lunes et les IA existent.
 - Les bâtiments Lifeform ne consomment pas de champs.
 
@@ -940,7 +939,7 @@ Commencer par la phase A : la simulation headless. C'est elle qui dira si le mon
 Ordre concret :
 
 1. Créer le projet TypeScript avec un moteur de simulation pur, sans interface.
-2. Écrire `data/` avec les 18 bâtiments, 16 recherches, 17 vaisseaux, 8 défenses.
+2. Écrire `data/` avec les 17 bâtiments, 16 recherches, 17 vaisseaux, 8 défenses.
 3. Écrire `formulas.ts`, `economy.ts`, `flight.ts`, `combat.ts`.
 4. Écrire l'IA : perception, économie, militaire, diplomatie, personnalité.
 5. Écrire `offline.ts` et la CLI de rattrapage (1 an en quelques secondes).

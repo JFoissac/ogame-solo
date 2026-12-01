@@ -91,14 +91,8 @@ export function NewGame({
   return (
     <div className="welcome">
       <main className="welcome__panel">
-        <Illustration
-          src={screenIllustration('welcome')}
-          alt="Un empire spatial, ses planètes et une flotte en route"
-          size="banner"
-          className="welcome__banner"
-        />
         <div className="welcome__copy">
-          <p className="welcome__eyebrow">Héritage Stellaire</p>
+          <p className="welcome__eyebrow">Héritage Stellaire · Space Opera de gestion</p>
           <h1>Dirigez votre empire parmi les étoiles</h1>
           <p className="welcome__lead">
             Construisez des mines et des vaisseaux, recherchez des technologies et explorez la

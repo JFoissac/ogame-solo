@@ -50,6 +50,7 @@ export function Diplomacy({ navigate }: { navigate: (route: Route) => void }): J
         {pending.length === 0 ? (
           <EmptyState
             title="Aucune proposition en attente"
+            icon="diplomacy"
             action={
               <button type="button" className="btn" onClick={() => navigate('fleet')}>
                 Rencontrer un empire

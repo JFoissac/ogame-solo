@@ -29,7 +29,7 @@ export function LlmFeed({
   return (
     <Panel title={title} subtitle={subtitle}>
       {messages.length === 0 ? (
-        <EmptyState title={emptyTitle}>{emptyText}</EmptyState>
+        <EmptyState title={emptyTitle} icon="reports">{emptyText}</EmptyState>
       ) : (
         <div className="timeline">
           {messages.map((message) => (

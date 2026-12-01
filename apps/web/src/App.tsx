@@ -287,7 +287,6 @@ function LoginScreen({
   return (
     <div className="welcome">
       <div className="welcome__panel">
-        <Illustration src={screenIllustration('welcome')} alt="Un empire spatial et ses planètes" size="banner" />
         <p className="welcome__eyebrow">Héritage Stellaire</p>
         <h1>Retrouver mon empire</h1>
         <p className="welcome__lead">Le monde est sauvegardé côté serveur. Entrez le mot de passe pour reprendre la partie.</p>

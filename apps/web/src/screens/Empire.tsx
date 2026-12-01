@@ -7,8 +7,6 @@ import { useToast } from '../components/Toast.tsx';
 import { formatResource } from '../format.ts';
 import { personalityLabel } from '../labels.ts';
 import { Panel } from '../components/ui.tsx';
-import { Illustration } from '../components/Illustration.tsx';
-import { screenIllustration } from '../illustration.ts';
 
 export function Empire(): JSX.Element {
   const { view, session } = useGame();
@@ -19,7 +17,6 @@ export function Empire(): JSX.Element {
   if (research === undefined) return <p className="muted">Empire absent.</p>;
   return (
     <div>
-      <Illustration src={screenIllustration('empire')} alt="Emblème de votre empire" size="banner" className="screen-banner" />
       <div className="screen-head">
         <div>
           <h1>Empire</h1>

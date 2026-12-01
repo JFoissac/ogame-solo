@@ -7,7 +7,6 @@ import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts'
 import { espionageSourceLabel, type EspionageDetail } from '@ogame/sim';
 import { Illustration } from '../components/Illustration.tsx';
 import { missionIllustration } from '../illustration.ts';
-import { screenIllustration } from '../illustration.ts';
 
 const CombatViewer = lazy(() => import('../components/CombatViewer.tsx'));
 const CombatScene = lazy(() =>
@@ -84,12 +83,6 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
 
   return (
     <div>
-      <Illustration
-        src={screenIllustration('reports')}
-        alt="Rapports de mission et de combat"
-        size="banner"
-        className="screen-banner"
-      />
       <div className="screen-head">
         <div>
           <h1>Rapports</h1>
@@ -118,6 +111,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
           {missions.length === 0 ? (
             <EmptyState
               title="Aucun rapport de mission"
+              icon="fleet"
               action={
                 <button type="button" className="btn btn--primary" onClick={() => navigate('fleet')}>
                   Envoyer une flotte
@@ -239,7 +233,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
           }
         >
           {journal.length === 0 ? (
-            <EmptyState title="Aucune entrée">Aucun événement pour ce filtre.</EmptyState>
+            <EmptyState title="Aucune entrée" icon="reports">Aucun événement pour ce filtre.</EmptyState>
           ) : (
             <>
               <div className="timeline">
@@ -284,6 +278,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
           {combats.length === 0 ? (
             <EmptyState
               title="Aucun combat"
+              icon="reports"
               action={
                 <button type="button" className="btn btn--primary" onClick={() => navigate('fleet')}>
                   Composer une flotte

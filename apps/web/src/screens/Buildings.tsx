@@ -16,6 +16,7 @@ import { formatDurationPrecise, formatResource } from '../format.ts';
 import { buildingName } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { tutorialAssistActive } from '../tutorial.ts';
+import { audio } from '../audio.ts';
 import type { Route } from '../components/Shell.tsx';
 import type { BuildOption } from '../session/types.ts';
 
@@ -41,12 +42,15 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   if (planet === undefined) return <EmptyState title="Planète absente" />;
 
-  const build = (id: BuildOption['id']): Promise<boolean> =>
-    runCommand(
+  const build = async (id: BuildOption['id']): Promise<boolean> => {
+    const ok = await runCommand(
       session,
       { type: 'enqueueBuilding', planetId: planet.id, buildingId: id, assist: tutorialAssistActive() },
       notify,
     );
+    if (ok) audio.play('build');
+    return ok;
+  };
 
   const queueFor = (id: BuildOption['id']): { value: number; remainingMs: number } | undefined => {
     const order = planet.buildingQueue.find((item) => item.buildingId === id);
@@ -126,7 +130,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
           ] as const
         ).map(([label, value, capacity, fill]) => (
           <div key={label} style={{ marginBottom: 'var(--space-2)' }}>
-            <div className="screen-head" style={{ margin: 0 }}>
+            <div className="storage-line">
               <span className="small">{label}</span>
               <span className="mono small">
                 {formatResource(value)} / {formatResource(capacity)}
