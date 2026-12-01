@@ -1,6 +1,6 @@
 # Audit — aléas et combat
 
-Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `6c9c77e`. Toutes les probabilités ci-dessous sont celles du code ; elles ont été relues dans `rng.ts`, `combat.ts`, `expeditions.ts`, `flight.ts`, `moon.ts` et `retention.ts`.
+Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `dd39030`. Toutes les probabilités ci-dessous sont celles du code ; elles ont été relues dans `rng.ts`, `combat.ts`, `expeditions.ts`, `flight.ts`, `moon.ts` et `retention.ts`.
 
 ## 1. Générateur
 
