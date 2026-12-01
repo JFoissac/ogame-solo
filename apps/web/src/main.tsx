@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { applySocialPreview } from './og.ts';
 import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-500.css';
 import '@fontsource/inter/latin-600.css';
@@ -26,6 +27,7 @@ const session =
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('Élément #root absent');
+applySocialPreview();
 createRoot(root).render(<App session={session} />);
 
 declare global {

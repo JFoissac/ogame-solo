@@ -84,7 +84,7 @@ body::before {
     radial-gradient(circle 28vw at 78% 51%, rgba(245, 185, 66, 0.22) 0 7%, transparent 24%),
     radial-gradient(ellipse 52vw 34vw at 8% 16%, rgba(24, 130, 165, 0.24), transparent 72%),
     radial-gradient(ellipse 40vw 30vw at 46% 88%, rgba(94, 48, 150, 0.24), transparent 70%),
-    url('/assets/bg-starfield.svg') center / cover no-repeat,
+    url('/assets/bg-nebula.webp') center / cover no-repeat,
     linear-gradient(180deg, #071120 0%, #03060d 70%, #02040a 100%);
   transform: translate3d(0, 0, 0) scale(1.04);
   animation: space-drift 90s ease-in-out infinite alternate;
@@ -173,6 +173,13 @@ a {
   gap: var(--space-3);
   text-align: center;
   padding: var(--space-5);
+}
+
+.bg3d {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 
 .app {
@@ -2603,6 +2610,18 @@ html[data-density='compact'] .grid {
   color: var(--cyan);
   white-space: nowrap;
 }
+.queue-card__actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.queue-card__actions .btn {
+  padding: 2px 8px;
+  min-height: 24px;
+  font-size: 12px;
+}
+
 .queue-card__sub {
   font-size: 10px;
   color: var(--text-secondary);
@@ -3796,4 +3815,84 @@ html[data-motion='reduced'] .next-step__label.is-done {
 html[data-motion='reduced'] .ritual__card .btn--primary::after {
   animation: none !important;
   opacity: 0.4;
+}
+
+.screen-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 22px 24px;
+  min-height: 150px;
+  display: flex;
+  align-items: flex-end;
+}
+
+.screen-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(3, 8, 14, 0.94) 0%,
+    rgba(3, 8, 14, 0.72) 38%,
+    rgba(3, 8, 14, 0.25) 68%,
+    transparent 100%
+  );
+}
+
+.screen-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.screen-hero--empire {
+  background: url('/assets/headers/header-empire.webp') center right / cover no-repeat;
+}
+
+.screen-hero--fleet {
+  background: url('/assets/headers/header-fleet.webp') center right / cover no-repeat;
+}
+
+.screen-hero--shipyard {
+  background: url('/assets/headers/header-shipyard.webp') center right / cover no-repeat;
+}
+
+.screen-hero--research {
+  background: url('/assets/headers/header-research.webp') center right / cover no-repeat;
+}
+
+@media (max-width: 520px) {
+  .screen-hero {
+    min-height: 120px;
+    padding: 16px;
+  }
+}
+
+
+.decree-badge {
+  position: fixed;
+  top: 66px;
+  right: 16px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  background: rgba(6, 20, 28, 0.85);
+  color: #a5f3fc;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(6px);
+}
+
+@media (max-width: 520px) {
+  .decree-badge {
+    top: auto;
+    bottom: 12px;
+    right: 12px;
+  }
 }

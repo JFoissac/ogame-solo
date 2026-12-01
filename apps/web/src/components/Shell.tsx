@@ -1,4 +1,12 @@
-import { availableFields, businessDay, orderProgress, retentionOf, totalFields } from '@ogame/sim';
+import {
+  activeDecree,
+  DECREE_LABELS,
+  availableFields,
+  businessDay,
+  orderProgress,
+  retentionOf,
+  totalFields,
+} from '@ogame/sim';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatDurationPrecise, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
@@ -47,6 +55,43 @@ const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string
   { id: 'settings', label: 'Réglages', icon: 'settings', key: 's', tour: 'nav-settings' },
 ];
 
+/** ⚡ −30 min sur l'élément actif, visible seulement si une cellule est en stock. */
+function BoostButton({
+  target,
+  planetId,
+}: {
+  target: 'research' | 'building' | 'shipyard';
+  planetId?: number;
+}): JSX.Element {
+  const { view, session } = useGame();
+  const { notify } = useToast();
+  const state = retentionOf(view.world);
+  const cells = state?.items.boostCell ?? 0;
+  const [pending, setPending] = useState(false);
+  const disabled = cells < 1 || pending;
+  return (
+    <button
+      type="button"
+      className="btn btn--ghost small"
+      disabled={disabled}
+      title={cells < 1 ? "Aucune cellule d'accélération en stock" : 'Retirer 30 minutes'}
+      aria-busy={pending}
+      onClick={() => {
+        if (disabled) return;
+        setPending(true);
+        void session
+          .command({ type: 'accelerate', target, planetId })
+          .then((result) => {
+            if (!result.ok) notify(result.message ?? 'Accélération refusée', 'error');
+          })
+          .finally(() => setPending(false));
+      }}
+    >
+      {cells < 1 ? '⚡ 0' : '⚡ −30 min'}
+    </button>
+  );
+}
+
 export function Shell({
   route,
   navigate,
@@ -72,7 +117,9 @@ export function Shell({
   }, []);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
+  const researchQueue = view.world.empires[view.playerEmpireId]?.researchQueue ?? [];
   const retention = retentionOf(view.world);
+  const decree = activeDecree(retention, view.world.nowMs);
   const orderStatus = retention === null ? [] : orderProgress(view.world, retention);
   const rewardReady =
     retention !== null &&
@@ -153,6 +200,11 @@ export function Shell({
       >
         Aller au contenu
       </a>
+      {decree === null ? null : (
+        <div className="decree-badge" role="status" aria-live="polite">
+          <span aria-hidden="true">✦</span> Décret actif : {DECREE_LABELS[decree]}
+        </div>
+      )}
       <ResourceBar
         onOpenSettings={() => {
           const lock = routeLock(view, 'settings');
@@ -256,6 +308,7 @@ export function Shell({
                         value={1 - remaining / order.durationMs}
                         label={`${buildingName(order.buildingId)} ${order.targetLevel}`}
                       />
+                      <BoostButton target="building" planetId={planet?.id} />
                     </div>
                   </div>
                 );
@@ -287,10 +340,78 @@ export function Shell({
                         value={1 - remaining / research.durationMs}
                         label="recherche"
                       />
+                      <BoostButton target="research" />
                     </div>
                   </div>
                 );
               })()
+            )}
+          </section>
+          <section className="context__section" data-tour="context-research-queue">
+            <h2>File de recherche</h2>
+            {researchQueue.length === 0 ? (
+              <p className="context__empty">Aucune recherche en file.</p>
+            ) : (
+              researchQueue.map((item, index) => (
+                <div key={item.id} className="queue-line queue-card">
+                  <Illustration
+                    src={researchIllustration(item.researchId)}
+                    alt=""
+                    size="icon"
+                    className="queue-card__art"
+                  />
+                  <div className="queue-card__body">
+                    <div className="queue-card__top">
+                      <span>
+                        {index + 1}. {researchName(item.researchId)}
+                      </span>
+                      <small>en attente</small>
+                    </div>
+                    <div className="queue-card__actions">
+                      <button
+                        type="button"
+                        className="btn btn--ghost small"
+                        disabled={index === 0}
+                        aria-label={`Monter ${researchName(item.researchId)}`}
+                        onClick={() =>
+                          void session.command({
+                            type: 'moveQueuedResearch',
+                            queueId: item.id,
+                            direction: -1,
+                          })
+                        }
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost small"
+                        disabled={index === researchQueue.length - 1}
+                        aria-label={`Descendre ${researchName(item.researchId)}`}
+                        onClick={() =>
+                          void session.command({
+                            type: 'moveQueuedResearch',
+                            queueId: item.id,
+                            direction: 1,
+                          })
+                        }
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost small"
+                        aria-label={`Annuler ${researchName(item.researchId)}`}
+                        onClick={() =>
+                          void session.command({ type: 'cancelQueuedResearch', queueId: item.id })
+                        }
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
             )}
           </section>
           <section className="context__section">
@@ -317,6 +438,7 @@ export function Shell({
                       </div>
                       <div className="queue-card__sub">Lot en cours · fin {formatGameDate(order.finishAt)}</div>
                       <ProgressBar value={1 - remaining / order.durationMs} label="chantier" />
+                      <BoostButton target="shipyard" planetId={planet?.id} />
                     </div>
                   </div>
                 );

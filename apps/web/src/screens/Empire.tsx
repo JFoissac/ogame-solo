@@ -17,7 +17,7 @@ export function Empire(): JSX.Element {
   if (research === undefined) return <p className="muted">Empire absent.</p>;
   return (
     <div>
-      <div className="screen-head">
+      <div className="screen-head screen-hero screen-hero--empire">
         <div>
           <h1>Empire</h1>
           <p>

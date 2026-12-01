@@ -1,8 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
-<title>Héritage Stellaire</title>
-<rect width="64" height="64" rx="14" fill="#050a14"/>
-<circle cx="32" cy="32" r="21" fill="#0d1a2e" stroke="#4fd8ff" stroke-width="3"/>
-<path d="M18 27c9 5 19 5 28 0M18 37c9-5 19-5 28 0" stroke="#5dffa8" stroke-width="2" fill="none"/>
-<path d="M32 7v7M32 50v7M7 32h7M50 32h7" stroke="#ffb547" stroke-width="2"/>
-<circle cx="32" cy="32" r="4" fill="#ffb547"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Héritage Stellaire">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#11223a"/>
+      <stop offset="55%" stop-color="#08111f"/>
+      <stop offset="100%" stop-color="#040811"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7ce7ff"/>
+      <stop offset="50%" stop-color="#4fd8ff"/>
+      <stop offset="100%" stop-color="#1b6fa8"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#4fd8ff"/>
+      <stop offset="50%" stop-color="#ffb547"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4fd8ff" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#4fd8ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Blason hexagonal sombre -->
+  <polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="url(#bgGrad)" stroke="url(#rimGrad)" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Halo central -->
+  <circle cx="32" cy="32" r="20" fill="url(#coreGlow)"/>
+
+  <!-- Anneau orbital arrière -->
+  <g transform="rotate(-26 32 32)">
+    <path d="M 11,32 A 21,7.5 0 0,1 53,32" fill="none" stroke="#4fd8ff" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+  </g>
+
+  <!-- Étoile 4 branches centrale (ultra-lisible en 16px) -->
+  <path d="M 32,12 L 36.2,27.8 L 52,32 L 36.2,36.2 L 32,52 L 27.8,36.2 L 12,32 L 27.8,27.8 Z" fill="#e6f1ff"/>
+  <circle cx="32" cy="32" r="3.4" fill="#ffb547"/>
+
+  <!-- Anneau orbital avant -->
+  <g transform="rotate(-26 32 32)">
+    <path d="M 53,32 A 21,7.5 0 0,1 11,32" fill="none" stroke="url(#ringGrad)" stroke-width="3.6" stroke-linecap="round"/>
+  </g>
 </svg>

@@ -79,12 +79,15 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
         return ok;
       }}
       onNavigate={navigate}
+      onQueue={async () => {
+        await runCommand(session, { type: 'queueResearch', researchId: option.id }, notify);
+      }}
     />
   );
 
   return (
     <div>
-      <div className="screen-head">
+      <div className="screen-head screen-hero screen-hero--research">
         <div>
           <h1>Recherche</h1>
           <p>

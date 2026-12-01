@@ -270,3 +270,34 @@ scripts/ops/deploy.sh
 scripts/ops/rollback.sh
 scripts/ops/staging.sh up && scripts/ops/staging.sh smoke && scripts/ops/staging.sh down
 ```
+
+---
+
+## Mise à jour 01/12/2026 — branche `solo100-v3`
+
+Cette section remplace les états antérieurs pour les points qu'elle couvre.
+
+- **File de recherche** : `Empire.researchQueue` (max 5), enchaînement automatique
+  en fin de recherche, annulation/réordonnancement, sauvegarde `saveVersion 8`
+  (migration : file vide, recherche en cours conservée).
+- **Cellule d'accélération** (`boostCell`) : −30 min sur la recherche, la tête de
+  file de construction ou de chantier, borné à 0, une cellule par action,
+  double clic refusé. Obtenable via les récompenses de rétention.
+- **Catalogue** : `CATALOG_VERSION = ruleset-2` (équilibrage déjà en place) ;
+  les sauvegardes antérieures sont réétiquetées à la migration.
+- **Fond spatial three.js** : nébuleuse en couche CSS, étoiles en parallaxe,
+  planète discrète, dpr plafonné, pause onglet caché, rendu statique en
+  « Réduire les animations », repli CSS sans WebGL.
+- **En-têtes de section** : Empire, Flotte, Chantier et Recherche (images
+  1600×900, voile dégradé, titre à gauche) + balises `og:`/`twitter:`.
+- **Bandeau « Prochaine étape »** : exécute directement la construction
+  conseillée (même commande que la carte), bouton désactivé avec motif quand
+  la file est occupée ou les ressources manquent.
+- **Badge « Décret actif »** permanent dans le HUD.
+
+État des contrôles : `pnpm typecheck`, `pnpm lint`, `pnpm test` (444 tests) et
+`pnpm build` verts sur cette branche.
+
+Reste hors de ce lot : intégration du package 3D Phases 7/8 (carte et combat),
+finitions de contraste Chantier, bouton « Réclamer » des Ordres, et les rapports
+`STATUS-PHASE-12.md` / `RAPPORT-UX.md` (absents du dépôt à cette date).

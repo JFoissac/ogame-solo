@@ -176,7 +176,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
   return (
     <div>
-      <div className="screen-head">
+      <div className="screen-head screen-hero screen-hero--fleet">
         <div>
           <h1>Flotte</h1>
           <p>

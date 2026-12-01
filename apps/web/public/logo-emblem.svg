@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Emblème Héritage Stellaire">
+  <defs>
+    <linearGradient id="shieldBg" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#142844"/>
+      <stop offset="48%" stop-color="#091426"/>
+      <stop offset="100%" stop-color="#040914"/>
+    </linearGradient>
+    <linearGradient id="outerRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8be9ff"/>
+      <stop offset="45%" stop-color="#4fd8ff"/>
+      <stop offset="100%" stop-color="#1a5c8a"/>
+    </linearGradient>
+    <linearGradient id="innerRim" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4fd8ff" stop-opacity="0.12"/>
+      <stop offset="50%" stop-color="#ffb547" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#4fd8ff" stop-opacity="0.35"/>
+    </linearGradient>
+    <radialGradient id="nebulaGlow" cx="42%" cy="38%" r="55%">
+      <stop offset="0%" stop-color="#4fd8ff" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#1b4d7a" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#050a14" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="planetFill" cx="32%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#2a557c"/>
+      <stop offset="42%" stop-color="#0e223a"/>
+      <stop offset="85%" stop-color="#050c18"/>
+      <stop offset="100%" stop-color="#030710"/>
+    </radialGradient>
+    <linearGradient id="crescentRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b8f4ff"/>
+      <stop offset="55%" stop-color="#4fd8ff"/>
+      <stop offset="100%" stop-color="#4fd8ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="orbitFront" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#4fd8ff"/>
+      <stop offset="45%" stop-color="#a5f3fc"/>
+      <stop offset="78%" stop-color="#ffb547"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+    <linearGradient id="orbitBack" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#1c7ea8" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#4fd8ff" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffb547" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="starGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#ffb547"/>
+    </linearGradient>
+    <filter id="cyanGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="starGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="hexClip">
+      <polygon points="128,16 225,72 225,184 128,240 31,184 31,72"/>
+    </clipPath>
+  </defs>
+
+  <!-- Blason hexagonal externe -->
+  <polygon points="128,12 228,70 228,186 128,244 28,186 28,70" fill="url(#shieldBg)" stroke="url(#outerRim)" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- Cadre intérieur biseauté -->
+  <polygon points="128,24 218,76 218,180 128,232 38,180 38,76" fill="none" stroke="url(#innerRim)" stroke-width="1.8" stroke-linejoin="round"/>
+
+  <!-- Contenu spatial clippé -->
+  <g clip-path="url(#hexClip)">
+    <circle cx="128" cy="128" r="105" fill="url(#nebulaGlow)"/>
+
+    <!-- Étoiles d'arrière-plan -->
+    <circle cx="66" cy="78" r="1.6" fill="#a5f3fc" opacity="0.75"/>
+    <circle cx="192" cy="168" r="1.4" fill="#fde68a" opacity="0.7"/>
+    <circle cx="82" cy="186" r="1.2" fill="#e6f1ff" opacity="0.5"/>
+    <circle cx="182" cy="72" r="1.1" fill="#4fd8ff" opacity="0.6"/>
+
+    <!-- Anneau orbital secondaire discret -->
+    <ellipse cx="128" cy="128" rx="68" ry="68" fill="none" stroke="#4fd8ff" stroke-width="1" stroke-dasharray="4 6" opacity="0.22"/>
+
+    <!-- Anneau orbital arrière (derrière la planète) -->
+    <g transform="rotate(-24 128 128)">
+      <path d="M 42,128 A 86,26 0 0,1 214,128" fill="none" stroke="url(#orbitBack)" stroke-width="5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Planète centrale -->
+    <circle cx="128" cy="128" r="46" fill="url(#planetFill)"/>
+    <!-- Croissant atmosphérique cyan -->
+    <path d="M 94,158 A 46,46 0 0,1 158,94 A 41,41 0 0,0 94,158 Z" fill="url(#crescentRim)" opacity="0.9"/>
+    <circle cx="128" cy="128" r="46" fill="none" stroke="#4fd8ff" stroke-width="1.5" opacity="0.4"/>
+
+    <!-- Anneau orbital avant (devant la planète) -->
+    <g transform="rotate(-24 128 128)" filter="url(#cyanGlow)">
+      <path d="M 214,128 A 86,26 0 0,1 42,128" fill="none" stroke="url(#orbitFront)" stroke-width="6.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Étoile d'Héritage à 4 branches (point focal ambre/or) -->
+    <g transform="translate(174, 88)" filter="url(#starGlow)">
+      <path d="M 0,-28 L 5,-5 L 28,0 L 5,5 L 0,28 L -5,5 L -28,0 L -5,-5 Z" fill="url(#starGold)"/>
+      <circle cx="0" cy="0" r="4.2" fill="#ffffff"/>
+    </g>
+  </g>
+
+  <!-- Repères tactiques sur les sommets haut/bas -->
+  <polygon points="128,4 134,12 128,20 122,12" fill="#4fd8ff"/>
+  <polygon points="128,236 134,244 128,252 122,244" fill="#ffb547"/>
+</svg>

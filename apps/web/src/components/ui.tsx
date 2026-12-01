@@ -395,17 +395,20 @@ export function BuildCard({
 export function TechCard({
   option,
   onResearch,
+  onQueue,
   tour,
   queue,
   onNavigate,
 }: {
   option: TechOption;
   onResearch: () => void | Promise<unknown>;
+  onQueue?: () => void | Promise<unknown>;
   tour?: string;
   queue?: CardQueue;
   onNavigate?: (route: RequirementRoute) => void;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
+  const [queuePending, setQueuePending] = useState(false);
   const locked = !option.requirementsMet || !option.labOk;
   const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
   const otherBlockers = nonRequirementBlockers(option.blockers);
@@ -471,6 +474,21 @@ export function TechCard({
           }
         >
           {buttonLabel}
+        </button>
+      )}
+      {onQueue === undefined || locked ? null : (
+        <button
+          type="button"
+          className="btn btn--ghost"
+          disabled={queuePending}
+          aria-busy={queuePending}
+          onClick={() => {
+            if (queuePending) return;
+            setQueuePending(true);
+            void Promise.resolve(onQueue()).finally(() => setQueuePending(false));
+          }}
+        >
+          {queuePending ? 'Ajout…' : 'Ajouter à la file'}
         </button>
       )}
       </div>

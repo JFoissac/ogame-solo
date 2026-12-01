@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type JSX } from 'react';
 import { SessionContext, useGame } from './gameContext.ts';
 import { ToastProvider } from './components/Toast.tsx';
+import { Background3D } from './components/Background3D.tsx';
 import { Shell, type Route } from './components/Shell.tsx';
 import { NewGame } from './screens/NewGame.tsx';
 import { Today } from './screens/Today.tsx';
@@ -231,6 +232,7 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   if (mode === 'menu') {
     return (
       <ToastProvider>
+        <Background3D />
         {error === null ? null : (
           <div className="menu-error">
             <ErrorState message={error} />
@@ -252,6 +254,7 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   return (
     <SessionContext.Provider value={session}>
       <ToastProvider>
+        <Background3D />
         <GameShell route={route} navigate={navigate} />
       </ToastProvider>
     </SessionContext.Provider>

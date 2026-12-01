@@ -85,7 +85,7 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
 
   return (
     <div>
-      <div className="screen-head">
+      <div className="screen-head screen-hero screen-hero--shipyard">
         <div>
           <h1>Chantier</h1>
           <p>

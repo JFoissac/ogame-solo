@@ -1,4 +1,5 @@
 import type { GameView, Previews } from './session/types.ts';
+import type { PlayerCommand } from '@ogame/sim';
 import type { Route } from './components/Shell.tsx';
 
 export interface Advice {
@@ -7,6 +8,8 @@ export interface Advice {
   route: Route;
   action: string;
   tone: 'normal' | 'warn';
+  /** Action exécutable directement depuis le bandeau (sinon simple navigation). */
+  command?: PlayerCommand;
 }
 
 /**
@@ -41,6 +44,7 @@ export function recommendedAction(view: GameView, previews: Previews): Advice {
       route: 'buildings',
       action: 'Construire une centrale',
       tone: 'warn',
+      command: { type: 'enqueueBuilding', planetId: planet.id, buildingId: 'solarPlant' },
     };
   }
   const metalMine = previews.buildings.find((option) => option.id === 'metalMine');
@@ -51,6 +55,7 @@ export function recommendedAction(view: GameView, previews: Previews): Advice {
       route: 'buildings',
       action: 'Améliorer la mine',
       tone: 'normal',
+      command: { type: 'enqueueBuilding', planetId: planet.id, buildingId: 'metalMine' },
     };
   }
   if (planet.buildings.shipyard === 0) {
@@ -60,6 +65,7 @@ export function recommendedAction(view: GameView, previews: Previews): Advice {
       route: 'buildings',
       action: 'Construire le chantier',
       tone: 'normal',
+      command: { type: 'enqueueBuilding', planetId: planet.id, buildingId: 'shipyard' },
     };
   }
   if (empire.researchOrder === null) {

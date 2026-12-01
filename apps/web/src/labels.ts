@@ -54,6 +54,8 @@ function eventForPlayer(event: QueuedEvent, world: World, playerId: number): boo
     }
     case 'researchDone':
       return event.empireId === playerId;
+    case 'researchRetry':
+      return false; // rappel interne de la file, jamais affiché
     case 'fleetArrive':
     case 'fleetReturn': {
       const fleet = world.fleets.find((item) => item.id === event.fleetId);
@@ -81,6 +83,8 @@ export function eventLabel(event: QueuedEvent, world: World): string {
     }
     case 'researchDone':
       return 'Recherche terminée';
+    case 'researchRetry':
+      return 'File de recherche';
     case 'shipyardDone': {
       const planet = world.planets.find((item) => item.id === event.planetId);
       return `Chantier · ${planet?.name ?? 'planète'}`;
