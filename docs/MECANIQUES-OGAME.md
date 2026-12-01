@@ -886,7 +886,7 @@ export const fusionEnergy = (level: number, energyTech: number) =>
   Math.floor(30 * level * Math.pow(1.05 + 0.01 * energyTech, level));
 
 export const satelliteEnergy = (maxTemp: number) =>
-  Math.floor((maxTemp + 140) / 6);
+  Math.floor((maxTemp + 140) / 5);
 
 // Stockage
 export const storageCapacity = (level: number) =>
@@ -947,3 +947,17 @@ Ordre concret :
 7. Construire les menus (économie, bâtiments, recherche, chantier, flotte, rapports).
 8. Ajouter la carte 3D et le replay de combat.
 9. Ajouter la campagne de jalons et le directeur.
+
+## Annexe — patch pré-playtest (D111)
+
+- **Ordres du jour** : 30 min de production par ordre (plancher 1 500/750/250),
+  bonus 3/3 à 60 min (plancher 3 000/1 500/500) + 1 objet commun, une fois par
+  jour (`ordersBonusDay`).
+- **Expéditions (position 16)** : ressources 34 %, vaisseaux 22 %, objet 14 %,
+  embuscade pirate/alien 12 %, retard ou avance 10 %, vide 7 %, trou noir 1 %
+  (désactivé sous 50 000 de structure de flotte). Points plafonnés par la
+  progression du joueur.
+- **Laboratoire effectif** : avec le Réseau de recherche intergalactique, la
+  somme des laboratoires éligibles (niveau ≥ minimum requis) est limitée à
+  `1 + niveau IRN` ; sans IRN, le meilleur laboratoire compte seul.
+- **Combat** : une explosion ne peut être tirée que si le tir a entamé la coque.

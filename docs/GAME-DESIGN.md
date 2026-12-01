@@ -458,3 +458,11 @@ Assets : [ASSETS.md](ASSETS.md). Références : [REFERENCES.md](REFERENCES.md).
 - Données : [DATA-ITEMS.md](DATA-ITEMS.md)
 - Interface : [UI.md](UI.md)
 - Plan de dev : [DEV-PLAN.md](DEV-PLAN.md)
+
+## Boucle quotidienne et expéditions (patch pré-playtest)
+
+Les trois ordres du jour rapportent désormais 30 minutes de production chacun
+et un bonus de 60 minutes + un objet commun quand les trois sont réclamés (une
+fois par jour). Les expéditions en position 16 suivent une table de risques et
+de gains (ressources, vaisseaux, objets, embuscades, retards, trou noir), avec
+une protection des flottes de moins de 50 000 de structure.
