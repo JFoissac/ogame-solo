@@ -10,7 +10,10 @@ import { EmptyState, Panel } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatAge, formatResource } from '../format.ts';
 import { relationLabel } from '../labels.ts';
-import { worldViewToGalaxySnapshot } from '../render/simTo3DAdapter.ts';
+import {
+  worldViewToGalaxySnapshot,
+  worldViewToSystemSnapshot,
+} from '../render/simTo3DAdapter.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 
 const GalaxyMap3D = lazy(() =>
@@ -25,6 +28,7 @@ type ViewMode = '3d' | '2d' | 'cinema';
 
 export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
+  const [cinemaSystem, setCinemaSystem] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth < 640 ? '2d' : '3d',
   );
@@ -40,6 +44,20 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
         selectedPlanetId: view.selectedPlanetId,
       }),
     [view, player],
+  );
+  const cinemaSystemSnapshot = useMemo(
+    () =>
+      cinemaSystem === null
+        ? null
+        : worldViewToSystemSnapshot(
+            {
+              world: view.world,
+              playerEmpireId: player,
+              selectedPlanetId: view.selectedPlanetId,
+            },
+            cinemaSystem,
+          ),
+    [view, player, cinemaSystem],
   );
   const systems = Array.from({ length: 250 }, (_, index) => index + 1);
 
@@ -110,21 +128,42 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
       </div>
 
       {viewMode === 'cinema' ? (
-        <div data-map-mode="cinema" style={{ height: '70vh', minHeight: 380 }}>
-          <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
-            <Viewport3D
-              mode="galaxy"
-              galaxySnapshot={cinemaSnapshot}
-              onFallback2D={() => setViewMode('2d')}
-              onPick={(event) => {
-                if (event.kind === 'system') {
-                  setFilter('all');
-                  setQuery(`1:${event.systemIndex}:`);
-                  setViewMode('2d');
-                }
-              }}
-            />
-          </Suspense>
+        <div data-map-mode="cinema">
+          <div className="chips" style={{ marginBottom: 8 }}>
+            {cinemaSystem === null ? (
+              <span className="small muted">
+                Cliquez un système pour l’ouvrir, puis une planète pour la sélectionner.
+              </span>
+            ) : (
+              <button type="button" className="btn" onClick={() => setCinemaSystem(null)}>
+                ← Retour à la galaxie
+              </button>
+            )}
+            {cinemaSystem === null ? null : (
+              <span className="small muted">Système {cinemaSystem}</span>
+            )}
+          </div>
+          <div style={{ height: '66vh', minHeight: 360 }}>
+            <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
+              <Viewport3D
+                key={cinemaSystem ?? 'galaxy'}
+                mode={cinemaSystem === null ? 'galaxy' : 'system'}
+                galaxySnapshot={cinemaSnapshot}
+                systemSnapshot={cinemaSystemSnapshot ?? undefined}
+                onFallback2D={() => setViewMode('2d')}
+                onPick={(event) => {
+                  if (event.kind === 'system') {
+                    setCinemaSystem(event.systemIndex);
+                  } else if (event.kind === 'planet') {
+                    const planetId = Number(event.node.planetId.split(':')[1]);
+                    if (Number.isFinite(planetId)) {
+                      void session.command({ type: 'selectPlanet', planetId });
+                    }
+                  }
+                }}
+              />
+            </Suspense>
+          </div>
         </div>
       ) : viewMode === '3d' ? (
         <div data-map-mode="3d">

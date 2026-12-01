@@ -168,3 +168,113 @@ export function journalToReplayLog(
     moonCreated: context.moonCreated,
   };
 }
+
+/** Trace brute collectée dans la boucle de combat (slots exacts, sans hasard). */
+export interface TracedShot {
+  readonly round: number;
+  readonly t: number;
+  readonly side: 'attacker' | 'defender';
+  readonly fromUnit: string;
+  readonly toUnit: string;
+  readonly fromSlot: number;
+  readonly toSlot: number;
+  readonly damage: number;
+  readonly shieldAbsorbed: number;
+  readonly hullDamage: number;
+  readonly rapid: boolean;
+  readonly killed: boolean;
+}
+
+export interface TracedRound {
+  readonly round: number;
+  readonly attackerAliveStart: number;
+  readonly defenderAliveStart: number;
+  readonly attackerAliveEnd: number;
+  readonly defenderAliveEnd: number;
+}
+
+export class CombatTrace {
+  readonly shots: TracedShot[] = [];
+  readonly rounds: TracedRound[] = [];
+}
+
+/** Assemble un CombatReplayLog depuis la trace instrumentée (slots réels). */
+export function traceToReplayLog(
+  record: CombatRecord,
+  trace: CombatTrace,
+  context: ReplayContext,
+): CombatReplayLog {
+  const groups = groupsOf(record);
+  const events: CombatReplayEvent[] = [];
+  for (const shot of trace.shots) {
+    const fromGroup = `${shot.side === 'attacker' ? 'atk' : 'def'}:${shot.fromUnit}`;
+    const toGroup = `${shot.side === 'attacker' ? 'def' : 'atk'}:${shot.toUnit}`;
+    events.push({
+      t: shot.t,
+      round: shot.round,
+      type: 'shot',
+      fromGroup,
+      toGroup,
+      fromSlot: shot.fromSlot,
+      toSlot: shot.toSlot,
+      damage: shot.damage,
+      shieldAbsorbed: shot.shieldAbsorbed,
+      hullDamage: shot.hullDamage,
+      rapidFire: shot.rapid,
+    });
+    if (shot.killed) {
+      events.push({
+        t: shot.t,
+        round: shot.round,
+        type: 'explode',
+        groupId: toGroup,
+        slot: shot.toSlot,
+        countLost: 1,
+      });
+    }
+  }
+
+  const rounds: CombatRoundSummary[] = trace.rounds.map((round) => {
+    const shots = trace.shots.filter((shot) => shot.round === round.round);
+    const attackerLost: Record<string, number> = {};
+    const defenderLost: Record<string, number> = {};
+    for (const shot of shots) {
+      if (!shot.killed) continue;
+      const target = shot.side === 'attacker' ? defenderLost : attackerLost;
+      target[shot.toUnit] = (target[shot.toUnit] ?? 0) + 1;
+    }
+    return {
+      round: round.round,
+      attackerPowerStart: round.attackerAliveStart,
+      defenderPowerStart: round.defenderAliveStart,
+      attackerPowerEnd: round.attackerAliveEnd,
+      defenderPowerEnd: round.defenderAliveEnd,
+      attackerLost,
+      defenderLost,
+      shotsFired: shots.length,
+      rapidFires: shots.filter((shot) => shot.rapid).length,
+    };
+  });
+
+  return {
+    schemaVersion: 1,
+    combatId: `combat:${record.id}`,
+    seed: record.seed,
+    occurredAtMs: record.at,
+    location: context.location,
+    attackerName: context.attackerName,
+    defenderName: context.defenderName,
+    winner: record.winner,
+    groups,
+    rounds,
+    events,
+    sampled: false,
+    loot: {
+      metal: record.loot.metal,
+      crystal: record.loot.crystal,
+      deuterium: record.loot.deuterium,
+    },
+    debris: { metal: record.debris.metal, crystal: record.debris.crystal },
+    moonCreated: context.moonCreated,
+  };
+}

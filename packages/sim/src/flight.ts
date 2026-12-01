@@ -12,7 +12,7 @@ import { schedule } from './events.ts';
 import { fleetSlowestSpeed, shipEffectiveStats, totalShips, astrophysicsForPosition } from './formulas.ts';
 import { distance, flightTimeMs, fuelCostMilli } from './math.ts';
 import { log, milestone } from './journal.ts';
-import { archetypeForPlanet, journalToReplayLog } from './combatReplay.ts';
+import { archetypeForPlanet, CombatTrace, traceToReplayLog } from './combatReplay.ts';
 import { deriveRng, mix32, nextInt, nextRange } from './rng.ts';
 import { canColonize, activeFleetCount, fleetSlots } from './rules.ts';
 import { maybeCreateMoon, maybeDestroyMoon, parentPlanetOf } from './moon.ts';
@@ -995,12 +995,13 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
     world.humanEmpireId !== null &&
     (empire.id === world.humanEmpireId || targetOwner.id === world.humanEmpireId);
   const journal: CombatJournal | undefined = keepJournal ? createCombatJournal() : undefined;
+  const trace = journal === undefined ? undefined : new CombatTrace();
   const result = resolveCombat(
     cat,
     { ships: fleet.ships, research: empire.research },
     { ships: targetPlanet.ships, defenses: targetPlanet.defenses, research: targetOwner.research },
     combatRng,
-    journal === undefined ? undefined : { journal },
+    journal === undefined ? undefined : { journal, trace },
   );
 
   const attackerBefore = { ...fleet.ships };
@@ -1191,10 +1192,10 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
 
   addDebris(world, targetPlanet.coord, result.debris.metal, result.debris.crystal);
   const createdMoon = maybeCreateMoon(world, targetPlanet, result.debris.metal, result.debris.crystal, combatId);
-  if (journal !== undefined) {
+  if (journal !== undefined && trace !== undefined && trace.shots.length > 0) {
     // Rejeu 3D borné : uniquement pour les combats journalisés du joueur
-    // (20 derniers), aucune donnée inventée : conversion pure du journal.
-    record.replayLog = journalToReplayLog(record, journal, {
+    // (20 derniers). Slots exacts collectés dans la boucle, sans hasard.
+    record.replayLog = traceToReplayLog(record, trace, {
       attackerName: empire.name,
       defenderName: targetOwner.name,
       location: {

@@ -7,10 +7,11 @@ import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts'
 import { espionageSourceLabel, type EspionageDetail } from '@ogame/sim';
 import { Illustration } from '../components/Illustration.tsx';
 import { missionIllustration } from '../illustration.ts';
+import { canReplayIn3D } from '../combatReplay.ts';
 
 const CombatViewer = lazy(() => import('../components/CombatViewer.tsx'));
-const CombatScene = lazy(() =>
-  import('../combat3d/CombatScene.tsx').then((module) => ({ default: module.CombatScene })),
+const Viewport3D = lazy(() =>
+  import('../components/Viewport3D.tsx').then((module) => ({ default: module.Viewport3D })),
 );
 
 type Tab = 'journal' | 'combats' | 'missions';
@@ -437,44 +438,48 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
             }
             return (
               <>
-                <div className="chips combat-3d-toggle">
-                  <button
-                    type="button"
-                    className={`btn ${combat3d ? 'btn--primary' : ''}`}
-                    aria-pressed={combat3d}
-                    onClick={() => {
-                      setCombat3d((value) => !value);
-                      setCombat3dFallback(null);
-                    }}
-                  >
-                    {combat3d ? 'Masquer la 3D' : 'Rejouer en 3D'}
-                  </button>
-                  <span className="small muted">
-                    {combat3d
-                      ? 'Visionneuse 3D · le journal 2D reste disponible en repli.'
-                      : 'La visionneuse 2D du journal reste le repli.'}
-                  </span>
-                </div>
+                {canReplayIn3D(open) ? (
+                  <div className="chips combat-3d-toggle">
+                    <button
+                      type="button"
+                      className={`btn ${combat3d ? 'btn--primary' : ''}`}
+                      aria-pressed={combat3d}
+                      onClick={() => {
+                        setCombat3d((value) => !value);
+                        setCombat3dFallback(null);
+                      }}
+                    >
+                      {combat3d ? 'Masquer la 3D' : 'Rejouer en 3D'}
+                    </button>
+                    <span className="small muted">
+                      {combat3d
+                        ? 'Visionneuse 3D · le journal 2D reste disponible en repli.'
+                        : 'La visionneuse 2D du journal reste le repli.'}
+                    </span>
+                  </div>
+                ) : null}
                 {combat3dFallback === null ? null : (
                   <p role="alert" className="warn small">
                     {combat3dFallback}
                   </p>
                 )}
-                {combat3d ? (
-                  <Suspense
-                    fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
-                  >
-                    <CombatScene
-                      journal={journal}
-                      record={open}
-                      playerEmpireId={player}
-                      onClose={() => setCombat3d(false)}
-                      onFallback={(reason) => {
-                        setCombat3d(false);
-                        setCombat3dFallback(reason);
-                      }}
-                    />
-                  </Suspense>
+                {combat3d && open.replayLog !== undefined ? (
+                  <div style={{ height: '60vh', minHeight: 320 }}>
+                    <Suspense
+                      fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
+                    >
+                      <Viewport3D
+                        mode="combat"
+                        combatLog={open.replayLog}
+                        onFallback2D={() => {
+                          setCombat3d(false);
+                          setCombat3dFallback(
+                            'WebGL indisponible sur ce poste : le journal 2D reste le repli.',
+                          );
+                        }}
+                      />
+                    </Suspense>
+                  </div>
                 ) : null}
                 <h3>Journal détaillé (2D)</h3>
                 <Suspense fallback={<p className="muted small">Chargement de la visionneuse…</p>}>
