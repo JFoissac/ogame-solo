@@ -1,3 +1,4 @@
+import { soundEngine } from '../../audio/SoundEngine.ts';
 /**
  * Phase 8 — Viewer de Combat 3D synchronisé sur CombatReplayLog (B6).
  * - Ne recalcule jamais l'issue du combat : rejoue exactement le journal.
@@ -312,6 +313,16 @@ export class CombatScene {
   }
 
   private dispatchEvent(ev: CombatReplayEvent): void {
+    // Sons uniquement pendant la lecture réelle (jamais pendant un seek).
+    if (this.playing) {
+      if (ev.type === 'shot') {
+        soundEngine().play(
+          ev.rapidFire ? 'combatRapidFire' : ev.shieldAbsorbed > 0 ? 'combatShieldHit' : 'combatLaser',
+        );
+      } else if (ev.type === 'explode') {
+        soundEngine().play(ev.groupId.includes('deathstar') ? 'combatDeathstar' : 'combatExplosion');
+      }
+    }
     if (ev.type === 'shot') {
       const fromPos = this.getSlotPos(ev.fromGroup, ev.fromSlot);
       const toPos = this.getSlotPos(ev.toGroup, ev.toSlot);

@@ -1,161 +1,163 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AudioEngine, SOUND_DEFINITIONS } from '../src/audio.ts';
+import { CUE_COOLDOWN_MS, SoundEngine, perceivedGain } from '../src/audio/SoundEngine.ts';
 
-interface FakeOscillator {
-  type: string;
-  frequency: { setValueAtTime: ReturnType<typeof vi.fn> };
-  connect: ReturnType<typeof vi.fn>;
-  start: ReturnType<typeof vi.fn>;
-  stop: ReturnType<typeof vi.fn>;
+class FakeNode {
+  connect = vi.fn(() => this);
 }
-
-interface FakeGain {
-  gain: {
-    setValueAtTime: ReturnType<typeof vi.fn>;
-    exponentialRampToValueAtTime: ReturnType<typeof vi.fn>;
+class FakeOscillator extends FakeNode {
+  type = 'sine';
+  frequency = { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() };
+  detune = { setValueAtTime: vi.fn() };
+  start = vi.fn();
+  stop = vi.fn();
+}
+class FakeGain extends FakeNode {
+  gain = {
+    value: 1,
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
   };
-  connect: ReturnType<typeof vi.fn>;
 }
-
-class FakeAudioContext {
-  state: 'running' | 'suspended' = 'running';
+class FakeContext {
+  state: 'running' | 'suspended' = 'suspended';
   currentTime = 0;
-  destination = {};
+  sampleRate = 48_000;
+  destination = new FakeNode();
   oscillators: FakeOscillator[] = [];
-  gains: FakeGain[] = [];
+  sources = 0;
   resume = vi.fn(() => {
     this.state = 'running';
     return Promise.resolve();
   });
-  suspend = vi.fn(() => {
-    this.state = 'suspended';
-    return Promise.resolve();
-  });
+  createGain(): FakeGain {
+    return new FakeGain();
+  }
   createOscillator(): FakeOscillator {
-    const oscillator: FakeOscillator = {
-      type: 'sine',
-      frequency: { setValueAtTime: vi.fn() },
-      connect: vi.fn(),
-      start: vi.fn(),
-      stop: vi.fn(),
-    };
+    const oscillator = new FakeOscillator();
     this.oscillators.push(oscillator);
     return oscillator;
   }
-  createGain(): FakeGain {
-    const gain: FakeGain = {
-      gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+  createDynamicsCompressor(): {
+    threshold: { value: number };
+    knee: { value: number };
+    ratio: { value: number };
+    attack: { value: number };
+    release: { value: number };
+    connect: (node: unknown) => void;
+  } {
+    return {
+      threshold: { value: 0 },
+      knee: { value: 0 },
+      ratio: { value: 1 },
+      attack: { value: 0 },
+      release: { value: 0 },
       connect: vi.fn(),
     };
-    this.gains.push(gain);
-    return gain;
+  }
+  createBuffer(_channels: number, length: number): { getChannelData: () => Float32Array } {
+    return { getChannelData: () => new Float32Array(length) };
+  }
+  createBufferSource(): {
+    buffer: unknown;
+    connect: (node: unknown) => void;
+    start: () => void;
+    stop: () => void;
+  } {
+    this.sources += 1;
+    return { buffer: null, connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+  }
+  createBiquadFilter(): {
+    type: string;
+    frequency: { setValueAtTime: () => void; exponentialRampToValueAtTime: () => void };
+    connect: (node: unknown) => void;
+  } {
+    return { type: 'lowpass', frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: vi.fn() };
   }
 }
 
-function fakeStorage(initial: Record<string, string> = {}): {
-  values: Map<string, string>;
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-} {
+function fakeStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
   return {
     values,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
       values.set(key, value);
     },
   };
 }
 
-function makeEngine(): { engine: AudioEngine; context: FakeAudioContext; created: number[] } {
-  const context = new FakeAudioContext();
-  const created: number[] = [];
-  const engine = new AudioEngine({
+function makeEngine(now = () => 0) {
+  const context = new FakeContext();
+  let created = 0;
+  const engine = new SoundEngine({
     storage: fakeStorage(),
+    now,
     createContext: () => {
-      created.push(created.length);
+      created += 1;
       return context as unknown as AudioContext;
     },
   });
-  return { engine, context, created };
+  return { engine, context, created: () => created };
 }
 
-describe('audio synthétisé', () => {
-  it('ne crée aucun contexte et ne joue rien avant un geste utilisateur', () => {
-    const { engine, context, created } = makeEngine();
-    engine.play('build');
-    engine.play('error');
-    expect(created).toHaveLength(0);
-    expect(engine.hasContext).toBe(false);
-    expect(context.oscillators).toHaveLength(0);
-  });
-
-  it('crée un seul contexte au déverrouillage puis synthétise des sons courts', () => {
-    const { engine, context, created } = makeEngine();
+describe('moteur audio procédural', () => {
+  it('ne crée aucun contexte avant le premier geste', () => {
+    const { engine, created } = makeEngine();
+    engine.play('uiClick');
+    expect(created()).toBe(0);
     engine.unlock();
+    expect(created()).toBe(1);
+    expect(engine.isUnlocked).toBe(true);
+  });
+
+  it('courbe de volume perçue quadratique plafonnée', () => {
+    expect(perceivedGain(0)).toBe(0);
+    expect(perceivedGain(0.5)).toBeCloseTo(0.2125);
+    expect(perceivedGain(1)).toBeCloseTo(0.85);
+    expect(perceivedGain(2)).toBeCloseTo(0.85);
+  });
+
+  it('respecte les cooldowns par son, force les contourne', () => {
+    let now = 1_000;
+    const { engine, context } = makeEngine(() => now);
     engine.unlock();
-    expect(created).toHaveLength(1);
-    engine.play('build');
-    expect(context.oscillators).toHaveLength(SOUND_DEFINITIONS.build.length);
-    expect(context.oscillators.length).toBeGreaterThan(0);
-    for (const oscillator of context.oscillators) {
-      expect(oscillator.start).toHaveBeenCalledTimes(1);
-      expect(oscillator.stop).toHaveBeenCalledTimes(1);
-    }
-    const start = context.oscillators[0]?.start.mock.calls[0]?.[0] as number;
-    const stop = context.oscillators[0]?.stop.mock.calls[0]?.[0] as number;
-    expect(stop - start).toBeLessThan(0.3);
+    engine.play('uiClick');
+    engine.play('uiClick');
+    expect(context.oscillators).toHaveLength(2); // recette uiClick = 2 oscillateurs
+    now += CUE_COOLDOWN_MS.uiClick;
+    engine.play('uiClick');
+    expect(context.oscillators).toHaveLength(4);
+    engine.play('uiClick', { force: true });
+    expect(context.oscillators).toHaveLength(6);
   });
 
-  it('respecte la coupure après rechargement (persistance)', () => {
-    const storage = fakeStorage();
-    const context = new FakeAudioContext();
-    const first = new AudioEngine({
-      storage,
-      createContext: () => context as unknown as AudioContext,
-    });
-    first.setMuted(true);
-    first.unlock();
-    first.play('combat');
-    expect(context.oscillators).toHaveLength(0);
-
-    const second = new AudioEngine({
-      storage,
-      createContext: () => context as unknown as AudioContext,
-    });
-    expect(second.isMuted()).toBe(true);
-    second.unlock();
-    second.play('combat');
-    expect(context.oscillators).toHaveLength(0);
+  it('borne 50 tirs simultanés : un seul rendu par fenêtre de cooldown', () => {
+    const { engine, context } = makeEngine(() => 5_000);
+    engine.unlock();
+    for (let i = 0; i < 50; i += 1) engine.play('combatLaser');
+    expect(context.oscillators).toHaveLength(1);
+    expect(context.sources).toBeLessThanOrEqual(1);
   });
 
-  it('persiste et borne le volume', () => {
-    const storage = fakeStorage();
-    const context = new FakeAudioContext();
-    const engine = new AudioEngine({
-      storage,
-      createContext: () => context as unknown as AudioContext,
-    });
-    engine.setVolume(2);
-    expect(engine.getVolume()).toBe(1);
-    engine.setVolume(-1);
-    expect(engine.getVolume()).toBe(0);
-    expect(storage.getItem('hs-sound-volume')).toBe('0');
-    const reloaded = new AudioEngine({
-      storage,
-      createContext: () => context as unknown as AudioContext,
-    });
-    expect(reloaded.getVolume()).toBe(0);
+  it('persiste les préférences et migre les anciennes clés', () => {
+    const storage = fakeStorage({ 'hs-sound-muted': '1', 'hs-sound-volume': '0.25' });
+    const engine = new SoundEngine({ storage, now: () => 0, createContext: () => new FakeContext() as unknown as AudioContext });
+    expect(engine.enabled).toBe(false);
+    expect(engine.volumePercent).toBe(25);
+    engine.setEnabled(true);
+    engine.setVolumePercent(80);
+    const raw = storage.values.get('heritage-stellaire:audio-prefs:v1');
+    expect(raw).toBe(JSON.stringify({ enabled: true, volume: 0.8 }));
   });
 
-  it('suspend le contexte quand l’onglet est caché et le reprend au retour', () => {
+  it('ne joue rien quand l’onglet est caché', () => {
     const { engine, context } = makeEngine();
     engine.unlock();
-    engine.handleVisibility('hidden');
-    expect(context.suspend).toHaveBeenCalledTimes(1);
-    expect(context.state).toBe('suspended');
-    engine.handleVisibility('visible');
-    expect(context.resume).toHaveBeenCalled();
-    expect(context.state).toBe('running');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    engine.play('buildComplete');
+    expect(context.oscillators).toHaveLength(0);
+    hidden.mockRestore();
   });
 });
