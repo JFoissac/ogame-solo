@@ -1,19 +1,29 @@
 # Tests E2E de l'interface
 
-Les parcours non-3D (onboarding, flotte, clavier, accessibilité, mobile 390 px hors
-canvas) tournent partout : ils ne dépendent ni du GPU ni de WebGL.
+## Sans WebGL (CI headless classique)
 
-## Scènes 3D et WebGL
+Les parcours non-3D tournent partout. Si le Chromium n'a pas de contexte WebGL,
+`map3d.spec.ts` et `combat3d.spec.ts` échouent : ce sont alors des skips
+d'environnement, à documenter avec la sonde
+`canvas.getContext('webgl2') === null`, jamais à supprimer.
 
-`map3d.spec.ts` et `combat3d.spec.ts` exigent un contexte WebGL réel : ils
-attendent un `<canvas>` monté et des images rendues. Le Chromium headless du
-poste de test VPS n'expose aucun contexte WebGL
-(`canvas.getContext('webgl2') === null`), donc ces specs échouent ou sont
-ignorées **par environnement**, pas par régression fonctionnelle.
+## Avec WebGL sur ce VPS
 
-- Ne pas supprimer ces specs : elles valident les scènes 3D sur une machine
-  graphique (poste local ou CI avec GPU/SwiftShader).
-- Un échec de type « canvas introuvable après N s » ou « contexte perdu » sur ce
-  poste est à classer en skip documenté, avec la sonde WebGL en preuve.
-- Les replis 2D (`onFallback2D`, liste 2D, journal 2D) restent, eux, testables
-  sans WebGL.
+Le Chromium de Playwright expose WebGL dès qu'un serveur X est présent. Commande
+exacte utilisée sur le VPS :
+
+    xvfb-run -a pnpm exec playwright test apps/web/e2e/map3d.spec.ts apps/web/e2e/combat3d.spec.ts --reporter=line
+
+Résultat mesuré : 9/9 specs 3D passées (carte + combat, clavier, mobile 390 px,
+perte de contexte, mouvement réduit). `xvfb-run` est obligatoire en headless ;
+sans lui, le processus GPU ne démarre pas et `getContext('webgl2')` renvoie null.
+
+## Mesure de fps
+
+Outil manuel, hors exécution par défaut :
+
+    MEASURE_3D=1 xvfb-run -a pnpm exec playwright test apps/web/e2e/perf3d.spec.ts --workers=1 --reporter=line
+
+Il échantillonne `window.__map3d.info().fps` et `window.__combat3d.info().fps`
+pendant 60 s et affiche moyenne et pire image. Sur ce VPS la 3D tourne en
+rendu logiciel (SwiftShader/Xvfb) : les chiffres ne représentent pas un GPU réel.

@@ -13,6 +13,9 @@ const CombatViewer = lazy(() => import('../components/CombatViewer.tsx'));
 const Viewport3D = lazy(() =>
   import('../components/Viewport3D.tsx').then((module) => ({ default: module.Viewport3D })),
 );
+const CombatScene = lazy(() =>
+  import('../combat3d/CombatScene.tsx').then((module) => ({ default: module.CombatScene })),
+);
 
 type Tab = 'journal' | 'combats' | 'missions';
 type JournalFilter =
@@ -37,6 +40,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
   const [missionPage, setMissionPage] = useState(0);
   const [openCombat, setOpenCombat] = useState<number | null>(null);
   const [combat3d, setCombat3d] = useState(false);
+  const [combat3dNew, setCombat3dNew] = useState(false);
   const [combat3dFallback, setCombat3dFallback] = useState<string | null>(null);
   const player = view.playerEmpireId;
 
@@ -438,8 +442,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
             }
             return (
               <>
-                {canReplayIn3D(open) ? (
-                  <div className="chips combat-3d-toggle">
+                <div className="chips combat-3d-toggle">
                     <button
                       type="button"
                       className={`btn ${combat3d ? 'btn--primary' : ''}`}
@@ -456,14 +459,43 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                         ? 'Visionneuse 3D · le journal 2D reste disponible en repli.'
                         : 'La visionneuse 2D du journal reste le repli.'}
                     </span>
+                    {canReplayIn3D(open) ? (
+                      <button
+                        type="button"
+                        className={`btn ${combat3dNew ? 'btn--primary' : ''}`}
+                        aria-pressed={combat3dNew}
+                        onClick={() => {
+                          setCombat3dNew((value) => !value);
+                          setCombat3d(false);
+                          setCombat3dFallback(null);
+                        }}
+                      >
+                        {combat3dNew ? 'Masquer le nouveau moteur' : 'Nouveau moteur 3D'}
+                      </button>
+                    ) : null}
                   </div>
-                ) : null}
                 {combat3dFallback === null ? null : (
                   <p role="alert" className="warn small">
                     {combat3dFallback}
                   </p>
                 )}
-                {combat3d && open.replayLog !== undefined ? (
+                {combat3d ? (
+                  <Suspense
+                    fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
+                  >
+                    <CombatScene
+                      journal={journal}
+                      record={open}
+                      playerEmpireId={player}
+                      onClose={() => setCombat3d(false)}
+                      onFallback={(reason) => {
+                        setCombat3d(false);
+                        setCombat3dFallback(reason);
+                      }}
+                    />
+                  </Suspense>
+                ) : null}
+                {combat3dNew && open.replayLog !== undefined ? (
                   <div style={{ height: '60vh', minHeight: 320 }}>
                     <Suspense
                       fallback={<p className="muted small">Chargement de la visionneuse 3D…</p>}
@@ -472,7 +504,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                         mode="combat"
                         combatLog={open.replayLog}
                         onFallback2D={() => {
-                          setCombat3d(false);
+                          setCombat3dNew(false);
                           setCombat3dFallback(
                             'WebGL indisponible sur ce poste : le journal 2D reste le repli.',
                           );
