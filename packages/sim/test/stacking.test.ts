@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
-import { cancelBuilding, enqueueBuilding, enqueueResearch, planetCapacity, queueResearch } from '../src/index.ts';
+import { cancelBuilding, enqueueBuilding, planetCapacity, queueResearch } from '../src/index.ts';
 import { clearBuildings, home, setResources, sim, testWorld } from './helpers.ts';
 
 describe('empilement des améliorations', () => {
@@ -61,9 +61,12 @@ describe('empilement des améliorations', () => {
     planet.lastAccrualMs = 0;
     const empire = world.empires[0];
     if (empire === undefined) throw new Error('empire absent');
+    // File vide : la première entrée démarre immédiatement.
+    const started = queueResearch(world, catalog, empire, 'energyTechnology');
+    expect(empire.researchOrder?.researchId).toBe(started.researchId);
+    expect(empire.researchQueue).toEqual([]);
     queueResearch(world, catalog, empire, 'energyTechnology');
     queueResearch(world, catalog, empire, 'energyTechnology');
-    enqueueResearch(world, catalog, empire, 'energyTechnology');
     sim(world).advanceTo(empire.researchOrder?.finishAt ?? 0);
     expect(empire.research.energyTechnology).toBe(1);
     sim(world).advanceTo(empire.researchOrder?.finishAt ?? 0);

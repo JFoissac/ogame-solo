@@ -187,6 +187,11 @@ export class GameService {
           hash: this.lastHash,
           day: Number((this.world.nowMs / DAY_MS).toFixed(2)),
         });
+      } else {
+        // Réconciliation immédiate : une sauvegarde interrompue peut avoir une
+        // file de recherche non vide sans recherche active.
+        this.sim.reconcile();
+        this.lastHash = hashWorld(this.world);
       }
       this.store.saveWorld(this.world, this.seq, this.lastWallMs);
     }

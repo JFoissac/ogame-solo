@@ -3,6 +3,7 @@ import { catalog } from '@ogame/data';
 import {
   accelerate,
   cancelQueuedResearch,
+  cancelResearch,
   enqueueBuilding,
   enqueueResearch,
   ensureRetention,
@@ -10,11 +11,13 @@ import {
   initRetention,
   migrateWorld,
   moveQueuedResearch,
+  planetCapacity,
   queueResearch,
   retentionOf,
   startNextResearch,
   BOOST_CELL_MS,
   RESEARCH_QUEUE_MAX,
+  RESEARCH_RETRY_MS,
 } from '../src/index.ts';
 import { clearBuildings, home, setResources, sim, testWorld } from './helpers.ts';
 
@@ -38,6 +41,37 @@ describe('file de recherche', () => {
     expect(empire.researchQueue).toEqual([]);
   });
 
+  it('file vide : queueResearch démarre immédiatement et ne débite qu’une fois', () => {
+    const { world, empire, planet } = readyEmpire();
+    const before = { ...planet.resources };
+    const item = queueResearch(world, catalog, empire, 'energyTechnology');
+    const order = empire.researchOrder;
+    if (order === null) throw new Error('recherche non démarrée');
+    expect(order.researchId).toBe(item.researchId);
+    expect(order.researchId).toBe('energyTechnology');
+    expect(empire.researchQueue).toEqual([]);
+    const paid = {
+      metal: before.metal - order.costPaid.metal,
+      crystal: before.crystal - order.costPaid.crystal,
+      deuterium: before.deuterium - order.costPaid.deuterium,
+    };
+    expect(planet.resources).toEqual(paid);
+    // Une réconciliation au même instant ne redémarre ni ne redébite rien.
+    sim(world).advanceTo(world.nowMs);
+    expect(empire.researchOrder?.id).toBe(order.id);
+    expect(planet.resources).toEqual(paid);
+  });
+
+  it('pendant une recherche active, la mise en file ne débite pas', () => {
+    const { world, empire, planet } = readyEmpire();
+    const active = enqueueResearch(world, catalog, empire, 'energyTechnology');
+    const before = { ...planet.resources };
+    const queued = queueResearch(world, catalog, empire, 'computerTechnology');
+    expect(empire.researchOrder?.id).toBe(active.id);
+    expect(empire.researchQueue.map((item) => item.id)).toEqual([queued.id]);
+    expect(planet.resources).toEqual(before);
+  });
+
   it('enchaîne la recherche suivante à la fin de la précédente', () => {
     const { world, empire } = readyEmpire();
     const first = enqueueResearch(world, catalog, empire, 'energyTechnology');
@@ -49,6 +83,65 @@ describe('file de recherche', () => {
     expect(empire.researchOrder?.researchId).toBe('computerTechnology');
     expect(empire.researchOrder?.targetLevel).toBe(1);
     expect(empire.researchQueue).toEqual([]);
+  });
+
+  it('annuler l’active démarre la tête de file et rembourse correctement', () => {
+    const { world, empire, planet } = readyEmpire();
+    const active = enqueueResearch(world, catalog, empire, 'energyTechnology');
+    const first = queueResearch(world, catalog, empire, 'computerTechnology');
+    const second = queueResearch(world, catalog, empire, 'espionageTechnology');
+    const beforeCancel = { ...planet.resources };
+
+    cancelResearch(world, catalog, empire);
+
+    const next = empire.researchOrder;
+    if (next === null) throw new Error('recherche suivante non démarrée');
+    expect(next.researchId).toBe('computerTechnology');
+    expect(empire.researchQueue.map((item) => item.id)).toEqual([second.id]);
+    expect(first.id).not.toBe(second.id);
+    // Le remboursement est plafonné au stockage, puis le nouvel ordre est payé.
+    const caps = planetCapacity(catalog, planet);
+    for (const key of ['metal', 'crystal', 'deuterium'] as const) {
+      const refunded = Math.min(caps[key], beforeCancel[key] + active.costPaid[key]);
+      expect(planet.resources[key]).toBe(refunded - next.costPaid[key]);
+    }
+  });
+
+  it('tête non finançable : reste en file, réessaie puis démarre après crédit', () => {
+    const { world, empire, planet } = readyEmpire();
+    setResources(planet, 0, 0, 0);
+    planet.lastAccrualMs = world.nowMs;
+    const item = queueResearch(world, catalog, empire, 'energyTechnology');
+    expect(empire.researchOrder).toBeNull();
+    expect(empire.researchQueue.map((entry) => entry.id)).toEqual([item.id]);
+    expect(world.queue.filter((event) => event.kind === 'researchRetry')).toHaveLength(1);
+    // Le garde-fou empêche d'empiler un second réessai.
+    sim(world).advanceTo(world.nowMs);
+    expect(world.queue.filter((event) => event.kind === 'researchRetry')).toHaveLength(1);
+
+    setResources(planet, 50_000_000, 50_000_000, 50_000_000);
+    sim(world).advanceTo(world.nowMs + RESEARCH_RETRY_MS);
+    expect(empire.researchOrder?.researchId).toBe('energyTechnology');
+    expect(empire.researchQueue).toEqual([]);
+  });
+
+  it('sauvegarde chargée avec file non vide et aucun ordre actif : redémarre', () => {
+    const { world, empire } = readyEmpire();
+    enqueueResearch(world, catalog, empire, 'energyTechnology');
+    queueResearch(world, catalog, empire, 'computerTechnology');
+    // Sauvegarde interrompue juste après la disparition de l'ordre actif.
+    empire.researchOrder = null;
+    const raw = JSON.parse(JSON.stringify(world)) as Record<string, unknown>;
+    const loaded = migrateWorld(raw).world;
+    const loadedEmpire = loaded.empires[0];
+    if (loadedEmpire === undefined) throw new Error('empire absent');
+    expect(loadedEmpire.researchOrder).toBeNull();
+    expect(loadedEmpire.researchQueue).toHaveLength(1);
+
+    sim(loaded).advanceTo(loaded.nowMs);
+    expect(loadedEmpire.researchOrder?.researchId).toBe('computerTechnology');
+    expect(loadedEmpire.researchOrder?.targetLevel).toBe(1);
+    expect(loadedEmpire.researchQueue).toEqual([]);
   });
 
   it('accepte le même id plusieurs fois et refuse seulement la file pleine', () => {

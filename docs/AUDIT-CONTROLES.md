@@ -1,6 +1,6 @@
 # Audit — contrôles, invariants et limites connues
 
-Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `6c9c77e`. À relire dès qu'une valeur du catalogue change (`CATALOG_VERSION`) ou qu'un test doré est modifié.
+Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `dd39030`. À relire dès qu'une valeur du catalogue change (`CATALOG_VERSION`) ou qu'un test doré est modifié.
 
 ## 1. Portes automatisées
 
@@ -22,7 +22,7 @@ Une porte rouge est un arrêt, pas un avertissement. Le seuil mural du rattrapag
 
 ## 2. Référence dorée
 
-Simulation 100 % IA, graine 42, 10 empires, 365 jours, commit `6c9c77e` :
+Simulation 100 % IA, graine 42, 10 empires, 365 jours, commit `dd39030` :
 
 ```text
 pnpm sim --seed 42 --days 365 --empires 10
@@ -46,7 +46,7 @@ Ce hash est un point de comparaison, pas une constante de test. S'il change sans
 | Additivité | 1 saut = N appels quotidiens | `verify:long` |
 | File d'événements | ordre `(at, seq)` stable après rechargement | `hashWorld` trie le tas |
 | Bâtiment | un seul ordre actif, tête de file seulement | `engine.finishBuilding` |
-| Recherche | une active + file de 5 relayée par le serveur, labo effectif = min(somme des labos éligibles, 1 + IRN) | `rules.startNextResearch`, `protocol.ts` |
+| Recherche | une active + file de 5 relayée par le serveur, démarrage immédiat si aucune active et reprise après annulation, labo effectif = min(somme des labos éligibles, 1 + IRN) | `rules.startNextResearch`, `protocol.ts` |
 | File de recherche | ajout, déplacement et annulation acceptés par le protocole serveur | `apps/server/test/http.test.ts` |
 | Flotte | slots = 1 + Ordinateur ; stationnement à domicile gratuit | `rules.activeFleetCount` |
 | Migration | v8 puis v9 idempotentes, stationnement à domicile fusionné, bonus d'ordres initialisé à `null` | `migrate.ts`, tests dédiés |

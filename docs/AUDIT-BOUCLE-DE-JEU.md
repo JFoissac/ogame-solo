@@ -1,6 +1,6 @@
 # Audit — boucle de jeu et autorité du temps
 
-Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `6c9c77e`. Toutes les valeurs et tous les ordres décrits ici ont été relus dans le code et, pour les chiffres, recalculés en exécutant le moteur (`tsx`), pas recopiés d'un rapport de sprint.
+Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `dd39030`. Toutes les valeurs et tous les ordres décrits ici ont été relus dans le code et, pour les chiffres, recalculés en exécutant le moteur (`tsx`), pas recopiés d'un rapport de sprint.
 
 ## 1. Où est la vérité
 
@@ -108,7 +108,7 @@ Détail des probabilités : `AUDIT-ALEAS-COMBAT.md` §6.
 ## 7. Boucle de partie (hors rétention)
 
 - **Bâtiment** : une file par planète, un seul ordre actif, coût payé à la mise en file, remboursement à l'annulation.
-- **Recherche** : un ordre actif par empire + file de 5, relayée par le serveur (ajout, déplacement, annulation) ; le laboratoire effectif est la somme des laboratoires dont le niveau atteint le minimum requis, limitée à `1 + niveau du Réseau de recherche intergalactique`, sinon le meilleur laboratoire ; la recherche suivante démarre automatiquement si finançable, sinon réessai toutes les 60 s.
+- **Recherche** : un ordre actif par empire + file de 5, relayée par le serveur (ajout, déplacement, annulation) ; le laboratoire effectif est la somme des laboratoires dont le niveau atteint le minimum requis, limitée à `1 + niveau du Réseau de recherche intergalactique`, sinon le meilleur laboratoire ; la file démarre immédiatement si aucune recherche n’est active, reprend après une annulation dès que la tête est finançable, sinon un seul réessai toutes les 60 s.
 - **Chantier** : une file par planète ; vaisseaux et défenses partagent la file, et plusieurs lots du même type peuvent s'empiler.
 - **Flotte** : 7 missions (`attack`, `transport`, `colonize`, `espionage`, `station`, `recycle`, `expedition`). Slots = `1 + Ordinateur`. Une flotte stationnée sur une planète du même empire ne consomme pas de slot.
 - **Colonisation** : astrophysique requise selon la position (1/4/6/8), limite `floor((astro+1)/2)` colonies, champs et température tirés à l'arrivée.

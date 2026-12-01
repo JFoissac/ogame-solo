@@ -232,6 +232,8 @@ export class LocalGameSession implements GameSession {
       this.catchup = null;
       onProgress?.({ active: false, doneMs: 0, totalMs: 0 });
     }
+    // Réconciliation immédiate au chargement (file non vide sans ordre actif).
+    this.simulation.reconcile();
     this.notify();
     return { status: 'loaded', warnings };
   }

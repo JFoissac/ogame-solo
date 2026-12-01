@@ -1,6 +1,6 @@
 # Audit — économie et production de ressources
 
-Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `6c9c77e`. Les chiffres des exemples ont été produits en exécutant le moteur, pas recopiés d'un document de conception.
+Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `dd39030`. Les chiffres des exemples ont été produits en exécutant le moteur, pas recopiés d'un document de conception.
 
 ## 1. Unités
 
