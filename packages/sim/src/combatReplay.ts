@@ -194,8 +194,13 @@ export interface TracedRound {
 }
 
 export class CombatTrace {
+  /** Borne mémoire : au-delà, le rejeu est marqué `sampled`. */
+  static readonly MAX_SHOTS = 4_000;
   readonly shots: TracedShot[] = [];
   readonly rounds: TracedRound[] = [];
+  get truncated(): boolean {
+    return this.shots.length >= CombatTrace.MAX_SHOTS;
+  }
 }
 
 /** Assemble un CombatReplayLog depuis la trace instrumentée (slots réels). */
@@ -268,7 +273,7 @@ export function traceToReplayLog(
     groups,
     rounds,
     events,
-    sampled: false,
+    sampled: trace.truncated,
     loot: {
       metal: record.loot.metal,
       crystal: record.loot.crystal,

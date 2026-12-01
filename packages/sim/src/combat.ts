@@ -448,7 +448,7 @@ function runPhase(
       for (;;) {
         const outcome = resolveShot(rng, shooter.attack, targets, targetIndex);
         counter.shots += 1;
-        if (trace !== undefined) {
+        if (trace !== undefined && trace.shots.length < 4000) {
           const targetType = targets.types[targetIndex];
           trace.shots.push({
             round,

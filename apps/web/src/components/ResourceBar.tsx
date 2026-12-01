@@ -6,7 +6,7 @@ import { catalog } from '@ogame/data';
 import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar } from './ui.tsx';
 import { GlossaryTerm } from './Glossary.tsx';
-import { useLiveResource } from '../liveResources.ts';
+import { formatLiveResource, useLiveResource } from '../liveResources.ts';
 
 type ResourceTone = 'cyan' | 'amber' | 'red' | 'green';
 
@@ -52,7 +52,7 @@ function ResourceCell({ resource }: { resource: ResourceView }): JSX.Element {
   return (
     <div
       className={`res res--cell ${resource.fill >= 1 ? 'res--warn' : ''}`}
-      title={`${resource.label} : ${formatResource(resource.value)} / ${formatResource(resource.capacity)} (${percent} %)`}
+      title={`${resource.label} : ${formatExactResource(resource.value)} / ${formatExactResource(resource.capacity)} (${percent} %)`}
     >
       <span className="res__icon">
         <Icon name={resource.icon} />
@@ -62,9 +62,9 @@ function ResourceCell({ resource }: { resource: ResourceView }): JSX.Element {
           <b
             data-resource={resource.id}
             data-value={resource.value}
-            title={formatResource(resource.value)}
+            title={`${formatExactResource(resource.value)} / ${formatExactResource(resource.capacity)}`}
           >
-            {formatExactResource(display)}
+            {formatLiveResource(display, resource.rate)}
           </b>
           <small>
             {formatRate(resource.rate)} · {formatResource(resource.rate / 60)}/min

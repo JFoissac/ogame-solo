@@ -26,9 +26,47 @@ export function liveResourceValue(
   nowMs: number,
   hidden = false,
 ): number {
-  if (hidden) return clamp(anchor.value, 0, anchor.capacity);
+  if (hidden) return clamp(Math.floor(anchor.value), 0, anchor.capacity);
   const elapsed = Math.max(0, nowMs - anchor.anchorMs);
-  return clamp(anchor.value + (anchor.ratePerHour * elapsed) / 3_600_000, 0, anchor.capacity);
+  // Jamais au-dessus du stockage, jamais négatif, arrondi à l'unité basse.
+  return clamp(
+    Math.floor(anchor.value + (anchor.ratePerHour * elapsed) / 3_600_000),
+    0,
+    anchor.capacity,
+  );
+}
+
+const NBSP = '\u202f';
+
+function grouped(units: number): string {
+  const chars = Math.floor(units).toString().split('');
+  let out = '';
+  for (let i = 0; i < chars.length; i += 1) {
+    if (i > 0 && (chars.length - i) % 3 === 0) out += NBSP;
+    out += chars[i];
+  }
+  return out;
+}
+
+function scaled(units: number, divisor: number, decimals: number): string {
+  // Troncature : 999 999 ne doit jamais s'afficher « 1 000,0 k ».
+  const factor = 10 ** decimals;
+  const value = Math.floor((units / divisor) * factor) / factor;
+  return value.toFixed(decimals).replace('.', ',');
+}
+
+/**
+ * Format des compteurs vivants (ResourceBar uniquement) :
+ * < 100 000 : entier exact groupé ; ensuite k (1-2 décimales selon le débit),
+ * puis M à 2 décimales. `ratePerHour` est en milli-unités par heure.
+ */
+export function formatLiveResource(milli: number, ratePerHour = 0): string {
+  const units = Math.max(0, milli) / 1000;
+  if (units < 100_000) return grouped(units);
+  if (units < 1_000_000) {
+    return `${scaled(units, 1_000, ratePerHour < 36_000_000 ? 2 : 1)}${NBSP}k`;
+  }
+  return `${scaled(units, 1_000_000, 2)}${NBSP}M`;
 }
 
 /** Valeur vivante d'une ressource, rafraîchie toutes les 250 ms. */
