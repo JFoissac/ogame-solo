@@ -134,6 +134,7 @@ export function createRetentionState(nowMs: GameMs): RetentionState {
     ordersReplacedDay: null,
     orders: [],
     orderBaseline: {},
+    ordersBonusDay: null,
     decree: null,
     sector: null,
     items: zeroItems(),
@@ -507,13 +508,14 @@ function generateOrders(world: World, cat: Catalog, state: RetentionState, day: 
     chosen.push(kind);
   }
   const base = orderCounters(world, empire);
-  const bonus = productionForMinutes(cat, planet, empire.research, 10);
+  const bonus = productionForMinutes(cat, planet, empire.research, 30);
   state.orders = chosen.map((kind, index) => {
     const reward: RetentionReward = {
-      metal: Math.floor(bonus.metal / 3),
-      crystal: Math.floor(bonus.crystal / 3),
-      deuterium: Math.floor(bonus.deuterium / 3),
-      fragments: kind === 'winCombat' ? 2 : 1,
+      // 30 min de production, avec plancher début de partie (unités -> milli).
+      metal: Math.max(bonus.metal, 1_500_000),
+      crystal: Math.max(bonus.crystal, 750_000),
+      deuterium: Math.max(bonus.deuterium, 250_000),
+      fragments: 1,
     };
     if (nextInt(rng, 100) < 10) reward.relics = 1;
     return {
@@ -555,8 +557,26 @@ export function claimOrder(
   const human = world.humanEmpireId;
   if (human === null) throw new Error('Ordres réservés au joueur');
   const planet = capitalPlanetOf(world, human);
+  const empire = world.empires[human];
+  if (empire === undefined) throw new Error('Empire joueur inconnu');
   grantReward(world, cat, state, planet, order.reward);
   order.claimed = true;
+  // Bonus de complétion 3/3 : une seule fois par jour, réarmé au reset 04:00.
+  const day = businessDay(nowMs);
+  if (state.orders.every((item) => item.claimed) && state.ordersBonusDay !== day) {
+    const production = productionForMinutes(cat, planet, empire.research, 60);
+    const common = ['fuelCell', 'stealthProbe', 'decryptionKey'] as const;
+    const rng = deriveRng(world.seed, streamForOrdersBonus(), day);
+    const itemId = common[nextInt(rng, common.length)] ?? 'fuelCell';
+    grantReward(world, cat, state, planet, {
+      metal: Math.max(production.metal, 3_000_000),
+      crystal: Math.max(production.crystal, 1_500_000),
+      deuterium: Math.max(production.deuterium, 500_000),
+      itemId,
+      itemCount: 1,
+    });
+    state.ordersBonusDay = day;
+  }
   state.lastActiveDay = businessDay(nowMs);
   state.lastActiveAt = nowMs;
   state.totalClaims += 1;
@@ -1249,4 +1269,14 @@ export function zeroResearch(): ResearchLevels {
   const record = {} as ResearchLevels;
   for (const id of RESEARCH_IDS) record[id] = 0;
   return record;
+}
+
+/** Sel numérique stable du bonus d'ordres (FNV-1a sur le libellé). */
+function streamForOrdersBonus(): number {
+  let hash = 0x811c9dc5;
+  for (const char of 'daily-orders-bonus') {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % 100_000;
 }

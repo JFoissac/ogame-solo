@@ -33,13 +33,33 @@ import type {
 } from './types.ts';
 
 /** Niveau de laboratoire effectif d'un empire : le meilleur labo de ses planètes. */
-export function laboratoryLevel(world: World, empireId: number): number {
-  let best = 0;
+/**
+ * Niveau de laboratoire effectif avec le Réseau de recherche intergalactique :
+ * somme des laboratoires éligibles (niveau >= minimum requis), limitée à
+ * 1 + niveau IRN. Sans IRN, on garde le meilleur laboratoire (comportement v3).
+ */
+export function computeEffectiveLabLevel(
+  labLevels: readonly number[],
+  minLabRequired: number,
+  irnLevel: number,
+): number {
+  const eligible = labLevels
+    .filter((level) => level >= minLabRequired)
+    .sort((a, b) => b - a);
+  if (eligible.length === 0) return 0;
+  const linked = 1 + Math.max(0, irnLevel);
+  return eligible.slice(0, linked).reduce((sum, level) => sum + level, 0);
+}
+
+export function laboratoryLevel(world: World, empireId: number, minLabRequired = 1): number {
+  const empire = world.empires[empireId];
+  if (empire === undefined) return 0;
+  const levels: number[] = [];
   for (const planet of world.planets) {
     if (planet.ownerId !== empireId) continue;
-    if (planet.buildings.researchLab > best) best = planet.buildings.researchLab;
+    levels.push(planet.buildings.researchLab);
   }
-  return best;
+  return computeEffectiveLabLevel(levels, minLabRequired, empire.research.intergalacticResearchNetwork);
 }
 
 export function capitalPlanet(world: World, empireId: number): Planet {
@@ -236,7 +256,8 @@ export function checkResearch(
   const def = cat.research[id];
   const missing = missingRequirement(cat, empire, capitalPlanet(world, empire.id), def.prerequisites);
   if (missing !== null) return { ok: false, reason: missing };
-  if (laboratoryLevel(world, empire.id) < def.laboratory) {
+  const effectiveLab = laboratoryLevel(world, empire.id, def.laboratory);
+  if (effectiveLab < def.laboratory) {
     return { ok: false, reason: `laboratoire niveau ${def.laboratory} requis` };
   }
   if (!allowBusy && empire.researchOrder !== null)
@@ -255,7 +276,7 @@ export function checkResearch(
   if (!assist && !resourcesAtLeast(capital.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }
-  const baseDuration = researchTimeMs(cat, id, target, laboratoryLevel(world, empire.id));
+  const baseDuration = researchTimeMs(cat, id, target, effectiveLab);
   const decree = activeDecree(retentionOf(world), world.nowMs);
   const duration =
     decree === 'research' && empire.id === world.humanEmpireId

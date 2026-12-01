@@ -22,6 +22,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * v6 → v7 ajoute la rétention du joueur (cadeau, série, ordres, objets).
  * v7 → v8 ajoute la file de recherche séquentielle (vide sur les anciennes
  * sauvegardes ; rien n'est relancé rétroactivement).
+ * v8 → v9 ajoute l'idempotence du bonus 3/3 des ordres du jour
+ * (`ordersBonusDay`, null sur les anciennes sauvegardes).
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
@@ -35,7 +37,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 5 &&
     version !== 6 &&
     version !== 7 &&
-    version !== 8
+    version !== 8 &&
+    version !== 9
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -226,6 +229,26 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 8;
   }
+  // v9 : idempotence du bonus 3/3 des ordres du jour.
+  let bonusDayAdded = false;
+  if (world.retention !== undefined && world.retention !== null) {
+    for (const state of Object.values(world.retention)) {
+      if (state !== undefined && state.ordersBonusDay === undefined) {
+        state.ordersBonusDay = null;
+        bonusDayAdded = true;
+      }
+    }
+  }
+  if (version < 9) {
+    world.saveVersion = 9;
+    warnings.push(
+      bonusDayAdded
+        ? 'Sauvegarde migrée en v9 : bonus 3/3 des ordres réarmé (aucun bonus rétroactif).'
+        : 'Sauvegarde migrée en v9 : ordres du jour inchangés.',
+    );
+  } else {
+    world.saveVersion = 9;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -292,7 +315,7 @@ export function migrateWorld(raw: unknown): MigrationResult {
   // Validation stricte des sauvegardes déjà au format v5+. Les migrations
   // v2–v4 restent tolérantes à des champs optionnels absents (tests de
   // compatibilité) ; un monde v5 réel doit passer ce contrôle.
-  if (version >= 5) validateWorldV8(world);
+  if (version >= 5) validateWorldV9(world);
   return { world, warnings };
 }
 
@@ -332,11 +355,11 @@ function isCoord(value: unknown): boolean {
  * incohérent plutôt que de laisser le moteurlever plus tard sur un id
  * orphelin. Aucune valeur de jeu n'est inventée ici.
  */
-export function validateWorldV8(world: World): void {
+export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
-    throw new Error(`validateWorldV8: ${message}`);
+    throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 8) fail(`version ${String(world.saveVersion)} ≠ 8`);
+  if (world.saveVersion !== 9) fail(`version ${String(world.saveVersion)} ≠ 9`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
@@ -441,5 +464,6 @@ export function validateWorldV8(world: World): void {
 }
 
 /** Alias historique conservé pour les tests et la revue du Sprint 9. */
-export const validateWorldV6 = validateWorldV8;
-export const validateWorldV7 = validateWorldV8;
+export const validateWorldV6 = validateWorldV9;
+export const validateWorldV7 = validateWorldV9;
+export const validateWorldV8 = validateWorldV9;

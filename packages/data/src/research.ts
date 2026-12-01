@@ -143,12 +143,12 @@ export const research = {
   gravitonTechnology: {
     id: 'gravitonTechnology',
     name: 'Technologie Graviton',
-    // Coût 0/0/0 assumé : la technologie se paie en énergie (300 000 disponible).
+    // Coût 0/0/0 assumé : la technologie se paie en énergie (100 000 nette requise).
     cost: { metal: 0, crystal: 0, deuterium: 0 },
     factor: [3, 1],
     laboratory: 12,
     prerequisites: [],
-    effect: '300 000 énergie disponible requise ; débloque l’Étoile de la mort',
+    effect: '100 000 énergie nette requise ; débloque l’Étoile de la mort',
   },
   weaponsTechnology: {
     id: 'weaponsTechnology',

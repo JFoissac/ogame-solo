@@ -1,5 +1,6 @@
 import type { Catalog, ShipId } from '@ogame/data';
 import { createCombatJournal, resolveCombat } from './combat.ts';
+import { resolveExpedition } from './expeditions.ts';
 import {
   computePlanetEconomy,
   planetCapacity,
@@ -13,7 +14,7 @@ import { fleetSlowestSpeed, shipEffectiveStats, totalShips, astrophysicsForPosit
 import { distance, flightTimeMs, fuelCostMilli } from './math.ts';
 import { log, milestone } from './journal.ts';
 import { archetypeForPlanet, CombatTrace, traceToReplayLog } from './combatReplay.ts';
-import { deriveRng, mix32, nextInt, nextRange } from './rng.ts';
+import { deriveRng, mix32, nextRange } from './rng.ts';
 import { canColonize, activeFleetCount, fleetSlots } from './rules.ts';
 import { maybeCreateMoon, maybeDestroyMoon, parentPlanetOf } from './moon.ts';
 import { captureEspionage, sumDefenses, sumShips } from './espionage.ts';
@@ -26,7 +27,7 @@ import {
   zeroDefenses,
   zeroShips,
 } from './state.ts';
-import { accruePlanetWithRetention, activeDecree, businessDay, isProtected, retentionOf } from './retention.ts';
+import { accruePlanetWithRetention, activeDecree, isProtected, retentionOf } from './retention.ts';
 import { addMemory, observePlanet } from './ai/perception.ts';
 import { fleetPowerMilli } from './ai/power.ts';
 import type {
@@ -281,6 +282,10 @@ export function recordMission(
     shipsLost?: Partial<Record<string, number>>;
     shipsGained?: Partial<Record<string, number>>;
     espionage?: MissionReport['espionage'];
+    items?: MissionReport['items'];
+    relics?: MissionReport['relics'];
+    delayMultiplier?: MissionReport['delayMultiplier'];
+    ambush?: MissionReport['ambush'];
   },
 ): MissionReport {
   const report: MissionReport = {
@@ -591,67 +596,60 @@ function handleExpeditionArrival(
   fleet: Fleet,
   empire: World['empires'][number],
 ): void {
-  const capacity = cargoCapacity(cat, fleet.ships) * 1000;
-  const rng = deriveRng(world.seed, 600 + empire.id, fleet.id);
-  const roll = nextInt(rng, 100);
-  if (roll < 40 && capacity > 0) {
-    let total = Math.floor((capacity * nextRange(rng, 20, 80)) / 100);
-    const retention = empire.id === world.humanEmpireId ? retentionOf(world) : null;
-    const sector = retention?.sector;
-    if (
-      retention !== null &&
-      sector !== undefined &&
-      sector !== null &&
-      sector.day === businessDay(world.nowMs) &&
-      sector.coord.galaxy === fleet.targetCoord.galaxy &&
-      sector.coord.system === fleet.targetCoord.system
-    ) {
-      total = Math.floor((total * 3) / 2);
-    }
-    const metal = Math.floor((total * 50) / 100);
-    const crystal = Math.floor((total * 30) / 100);
-    const deuterium = total - metal - crystal;
-    fleet.cargo = { metal, crystal, deuterium };
+  const result = resolveExpedition(cat, world, fleet, empire);
+  if (result.resources !== undefined) {
+    fleet.cargo = {
+      metal: fleet.cargo.metal + result.resources.metal,
+      crystal: fleet.cargo.crystal + result.resources.crystal,
+      deuterium: fleet.cargo.deuterium + result.resources.deuterium,
+    };
+  }
+  const items = result.itemId === undefined ? undefined : [result.itemId];
+  if (result.destroyed === true) {
     recordMission(world, {
       empireId: empire.id,
       fleetId: fleet.id,
       mission: 'expedition',
       originPlanetId: fleet.originPlanetId,
       targetCoord: fleet.targetCoord,
-      outcome: 'success',
-      resources: fleet.cargo,
-      text: `Expédition en ${coordLabel(fleet.targetCoord)} : cargaison de ressources récupérée.`,
+      outcome: 'failure',
+      text: result.text,
+      shipsLost: result.shipsLost ?? { ...fleet.ships },
+      ...(result.ambush === undefined ? {} : { ambush: result.ambush }),
     });
-    log(world, world.nowMs, 'milestone', `${empire.name} ramène une cargaison d’expédition.`, {
+    const index = world.fleets.findIndex((item) => item.id === fleet.id);
+    if (index >= 0) world.fleets.splice(index, 1);
+    log(world, world.nowMs, 'milestone', `${empire.name} perd une flotte en expédition.`, {
       empireId: empire.id,
     });
-  } else if (roll < 70) {
-    const gifts: ShipId[] = ['lightFighter', 'espionageProbe', 'smallCargo'];
-    const gift = gifts[nextRange(rng, 0, gifts.length - 1)] ?? 'lightFighter';
-    const count = nextRange(rng, 1, 3);
-    fleet.ships[gift] += count;
-    recordMission(world, {
+    return;
+  }
+  recordMission(world, {
+    empireId: empire.id,
+    fleetId: fleet.id,
+    mission: 'expedition',
+    originPlanetId: fleet.originPlanetId,
+    targetCoord: fleet.targetCoord,
+    outcome: result.kind === 'empty' ? 'nothing' : 'success',
+    text: result.text,
+    ...(result.resources === undefined ? {} : { resources: result.resources }),
+    ...(result.shipsGained === undefined ? {} : { shipsGained: result.shipsGained }),
+    ...(result.shipsLost === undefined ? {} : { shipsLost: result.shipsLost }),
+    ...(items === undefined ? {} : { items }),
+    ...(result.relics === undefined ? {} : { relics: result.relics }),
+    ...(result.delayMultiplier === undefined ? {} : { delayMultiplier: result.delayMultiplier }),
+    ...(result.ambush === undefined ? {} : { ambush: result.ambush }),
+  });
+  if (result.kind !== 'empty') {
+    log(world, world.nowMs, 'milestone', `${empire.name} : ${result.text}`, {
       empireId: empire.id,
-      fleetId: fleet.id,
-      mission: 'expedition',
-      originPlanetId: fleet.originPlanetId,
-      targetCoord: fleet.targetCoord,
-      outcome: 'success',
-      shipsGained: { [gift]: count },
-      text: `Expédition en ${coordLabel(fleet.targetCoord)} : ${count} vaisseau(x) retrouvé(s).`,
-    });
-  } else {
-    recordMission(world, {
-      empireId: empire.id,
-      fleetId: fleet.id,
-      mission: 'expedition',
-      originPlanetId: fleet.originPlanetId,
-      targetCoord: fleet.targetCoord,
-      outcome: 'nothing',
-      text: `Expédition en ${coordLabel(fleet.targetCoord)} : rien à signaler.`,
     });
   }
   startReturn(world, cat, fleet);
+  if (result.delayMultiplier !== undefined && fleet.returnAt !== null) {
+    const remaining = Math.max(0, fleet.returnAt - world.nowMs);
+    fleet.returnAt = world.nowMs + Math.floor(remaining * result.delayMultiplier);
+  }
 }
 
 function handleRecycleArrival(

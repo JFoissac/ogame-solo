@@ -225,13 +225,13 @@ describe('catalogue : bâtiments', () => {
 });
 
 describe('catalogue : recherches', () => {
-  it('graviton : coût 0/0/0 accepté, 300 000 énergie documentée, aucun prérequis de recherche', () => {
+  it('graviton : coût 0/0/0 accepté, 100 000 énergie nette documentée, aucun prérequis de recherche', () => {
     const graviton = catalog.research.gravitonTechnology;
     expect(graviton.cost).toEqual({ metal: 0, crystal: 0, deuterium: 0 });
     expect(graviton.factor).toEqual([3, 1]);
     expect(graviton.laboratory).toBe(12);
     expect(graviton.prerequisites).toEqual([]);
-    expect(graviton.effect).toContain('300 000');
+    expect(graviton.effect).toContain('100 000');
   });
 
   it('astrophysique : facteur 3/2 et arrondi au multiple de 100', () => {

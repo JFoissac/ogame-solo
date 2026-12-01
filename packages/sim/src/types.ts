@@ -395,6 +395,14 @@ export interface MissionReport {
   shipsGained: Partial<Record<string, number>>;
   /** Présent uniquement pour une mission d'espionnage (B3, v6). */
   espionage?: EspionageDetail;
+  /** Objets récupérés (expéditions, F7). */
+  items?: ItemId[];
+  /** Reliques créditées quand la pile d'un objet était pleine. */
+  relics?: number;
+  /** Multiplicateur de délai appliqué au retour (>1 retard, <1 avance). */
+  delayMultiplier?: number;
+  /** Embuscade subie lors d'une expédition. */
+  ambush?: 'pirate' | 'alien';
 }
 
 export type SimEventKind =
@@ -681,6 +689,8 @@ export interface RetentionState {
   ordersReplacedDay: number | null;
   orders: RetentionOrder[];
   orderBaseline: Record<string, number>;
+  /** Jour du bonus 3/3 déjà crédité (idempotence), null si jamais. */
+  ordersBonusDay: number | null;
   decree: DecreeState | null;
   sector: SectorState | null;
   items: Partial<Record<ItemId, number>>;

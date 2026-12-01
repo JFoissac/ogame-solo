@@ -31,7 +31,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v2 = v2World();
     const planetIds = v2.planets.map((planet) => planet.id);
     const migrated = migrateWorld(v2);
-    expect(migrated.world.saveVersion).toBe(8);
+    expect(migrated.world.saveVersion).toBe(9);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.ai).toEqual({ perception: 'estimated', director: true });
     expect(migrated.world.director).toEqual({ lastRunAt: 0, lastIncidentAt: null, incidents: 0 });
@@ -80,7 +80,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v3 = JSON.parse(JSON.stringify(v2World())) as World;
     v3.saveVersion = 3;
     const migrated = migrateWorld(v3);
-    expect(migrated.world.saveVersion).toBe(8);
+    expect(migrated.world.saveVersion).toBe(9);
     expect(migrated.world.ai.director).toBe(true);
     expect(migrated.world.empires[0]?.memory).toEqual([]);
     expect(migrated.world.debrisFields).toEqual([]);
@@ -125,7 +125,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v5.planets.map((planet) => planet.id);
     const reportIds = v5.missionReports.map((report) => report.id);
     const migrated = migrateWorld(v5);
-    expect(migrated.world.saveVersion).toBe(8);
+    expect(migrated.world.saveVersion).toBe(9);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.missionReports.map((report) => report.id)).toEqual(reportIds);
     expect(
@@ -184,7 +184,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v4.planets.map((planet) => planet.id);
     const stats = { ...v4.stats };
     const migrated = migrateWorld(v4);
-    expect(migrated.world.saveVersion).toBe(8);
+    expect(migrated.world.saveVersion).toBe(9);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.stats.combats).toBe(stats.combats);
     expect(migrated.world.stats.moonsCreated).toBe(0);

@@ -542,7 +542,7 @@ function resolveShot(
   }
 
   const hull = target.hull[unitIndex] ?? 0;
-  if (hull * 10 < target.hullMax * 7) {
+  if (shouldRollExplosion(hullDamage, hull, target.hullMax)) {
     const p = 1 - hull / target.hullMax;
     if (nextU32(rng) / U32_SCALE < p) {
       removeUnit(targets, typeIndex, unitIndex);
@@ -550,6 +550,15 @@ function resolveShot(
     }
   }
   return { shieldAbsorbed, hullDamage, killed: false, exploded: false, slot: unitIndex };
+}
+
+/**
+ * Jet d'explosion uniquement si le tir a réellement entamé la coque : un tir
+ * absorbé par le bouclier (ou un ricochet) ne peut pas faire exploser une unité
+ * déjà entamée (BUG #1 du plan pré-playtest).
+ */
+export function shouldRollExplosion(hullDamage: number, hull: number, hullMax: number): boolean {
+  return hullDamage > 0 && hull > 0 && hull * 10 < hullMax * 7;
 }
 
 /** Retire un exemplaire mort : échange avec le dernier vivant du type. */

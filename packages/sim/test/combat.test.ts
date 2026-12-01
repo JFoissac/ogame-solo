@@ -1,3 +1,4 @@
+import { shouldRollExplosion } from '../src/combat.ts';
 import { describe, expect, it } from 'vitest';
 import type { DefenseId, ShipId } from '@ogame/data';
 import { catalog, DEFENSE_IDS, RESEARCH_IDS, SHIP_IDS } from '@ogame/data';
@@ -571,5 +572,22 @@ describe('resolveCombat — performance', () => {
 
     expect(shots).toBeGreaterThan(0);
     expect(best).toBeLessThan(100);
+  });
+});
+
+describe('explosion uniquement sur dégâts de coque (BUG #1)', () => {
+  it('aucun jet quand le tir est absorbé ou ricoche', () => {
+    expect(shouldRollExplosion(0, 60, 100)).toBe(false);
+    expect(shouldRollExplosion(0, 1, 100)).toBe(false);
+  });
+
+  it('jet quand la coque est entamée sous 70 %', () => {
+    expect(shouldRollExplosion(10, 60, 100)).toBe(true);
+    expect(shouldRollExplosion(1, 69, 100)).toBe(true);
+  });
+
+  it('aucun jet au-dessus de 70 % de coque même entamée', () => {
+    expect(shouldRollExplosion(5, 75, 100)).toBe(false);
+    expect(shouldRollExplosion(5, 100, 100)).toBe(false);
   });
 });

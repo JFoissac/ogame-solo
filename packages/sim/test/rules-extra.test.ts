@@ -1,3 +1,4 @@
+import { computeEffectiveLabLevel } from '../src/index.ts';
 import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
 import {
@@ -297,5 +298,17 @@ describe('règles dures du moteur', () => {
         { colonyShip: 1 },
       ),
     ).toThrow(/limite de colonies/);
+  });
+});
+describe('laboratoire effectif et IRN (correctif #4)', () => {
+  it('somme les laboratoires éligibles selon le niveau IRN', () => {
+    expect(computeEffectiveLabLevel([8, 6, 4], 5, 0)).toBe(8);
+    expect(computeEffectiveLabLevel([8, 6, 4], 5, 1)).toBe(14);
+    expect(computeEffectiveLabLevel([8, 6, 4], 5, 2)).toBe(14);
+  });
+
+  it('ignore un laboratoire sous le minimum requis', () => {
+    expect(computeEffectiveLabLevel([8, 6, 4], 8, 2)).toBe(8);
+    expect(computeEffectiveLabLevel([4], 5, 2)).toBe(0);
   });
 });
