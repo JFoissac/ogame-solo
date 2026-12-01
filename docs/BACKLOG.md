@@ -17,6 +17,7 @@
 | P2 | Playtest externe (phase 11) | humain | C'est le vrai juge de l'équilibrage ; jamais réalisé |
 | P3 | Ops restantes : copie hors site, webhook d'alerte, CI hébergée | ½ j | Dépend d'un compte ou d'un remote |
 | P4 | Équilibrage du long game | jugement | Dominant passif à surveiller sur 10 ans |
+| P5 | Retravail Galaxie et Flotte avec Gemini Neon | design puis 2-3 j | Touche la carte 3D et le parcours d'envoi ; 60 fps validé mais carte jugée inutile. Brief : `docs/RETRAVAIL-GALAXIE-FLOTTE.md` |
 
 ## 3. Différé / optionnel
 
