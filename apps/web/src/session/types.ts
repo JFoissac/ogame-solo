@@ -120,6 +120,12 @@ export interface RequirementStatus {
 /** Gain concret du prochain niveau, sans formule brute. */
 export interface BuildGain {
   headline: string;
+  /** Production nette mise en avant (badge avec icône) quand elle existe. */
+  production?: {
+    resource: 'metal' | 'crystal' | 'deuterium' | 'energy';
+    perHour: number;
+    blocked: boolean;
+  };
   detail?: string;
   side?: { text: string; tone: 'good' | 'warn' | 'default' };
   tone: 'good' | 'warn' | 'default';

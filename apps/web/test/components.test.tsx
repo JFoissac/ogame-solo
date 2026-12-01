@@ -99,6 +99,22 @@ describe('cartes de construction', () => {
     expect(text).toContain('30 min');
   });
 
+  it('affiche un badge de production net avec un libellé accessible', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          gain: {
+            headline: '+445 métal/h',
+            tone: 'good',
+            production: { resource: 'metal', perHour: 445, blocked: false },
+          },
+        })}
+        onBuild={() => undefined}
+      />,
+    );
+    expect(screen.getByLabelText('Produit 445 métal par heure')).toBeInTheDocument();
+  });
+
   it('désactive une carte bloquée et expose le motif', () => {
     render(
       <BuildCard

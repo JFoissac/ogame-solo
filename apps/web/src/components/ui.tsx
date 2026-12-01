@@ -226,9 +226,30 @@ function RequirementBadges({
 }
 
 function BuildGainView({ gain }: { gain: BuildGain }): JSX.Element {
+  const labels = { metal: 'métal', crystal: 'cristal', deuterium: 'deutérium', energy: 'énergie' };
+  const icons = { metal: 'metal', crystal: 'crystal', deuterium: 'deuterium', energy: 'energy' } as const;
   return (
     <div className="card__gain">
-      <span className={`gain gain--${gain.tone}`}>{gain.headline}</span>
+      {gain.production === undefined ? (
+        <span className={`gain gain--${gain.tone}`}>{gain.headline}</span>
+      ) : (
+        <span
+          className={`prod-badge prod-badge--${gain.production.resource}${
+            gain.production.blocked ? ' prod-badge--blocked' : ''
+          }${gain.production.perHour <= 0 ? ' prod-badge--muted' : ''}`}
+          aria-label={`Produit ${Math.abs(gain.production.perHour)} ${labels[gain.production.resource]} par heure`}
+          title={
+            gain.production.blocked
+              ? 'Production réduite : énergie insuffisante'
+              : undefined
+          }
+        >
+          <Icon name={icons[gain.production.resource]} />
+          {gain.production.perHour >= 0 ? '+' : '−'}
+          {Math.abs(gain.production.perHour)} {labels[gain.production.resource]}/h
+          {gain.production.blocked ? ' · énergie insuffisante' : ''}
+        </span>
+      )}
       {gain.detail === undefined ? null : <span className="gain__detail">{gain.detail}</span>}
       {gain.side === undefined ? null : (
         <span className={`gain__side gain__side--${gain.side.tone}`}>{gain.side.text}</span>

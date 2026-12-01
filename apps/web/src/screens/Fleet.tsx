@@ -196,7 +196,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
       <div className="split">
         <div>
-          <Panel title="Vos vaisseaux" subtitle="Saisissez les effectifs à envoyer.">
+          <Panel title="2. Composition" subtitle="Nom, disponible, quantité à envoyer.">
             {SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
               <EmptyState
                 title="Aucun vaisseau sur cette planète"
@@ -214,11 +214,11 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 const available = planet.ships[id];
                 if (available === 0) return null;
                 return (
-                  <label className="ship-line" key={id}>
-                    <span>
-                      {unitName(id)} <span className="muted small">({available})</span>
-                    </span>
+                  <div className="ship-line" key={id}>
+                    <span className="ship-line__name">{unitName(id)}</span>
+                    <span className="ship-line__avail muted small">{available} dispo</span>
                     <input
+                      className="ship-line__qty"
                       type="number"
                       min={0}
                       max={available}
@@ -232,7 +232,28 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                       }}
                       aria-label={`Nombre de ${unitName(id)}`}
                     />
-                  </label>
+                    <button
+                      type="button"
+                      className="btn btn--ghost small"
+                      onClick={() => setShips((current) => ({ ...current, [id]: available }))}
+                      aria-label={`Max de ${unitName(id)}`}
+                    >
+                      Max
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost small"
+                      onClick={() => {
+                        const all: Partial<Record<string, number>> = {};
+                        for (const shipId of SHIP_IDS) {
+                          if (planet.ships[shipId] > 0) all[shipId] = planet.ships[shipId];
+                        }
+                        setShips(all);
+                      }}
+                    >
+                      Tout
+                    </button>
+                  </div>
                 );
               })
             )}
@@ -316,6 +337,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
             </div>
 
             <div className="fleet-form" style={{ marginTop: 'var(--space-3)' }}>
+              <h3 className="fleet-step">1. Cible</h3>
               {PLANET_MISSIONS.includes(mission) ? (
                 <div className="form-row">
                   <label htmlFor="fleet-target">
@@ -462,12 +484,25 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 </>
               ) : null}
 
+              <h3 className="fleet-step">3. Résumé</h3>
               {'error' in preview ? (
                 <p className="warn small" role="status">
                   {preview.error}
                 </p>
               ) : (
                 <dl className="kv">
+                  <dt>Mission</dt>
+                  <dd>{missionLabel(mission)}</dd>
+                  <dt>Destination</dt>
+                  <dd>
+                    {targetCoord === null
+                      ? '—'
+                      : `${targetCoord.galaxy}:${targetCoord.system}:${targetCoord.position}`}
+                  </dd>
+                  <dt>Emplacements après envoi</dt>
+                  <dd>
+                    {previews.activeFleets + 1} / {previews.fleetSlots}
+                  </dd>
                   <dt>Distance</dt>
                   <dd>{preview.distance}</dd>
                   <dt>Aller / retour</dt>
@@ -484,15 +519,30 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                   <dd>{formatResource(preview.cargoCapacityMilli)}</dd>
                 </dl>
               )}
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => void launch()}
-                disabled={!canLaunch}
-                data-tour="fleet-send"
-              >
-                Envoyer la flotte
-              </button>
+              <div className="fleet-send-row">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => void launch()}
+                  disabled={!canLaunch}
+                  data-tour="fleet-send"
+                >
+                  Envoyer la flotte
+                </button>
+                {canLaunch ? null : (
+                  <span className="small muted" role="status">
+                    {targetCoord === null
+                      ? 'Choisissez une cible.'
+                      : totalSelected === 0
+                        ? 'Choisissez des vaisseaux.'
+                        : 'error' in preview
+                          ? preview.error
+                          : previews.activeFleets >= previews.fleetSlots
+                            ? 'Aucun emplacement libre.'
+                            : 'Envoi indisponible.'}
+                  </span>
+                )}
+              </div>
             </div>
           </Panel>
 
