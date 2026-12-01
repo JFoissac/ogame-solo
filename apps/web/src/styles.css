@@ -3004,11 +3004,12 @@ html[data-density='compact'] .grid {
 }
 
 .ritual__orders .btn--primary:not(:disabled) {
-  background: linear-gradient(135deg, #d99a28, #f5b942);
+  background: linear-gradient(135deg, #06b6d4, #22d3ee);
+  box-shadow: 0 8px 22px -12px rgba(79, 216, 255, 0.7);
 }
 
 .ritual__orders .btn--primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #f5b942, #fcd985);
+  background: linear-gradient(135deg, #22d3ee, #67e8f9);
 }
 
 .ritual__orders .btn--primary:focus-visible {

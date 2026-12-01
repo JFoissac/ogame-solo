@@ -41,7 +41,8 @@
     "verify:memory": "tsx scripts/verify-memory.ts",
     "verify:soak": "tsx scripts/verify-soak-accelerated.ts",
     "verify:soak:realtime": "tsx scripts/verify-soak-realtime.ts",
-    "verify:restore:wal": "node scripts/ops/verify-restore-wal.mjs"
+    "verify:restore:wal": "node scripts/ops/verify-restore-wal.mjs",
+    "verify:prod-save": "tsx scripts/ops/verify-prod-save.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
