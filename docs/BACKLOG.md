@@ -6,9 +6,8 @@
 
 | Id | Sujet | État | Preuve / cible |
 |---|---|---|---|
-| A1 | Audio procédural (18 sons, Web Audio) | En cours | Spec dans `Shared/ogame-audio-ops/` ; à contrôler : autoplay, saturation à 50 tirs, volume persisté |
-| A2 | Docker 3 étapes + Caddy + sauvegarde/restauration WAL à chaud | En cours | Spec dans `Shared/ogame-audio-ops/` ; risque principal : restauration à chaud |
-| A3 | Go prod v3 (schéma 8) | En cours de clôture | Commit `6be0f9b` ; sauvegarde froide, migration, contrôles HTTP et données |
+| A1 | Audio procédural (18 sons, Web Audio) | Livré, validation staging en cours | Commit `ded9352` ; E2E audio 1/1, 18 sons, pas de requête de fichier audio, coupure persistée |
+| A2 | Docker 3 étapes + Caddy + sauvegarde/restauration WAL à chaud | Livré, validation staging en cours | Commit `c7881f8` ; restauration 1000/1000 lignes, intégrité ok ; reste à valider la mémoire 512 Mo et l'uid 1000 sur staging |
 
 ## 2. Planifié
 
@@ -30,6 +29,7 @@
 
 ## 4. Fermé récemment
 
+- **Go prod v3** (`6be0f9b`, schéma 8) : sauvegarde froide dans `backups/prod-data-20261201-172538`, migration v8, `seq` 48 conservé, 10 empires / 10 planètes, 0 combat et 0 rapport, intégrité SQLite `ok`, health et assets 200, image précédente `ogame-solo-game:previous` pour le retour arrière.
 - **Lot UX v3** (`2a07c51`, test stabilisé `6be0f9b`) : barre de ressources vivante et adaptative, parcours Flotte 1-2-3, badges de production, bouton unique « Rejouer en 3D », tutoriel masqué en 3D, emplacements de flotte corrigés, contraste du bouton Réclamer, fusion des stationnements à domicile (migration v8). Preuve : `pnpm verify` vert, 465 tests, staging validé.
 - **12 phases du DEV-PLAN** : livrées en v2 et en production (simulation, IA, serveur 24/7, UI, carte 3D, combat 3D, LLM, rétention, QA, ops).
 - **Documentation d'audit** : quatre documents ajoutés le 1er décembre 2026 (`docs/AUDIT-*`), rapports de sprint supprimés.

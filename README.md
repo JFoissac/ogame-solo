@@ -6,12 +6,12 @@ Dépôt de production : `/opt/dev/ogame-solo`. Les versions en cours se dévelop
 
 ## État
 
-**v3** (branche `solo100-v3`, commit `6be0f9b`, schéma 8) : lot UX livré et validé sur le staging, mergé sur la branche de production ; déploiement et contrôle final en cours.
+**v3 déployée en production** (commit `6be0f9b`, schéma 8) : migration v8 appliquée après sauvegarde froide, `seq` 48 conservé, 10 empires / 10 planètes, `gameMs` en avance normale, 0 combat et 0 rapport avant comme après, intégrité SQLite `ok`, health et assets 200 en local et public. L'image précédente reste disponible pour le retour arrière.
 
 - Économie, IA, serveur autoritaire 24/7, UI, carte 3D, combat 3D, LLM optionnel, rétention.
 - Lot UX : barre de ressources vivante et adaptative, parcours Flotte 1-2-3, badges de production, bouton unique « Rejouer en 3D », tutoriel qui ne masque plus la 3D, emplacements de flotte corrigés.
 - Migration v8 : fusion au chargement des flottes stationnées sur une planète du même empire.
-- En cours : audio procédural et Docker/ops (specs dans `Shared/ogame-audio-ops/`).
+- Audio et Docker/ops : livrés sur `solo100-v3` (commits `ded9352`, `c7881f8`), validation staging en cours avant la production.
 - Documentation d'audit : `docs/AUDIT-BOUCLE-DE-JEU.md`, `AUDIT-ECONOMIE.md`, `AUDIT-ALEAS-COMBAT.md`, `AUDIT-CONTROLES.md`.
 
 ## Démarrage

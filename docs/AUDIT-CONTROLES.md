@@ -107,7 +107,7 @@ Attendu : mêmes chiffres à l'unité, reste compris.
 5. **Sources d'objets expédition/épave (F7)** : les objets de `DATA-ITEMS` §6.1 ne sont pas tous branchés ; l'expédition rend ressources ou vaisseaux.
 6. **Multi-onglets/Safari (B14)** : non rouvert ; le verrou multi-onglets existe côté client, pas de test Safari.
 7. **Équilibrage 10 ans** : simulé, pas jugé. Le dominant passif reste à surveiller.
-8. **Audio et Docker/ops** : lots en cours au moment de ce document. Quand ils atterrissent, ajouter leurs contrôles ici (latence audio, saturation à 50 tirs, durée de restauration WAL, taille d'image) et retirer la mention « en cours ».
+8. **Audio et Docker/ops** : livrés sur `solo100-v3` (`ded9352`, `c7881f8`), en validation staging au moment de ce document. Contrôles à intégrer après validation : latence de déverrouillage audio (68,9 ms annoncés), saturation à 50 tirs, persistance de la coupure, taille d'image (485 Mo annoncés), restauration WAL (1000/1000 lignes, intégrité ok), mémoire sous 512 Mo, écriture effective en uid 1000.
 
 ## 6. Écarts documentaires relevés
 
