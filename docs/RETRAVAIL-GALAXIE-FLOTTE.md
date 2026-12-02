@@ -59,8 +59,10 @@ Questions ouvertes pour Neon : la galaxie doit-elle être une vue ou un outil ? 
 - Flottes en vol : liste texte, sans barre de progression ni regroupement des arrivées.
 - Lien avec la galaxie : « Choisir dans la galaxie » quitte le formulaire ; à vérifier en usage si la composition saisie est conservée.
 - Les chiffres (distance, ETA, carburant, soute, emplacements) sont exacts et déjà calculés par le serveur avant envoi.
+- **Popup récapitulatif à l'envoi** : au moment d'envoyer, une fenêtre récapitule la cible, la mission, la composition, la soute utilisée et restante, le carburant et l'ETA aller/retour, avec Envoyer / Annuler. À trancher en design : confirmation avant envoi ou reçu juste après.
+- **Flotte envoyée visible dans le panneau latéral droit** : après l'envoi, la flotte apparaît dans le panneau contextuel de droite (mission, cible, composition, progression, ETA, Rappeler), sans quitter l'écran Flotte.
 
-Questions : envoi en un écran ou en trois ? modèles de flotte réutilisables ? gestion des rappels et des allers-retours ? Où afficher la capacité de soute restante pendant la composition ?
+Questions : envoi en un écran ou en trois ? popup récapitulatif avant ou après l'envoi ? modèles de flotte réutilisables ? gestion des rappels et des allers-retours ? Où afficher la capacité de soute restante pendant la composition ?
 
 ## 6. Contraintes à conserver
 
