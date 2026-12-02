@@ -123,10 +123,16 @@ export function buildingTimeMs(
   naniteLevel: number,
 ): number {
   const cost = buildingCost(cat, id, targetLevel);
-  // Falaise lissée : 12 000 jusqu'au niveau 8, puis 9 000 à partir du
-  // niveau 9 (mine de métal niveaux 8–10 ≤ 10 min à robotique 2, sans
-  // tripler le temps d'un seul coup).
-  const divisor = targetLevel <= 8 ? 12_000n : 9_000n;
+  // Falaise lissée : 12 000 jusqu'au niveau 9, puis décroissance linéaire
+  // jusqu'à 4 000 au niveau 15 (4 000 au-delà). Le plateau 8→9 garde un
+  // rapport de temps ≤ 1,5 malgré le coût ×1,5, puis la décroissance reste
+  // progressive sans accélérer brutalement le jeu à haut niveau.
+  const divisor =
+    targetLevel <= 9
+      ? 12_000n
+      : targetLevel >= 15
+        ? 4_000n
+        : BigInt(12_000 - Math.floor(((targetLevel - 9) * 8_000) / 6));
   return timeFromCostMs(cost, divisor, roboticsLevel, naniteLevel);
 }
 

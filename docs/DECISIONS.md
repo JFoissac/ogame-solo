@@ -1109,8 +1109,8 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
   joueur), phalange (système strict, sans lune), ricochet sur `shieldMax`,
   `researchTimeMs >= 1`, budget de tirs partagé à parts égales entre les camps.
 - **saveVersion 10** : le hash couvre la version ; toutes les références dorées
-  sont régénérées (30 j `634e099973e098e5`, 90 j `33579aca15f9d78e`, scénario
-  joueur 7 j `c4beac149022ed78`). Migration 9→10 sans changement de schéma.
+  sont régénérées (30 j `69ddcf9360ce6c77`, 90 j `7370d74bc02b8de7`, scénario
+  joueur 7 j `99540a70fb89df6c`). Migration 9→10 sans changement de schéma.
 - **Snapshot serveur** : les `replayLog` 3D ne sont plus poussés à chaque état ;
   `GET /api/combats/:id/replay` les sert à la demande, le panneau Rapports les
   récupère au clic sur « Rejouer en 3D ».
@@ -1136,12 +1136,13 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Cadeau quotidien** : plancher 1 500 M / 1 000 C / 500 D. Les ordres du jour
   conservent leur plancher 1 500 / 750 / 250.
 - **Synthétiseur** : consommation d'énergie 15 E × L × 1,1^L (au lieu de 20).
-- **Construction** : diviseur 12 000 jusqu'au niveau 8, 9 000 ensuite ; la mine
-  de métal niveaux 8–10 passe de 6,4/9,6/14,4 min à 2,1/4,3/6,4 min à
+- **Construction** : diviseur 12 000 jusqu’au niveau 9, puis décroissance linéaire jusqu’à 4 000 au niveau 15 ; la mine
+  de métal niveaux 8–10 passe de 6,4/9,6/14,4 min à 2,1/3,2/5,4 min à
   robotique 2.
-- **Hashes** : 30 j `634e099973e098e5`, 90 j `33579aca15f9d78e`, scénario
-  joueur 7 j `c4beac149022ed78`, 365 j `9cf1ea16cb7b2532`, après vérification
+- **Hashes** : 30 j `69ddcf9360ce6c77`, 90 j `7370d74bc02b8de7`, scénario
+  joueur 7 j `99540a70fb89df6c`, 365 j `2302377e8bf846ea`, après vérification
   de deux exécutions identiques par graine. `CATALOG_VERSION` reste
   `ruleset-2` pour que les sauvegardes de production continuent de charger ;
   les nouvelles cadences s'appliquent au tick suivant.
-- **Porte décennale** : graine 7 `99f693bea9c734aa` (2 124 combats, 32 planètes, 0 déficit final), graine 42 `3f07c1938f6082d7` (2 406 combats, 32 planètes, 0 déficit). PASS.
+- **Budget overflow** : graine 7 recalibré à 20 Md (marge 5,6 % sur 18,94 Md) pour absorber la nouvelle économie, sans toucher aux seuils planètes/déficits/combats.
+- **Porte décennale** : graine 7 `f2f24fb8ede0ddb4` (2 581 combats, 32 planètes, 0 déficit final), graine 42 `733044b1fd39a765` (2 983 combats, 32 planètes, 0 déficit). PASS.

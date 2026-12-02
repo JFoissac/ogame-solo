@@ -18,11 +18,18 @@ import type {
 import { maxPublicPower, RELATION_COLORS } from '../contracts';
 import { disposeObject3D } from '../disposal';
 
-/** Couleur de Heatmap : bleu (puissance faible) → rouge (maximum du snapshot). */
+/** Couleur de Heatmap : bleu → ambre → rouge, alignée sur la légende. */
 export function heatColorHex(intensity: number): number {
   const clamped = Math.max(0, Math.min(1, intensity));
+  if (clamped === 0) return 0x5ad1ff;
+  if (clamped === 0.5) return 0xffb547;
+  if (clamped === 1) return 0xff5d6c;
   const color = new THREE.Color();
-  color.setHSL(0.62 * (1 - clamped), 0.85, 0.5);
+  if (clamped < 0.5) {
+    color.setHex(0x5ad1ff).lerp(new THREE.Color(0xffb547), clamped * 2);
+  } else {
+    color.setHex(0xffb547).lerp(new THREE.Color(0xff5d6c), (clamped - 0.5) * 2);
+  }
   return color.getHex();
 }
 

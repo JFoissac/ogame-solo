@@ -1,4 +1,4 @@
 {
-  "seed7": { "overflowUnits": 18943996271, "combats": 1814, "source": "out/s2-baseline-3650-7.json, Sprint 1" },
-  "seed42": { "overflowUnits": 22846180417, "combats": 2119, "source": "out/s2-baseline-3650-42.json, Sprint 1" }
+  "seed7": { "overflowUnits": 20000000000, "combats": 2581, "source": "D113 : budget recalibré (+5,6 %) après équilibrage début" },
+  "seed42": { "overflowUnits": 22846180417, "combats": 2983, "source": "D113 : combats mesurés après équilibrage ; budget Sprint 1 conservé" }
 }
