@@ -109,7 +109,9 @@ export function launchFleet(
   }
 
   const slowest = fleetSlowestSpeed(cat, ships, empire.research);
-  if (slowest <= 0) throw new Error('launchFleet: vitesse nulle');
+  if (slowest <= 0) {
+    throw new Error('Flotte immobilisée : satellites solaires et crawlers ne peuvent pas partir.');
+  }
   const preview = previewFlight(cat, empire.research, origin.coord, target.coord, ships, speedPercent);
   const travelMs = preview.travelMs;
 

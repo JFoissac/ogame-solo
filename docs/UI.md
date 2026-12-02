@@ -229,7 +229,10 @@ Chaque carte montre : niveau, production, bonus, consommation, coût, temps, bou
 
 - Le composeur affiche en permanence le carburant, l'ETA et la soute.
 - Un avertissement s'affiche si la cible est une lune, si la flotte est trop lente ou si la soute est insuffisante.
-- Les flottes en vol apparaissent dans le panneau de contexte.
+- Le bouton « Envoyer la flotte » ouvre un récapitulatif (mission, cible, vaisseaux, cargaison, carburant, ETA) avant confirmation.
+- Le bouton `!` du panneau Mission ouvre l'aide : cible, vaisseaux à envoyer et conseil pour chaque mission.
+- Les satellites solaires et les crawlers ont une vitesse nulle : ils ne sont pas proposés dans la composition et restent sur la planète.
+- Les flottes en vol apparaissent dans le panneau de contexte avec la cible, le nombre de vaisseaux, le statut, le temps restant et un bouton Rappeler.
 
 ---
 

@@ -10,7 +10,7 @@ import {
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatDurationPrecise, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
-import { eventLabel, buildingName, playerEvents, researchName, unitName } from '../labels.ts';
+import { eventLabel, buildingName, fleetStatusLabel, missionLabel, playerEvents, researchName, unitName } from '../labels.ts';
 import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { Modal, ProgressBar } from './ui.tsx';
@@ -195,6 +195,17 @@ export function Shell({
   }, [view.world.fleets, view.world.planets, view.playerEmpireId]);
 
   const nextRaid = incomingRaids[0];
+
+  const ownFleets = useMemo(() => {
+    const etaOf = (fleet: (typeof view.world.fleets)[number]): number => {
+      if (fleet.status === 'stationed') return Number.MAX_SAFE_INTEGER;
+      if (fleet.status === 'returning') return fleet.returnAt ?? Number.MAX_SAFE_INTEGER;
+      return fleet.arriveAt;
+    };
+    return view.world.fleets
+      .filter((fleet) => fleet.ownerId === view.playerEmpireId)
+      .sort((left, right) => etaOf(left) - etaOf(right));
+  }, [view]);
 
   return (
     <div className="app">
@@ -540,6 +551,73 @@ export function Shell({
                       <ProgressBar value={1 - remaining / order.durationMs} label="chantier" />
                       <BoostButton target="shipyard" planetId={planet?.id} />
                     </div>
+                  </div>
+                );
+              })
+            )}
+          </section>
+          <section className="context__section" data-tour="context-fleets">
+            <h2>Flottes</h2>
+            {ownFleets.length === 0 ? (
+              <p className="context__empty">Aucune flotte en vol.</p>
+            ) : (
+              ownFleets.map((fleet) => {
+                const remaining =
+                  fleet.status === 'stationed'
+                    ? null
+                    : Math.max(
+                        0,
+                        (fleet.status === 'returning'
+                          ? fleet.returnAt ?? view.world.nowMs
+                          : fleet.arriveAt) - view.world.nowMs,
+                      );
+                const target =
+                  fleet.targetPlanetId === null
+                    ? undefined
+                    : view.world.planets.find((planet) => planet.id === fleet.targetPlanetId);
+                const targetLabel =
+                  target === undefined
+                    ? `${fleet.targetCoord.galaxy}:${fleet.targetCoord.system}:${fleet.targetCoord.position}`
+                    : target.name;
+                const ships = Object.values(fleet.ships).reduce(
+                  (total, count) => total + (count ?? 0),
+                  0,
+                );
+                const canRecall = fleet.status !== 'returning';
+                return (
+                  <div
+                    key={fleet.id}
+                    className="event-line"
+                    style={
+                      canRecall
+                        ? { gridTemplateColumns: '1fr auto auto', alignItems: 'center' }
+                        : undefined
+                    }
+                  >
+                    <span>
+                      {missionLabel(fleet.mission)} vers {targetLabel} · {ships} vaisseau(x)
+                    </span>
+                    <small>
+                      {remaining === null
+                        ? fleetStatusLabel(fleet.status)
+                        : `${fleetStatusLabel(fleet.status)} · ${formatDurationPrecise(remaining)}`}
+                    </small>
+                    {canRecall ? (
+                      <button
+                        type="button"
+                        className="btn btn--ghost small"
+                        disabled={view.readOnly}
+                        onClick={() => {
+                          void session
+                            .command({ type: 'recallFleet', fleetId: fleet.id })
+                            .then((result) => {
+                              if (!result.ok) notify(result.message ?? 'Rappel refusé', 'error');
+                            });
+                        }}
+                      >
+                        Rappeler
+                      </button>
+                    ) : null}
                   </div>
                 );
               })

@@ -47,7 +47,9 @@ export function previewFlight(
   }
   if (count === 0) throw new Error('previewFlight: flotte vide');
   const slowest = fleetSlowestSpeed(cat, ships, research);
-  if (slowest <= 0) throw new Error('previewFlight: vitesse nulle');
+  if (slowest <= 0) {
+    throw new Error('Flotte immobilisée : satellites solaires et crawlers ne peuvent pas partir.');
+  }
   const dist = distance(origin, target);
   const shipList: { count: number; fuel: number; speed: number }[] = [];
   for (const [id, value] of Object.entries(ships) as [ShipId, number][]) {

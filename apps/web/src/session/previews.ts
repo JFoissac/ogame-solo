@@ -561,6 +561,11 @@ export function fleetPreview(
   if (empire === undefined) return { error: 'Empire inconnu' };
   if (totalShips(input.ships) === 0) return { error: 'Flotte vide' };
   for (const [id, count] of Object.entries(input.ships) as [ShipId, number][]) {
+    if ((count ?? 0) > 0 && catalog.ships[id].speed <= 0) {
+      return { error: `${catalog.ships[id].name} reste sur la planète.` };
+    }
+  }
+  for (const [id, count] of Object.entries(input.ships) as [ShipId, number][]) {
     if ((count ?? 0) > origin.ships[id]) return { error: `Pas assez de ${id}` };
   }
   if (activeFleetCount(world, playerEmpireId) >= fleetSlots(empire)) {

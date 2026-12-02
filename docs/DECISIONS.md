@@ -1154,3 +1154,11 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Contenu** : variation nette métal/cristal/deutérium, débordement de stockage, constructions, recherches et unités terminées, nouvelles colonies, combats et pertes, puis options finançables immédiatement sur la planète sélectionnée.
 - **Priorité** : le rapport passe avant le cadeau quotidien ; le cadeau reste bloqué tant que le rapport est ouvert.
 - **Limites** : l'instantané vit dans le navigateur. Sur un autre appareil ou après effacement du stockage, aucun récap n'est possible. Le serveur reste seul autoritaire et produit 24/7 (tick d'une seconde, sauvegarde toutes les 15 s, rattrapage au redémarrage) ; le client ne fait que raconter l'écart.
+
+### D115 — Flotte : récapitulatif, aide aux missions et vaisseaux immobilisés
+
+- **Popup avant envoi** : « Envoyer la flotte » ouvre un récapitulatif (mission, cible, vaisseaux, cargaison, carburant, ETA aller/retour, emplacements) avec Annuler / Envoyer.
+- **Panneau droit** : section « Flottes » avec mission, cible, nombre de vaisseaux, statut, temps restant et bouton Rappeler. Les flottes stationnées restent visibles, les retours affichent leur ETA.
+- **Aide `!`** : bouton dans le panneau Mission qui ouvre l'explication des sept missions (cible, vaisseaux à envoyer, conseil).
+- **Vaisseaux immobilisés** : `solarSatellite` et `crawler` (vitesse 0) ne sont plus proposés dans la composition ; `fleetPreview` les refuse avec « … reste sur la planète » et `previewFlight`/`launchFleet` renvoient « Flotte immobilisée » au lieu de `vitesse nulle`.
+- **Tests** : `fleetPreview` (satellite refusé, chasseur accepté) et ouverture de l'aide des missions.

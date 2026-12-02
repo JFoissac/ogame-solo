@@ -454,6 +454,20 @@ describe('flotte', () => {
     );
     expect(screen.getByRole('button', { name: 'Envoyer la flotte' })).toBeDisabled();
   });
+
+  it('ouvre l’aide des missions avec le bouton !', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Fleet navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aide sur les missions' }));
+    expect(screen.getByRole('dialog', { name: 'Missions de flotte' })).toBeInTheDocument();
+    expect(screen.getByText(/satellites solaires et les crawlers/i)).toBeInTheDocument();
+  });
 });
 
 describe('polish des écrans verrouillés et du rituel', () => {

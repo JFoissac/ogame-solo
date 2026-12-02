@@ -1,16 +1,16 @@
 import { useState, type JSX } from 'react';
-import { SHIP_IDS, type ShipId } from '@ogame/data';
+import { catalog, SHIP_IDS, type ShipId } from '@ogame/data';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { soundEngine } from '../audio/SoundEngine.ts';
 import { useToast } from '../components/Toast.tsx';
-import { EmptyState, Panel, ProgressBar } from '../components/ui.tsx';
+import { EmptyState, Modal, Panel, ProgressBar } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatDuration, formatResource } from '../format.ts';
 import { fleetStatusLabel, missionLabel, unitName } from '../labels.ts';
 import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
-import { missionIllustration, type MissionVisual } from '../illustration.ts';
+import { missionIllustration } from '../illustration.ts';
 import {
   loadTutorial,
   nextStepIndex,
@@ -21,6 +21,9 @@ import type { Mission } from '@ogame/sim';
 import type { GameView } from '../session/types.ts';
 
 type MissionChoice = Exclude<Mission, never>;
+
+/** Les satellites solaires et crawlers ont une vitesse nulle : ils restent au sol. */
+const MOBILE_SHIP_IDS = SHIP_IDS.filter((id) => catalog.ships[id].speed > 0);
 
 /** L'étape 9 du tutoriel demande explicitement un Transport. */
 function tutorialWantsTransport(view: GameView): boolean {
@@ -52,6 +55,44 @@ const ALL_MISSIONS: MissionChoice[] = [
   'recycle',
   'expedition',
 ];
+
+const MISSION_GUIDE: Record<MissionChoice, { target: string; ships: string; tip: string }> = {
+  transport: {
+    target: 'Une de vos planètes ou alliée.',
+    ships: 'Cargos (petit/grand) + ressources dans la soute.',
+    tip: 'Remplis la soute dans le panneau 3 ; le carburant est déduit au départ.',
+  },
+  attack: {
+    target: 'Une planète ennemie.',
+    ships: 'Chasseurs, croiseurs, cuirassés + cargos pour ramener le butin.',
+    tip: 'Espionne d’abord : défenses et flotte au sol changent le résultat.',
+  },
+  espionage: {
+    target: 'Une planète ennemie.',
+    ships: 'Une ou plusieurs sondes d’espionnage.',
+    tip: 'Aucun combat : la sonde rapporte un rapport de renseignement.',
+  },
+  station: {
+    target: 'Votre planète ou une planète alliée.',
+    ships: 'La flotte à laisser sur place, avec des cargos si besoin.',
+    tip: 'La flotte reste en orbite et peut être rappelée.',
+  },
+  colonize: {
+    target: 'Une position libre de 1 à 15.',
+    ships: 'Un vaisseau de colonisation + des cargos.',
+    tip: 'Astrophysique 1 pour les positions 4-12, astrophysique 8 pour 1 et 15.',
+  },
+  recycle: {
+    target: 'Un champ de débris.',
+    ships: 'Un ou plusieurs recycleurs.',
+    tip: 'Récupère le métal et le cristal ; aucun combat.',
+  },
+  expedition: {
+    target: 'La position 16 d’un système.',
+    ships: 'Une flotte polyvalente + des cargos.',
+    tip: 'Résultat aléatoire : ressources, vaisseaux ou rien ; trajet plus long.',
+  },
+};
 
 function hashTarget(): number | null {
   const query = window.location.hash.split('?')[1] ?? '';
@@ -101,6 +142,8 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const [ships, setShips] = useState<Partial<Record<string, number>>>({});
   const [speed, setSpeed] = useState(100);
   const [cargoUnits, setCargoUnits] = useState({ metal: 0, crystal: 0, deuterium: 0 });
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   if (planet === undefined) return <EmptyState title="Planète absente" />;
   const empire = view.world.empires[view.playerEmpireId];
@@ -155,7 +198,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         : target?.id ?? null;
 
   const selectedShips: Partial<Record<ShipId, number>> = {};
-  for (const id of SHIP_IDS) {
+  for (const id of MOBILE_SHIP_IDS) {
     const count = ships[id] ?? 0;
     if (count > 0) selectedShips[id] = count;
   }
@@ -272,7 +315,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
       <div className="split">
         <div>
           <Panel title="1. Composition de la flotte" subtitle="Nom, disponible, quantité à envoyer.">
-            {SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
+            {MOBILE_SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
               <EmptyState
                 title="Aucun vaisseau sur cette planète"
                 icon="fleet"
@@ -285,7 +328,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 Le chantier spatial assemble votre première flotte.
               </EmptyState>
             ) : (
-              SHIP_IDS.map((id) => {
+              MOBILE_SHIP_IDS.map((id) => {
                 const available = planet.ships[id];
                 if (available === 0) return null;
                 return (
@@ -320,7 +363,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                       className="btn btn--ghost small"
                       onClick={() => {
                         const all: Partial<Record<string, number>> = {};
-                        for (const shipId of SHIP_IDS) {
+                        for (const shipId of MOBILE_SHIP_IDS) {
                           if (planet.ships[shipId] > 0) all[shipId] = planet.ships[shipId];
                         }
                         setShips(all);
@@ -332,6 +375,11 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 );
               })
             )}
+            {planet.ships.solarSatellite + planet.ships.crawler > 0 ? (
+              <p className="small muted">
+                Satellites solaires et crawlers restent sur la planète : ils ne partent pas en flotte.
+              </p>
+            ) : null}
             <div className="chips" style={{ marginTop: 'var(--space-2)' }}>
               <button type="button" className="btn btn--ghost" onClick={() => setShips({})}>
                 Vider la sélection
@@ -387,7 +435,21 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         </div>
 
         <div>
-          <Panel title="2. Mission et cible" tour="fleet-form">
+          <Panel
+            title="2. Mission et cible"
+            tour="fleet-form"
+            action={
+              <button
+                type="button"
+                className="btn btn--ghost small"
+                onClick={() => setHelpOpen(true)}
+                aria-label="Aide sur les missions"
+                title="Expliquer les missions et quoi envoyer"
+              >
+                !
+              </button>
+            }
+          >
             <div className="mission-grid">
               {MISSIONS.map((item) => (
                 <button
@@ -402,7 +464,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                   aria-pressed={mission === item.id}
                 >
                   <Illustration
-                    src={missionIllustration(item.id as MissionVisual)}
+                    src={missionIllustration(item.id)}
                     alt=""
                     size="icon"
                   />
@@ -622,7 +684,7 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 <button
                   type="button"
                   className="btn btn--primary"
-                  onClick={() => void launch()}
+                  onClick={() => setConfirmOpen(true)}
                   disabled={!canLaunch}
                   data-tour="fleet-send"
                 >
@@ -645,6 +707,119 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
           </Panel>
         </div>
       </div>
+
+      <Modal
+        open={confirmOpen}
+        title="Récapitulatif de la flotte"
+        onClose={() => setConfirmOpen(false)}
+      >
+        {targetCoord === null ? (
+          <p className="warn">Choisissez une cible.</p>
+        ) : 'error' in preview ? (
+          <p className="warn">{preview.error}</p>
+        ) : (
+          <dl className="kv">
+            <dt>Mission</dt>
+            <dd>{missionLabel(mission)}</dd>
+            <dt>Cible</dt>
+            <dd>
+              {target === undefined
+                ? `${targetCoord.galaxy}:${targetCoord.system}:${targetCoord.position}`
+                : `${target.name} (${targetCoord.galaxy}:${targetCoord.system}:${targetCoord.position})`}
+            </dd>
+            <dt>Vaisseaux</dt>
+            <dd>
+              {Object.entries(selectedShips)
+                .filter(([, count]) => count > 0)
+                .map(([id, count]) => `${unitName(id)} × ${count}`)
+                .join(' · ')}
+            </dd>
+            {mission === 'transport' ? (
+              <>
+                <dt>Cargaison</dt>
+                <dd>
+                  {formatResource(cargo.metal)} M · {formatResource(cargo.crystal)} C ·{' '}
+                  {formatResource(cargo.deuterium)} D
+                </dd>
+              </>
+            ) : null}
+            <dt>Carburant</dt>
+            <dd>{formatResource(preview.fuelMilli)} D</dd>
+            <dt>Aller / retour</dt>
+            <dd>
+              {formatDuration(preview.travelMs)} / {formatDuration(preview.returnMs)}
+            </dd>
+            <dt>Arrivée</dt>
+            <dd>dans {formatDuration(preview.travelMs)}</dd>
+            <dt>Emplacements après envoi</dt>
+            <dd>
+              {previews.activeFleets + 1} / {previews.fleetSlots}
+            </dd>
+          </dl>
+        )}
+        <div className="chips" style={{ justifyContent: 'flex-end', marginTop: 18 }}>
+          <button type="button" className="btn" onClick={() => setConfirmOpen(false)}>
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={targetCoord === null || 'error' in preview}
+            onClick={() => {
+              setConfirmOpen(false);
+              void launch();
+            }}
+          >
+            Envoyer
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={helpOpen} title="Missions de flotte" onClose={() => setHelpOpen(false)}>
+        <p className="muted">
+          Choisis une mission et une cible, puis les vaisseaux à envoyer. La composition et le
+          carburant sont recalculés à chaque changement.
+        </p>
+        <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
+          {MISSIONS.map((item) => {
+            const guide = MISSION_GUIDE[item.id];
+            return (
+              <section
+                key={item.id}
+                style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}
+              >
+                <div className="chips" style={{ alignItems: 'center' }}>
+                  <Illustration
+                    src={missionIllustration(item.id)}
+                    alt=""
+                    size="icon"
+                  />
+                  <h3 style={{ margin: 0 }}>{item.label}</h3>
+                </div>
+                <p className="small" style={{ margin: '6px 0' }}>
+                  {item.help}
+                </p>
+                <dl className="kv">
+                  <dt>Cible</dt>
+                  <dd>{guide.target}</dd>
+                  <dt>À envoyer</dt>
+                  <dd>{guide.ships}</dd>
+                  <dt>Conseil</dt>
+                  <dd>{guide.tip}</dd>
+                </dl>
+              </section>
+            );
+          })}
+        </div>
+        <p className="warn small" style={{ marginTop: 12 }}>
+          Les satellites solaires et les crawlers restent sur la planète : ils ne peuvent pas partir
+          en flotte.
+        </p>
+        <p className="muted small" style={{ marginTop: 8 }}>
+          Vitesse 100 % = la plus lente du groupe. Baisser la vitesse économise du carburant mais
+          allonge le trajet.
+        </p>
+      </Modal>
     </div>
   );
 }

@@ -62,6 +62,8 @@ Questions ouvertes pour Neon : la galaxie doit-elle être une vue ou un outil ? 
 - **Popup récapitulatif à l'envoi** : au moment d'envoyer, une fenêtre récapitule la cible, la mission, la composition, la soute utilisée et restante, le carburant et l'ETA aller/retour, avec Envoyer / Annuler. À trancher en design : confirmation avant envoi ou reçu juste après.
 - **Flotte envoyée visible dans le panneau latéral droit** : après l'envoi, la flotte apparaît dans le panneau contextuel de droite (mission, cible, composition, progression, ETA, Rappeler), sans quitter l'écran Flotte.
 
+> **Implémenté (D115)** : popup récapitulatif avant envoi (mission, cible, vaisseaux, cargaison, carburant, ETA), flottes en vol dans le panneau droit avec cible, statut, temps restant et Rappeler, aide `!` sur les missions, et exclusion des satellites solaires/crawlers (vitesse nulle) de la composition. Le bug `previewFlight: vitesse nulle` venait de leur sélection ; l'aperçu renvoie maintenant un message clair.
+
 Questions : envoi en un écran ou en trois ? popup récapitulatif avant ou après l'envoi ? modèles de flotte réutilisables ? gestion des rappels et des allers-retours ? Où afficher la capacité de soute restante pendant la composition ?
 
 ## 6. Contraintes à conserver
