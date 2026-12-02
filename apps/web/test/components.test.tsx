@@ -148,7 +148,7 @@ describe('cartes de construction', () => {
     expect(mine).not.toHaveClass('btn--primary');
     expect(mine).not.toHaveClass('btn--amber');
     expect(
-      screen.getByRole('button', { name: 'Centrale solaire niv. 2 requise' }),
+      screen.getByRole('button', { name: 'Construire la centrale solaire' }),
     ).toHaveClass('btn--primary');
     expect(screen.getByText(/Déficit d’énergie après amélioration/)).toBeInTheDocument();
   });

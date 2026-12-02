@@ -37,6 +37,11 @@ describe('application', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument();
     });
+    // La popup Cadeau quotidien s'ouvre automatiquement : la fermer sans la réclamer.
+    const later = await screen
+      .findByRole('button', { name: 'Plus tard' }, { timeout: 1_000 })
+      .catch(() => null);
+    if (later !== null) await user.click(later);
     await user.click(screen.getByRole('button', { name: /^Bâtiments/ }));
     // Attendre le rendu de l'écran puis de la carte avant de viser le bouton :
     // sous charge parallèle, l'ancien timeout de 5 s expirait au hasard.

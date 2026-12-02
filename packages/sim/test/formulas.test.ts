@@ -55,6 +55,17 @@ describe('formules du catalogue', () => {
     expect(researchTimeMs(catalog, 'gravitonTechnology', 1, 12)).toBe(GRAVITON_MIN_MS);
   });
 
+  it('lisse la construction 8–15 sans falaise 8→9', () => {
+    const time = (level: number): number =>
+      buildingTimeMs(catalog, 'metalMine', level, 2, 0);
+    expect(time(9) / time(8)).toBeLessThanOrEqual(1.5);
+    for (const level of [8, 9, 10]) {
+      expect(time(level)).toBeLessThanOrEqual(10 * 60_000);
+    }
+    // Le diviseur redescend progressivement : 12 000 → 4 000 au niveau 15.
+    expect(time(15)).toBeGreaterThan(time(14));
+  });
+
   it('production et énergie dorées', () => {
     expect(mineRatePerHour(catalog, 'metalMine', 10, 50)).toBe(1167);
     expect(mineRatePerHour(catalog, 'crystalMine', 10, 50)).toBe(778);

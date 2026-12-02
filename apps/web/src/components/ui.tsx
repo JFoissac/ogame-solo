@@ -464,7 +464,7 @@ export function BuildCard({
           className="btn btn--primary"
           onClick={() => void onSolar()}
         >
-          Centrale solaire niv. {solarNeeded ?? 1} requise
+          Construire la centrale solaire
         </button>
       ) : null}
       </div>

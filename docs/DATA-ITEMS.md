@@ -10,7 +10,7 @@ Les prix sont les coûts de base au niveau 1. Le coût du niveau `L` suit `floor
 
 ```text
 Bâtiment   : (métal + cristal) / (D × (1 + Robotique) × 2^Nanites) / vitesse
-             D = 12000 pour les niveaux ≤ 8, 9000 ensuite
+             D = 12000 jusqu’au niveau 9, puis décroissance linéaire jusqu’à 4000 au niveau 15, 4000 au-delà
 Vaisseau   : structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse
 Défense    : structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse
 Recherche  : (métal + cristal) / (1800 × (1 + Labo)) / vitesse
@@ -19,7 +19,7 @@ Recherche  : (métal + cristal) / (1800 × (1 + Labo)) / vitesse
 
 Références utilisées dans les tableaux :
 
-- Bâtiments : Robotique 5, Nanites 0 (12000 jusqu'au niveau 8, 9000 ensuite).
+- Bâtiments : Robotique 5, Nanites 0 (12000 jusqu’au niveau 9, puis décroissance linéaire jusqu’à 4000 au niveau 15, 4000 au-delà).
 - Vaisseaux et défenses : Chantier au niveau minimum requis, Nanites 0.
 - Recherches : Labo 5.
 - Vitesse : ×1.

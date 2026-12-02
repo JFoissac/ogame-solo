@@ -53,6 +53,12 @@ describe('Heatmap de la galaxie 3D', () => {
     expect(heatColorHex(1)).not.toBe(heatColorHex(0));
   });
 
+  it('aligne les bornes de couleur sur la légende bleu → ambre → rouge', () => {
+    expect(heatColorHex(0)).toBe(0x5ad1ff);
+    expect(heatColorHex(0.5)).toBe(0xffb547);
+    expect(heatColorHex(1)).toBe(0xff5d6c);
+  });
+
   it('colore réellement les systèmes en Heatmap et restaure les relations', () => {
     const scene = new GalaxyScene('low');
     try {

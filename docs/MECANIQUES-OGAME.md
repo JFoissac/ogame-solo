@@ -140,7 +140,7 @@ Facteurs :
 
 ```text
 Bâtiment (heures) = (métal + cristal) / (D × (1 + Robotique) × 2^Nanites) / vitesse_univers
-  D = 12 000 pour les niveaux ≤ 8, 9 000 à partir du niveau 9
+  D = 12 000 jusqu’au niveau 9, puis décroissance linéaire 12 000 → 4 000 du niveau 9 au 15, 4 000 au-delà
 
 Vaisseau/défense (heures) = structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse_univers
 
