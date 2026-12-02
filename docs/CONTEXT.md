@@ -3,8 +3,8 @@ titre: CONTEXT — OgameSolo
 projet: OgameSolo
 statut: actif
 last_reviewed: 2026-12-02
-context_for_commit: f73c5c837bb8e2e762613cd9f61094e76bb54807
-genere_le: 2026-12-02T21:29:39+01:00
+context_for_commit: 6795d55d50f006a75d480e21865672c30c54e675
+genere_le: 2026-12-02T21:30:28+01:00
 genere: scripts/devbrain/memory.py
 ---
 
@@ -23,13 +23,13 @@ Jeu de gestion spatiale solo inspiré d'OGame — économie, flotte, galaxie 3D 
 
 ## Stack
 
-"Node 22 + TypeScript strict, monorepo pnpm", "React 19 + Vite + Three.js (client)", "SQLite WAL via node:sqlite (serveur)", "Docker Compose + Caddy (TLS, en-têtes)", "Vitest + Playwright", "LLM DeepSeek / Gemini Flash hors boucle de tick"
+Node 22 + TypeScript strict (monorepo pnpm) ; React 19 + Vite + Three.js ; SQLite WAL via node:sqlite ; Docker Compose + Caddy ; Vitest + Playwright ; LLM DeepSeek/Gemini hors boucle de tick
 
 ## Commandes
 
 ```bash
-pnpm verify (typecheck + lint + tests), pnpm test:server, pnpm test:e2e ; dernier build prod : 502 tests OK (02/12 15:55)
-curl -s -o /dev/null -w '%{http_code}' https://ogame.169-58-117-253.sslip.io/api/health ; docker ps --filter name=ogame-solo-game-1
+pnpm verify ; pnpm test:server ; pnpm test:e2e
+curl -s -o /dev/null -w '%{http_code}' https://ogame.169-58-117-253.sslip.io/api/health
 ```
 
 ## Décisions à respecter
@@ -48,11 +48,11 @@ curl -s -o /dev/null -w '%{http_code}' https://ogame.169-58-117-253.sslip.io/api
 
 ## Derniers changements
 
+- 6795d55 2026-12-02 docs(ogamesolo): ecriture FICHE.md
+- 432c8d5 2026-12-02 memory(ogamesolo): memoire projet
 - f73c5c8 2026-12-02 docs(ogamesolo): ecriture FICHE.md
 - 7df99ff 2026-12-02 docs(context): contexte synthetique v2 (commit 5ae92e6)
 - aa3488b 2026-12-02 Docs Flotte: popup récapitulatif à l'envoi et flotte dans le panneau droit
-- 9283433 2026-12-02 Correctif: engrenage centré et horloge de Paris en 24 h
-- 5ae92e6 2026-12-02 feat(galaxy): refonte Table de Guerre 3D, 4 secteurs debloquables, sonde 1-clic et docs
 
 ## Références
 
