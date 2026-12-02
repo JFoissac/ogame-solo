@@ -3,6 +3,7 @@ import {
   formatAge,
   formatBytes,
   formatDuration,
+  energyPercent,
   formatExactResource,
   formatGameDate,
   formatPercent,
@@ -64,5 +65,12 @@ describe('formatage du temps', () => {
     expect(formatBytes(512)).toBe('512 o');
     expect(formatBytes(2048)).toBe('2.0 Ko');
     expect(formatPercent(0.996)).toBe('100 %');
+  });
+
+  it('ne montre jamais 100 % quand la production est réduite', () => {
+    expect(energyPercent(1)).toBe(100);
+    expect(energyPercent(0.9985)).toBe(99);
+    expect(energyPercent(0.88)).toBe(88);
+    expect(energyPercent(0.999)).toBe(99);
   });
 });

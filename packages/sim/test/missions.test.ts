@@ -4,6 +4,7 @@ import {
   activeFleetCount,
   addDebris,
   applyCommand,
+  computePlanetEconomy,
   fleetSlots,
   hashWorld,
   recallFleet,
@@ -79,6 +80,12 @@ describe('rappel de flotte', () => {
     const { world, origin, target } = prepare();
     origin.ships.smallCargo = 2;
     const before = origin.resources.deuterium;
+    const accrualStart = origin.lastAccrualMs;
+    const deuteriumRate = computePlanetEconomy(
+      catalog,
+      origin,
+      world.empires[0]!.research,
+    ).ratesMilli.deuterium;
     launch(world, {
       type: 'launchFleet',
       planetId: origin.id,
@@ -98,7 +105,11 @@ describe('rappel de flotte', () => {
     expect(recalled.feesRefunded.deuterium).toBeGreaterThan(0);
     expect(recalled.feesRefunded.deuterium).toBeLessThan(fuel);
     expect(recalled.returnAt).toBe(half + (half - fleet.departAt));
-    expect(origin.resources.deuterium).toBe(before - fuel + recalled.feesRefunded.deuterium);
+    // La production de base (40 deut/h) continue pendant le vol.
+    const accrued = Math.floor((deuteriumRate * (half - accrualStart)) / 3_600_000);
+    expect(origin.resources.deuterium).toBe(
+      before - fuel + recalled.feesRefunded.deuterium + accrued,
+    );
     sim(world).advanceTo(recalled.returnAt);
     expect(world.fleets).toHaveLength(0);
   });

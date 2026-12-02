@@ -14,17 +14,17 @@ describe('économie planétaire', () => {
     planet.lastAccrualMs = 0;
 
     const economy = computePlanetEconomy(catalog, planet, world.empires[0]!.research);
-    expect(economy.energyProduced).toBe(518);
+    expect(economy.energyProduced).toBe(598);
     expect(economy.energyConsumed).toBe(259);
     expect(economy.energyRatioNum).toBe(1);
-    expect(economy.ratesMilli.metal).toBe(1_227_000);
-    expect(economy.ratesMilli.crystal).toBe(30_000);
-    expect(economy.ratesMilli.deuterium).toBe(0);
+    expect(economy.ratesMilli.metal).toBe(1_287_000);
+    expect(economy.ratesMilli.crystal).toBe(90_000);
+    expect(economy.ratesMilli.deuterium).toBe(40_000);
 
     accruePlanet(catalog, planet, world.empires[0]!.research, 3_600_000);
-    expect(planet.resources.metal).toBe(1_227_000);
-    expect(planet.resources.crystal).toBe(30_000);
-    expect(planet.resources.deuterium).toBe(0);
+    expect(planet.resources.metal).toBe(1_287_000);
+    expect(planet.resources.crystal).toBe(90_000);
+    expect(planet.resources.deuterium).toBe(40_000);
   });
 
   it('découper l’intervalle ne change ni ressources ni restes', () => {
@@ -78,12 +78,12 @@ describe('économie planétaire', () => {
     setResources(planet, 0, 0, 0);
     planet.lastAccrualMs = 0;
     const economy = computePlanetEconomy(catalog, planet, world.empires[0]!.research);
-    expect(economy.energyProduced).toBe(22);
+    expect(economy.energyProduced).toBe(102);
     expect(economy.energyConsumed).toBe(259);
-    expect(economy.energyRatioNum).toBe(22);
+    expect(economy.energyRatioNum).toBe(102);
     expect(economy.energyRatioDen).toBe(259);
-    // 1167 × 22/259 ≈ 99, + 60 de base.
-    expect(economy.ratesMilli.metal).toBe(159_000);
+    // 1167 × 102/259 ≈ 459, + 120 de base.
+    expect(economy.ratesMilli.metal).toBe(579_000);
   });
 
   it('les ressources ne deviennent jamais négatives', () => {
@@ -122,14 +122,18 @@ describe('économie planétaire', () => {
     research.plasmaTechnology = 10;
     const withPlasma = computePlanetEconomy(catalog, planet, research);
 
-    // Base mines sans production de base (+60M, +30C):
-    const rawMetal = base.ratesMilli.metal / 1000 - 60;
-    const rawCrystal = base.ratesMilli.crystal / 1000 - 30;
-    const rawDeut = base.ratesMilli.deuterium / 1000;
+    // Base mines sans production de base (+120M, +90C, +40D) :
+    const rawMetal = base.ratesMilli.metal / 1000 - 120;
+    const rawCrystal = base.ratesMilli.crystal / 1000 - 90;
+    const rawDeut = base.ratesMilli.deuterium / 1000 - 40;
 
-    expect(withPlasma.ratesMilli.metal / 1000 - 60).toBe(Math.floor((rawMetal * 110) / 100));
-    expect(withPlasma.ratesMilli.crystal / 1000 - 30).toBe(Math.floor((rawCrystal * 10660) / 10000));
-    expect(withPlasma.ratesMilli.deuterium / 1000).toBe(Math.floor((rawDeut * 10330) / 10000));
+    expect(withPlasma.ratesMilli.metal / 1000 - 120).toBe(Math.floor((rawMetal * 110) / 100));
+    expect(withPlasma.ratesMilli.crystal / 1000 - 90).toBe(
+      Math.floor((rawCrystal * 10660) / 10000),
+    );
+    expect(withPlasma.ratesMilli.deuterium / 1000 - 40).toBe(
+      Math.floor((rawDeut * 10330) / 10000),
+    );
   });
 
   it('découpe exactement au plafond avant épuisement fusion et sans overflow BigInt (> 3M)', () => {

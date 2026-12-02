@@ -152,5 +152,9 @@ export interface Catalog {
    * Production de base par heure et par planète, même sans mine
    * (MECANIQUES §2.1). Non affectée par le manque d'énergie.
    */
-  readonly baseProductionPerHour: { readonly metal: number; readonly crystal: number };
+  readonly baseProductionPerHour: {
+    readonly metal: number;
+    readonly crystal: number;
+    readonly deuterium: number;
+  };
 }

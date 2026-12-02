@@ -353,7 +353,9 @@ export function BuildCard({
   queue,
   onNavigate,
   available,
-  energySpare,
+  energyDeficit,
+  solarNeeded,
+  onSolar,
 }: {
   option: BuildOption;
   onBuild: () => void | Promise<unknown>;
@@ -363,17 +365,18 @@ export function BuildCard({
   onNavigate?: (route: RequirementRoute) => void;
   /** Ressources de la planète, pour le rouge des coûts manquants. */
   available?: { metal: number; crystal: number; deuterium: number };
-  /** Solde d'énergie actuel ; la mine passe en ambre si elle le dépasse. */
-  energySpare?: number;
+  /** Déficit d'énergie après l'amélioration, en E/h (0 ou absent = aucun). */
+  energyDeficit?: number;
+  /** Nombre de niveaux de centrale solaire nécessaires pour couvrir ce déficit. */
+  solarNeeded?: number;
+  onSolar?: () => void | Promise<unknown>;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
   const locked = !option.requirementsMet || !option.fieldsOk;
   const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
   const otherBlockers = nonRequirementBlockers(option.blockers);
   const energyWarning =
-    state === 'available' &&
-    energySpare !== undefined &&
-    (option.gain?.energyDelta ?? 0) > Math.max(0, energySpare);
+    state === 'available' && energyDeficit !== undefined && energyDeficit > 0;
   const buttonLabel = pending
     ? 'Envoi…'
     : state === 'available'
@@ -427,7 +430,8 @@ export function BuildCard({
       ) : null}
       {energyWarning ? (
         <p className="card__blocked" role="status">
-          ⚠ Cette amélioration dépasse le solde d’énergie : construisez une centrale solaire.
+          ⚠ Déficit d’énergie après amélioration : −{energyDeficit} E/h · centrale solaire niv.{' '}
+          {solarNeeded ?? 1} requise.
         </p>
       ) : null}
       {queue === undefined ? null : (
@@ -444,19 +448,25 @@ export function BuildCard({
       {state === 'locked' ? null : (
         <button
           type="button"
-          className={`btn ${state === 'available' ? 'btn--primary' : ''}${
-            energyWarning ? ' btn--amber' : ''
-          }`}
+          className={`btn ${state === 'available' && !energyWarning ? 'btn--primary' : ''}`}
           onClick={run}
           disabled={state !== 'available' || pending}
           aria-busy={pending}
           data-tour={tour === undefined ? undefined : `${tour}-btn`}
           aria-label={buttonLabel === actionLabel ? actionName : `${buttonLabel} — ${actionName}`}
-          title={energyWarning ? 'Cette mine mettrait l’énergie en déficit' : undefined}
         >
           {buttonLabel}
         </button>
       )}
+      {energyWarning && onSolar !== undefined ? (
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() => void onSolar()}
+        >
+          Centrale solaire niv. {solarNeeded ?? 1} requise
+        </button>
+      ) : null}
       </div>
     </article>
   );

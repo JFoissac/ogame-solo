@@ -123,7 +123,7 @@ describe('catalogue : stockage et positions', () => {
   });
 
   it('production de base par planète : 60 métal et 30 cristal par heure', () => {
-    expect(catalog.baseProductionPerHour).toEqual({ metal: 60, crystal: 30 });
+    expect(catalog.baseProductionPerHour).toEqual({ metal: 120, crystal: 90, deuterium: 40 });
   });
 });
 
@@ -147,7 +147,7 @@ describe('catalogue : bâtiments', () => {
       tempFactor: true,
     });
     expect(catalog.buildings.deuteriumSynthesizer.energyUse).toEqual({
-      base: 20,
+      base: 15,
       tempFactor: false,
     });
   });
