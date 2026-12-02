@@ -67,10 +67,12 @@ export function claimDailyGift(
   else if (state.streak === 0) state.streak = 1;
 
   const gift = productionForMinutes(cat, planet, empire.research, 30);
+  // Plancher d'amorçage (unités de jeu converties en milli-unités) : le
+  // cadeau reste utile même sur une capitale encore peu productive.
   const reward: RetentionReward = {
-    metal: gift.metal,
-    crystal: gift.crystal,
-    deuterium: gift.deuterium,
+    metal: Math.max(gift.metal, 1_500_000),
+    crystal: Math.max(gift.crystal, 1_000_000),
+    deuterium: Math.max(gift.deuterium, 500_000),
     fragments: 1,
   };
   const rng = deriveRng(world.seed, 701, day);

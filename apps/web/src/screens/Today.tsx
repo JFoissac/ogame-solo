@@ -1,6 +1,6 @@
 import { useMemo, type JSX } from 'react';
 import { useAdviceCompletion } from '../components/useAdviceCompletion.ts';
-import { formatDuration, formatGameDate, formatResource } from '../format.ts';
+import { energyPercent, formatDuration, formatGameDate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { Panel, Stat } from '../components/ui.tsx';
@@ -48,7 +48,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const adviceCompleted = useAdviceCompletion(advice.title);
   const storageAlert =
     previews.fill.metal > 0.98 || previews.fill.crystal > 0.98 || previews.fill.deuterium > 0.98;
-  const energyAlert = previews.energy.ratio < 0.999;
+  const energyAlert = previews.energy.ratio < 1;
 
   return (
     <div>
@@ -139,7 +139,9 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 ) : null}
                 {energyAlert ? (
                   <div className="timeline__item warn">
-                    Déficit d’énergie : construisez une centrale solaire.
+                    Déficit d’énergie (−
+                    {Math.max(0, previews.energy.consumed - previews.energy.produced)} E) ·
+                    rendement mines : {energyPercent(previews.energy.ratio)} %
                   </div>
                 ) : null}
               </div>

@@ -92,10 +92,14 @@ export function researchCost(cat: Catalog, id: ResearchId, targetLevel: number):
     if (round <= 1) return raw;
     return Math.floor((raw + round / 2) / round) * round;
   };
+  // Amorçage : le deutérium des recherches niveaux 1–3 est divisé par deux.
+  // La courbe reprend son coût nominal dès le niveau 4.
+  const deuterium =
+    targetLevel <= 3 ? Math.floor(adjust(def.cost.deuterium) / 2) : adjust(def.cost.deuterium);
   const cost: Cost = {
     metal: adjust(def.cost.metal),
     crystal: adjust(def.cost.crystal),
-    deuterium: adjust(def.cost.deuterium),
+    deuterium,
   };
   table[targetLevel] = cost;
   return cost;
@@ -119,8 +123,10 @@ export function buildingTimeMs(
   naniteLevel: number,
 ): number {
   const cost = buildingCost(cat, id, targetLevel);
-  // Profil Solo-100 v2 : diviseur 4000, porte a 12000 sous le niveau 8.
-  const divisor = targetLevel < 8 ? 12_000n : 4_000n;
+  // Falaise lissée : 12 000 jusqu'au niveau 8, puis 9 000 à partir du
+  // niveau 9 (mine de métal niveaux 8–10 ≤ 10 min à robotique 2, sans
+  // tripler le temps d'un seul coup).
+  const divisor = targetLevel <= 8 ? 12_000n : 9_000n;
   return timeFromCostMs(cost, divisor, roboticsLevel, naniteLevel);
 }
 
@@ -135,7 +141,10 @@ export function researchTimeMs(
   const cost = researchCost(cat, id, targetLevel);
   const num = BigInt(cost.metal + cost.crystal) * MS_PER_HOUR;
   const den = 1_800n * BigInt(1 + laboratoryLevel);
-  return Math.max(1, Number(num / den));
+  const base = Number(num / den);
+  // Amorçage : les trois premiers niveaux de chaque technologie sont trois
+  // fois plus rapides ; la durée nominale revient au niveau 4.
+  return targetLevel <= 3 ? Math.max(1, Math.floor(base / 3)) : Math.max(1, base);
 }
 
 /** Temps de production d'une unité de chantier, en ms. */

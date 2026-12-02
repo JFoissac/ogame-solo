@@ -29,8 +29,9 @@ export const catalog = {
   planetFieldsByPosition,
   planetTempByPosition,
   // Production de base d'une planète, non coupée par le manque d'énergie
-  // (MECANIQUES §2.1) : 60 métal et 30 cristal par heure.
-  baseProductionPerHour: { metal: 60, crystal: 30 },
+  // (MECANIQUES §2.1). Relevée pour le début de partie : 120 métal,
+  // 90 cristal et 40 deutérium par heure.
+  baseProductionPerHour: { metal: 120, crystal: 90, deuterium: 40 },
 } satisfies Catalog;
 
 /** Tous les ids d'unités constructibles au chantier : vaisseaux puis défenses. */

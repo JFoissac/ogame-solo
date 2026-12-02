@@ -83,6 +83,12 @@ export function formatPercent(value: number): string {
   return `${Math.round(value * 100)} %`;
 }
 
+/** Rendement énergétique : 100 seulement si la production couvre tout ; sinon 99 maximum. */
+export function energyPercent(ratio: number): number {
+  if (ratio >= 1) return 100;
+  return Math.max(0, Math.min(99, Math.floor(ratio * 100)));
+}
+
 /** « 1 planète », « 2 planètes » : accord simple sans « (s) ». */
 export function plural(count: number, singular: string, pluralForm?: string): string {
   return `${count} ${count > 1 ? (pluralForm ?? `${singular}s`) : singular}`;

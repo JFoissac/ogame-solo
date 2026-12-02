@@ -1,5 +1,6 @@
 import { useState, type JSX } from 'react';
-import { totalFields } from '@ogame/sim';
+import { catalog } from '@ogame/data';
+import { solarEnergyPerHour, totalFields } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
@@ -12,7 +13,7 @@ import {
   ProgressBar,
   type CardFilter,
 } from '../components/ui.tsx';
-import { formatDurationPrecise, formatResource, plural } from '../format.ts';
+import { energyPercent, formatDurationPrecise, formatResource, plural } from '../format.ts';
 import { buildingName } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { tutorialAssistActive } from '../tutorial.ts';
@@ -70,20 +71,43 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
 
   const visible = (option: BuildOption): boolean => filter === 'all' || isAvailable(option);
   const futureOptions = previews.buildings.filter((option) => !isAvailable(option));
-  const energySpare = previews.energy.produced - previews.energy.consumed;
+  const solarNeededFor = (energyDelta: number): number => {
+    if (energyDelta <= 0) return 0;
+    const target = previews.energy.consumed + energyDelta;
+    if (target <= previews.energy.produced) return 0;
+    let produced = previews.energy.produced;
+    let level = planet.buildings.solarPlant;
+    let needed = 0;
+    while (produced < target && needed < 50) {
+      level += 1;
+      needed += 1;
+      produced += solarEnergyPerHour(catalog, level) - solarEnergyPerHour(catalog, level - 1);
+    }
+    return needed;
+  };
 
-  const renderCard = (option: BuildOption): JSX.Element => (
-    <BuildCard
-      key={option.id}
-      option={option}
-      tour={`build-${option.id}`}
-      queue={queueFor(option.id)}
-      onBuild={() => build(option.id)}
-      onNavigate={navigate}
-      available={planet.resources}
-      energySpare={energySpare}
-    />
-  );
+  const renderCard = (option: BuildOption): JSX.Element => {
+    const energyDelta = option.gain?.energyDelta ?? 0;
+    const energyDeficit = Math.max(
+      0,
+      previews.energy.consumed + energyDelta - previews.energy.produced,
+    );
+    const solarNeeded = solarNeededFor(energyDelta);
+    return (
+      <BuildCard
+        key={option.id}
+        option={option}
+        tour={`build-${option.id}`}
+        queue={queueFor(option.id)}
+        onBuild={() => build(option.id)}
+        onNavigate={navigate}
+        available={planet.resources}
+        energyDeficit={energyDeficit}
+        solarNeeded={solarNeeded}
+        onSolar={() => build('solarPlant')}
+      />
+    );
+  };
 
   const groups = [
     {
@@ -126,10 +150,11 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
         </p>
       ) : null}
 
-      {previews.energy.ratio < 0.999 ? (
+      {previews.energy.ratio < 1 ? (
         <p className="banner" role="status">
-          Production réduite à {Math.round(previews.energy.ratio * 100)} % : la consommation dépasse
-          la production.
+          Déficit d’énergie (−
+          {Math.max(0, previews.energy.consumed - previews.energy.produced)} E) · rendement mines :{' '}
+          {energyPercent(previews.energy.ratio)} %
         </p>
       ) : null}
 

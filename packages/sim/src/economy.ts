@@ -138,6 +138,9 @@ function sameEconomyInputs(a: EconomyInputs, b: EconomyInputs): boolean {
   );
 }
 
+/** Réacteur colonial : énergie fixe fournie par toute planète habitée. */
+export const COLONIAL_REACTOR_ENERGY = 80;
+
 function computeEconomyCore(
   cat: Catalog,
   planet: Planet,
@@ -147,7 +150,8 @@ function computeEconomyCore(
   const fusionLevel = b.fusionReactor;
   const fusionActive = fusionLevel > 0 && planet.resources.deuterium > 0;
 
-  let energyProduced = solarEnergyPerHour(cat, b.solarPlant);
+  let energyProduced =
+    COLONIAL_REACTOR_ENERGY + solarEnergyPerHour(cat, b.solarPlant);
   if (fusionActive) energyProduced += fusionEnergyPerHour(cat, fusionLevel, research.energyTechnology);
   energyProduced += planet.ships.solarSatellite * satelliteEnergy(planet.maxTemp);
 
@@ -181,6 +185,7 @@ function computeEconomyCore(
   let deuterium = mine('deuteriumSynthesizer', 33);
   metal += cat.baseProductionPerHour.metal;
   crystal += cat.baseProductionPerHour.crystal;
+  deuterium += cat.baseProductionPerHour.deuterium;
 
   if (fusionActive) {
     deuterium -= fusionDeuteriumUsePerHour(cat, fusionLevel);
@@ -261,12 +266,28 @@ export function accruePlanet(
     guard += 1;
     if (guard > 64) throw new Error('accruePlanet: trop de segments (fusion instable)');
     const economy = computePlanetEconomy(cat, planet, research);
+    // À deutérium nul, la fusion s'arrête puis redémarre dès la première
+    // goutte produite. Pour garder « un saut = N petits sauts », on applique
+    // le taux effectif de la fusion au lieu de laisser la production de base
+    // s'accumuler entre deux appels.
+    const fusionLevel = planet.buildings.fusionReactor;
+    const effectiveDeutRate =
+      fusionLevel > 0 && !economy.fusionActive && planet.resources.deuterium === 0
+        ? Math.max(
+            0,
+            cat.baseProductionPerHour.deuterium * 1000 -
+              fusionDeuteriumUsePerHour(cat, fusionLevel) * 1000,
+          )
+        : null;
     let segmentEnd = toMs;
     // Couper au moment exact où une ressource atteint son plafond : sans cela,
     // un saut de 90 jours et 90 accruals quotidiens ne jettent pas les mêmes
     // fractions au plafond (divergence de rattrapage).
     for (const key of RESOURCE_KEYS) {
-      const rate = rateOf(economy.ratesMilli[key]);
+      const rate =
+        key === 'deuterium' && effectiveDeutRate !== null
+          ? effectiveDeutRate
+          : rateOf(economy.ratesMilli[key]);
       if (rate <= 0) continue;
       const cap = caps[key];
       const missing = cap - planet.resources[key];
@@ -297,7 +318,10 @@ export function accruePlanet(
     }
     const elapsed = segmentEnd - planet.lastAccrualMs;
     for (const key of RESOURCE_KEYS) {
-      const rate = rateOf(economy.ratesMilli[key]);
+      const rate =
+        key === 'deuterium' && effectiveDeutRate !== null
+          ? effectiveDeutRate
+          : rateOf(economy.ratesMilli[key]);
       if (rate === 0) continue;
       const { gain, remainder } = accrue(rate, elapsed, planet.accrualRemainder[key]);
       const cap = caps[key];

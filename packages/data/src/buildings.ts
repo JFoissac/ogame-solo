@@ -44,7 +44,9 @@ export const buildings = {
     fields: 1,
     production: { resource: 'deuterium', base: 15, tempFactor: true },
     // La consommation d'énergie ne dépend pas de la température (MECANIQUES §2.3).
-    energyUse: { base: 20, tempFactor: false },
+    // Base abaissée de 20 à 15 E pour que le synthé ne crée pas un déficit
+    // structurel dès les premiers niveaux.
+    energyUse: { base: 15, tempFactor: false },
     effect: '+15·L·1,1^L·(1,44−0,004·Tmax) deut/h',
   },
   solarPlant: {

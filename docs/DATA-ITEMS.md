@@ -9,15 +9,17 @@ Les prix sont les coûts de base au niveau 1. Le coût du niveau `L` suit `floor
 ## 1. Hypothèses de temps
 
 ```text
-Bâtiment   : (métal + cristal) / (4000 × (1 + Robotique) × 2^Nanites) / vitesse, 12000 sous le niveau 8
+Bâtiment   : (métal + cristal) / (D × (1 + Robotique) × 2^Nanites) / vitesse
+             D = 12000 pour les niveaux ≤ 8, 9000 ensuite
 Vaisseau   : structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse
 Défense    : structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse
 Recherche  : (métal + cristal) / (1800 × (1 + Labo)) / vitesse
+             Niveaux 1–3 : durée ÷ 3, deutérium du coût ÷ 2
 ```
 
 Références utilisées dans les tableaux :
 
-- Bâtiments : Robotique 5, Nanites 0 (12000 sous le niveau 8, 4000 ensuite).
+- Bâtiments : Robotique 5, Nanites 0 (12000 jusqu'au niveau 8, 9000 ensuite).
 - Vaisseaux et défenses : Chantier au niveau minimum requis, Nanites 0.
 - Recherches : Labo 5.
 - Vitesse : ×1.
@@ -71,6 +73,10 @@ Notes :
 | Espionnage | 200 / 1 000 / 200 | 2 | 3 | — | 6,7 min | Rapports plus précis |
 | Ordinateur | 0 / 400 / 600 | 2 | 1 | — | 2,2 min | +1 slot de flotte/niveau |
 | Astrophysique | 4 000 / 8 000 / 4 000 | 1,5 | 3 | Espionnage 4, Impulsion 3 | 1,1 h | Colonies et expéditions |
+
+Les colonnes ci-dessus sont les valeurs nominales (niveau 4+). Pour les
+**niveaux 1 à 3**, le deutérium du coût est divisé par deux et la durée est
+divisée par trois par `researchCost` / `researchTimeMs`.
 | Réseau IRN | 240 000 / 400 000 / 160 000 | 2 | 10 | Ordinateur 8, Hyperespace 8 | 2,5 j | Relie les labos |
 | Graviton | 0 / 0 / 0 | 3 | 12 | 100 000 énergie nette | spécial | Débloque l'Étoile de la mort |
 | Armes | 800 / 200 / 0 | 2 | 4 | — | 5,6 min | +10 % attaque/niveau |
@@ -179,7 +185,8 @@ Les objets ne s'achètent pas avec des ressources et ne s'achètent pas avec de 
 Métal   : 45 × L × 1,1^L
 Cristal : 30 × L × 1,1^L
 Deut    : 15 × L × 1,1^L × (1,44 − 0,004 × T)
-Énergie : 20 × L × 1,1^L (solaire)
+Énergie : 80 (réacteur colonial fixe) + 20 × L × 1,1^L (solaire)
+Base hors mines : 120 métal, 90 cristal, 40 deutérium par heure
 ```
 
 ### 7.2 Puissance indicative

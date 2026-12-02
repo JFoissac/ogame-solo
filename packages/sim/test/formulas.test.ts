@@ -23,7 +23,7 @@ describe('formules du catalogue', () => {
     expect(buildingCost(catalog, 'metalMine', 10)).toEqual({ metal: 2306, crystal: 576, deuterium: 0 });
     expect(buildingCost(catalog, 'crystalMine', 5)).toEqual({ metal: 277, crystal: 138, deuterium: 0 });
     expect(buildingCost(catalog, 'metalStorage', 1)).toEqual({ metal: 1000, crystal: 0, deuterium: 0 });
-    expect(researchCost(catalog, 'energyTechnology', 1)).toEqual({ metal: 0, crystal: 800, deuterium: 400 });
+    expect(researchCost(catalog, 'energyTechnology', 1)).toEqual({ metal: 0, crystal: 800, deuterium: 200 });
     expect(researchCost(catalog, 'energyTechnology', 5)).toEqual({ metal: 0, crystal: 12_800, deuterium: 6400 });
   });
 
@@ -32,7 +32,7 @@ describe('formules du catalogue', () => {
     expect(cost.metal % 100).toBe(0);
     expect(cost.crystal % 100).toBe(0);
     expect(cost.deuterium % 100).toBe(0);
-    expect(cost).toEqual({ metal: 6000, crystal: 12_000, deuterium: 6000 });
+    expect(cost).toEqual({ metal: 6000, crystal: 12_000, deuterium: 3000 });
   });
 
   it('coûts strictement croissants', () => {
@@ -50,7 +50,7 @@ describe('formules du catalogue', () => {
   it('temps de référence de DATA-ITEMS', () => {
     expect(buildingTimeMs(catalog, 'metalMine', 1, 0, 0)).toBe(22_500);
     expect(buildingTimeMs(catalog, 'metalMine', 1, 5, 0)).toBe(3_750);
-    expect(researchTimeMs(catalog, 'energyTechnology', 1, 5)).toBe(266_666);
+    expect(researchTimeMs(catalog, 'energyTechnology', 1, 5)).toBe(88_888);
     expect(unitTimeMs(catalog, 'lightFighter', 1, 0)).toBe(1_800_000);
     expect(researchTimeMs(catalog, 'gravitonTechnology', 1, 12)).toBe(GRAVITON_MIN_MS);
   });

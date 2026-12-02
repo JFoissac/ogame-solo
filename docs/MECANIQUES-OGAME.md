@@ -65,7 +65,7 @@ Quatre valeurs :
 - Deutérium : carburant, recherche avancée, vaisseaux lourds.
 - Énergie : ce n'est pas une ressource stockable ; c'est un flux produit et consommé en permanence. Une mine sans énergie ralentit.
 
-Il existe aussi la production de base : 60 métal/h et 30 cristal/h même sans mine (univers redesign). Elle n'est pas coupée par le manque d'énergie.
+Il existe aussi la production de base : 120 métal/h, 90 cristal/h et 40 deutérium/h même sans mine (univers redesign). Elle n'est pas coupée par le manque d'énergie.
 
 ### 2.2 Production des mines
 
@@ -96,12 +96,13 @@ Consommation des mines :
 ```text
 Mine de métal    : 10 × L × 1,1^L
 Mine de cristal  : 10 × L × 1,1^L
-Synthétiseur deut: 20 × L × 1,1^L
+Synthétiseur deut: 15 × L × 1,1^L
 ```
 
 Production :
 
 ```text
+Réacteur colonial: 80 énergie fixe par planète
 Centrale solaire : 20 × L × 1,1^L
 Réacteur fusion  : 30 × L × (1,05 + 0,01 × Énergie)^L
 Satellite solaire: floor((Tmax + 140) / 5)   // redesign
@@ -116,7 +117,7 @@ rendement = énergie_produite / énergie_consommée
 production_mine = production_nominale × rendement
 ```
 
-La production de base (60 métal, 30 cristal) n'est pas affectée. Les crawlers consomment 50 énergie chacun.
+La production de base (120 métal, 90 cristal, 40 deutérium) n'est pas affectée. Les crawlers consomment 50 énergie chacun.
 
 ### 2.4 Coûts
 
@@ -138,11 +139,13 @@ Facteurs :
 ### 2.5 Temps de construction
 
 ```text
-Bâtiment (heures) = (métal + cristal) / (4000 × (1 + Robotique) × 2^Nanites) / vitesse_univers, 12000 sous le niveau 8
+Bâtiment (heures) = (métal + cristal) / (D × (1 + Robotique) × 2^Nanites) / vitesse_univers
+  D = 12 000 pour les niveaux ≤ 8, 9 000 à partir du niveau 9
 
 Vaisseau/défense (heures) = structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse_univers
 
 Recherche (heures) = (métal + cristal) / (1800 × (1 + niveau_labo_total)) / vitesse_univers
+  Niveaux 1–3 : durée ÷ 3 ; deutérium du coût ÷ 2. Niveau 4+ : valeurs nominales.
 ```
 
 Le deutérium ne compte pas dans le temps. Le réseau de laboratoires (IRN) ajoute les niveaux des labos reliés.

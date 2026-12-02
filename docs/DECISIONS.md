@@ -1109,8 +1109,8 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
   joueur), phalange (système strict, sans lune), ricochet sur `shieldMax`,
   `researchTimeMs >= 1`, budget de tirs partagé à parts égales entre les camps.
 - **saveVersion 10** : le hash couvre la version ; toutes les références dorées
-  sont régénérées (30 j `b91f67ab7acba9c7`, 90 j `ac2f29d407325428`, scénario
-  joueur 7 j `a03bba1b1d18bf67`). Migration 9→10 sans changement de schéma.
+  sont régénérées (30 j `634e099973e098e5`, 90 j `33579aca15f9d78e`, scénario
+  joueur 7 j `c4beac149022ed78`). Migration 9→10 sans changement de schéma.
 - **Snapshot serveur** : les `replayLog` 3D ne sont plus poussés à chaque état ;
   `GET /api/combats/:id/replay` les sert à la demande, le panneau Rapports les
   récupère au clic sur « Rejouer en 3D ».
@@ -1124,3 +1124,24 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
   `ai/combatShips.ts` et les six feuilles CSS sous `apps/web/src/styles/`
   remplacent les god files ; les anciennes stacks `map3d/` et `combat3d/` sont
   supprimées.
+
+### D113 — Équilibrage du début de partie par bonus plats
+
+- **Production de base** : 120 M / 90 C / 40 D par heure, non rationnée par
+  l'énergie. Elle s'ajoute aux mines et devient négligeable à haut niveau.
+- **Réacteur colonial** : +80 énergie fixe par planète, avant centrale,
+  fusion et satellites. Il évite le déficit structurel des premiers niveaux
+  sans changer la courbe de consommation.
+- **Recherches 1–3** : durée ÷ 3 et deutérium du coût ÷ 2 ; niveau 4+ nominal.
+- **Cadeau quotidien** : plancher 1 500 M / 1 000 C / 500 D. Les ordres du jour
+  conservent leur plancher 1 500 / 750 / 250.
+- **Synthétiseur** : consommation d'énergie 15 E × L × 1,1^L (au lieu de 20).
+- **Construction** : diviseur 12 000 jusqu'au niveau 8, 9 000 ensuite ; la mine
+  de métal niveaux 8–10 passe de 6,4/9,6/14,4 min à 2,1/4,3/6,4 min à
+  robotique 2.
+- **Hashes** : 30 j `634e099973e098e5`, 90 j `33579aca15f9d78e`, scénario
+  joueur 7 j `c4beac149022ed78`, 365 j `9cf1ea16cb7b2532`, après vérification
+  de deux exécutions identiques par graine. `CATALOG_VERSION` reste
+  `ruleset-2` pour que les sauvegardes de production continuent de charger ;
+  les nouvelles cadences s'appliquent au tick suivant.
+- **Porte décennale** : graine 7 `99f693bea9c734aa` (2 124 combats, 32 planètes, 0 déficit final), graine 42 `3f07c1938f6082d7` (2 406 combats, 32 planètes, 0 déficit). PASS.

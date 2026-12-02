@@ -241,7 +241,7 @@ function buildingGain(
       side:
         energyDelta > 0
           ? {
-              text: `−${formatAmount(energyDelta)} énergie`,
+              text: `−${formatAmount(energyDelta)} énergie/h`,
               tone: ratio < 1 ? 'warn' : 'default',
             }
           : undefined,
@@ -255,9 +255,9 @@ function buildingGain(
     const delta = to - from;
     const deutDelta = Math.round((after.ratesMilli.deuterium - before.ratesMilli.deuterium) / 1000);
     return {
-      headline: `+${formatAmount(delta)} énergie`,
+      headline: `+${formatAmount(delta)} énergie/h`,
       production: { resource: 'energy', perHour: delta, blocked: false },
-      detail: `${formatAmount(from)} → ${formatAmount(to)} énergie`,
+      detail: `${formatAmount(from)} → ${formatAmount(to)} énergie/h`,
       side:
         deutDelta < 0 ? { text: `−${formatAmount(-deutDelta)} deut/h`, tone: 'warn' } : undefined,
       tone: 'good',

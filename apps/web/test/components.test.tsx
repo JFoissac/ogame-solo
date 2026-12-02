@@ -132,18 +132,25 @@ describe('cartes de construction', () => {
     expect(missing[0]).toHaveTextContent('202');
   });
 
-  it('passe le bouton en ambre quand la mine dépasserait le solde d’énergie', () => {
+  it('rend la mine neutre et propose la centrale solaire quand le déficit augmente', () => {
     render(
       <BuildCard
         option={buildOption({
           gain: { headline: '+42 métal/h', tone: 'good', energyDelta: 36 },
         })}
         onBuild={() => undefined}
-        energySpare={20}
+        energyDeficit={36}
+        solarNeeded={2}
+        onSolar={() => undefined}
       />,
     );
-    expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toHaveClass('btn--amber');
-    expect(screen.getByText(/dépasse le solde d’énergie/)).toBeInTheDocument();
+    const mine = screen.getByRole('button', { name: /Améliorer Mine de métal/ });
+    expect(mine).not.toHaveClass('btn--primary');
+    expect(mine).not.toHaveClass('btn--amber');
+    expect(
+      screen.getByRole('button', { name: 'Centrale solaire niv. 2 requise' }),
+    ).toHaveClass('btn--primary');
+    expect(screen.getByText(/Déficit d’énergie après amélioration/)).toBeInTheDocument();
   });
 
   it('désactive une carte bloquée et expose le motif', () => {
@@ -349,8 +356,8 @@ describe('barre de ressources', () => {
       </SessionContext.Provider>,
     );
     expect(screen.getByText(/5\s000/)).toBeInTheDocument();
-    expect(screen.getByText(/\+239\/h/)).toBeInTheDocument();
-    expect(screen.getByText('79/63')).toBeInTheDocument();
+    expect(screen.getByText(/\+299\/h/)).toBeInTheDocument();
+    expect(screen.getByText('159/63')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'énergie' })).toBeInTheDocument();
   });
 });
@@ -388,7 +395,7 @@ describe('avertissements et filtres', () => {
         <Buildings />
       </SessionContext.Provider>,
     );
-    expect(screen.getByText(/Production réduite à \d+ %/)).toBeInTheDocument();
+    expect(screen.getByText(/Déficit d’énergie .* rendement mines : \d+ %/)).toBeInTheDocument();
   });
 
   it('le filtre Disponibles masque réellement les technologies verrouillées', async () => {

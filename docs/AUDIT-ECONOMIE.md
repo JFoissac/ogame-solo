@@ -2,6 +2,11 @@
 
 Document d'audit du 1er décembre 2026. Référence : branche `patch-pre-playtest`, commit `dd39030`. Les chiffres des exemples ont été produits en exécutant le moteur, pas recopiés d'un document de conception.
 
+> **Valeurs historiques.** Depuis D113 (`docs/EQUILIBRAGE-DEBUT.md`), la
+> production de base est 120/90/40, le réacteur colonial fournit +80 E, le
+> synthé consomme 15 E et les recherches 1–3 sont accélérées. Les chiffres
+> ci-dessous restent la trace de l'audit d'origine, pas l'état courant.
+
 ## 1. Unités
 
 - Une ressource est stockée en **milli-unités entières** : 60 métal = 60 000 milli.
