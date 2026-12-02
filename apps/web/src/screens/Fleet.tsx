@@ -278,6 +278,11 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
     if (fleet.ownerId === view.playerEmpireId || fleet.targetPlanetId === null) return false;
     return ownPlanets.some((item) => item.id === fleet.targetPlanetId);
   });
+  const otherPlanetsWithShips = ownPlanets.filter(
+    (item) =>
+      item.id !== planet.id && MOBILE_SHIP_IDS.some((id) => item.ships[id] > 0),
+  );
+  const hasShipsAway = otherPlanetsWithShips.length > 0 || outgoing.length > 0;
 
   const totalSelected = Object.values(selectedShips).reduce((total, count) => total + count, 0);
   const canLaunch = totalSelected > 0 && targetCoord !== null && !('error' in preview);
@@ -316,17 +321,55 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         <div>
           <Panel title="1. Composition de la flotte" subtitle="Nom, disponible, quantité à envoyer.">
             {MOBILE_SHIP_IDS.every((id) => planet.ships[id] === 0) ? (
-              <EmptyState
-                title="Aucun vaisseau sur cette planète"
-                icon="fleet"
-                action={
-                  <button type="button" className="btn btn--primary" onClick={() => navigate('shipyard')}>
-                    Construire mon premier vaisseau
-                  </button>
-                }
-              >
-                Le chantier spatial assemble votre première flotte.
-              </EmptyState>
+              hasShipsAway ? (
+                <EmptyState
+                  title="Aucun vaisseau disponible ici"
+                  icon="fleet"
+                  action={
+                    outgoing.length > 0 ? (
+                      <button
+                        type="button"
+                        className="btn btn--primary"
+                        onClick={() => {
+                          document
+                            .getElementById('fleet-in-flight')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                      >
+                        Voir les flottes en vol
+                      </button>
+                    ) : (
+                      <button type="button" className="btn" onClick={() => navigate('empire')}>
+                        Voir mes planètes
+                      </button>
+                    )
+                  }
+                >
+                  Vos vaisseaux sont en mission ou sur une autre planète.
+                  {otherPlanetsWithShips.length > 0
+                    ? ` Disponibles sur ${otherPlanetsWithShips
+                        .map((item) => item.name)
+                        .join(', ')}.`
+                    : ''}{' '}
+                  Choisissez une autre planète dans le sélecteur en haut ou attendez leur retour.
+                </EmptyState>
+              ) : (
+                <EmptyState
+                  title="Aucun vaisseau sur cette planète"
+                  icon="fleet"
+                  action={
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      onClick={() => navigate('shipyard')}
+                    >
+                      Construire mon premier vaisseau
+                    </button>
+                  }
+                >
+                  Le chantier spatial assemble votre première flotte.
+                </EmptyState>
+              )
             ) : (
               MOBILE_SHIP_IDS.map((id) => {
                 const available = planet.ships[id];
@@ -387,51 +430,53 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
             </div>
           </Panel>
 
-          <Panel title="Flottes en vol">
-            {outgoing.length === 0 && incoming.length === 0 ? (
-              <p className="muted">Aucune flotte en vol.</p>
-            ) : (
-              <div className="timeline">
-                {outgoing.map((fleet) => {
-                  const eta =
-                    fleet.status === 'returning'
-                      ? fleet.returnAt
-                      : fleet.status === 'stationed'
-                        ? null
-                        : fleet.arriveAt;
-                  return (
-                    <div key={fleet.id} className="timeline__item fleet-line">
-                      <span>
-                        <b>{missionLabel(fleet.mission)}</b> vers{' '}
-                        {fleet.targetCoord.galaxy}:{fleet.targetCoord.system}:
-                        {fleet.targetCoord.position} · {fleetStatusLabel(fleet.status)}
-                        {eta === null
-                          ? ' · en orbite'
-                          : ` · ${formatDuration(Math.max(0, eta - view.world.nowMs))}`}
-                      </span>
-                      {fleet.status === 'returning' ? null : (
-                        <button
-                          type="button"
-                          className="btn btn--ghost"
-                          onClick={() => {
-                            void recall(fleet.id);
-                          }}
-                        >
-                          Rappeler
-                        </button>
-                      )}
+          <div id="fleet-in-flight">
+            <Panel title="Flottes en vol">
+              {outgoing.length === 0 && incoming.length === 0 ? (
+                <p className="muted">Aucune flotte en vol.</p>
+              ) : (
+                <div className="timeline">
+                  {outgoing.map((fleet) => {
+                    const eta =
+                      fleet.status === 'returning'
+                        ? fleet.returnAt
+                        : fleet.status === 'stationed'
+                          ? null
+                          : fleet.arriveAt;
+                    return (
+                      <div key={fleet.id} className="timeline__item fleet-line">
+                        <span>
+                          <b>{missionLabel(fleet.mission)}</b> vers{' '}
+                          {fleet.targetCoord.galaxy}:{fleet.targetCoord.system}:
+                          {fleet.targetCoord.position} · {fleetStatusLabel(fleet.status)}
+                          {eta === null
+                            ? ' · en orbite'
+                            : ` · ${formatDuration(Math.max(0, eta - view.world.nowMs))}`}
+                        </span>
+                        {fleet.status === 'returning' ? null : (
+                          <button
+                            type="button"
+                            className="btn btn--ghost"
+                            onClick={() => {
+                              void recall(fleet.id);
+                            }}
+                          >
+                            Rappeler
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {incoming.map((fleet) => (
+                    <div key={fleet.id} className="timeline__item bad">
+                      Flotte ennemie vers la planète {fleet.targetPlanetId} ·{' '}
+                      {formatDuration(Math.max(0, fleet.arriveAt - view.world.nowMs))}
                     </div>
-                  );
-                })}
-                {incoming.map((fleet) => (
-                  <div key={fleet.id} className="timeline__item bad">
-                    Flotte ennemie vers la planète {fleet.targetPlanetId} ·{' '}
-                    {formatDuration(Math.max(0, fleet.arriveAt - view.world.nowMs))}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
+                  ))}
+                </div>
+              )}
+            </Panel>
+          </div>
         </div>
 
         <div>

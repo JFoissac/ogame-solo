@@ -1161,4 +1161,6 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Panneau droit** : section « Flottes » avec mission, cible, nombre de vaisseaux, statut, temps restant et bouton Rappeler. Les flottes stationnées restent visibles, les retours affichent leur ETA.
 - **Aide `!`** : bouton dans le panneau Mission qui ouvre l'explication des sept missions (cible, vaisseaux à envoyer, conseil).
 - **Vaisseaux immobilisés** : `solarSatellite` et `crawler` (vitesse 0) ne sont plus proposés dans la composition ; `fleetPreview` les refuse avec « … reste sur la planète » et `previewFlight`/`launchFleet` renvoient « Flotte immobilisée » au lieu de `vitesse nulle`.
+- **État vide** : si la planète n'a aucun vaisseau mobile mais que des flottes sont en vol ou des vaisseaux sont sur une autre planète, l'écran le dit et propose « Voir les flottes en vol » ou « Voir mes planètes » ; « Construire mon premier vaisseau » ne s'affiche que pour une vraie première flotte.
+- **Aide compacte** : modale large (980 px), grille de missions en deux colonnes, en-tête fixe et corps défilable.
 - **Tests** : `fleetPreview` (satellite refusé, chasseur accepté) et ouverture de l'aide des missions.

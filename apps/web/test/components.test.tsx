@@ -468,6 +468,32 @@ describe('flotte', () => {
     expect(screen.getByRole('dialog', { name: 'Missions de flotte' })).toBeInTheDocument();
     expect(screen.getByText(/satellites solaires et les crawlers/i)).toBeInTheDocument();
   });
+
+  it('distingue une flotte absente d’un vrai premier vaisseau', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    const colonie = structuredClone(planet);
+    colonie.id = 9999;
+    colonie.name = 'Colonie test';
+    colonie.coord = { galaxy: 1, system: 2, position: 3 };
+    colonie.ships = { ...colonie.ships, lightFighter: 1 };
+    view.world.planets.push(colonie);
+
+    render(
+      <SessionContext.Provider value={session}>
+        <Fleet navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+
+    expect(screen.getByText('Aucun vaisseau disponible ici')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Vos vaisseaux sont en mission ou sur une autre planète/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Construire mon premier vaisseau')).not.toBeInTheDocument();
+  });
 });
 
 describe('polish des écrans verrouillés et du rituel', () => {
