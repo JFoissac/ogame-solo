@@ -5,6 +5,18 @@ import { runCommand } from '../actions.ts';
 import { soundEngine } from '../audio/SoundEngine.ts';
 import { Modal } from './ui.tsx';
 import { useToast } from './Toast.tsx';
+import {
+  loadTutorial,
+  tutorialDisabledByQuery,
+  type TutorialProgress,
+} from '../tutorial.ts';
+
+/** Le tutoriel guide encore le joueur (la relecture « Revoir » ne bloque pas). */
+function tutorialBlocksGift(seed: number, empireId: number): boolean {
+  if (tutorialDisabledByQuery()) return false;
+  const progress = loadTutorial(seed, empireId);
+  return !progress.done && !progress.skipped && progress.replay !== true;
+}
 
 function localDateKey(date = new Date()): string {
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
@@ -18,6 +30,7 @@ function msUntilLocalMidnight(now = new Date()): number {
 /**
  * Popup automatique du Cadeau Quotidien :
  * - S'ouvre automatiquement à la première arrivée sur le jeu du jour si le cadeau n'est pas réclamé.
+ * - Reste fermée tant que le tutoriel guide le joueur ; elle s'ouvre à sa fin sans rechargement.
  * - Se redéclenche automatiquement au passage de minuit (heure locale) ou d'un nouveau jour métier
  *   si l'onglet est resté ouvert.
  */
@@ -27,10 +40,39 @@ export function DailyGiftModal(): JSX.Element | null {
   const retention = retentionOf(view.world);
   const today = businessDay(view.world.nowMs);
   const giftReady = retention !== null && retention.lastClaimedDay !== today;
+  const seed = view.world.seed;
+  const empireId = view.playerEmpireId;
 
+  const [tutorialActive, setTutorialActive] = useState<boolean>(() =>
+    tutorialBlocksGift(seed, empireId),
+  );
   const [midnightKey, setMidnightKey] = useState<string>(() => localDateKey());
   const [dismissedForKey, setDismissedForKey] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
+
+  // Le tutoriel peut se terminer sans rechargement : on écoute ses sauvegardes.
+  useEffect(() => {
+    const refresh = (): void => setTutorialActive(tutorialBlocksGift(seed, empireId));
+    const onProgress = (event: Event): void => {
+      const progress = (event as CustomEvent<TutorialProgress>).detail;
+      if (progress === undefined) {
+        refresh();
+        return;
+      }
+      setTutorialActive(
+        !progress.done &&
+          !progress.skipped &&
+          progress.replay !== true &&
+          !tutorialDisabledByQuery(),
+      );
+    };
+    window.addEventListener('hs:tutorial-progress', onProgress);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('hs:tutorial-progress', onProgress);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [seed, empireId]);
 
   // Déclencheur automatique à minuit si l'onglet reste ouvert
   useEffect(() => {
@@ -49,7 +91,11 @@ export function DailyGiftModal(): JSX.Element | null {
   }, []);
 
   const currentTriggerKey = `${today}:${midnightKey}`;
-  const open = giftReady && !view.readOnly && dismissedForKey !== currentTriggerKey;
+  const open =
+    giftReady &&
+    !view.readOnly &&
+    !tutorialActive &&
+    dismissedForKey !== currentTriggerKey;
 
   if (!open || retention === null) return null;
 

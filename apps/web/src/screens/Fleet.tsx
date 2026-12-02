@@ -11,9 +11,26 @@ import { fleetStatusLabel, missionLabel, unitName } from '../labels.ts';
 import { Illustration } from '../components/Illustration.tsx';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { missionIllustration, type MissionVisual } from '../illustration.ts';
+import {
+  loadTutorial,
+  nextStepIndex,
+  TUTORIAL_STEPS,
+  tutorialDisabledByQuery,
+} from '../tutorial.ts';
 import type { Mission } from '@ogame/sim';
+import type { GameView } from '../session/types.ts';
 
 type MissionChoice = Exclude<Mission, never>;
+
+/** L'étape 9 du tutoriel demande explicitement un Transport. */
+function tutorialWantsTransport(view: GameView): boolean {
+  if (tutorialDisabledByQuery()) return false;
+  const progress = loadTutorial(view.world.seed, view.playerEmpireId);
+  if (progress.done || progress.skipped) return false;
+  const index =
+    progress.replay === true ? progress.step : nextStepIndex(progress, view);
+  return TUTORIAL_STEPS[index]?.id === 'mission';
+}
 
 const MISSIONS: { id: MissionChoice; label: string; help: string }[] = [
   { id: 'transport', label: 'Transport', help: 'Livrer des ressources à une planète.' },
@@ -43,7 +60,11 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const { view, previews, session } = useGame();
   const { notify } = useToast();
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
-  const [mission, setMission] = useState<MissionChoice>('attack');
+  // Le tutoriel demande Transport : ce choix par défaut ne s'applique qu'au
+  // montage. Un clic du joueur sur une autre mission reste prioritaire.
+  const [mission, setMission] = useState<MissionChoice>(() =>
+    tutorialWantsTransport(view) ? 'transport' : 'attack',
+  );
   const [targetId, setTargetId] = useState<number | null>(hashTarget());
   const [coords, setCoords] = useState({ galaxy: 1, system: 1, position: 4 });
   const [debrisTarget, setDebrisTarget] = useState<string>('');

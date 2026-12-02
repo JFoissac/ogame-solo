@@ -718,7 +718,9 @@ input[type='checkbox'] {
   background: rgba(2, 5, 10, 0.75);
   display: grid;
   place-items: center;
-  z-index: 60;
+  /* Au-dessus du tutoriel (spotlight 70, carte 71) : si une popup s'ouvre,
+     ses boutons restent cliquables. Les toasts (80) restent au-dessus. */
+  z-index: 75;
   padding: var(--space-4);
 }
 .modal {
@@ -1106,7 +1108,7 @@ html[data-density='compact'] .grid {
   border: 2px solid var(--cyan);
   border-radius: 12px;
   box-shadow:
-    0 0 0 9999px rgba(2, 5, 10, 0.62),
+    0 0 0 9999px rgba(2, 5, 10, 0.45),
     0 0 24px rgba(79, 216, 255, 0.55);
   pointer-events: none;
   transition: all 160ms ease;
