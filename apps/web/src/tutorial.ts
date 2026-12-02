@@ -99,9 +99,9 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   {
     id: 'mission',
     route: 'fleet',
-    target: '[data-tour="fleet-send"]',
+    target: '[data-tour="fleet-form"]',
     title: 'Envoyez une première mission',
-    text: 'Choisissez la mission « Transport », une planète voisine comme cible, puis 1 chasseur léger et « Envoyer la flotte ». Aucun combat n’est lancé.',
+    text: 'Transport est déjà sélectionné ; choisissez une planète voisine, mettez 1 chasseur léger, puis cliquez « Envoyer la flotte » (le bouton reste grisé sans cible). Les champs restent actifs sous le voile.',
     done: (view) => view.world.fleets.some((fleet) => fleet.ownerId === view.playerEmpireId),
   },
   {
@@ -151,6 +151,11 @@ export function saveTutorial(seed: number, empireId: number, progress: TutorialP
     localStorage.setItem(tutorialKey(seed, empireId), JSON.stringify(progress));
   } catch {
     /* stockage indisponible : le tutoriel reste utilisable pour la session */
+  }
+  // Les composants qui dépendent de l'état du tutoriel (popup Cadeau) se
+  // mettent à jour sans rechargement, même si localStorage est indisponible.
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('hs:tutorial-progress', { detail: progress }));
   }
 }
 
