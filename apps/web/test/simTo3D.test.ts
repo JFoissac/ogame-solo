@@ -42,8 +42,8 @@ function worldStub(): World {
     nextCombatId: 10,
     nextReportId: 10,
     empires: [
-      { id: 0, name: 'Moi', relations: { '1': { state: 'war' } } },
-      { id: 1, name: 'Rival', relations: {} },
+      { id: 0, name: 'Moi', relations: { '1': { state: 'war' } }, lastPower: 432_000 },
+      { id: 1, name: 'Rival', relations: {}, lastPower: 1_000 },
     ],
     planets: [planet(1, 1, 3, 0), planet(2, 1, 7, 1), planet(3, 4, 9, 1)],
     fleets: [
@@ -82,6 +82,8 @@ describe('adaptateur sim → 3D', () => {
     expect(snapshot.systems).toHaveLength(250);
     expect(snapshot.systems[0]?.relation).toBe('player');
     expect(snapshot.systems[0]?.hasActiveWar).toBe(true);
+    // Chaque propriétaire compte une fois : 432 000 + 1 000.
+    expect(snapshot.systems[0]?.publicPower).toBe(433_000);
     expect(snapshot.fleets).toHaveLength(1);
     expect(snapshot.fleets[0]?.shipCount).toBe(4);
   });

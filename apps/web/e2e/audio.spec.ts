@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { dismissDailyGift } from './helpers.ts';
 
 test('audio : aucun contexte avant geste, déverrouillé au clic, coupure persistée', async ({
   page,
@@ -19,6 +20,7 @@ test('audio : aucun contexte avant geste, déverrouillé au clic, coupure persis
 
   await page.getByRole('button', { name: 'Fonder mon empire' }).click();
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
+  await dismissDailyGift(page);
 
   const after = await page.evaluate(() => ({
     hasContext: window.__audio?.hasContext ?? false,
@@ -29,6 +31,7 @@ test('audio : aucun contexte avant geste, déverrouillé au clic, coupure persis
   await page.evaluate(() => window.__audio?.setMuted(true));
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
+  await dismissDailyGift(page);
   expect(await page.evaluate(() => window.__audio?.isMuted())).toBe(true);
 
   const audioRequests = requests.filter((url) =>

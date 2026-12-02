@@ -23,10 +23,13 @@ function infoOf(page: Page): Promise<Viewport3DInfo | null> {
 async function openCombat3D(page: Page): Promise<void> {
   await newGame(page);
   await injectCombat(page, makeCombatFixture(9_001));
-  await page
-    .locator('nav')
-    .getByRole('button', { name: /^Rapports/ })
-    .click();
+  const nav = page.locator('nav');
+  const reports = nav.getByRole('button', { name: /^Rapports/ });
+  if ((await reports.count()) === 0) {
+    // Mobile : les écrans secondaires sont dans le tiroir « Menu ».
+    await nav.getByRole('button', { name: 'Menu' }).click();
+  }
+  await page.getByRole('button', { name: /^Rapports/ }).last().click();
   await expect(page.getByRole('heading', { name: 'Rapports' })).toBeVisible();
   await page.getByRole('button', { name: 'Détail' }).first().click();
   await expect(page.getByRole('button', { name: 'Rejouer en 3D' })).toBeVisible();

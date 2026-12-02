@@ -15,8 +15,16 @@ import type {
   RenderQuality,
   StarSystemNode,
 } from '../contracts';
-import { RELATION_COLORS } from '../contracts';
+import { maxPublicPower, RELATION_COLORS } from '../contracts';
 import { disposeObject3D } from '../disposal';
+
+/** Couleur de Heatmap : bleu (puissance faible) → rouge (maximum du snapshot). */
+export function heatColorHex(intensity: number): number {
+  const clamped = Math.max(0, Math.min(1, intensity));
+  const color = new THREE.Color();
+  color.setHSL(0.62 * (1 - clamped), 0.85, 0.5);
+  return color.getHex();
+}
 
 interface FleetCurveRuntime {
   readonly node: Fleet3DNode;
@@ -38,6 +46,7 @@ export class GalaxyScene {
   public readonly root = new THREE.Group();
   private snapshot: Galaxy3DSnapshot | null = null;
   private filter: GalaxyFilterMode = 'relations';
+  private heatmap = false;
 
   private readonly starMesh: THREE.InstancedMesh;
   private readonly haloMesh: THREE.InstancedMesh;
@@ -246,9 +255,30 @@ export class GalaxyScene {
     this.applyFilterVisuals();
   }
 
+  /** Bascule la coloration Heatmap sans changer les autres filtres. */
+  public setHeatmap(enabled: boolean): void {
+    if (this.heatmap === enabled) return;
+    this.heatmap = enabled;
+    this.applyFilterVisuals();
+  }
+
+  public isHeatmapEnabled(): boolean {
+    return this.heatmap;
+  }
+
+  /** Couleur effectivement appliquée à un système (pour les tests). */
+  public getSystemColor(systemIndex: number): number | null {
+    if (this.starMesh.instanceColor === null) return null;
+    const index = this.indexToSystem.findIndex((system) => system.systemIndex === systemIndex);
+    if (index < 0) return null;
+    this.starMesh.getColorAt(index, this.tmpColor);
+    return this.tmpColor.getHex();
+  }
+
   private applyFilterVisuals(): void {
     if (!this.snapshot) return;
     const count = this.indexToSystem.length;
+    const maxPower = Math.max(1, maxPublicPower(this.snapshot));
 
     for (let i = 0; i < count; i += 1) {
       const sys = this.indexToSystem[i];
@@ -259,7 +289,11 @@ export class GalaxyScene {
       let colorHex = RELATION_COLORS[sys.relation];
       let haloScale = sys.ownerEmpireId !== null ? 1.35 : 0.001;
 
-      if (sys.fogged && !sys.hasPlayerPlanet) {
+      if (this.heatmap) {
+        const intensity = Math.min(1, sys.publicPower / maxPower);
+        colorHex = heatColorHex(intensity);
+        haloScale = 0.55 + intensity * 2.4;
+      } else if (sys.fogged && !sys.hasPlayerPlanet) {
         colorHex = SPECTRAL_PALETTE[sys.systemIndex % SPECTRAL_PALETTE.length] ?? RELATION_COLORS.unknown;
         haloScale = 0.001;
       } else if (this.filter === 'military') {

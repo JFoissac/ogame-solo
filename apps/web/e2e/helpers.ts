@@ -1,5 +1,23 @@
 import type { Page } from '@playwright/test';
 
+/**
+ * Ferme la popup « Cadeau quotidien » ouverte automatiquement au chargement.
+ * Le clic « Plus tard » ne réclame rien et n'altère pas l'état du jeu.
+ */
+export async function dismissDailyGift(page: Page): Promise<void> {
+  const modal = page.getByRole('dialog', { name: /Cadeau quotidien disponible/ });
+  // La popup peut s'ouvrir juste après le rendu du tableau de bord.
+  await modal.waitFor({ state: 'visible', timeout: 750 }).catch(() => undefined);
+  if ((await modal.count()) === 0) return;
+  const later = modal.getByRole('button', { name: 'Plus tard' });
+  if ((await later.count()) > 0) {
+    await later.click();
+  } else {
+    await modal.getByRole('button', { name: 'Fermer' }).click();
+  }
+  await modal.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => undefined);
+}
+
 export async function newGame(
   page: Page,
   empireIndex = 0,
@@ -25,6 +43,8 @@ export async function newGame(
     await fonder.click();
   }
   await page.getByRole('heading', { name: 'Tableau de bord' }).waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(150);
+  await dismissDailyGift(page);
 }
 
 export async function advance(page: Page, gameMs: number): Promise<void> {
@@ -33,6 +53,10 @@ export async function advance(page: Page, gameMs: number): Promise<void> {
     if (game === undefined) throw new Error('__game absent');
     await game.advanceBy(ms);
   }, gameMs);
+  // Un saut de jour de jeu rouvre la popup Cadeau : on la referme pour les
+  // specs qui continuent à cliquer, sans modifier le comportement produit.
+  await page.waitForTimeout(100);
+  await dismissDailyGift(page);
 }
 
 export async function grantResources(page: Page): Promise<void> {

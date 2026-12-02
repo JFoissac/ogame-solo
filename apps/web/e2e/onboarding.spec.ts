@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advance, grantResources } from './helpers.ts';
+import { advance, dismissDailyGift, grantResources } from './helpers.ts';
 
 function buildingDuration(page: Page): Promise<number> {
   return page.evaluate(() => {
@@ -36,6 +36,7 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   ).toBeVisible();
   await page.getByRole('button', { name: 'Fonder mon empire' }).click();
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
+  await dismissDailyGift(page);
 
   const nav = page.locator('nav');
   for (const label of ['Tableau de bord', 'Empire', 'Bâtiments', 'Recherche']) {
@@ -141,15 +142,12 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
 test('le bouton « Passer le tutoriel » demande une confirmation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Fonder mon empire' }).click();
+  await dismissDailyGift(page);
   const tour = page.getByRole('region', { name: 'Tutoriel' });
   await expect(tour).toBeVisible();
-  let asked = false;
-  page.on('dialog', async (dialog) => {
-    asked = true;
-    await dialog.dismiss();
-  });
   await tour.getByRole('button', { name: 'Passer le tutoriel' }).click();
-  await page.waitForTimeout(200);
-  expect(asked).toBe(true);
+  await expect(tour.getByRole('alert')).toContainText('Passer le tutoriel ?');
+  await expect(tour.getByRole('button', { name: 'Confirmer' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Annuler' }).click();
   await expect(tour).toBeVisible();
 });

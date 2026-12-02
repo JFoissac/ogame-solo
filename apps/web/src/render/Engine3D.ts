@@ -109,6 +109,7 @@ export class Engine3D {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.info.autoReset = false;
     this.applyDpr();
 
     this.scene = new THREE.Scene();
@@ -238,6 +239,10 @@ export class Engine3D {
 
   public setGalaxyFilter(filter: GalaxyFilterMode): void {
     this.galaxyScene?.setFilter(filter);
+  }
+
+  public setGalaxyHeatmap(enabled: boolean): void {
+    this.galaxyScene?.setHeatmap(enabled);
   }
 
   public showSystem(snapshot: System3DSnapshot): void {
@@ -399,6 +404,9 @@ export class Engine3D {
         }
       }
 
+      // Compteurs cumulés sur la frame : le dernier passage du composer est un
+      // simple quad et masquerait les draw calls réels des scènes.
+      this.renderer.info.reset();
       if (this.quality === 'high' && this.composer) {
         this.composer.render();
       } else {
@@ -416,6 +424,16 @@ export class Engine3D {
       geometries: this.renderer.info.memory.geometries,
       textures: this.renderer.info.memory.textures,
     };
+  }
+
+  /** Scène réellement montée (utile aux harnais, sans exposer d'API de jeu). */
+  public getMode(): SceneMode {
+    return this.mode;
+  }
+
+  /** État de lecture du combat, null hors mode combat. */
+  public getCombatState(): CombatPlaybackState | null {
+    return this.combatScene?.getPlaybackState() ?? null;
   }
 
   public dispose(): void {

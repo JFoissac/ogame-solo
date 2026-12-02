@@ -1,11 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { contrastRatio, parseColorTokens } from '../apps/web/src/contrast.ts';
 
-const css = readFileSync(
-  fileURLToPath(new URL('../apps/web/src/styles.css', import.meta.url)),
-  'utf8',
-);
+// Le CSS est découpé dans apps/web/src/styles/ : on concatène tous les
+// fichiers pour que les tokens restent trouvés quel que soit le découpage.
+const stylesDir = fileURLToPath(new URL('../apps/web/src/styles/', import.meta.url));
+const css = readdirSync(stylesDir)
+  .filter((file) => file.endsWith('.css'))
+  .sort()
+  .map((file) => readFileSync(`${stylesDir}${file}`, 'utf8'))
+  .join('\n');
 const tokens = parseColorTokens(css);
 const backgrounds = ['bg-950', 'bg-900', 'bg-800'] as const;
 const foregrounds = ['text', 'muted', 'cyan', 'amber', 'red', 'green'] as const;

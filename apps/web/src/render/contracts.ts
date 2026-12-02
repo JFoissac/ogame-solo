@@ -21,6 +21,8 @@ export interface StarSystemNode {
   readonly planetCount: number;
   /** Puissance militaire estimée (0 si brouillard de guerre) */
   readonly militaryPower: number;
+  /** Puissance publique cumulée des propriétaires du système (milli-unités). */
+  readonly publicPower: number;
   /** Score économique estimé */
   readonly economyScore: number;
   /** Activité récente [0..1] (combats, passages de flottes) */
@@ -108,6 +110,25 @@ export interface EngineStats {
   readonly textures: number;
 }
 
+/** Puissance en milli-unités → unités de jeu lisibles (432 000 → 432). */
+export function powerLabel(milli: number): string {
+  return Math.round(milli / 1_000).toLocaleString('fr-FR');
+}
+
+/** Légende de la Heatmap : maximum public en unités de jeu. */
+export function heatmapCaption(maxPowerMilli: number): string {
+  return `Puissance publique par système, maximum ${powerLabel(maxPowerMilli)}.`;
+}
+
+/** Plus forte puissance publique d'un snapshot, pour normaliser les couleurs. */
+export function maxPublicPower(snapshot: Galaxy3DSnapshot): number {
+  let max = 0;
+  for (const system of snapshot.systems) {
+    if (system.publicPower > max) max = system.publicPower;
+  }
+  return max;
+}
+
 /** Palette officielle Héritage Stellaire (alignée avec design_system.md / UI.md) */
 export const RELATION_COLORS: Record<EmpireRelationTone, number> = {
   player: 0x4fd8ff,
@@ -151,6 +172,7 @@ export function createDemoGalaxySnapshot(nowMs = 1_000_000): Galaxy3DSnapshot {
       relation,
       planetCount: relation === 'unknown' ? 0 : 1 + (hash % 4),
       militaryPower: fogged ? 0 : isCapital ? 25_000 + (hash % 80_000) : hash % 15_000,
+      publicPower: fogged ? 0 : isCapital ? 200_000 + (hash % 300_000) : hash % 80_000,
       economyScore: fogged ? 0 : isCapital ? 40_000 + (hash % 60_000) : hash % 12_000,
       recentActivity: isCapital && hash % 2 === 0 ? 0.85 : (hash % 100) / 300,
       fogged,

@@ -16,6 +16,7 @@ import {
   worldViewToGalaxySnapshot,
   worldViewToSystemSnapshot,
 } from '../render/simTo3DAdapter.ts';
+import { heatmapCaption, maxPublicPower } from '../render/contracts.ts';
 import type { PickEvent, Planet3DNode, StarSystemNode } from '../render/contracts.ts';
 
 const Viewport3D = lazy(() =>
@@ -34,6 +35,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
   const [activeSystem, setActiveSystem] = useState<number>(1);
   const [pickedSystem, setPickedSystem] = useState<StarSystemNode | null>(null);
   const [pickedPlanet, setPickedPlanet] = useState<Planet3DNode | null>(null);
+  const [heatmap, setHeatmap] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const player = view.playerEmpireId;
@@ -42,6 +44,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
     () => worldViewToSystemSnapshot(view, activeSystem),
     [view, activeSystem],
   );
+  const maxPower = useMemo(() => maxPublicPower(galaxySnapshot), [galaxySnapshot]);
   const handlePick3D = (event: PickEvent): void => {
     if (event.kind === 'system') {
       setPickedSystem(event.node);
@@ -139,6 +142,15 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
               >
                 Système 1:{activeSystem}
               </button>
+              <label className="chip-toggle">
+                <input
+                  type="checkbox"
+                  checked={heatmap}
+                  disabled={sceneDepth !== 'galaxy'}
+                  onChange={(event) => setHeatmap(event.target.checked)}
+                />
+                Heatmap
+              </label>
             </div>
             {pickedSystem && sceneDepth === 'galaxy' ? (
               <div className="chips">
@@ -177,12 +189,23 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
               </div>
             ) : null}
           </div>
+          {heatmap && sceneDepth === 'galaxy' ? (
+            <p className="small muted" data-testid="heatmap-caption">
+              {heatmapCaption(maxPower)}{' '}
+              <span aria-hidden="true">
+                <span style={{ color: '#5ad1ff' }}>■</span> faible
+                <span style={{ color: '#ffb547' }}> ■</span> moyenne
+                <span style={{ color: '#ff5d6c' }}> ■</span> forte
+              </span>
+            </p>
+          ) : null}
           <div style={{ height: '62vh', minHeight: 480 }}>
             <Suspense fallback={<p className="muted small">Chargement de la carte 3D…</p>}>
               <Viewport3D
                 mode={sceneDepth}
                 galaxySnapshot={galaxySnapshot}
                 systemSnapshot={systemSnapshot}
+                heatmap={heatmap}
                 onPick={handlePick3D}
                 onFallback2D={() => setViewMode('2d')}
               />

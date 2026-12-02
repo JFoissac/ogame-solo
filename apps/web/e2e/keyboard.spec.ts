@@ -32,7 +32,7 @@ test('lien d’évitement, raccourcis hors champ et dialogue au clavier', async 
   await page.keyboard.press('3');
   await expect(page.getByRole('heading', { level: 1, name: 'Bâtiments' })).toBeVisible();
 
-  const planetSelect = page.locator('.planet-selector select');
+  const planetSelect = page.locator('nav .planet-selector select');
   await planetSelect.focus();
   await page.keyboard.press('4');
   await expect(page.getByRole('heading', { level: 1, name: 'Bâtiments' })).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { dismissDailyGift } from './helpers.ts';
 
 // Le tutoriel rend les files gratuites et plafonnées à 6 s. Les tests serveur
 // veulent des durées réelles et une file qui reste visible : on le passe.
@@ -25,6 +26,7 @@ test('serveur : connexion, commande, rechargement et reconnexion sans divergence
   });
   await page.getByRole('button', { name: 'Fonder mon empire' }).click();
   await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
+  await dismissDailyGift(page);
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -83,6 +85,7 @@ test('serveur : les compteurs avancent chaque seconde sans rechargement', async 
     await fonder.click();
   }
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible({ timeout: 20_000 });
+  await dismissDailyGift(page);
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -137,6 +140,7 @@ test('serveur : remplace la partie depuis les Réglages avec export puis sauvega
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible({
     timeout: 20_000,
   });
+  await dismissDailyGift(page);
   await skipTutorial(page);
 
   const nav = page.locator('nav');
