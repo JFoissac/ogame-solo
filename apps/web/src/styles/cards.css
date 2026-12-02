@@ -729,7 +729,18 @@ input[type='checkbox'] {
   border-radius: var(--radius);
   min-width: min(520px, 100%);
   max-height: 90vh;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal--missions {
+  width: min(980px, 100%);
+}
+.mission-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 .modal__head {
   display: flex;
@@ -742,6 +753,8 @@ input[type='checkbox'] {
   padding: var(--space-4);
   display: grid;
   gap: var(--space-3);
+  min-height: 0;
+  overflow: auto;
 }
 .overlay {
   position: fixed;

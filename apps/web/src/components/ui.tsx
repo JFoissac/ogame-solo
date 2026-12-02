@@ -887,11 +887,13 @@ export function Modal({
   title,
   children,
   onClose,
+  className = '',
 }: {
   open: boolean;
   title: string;
   children: ReactNode;
   onClose: () => void;
+  className?: string;
 }): JSX.Element | null {
   const closeRef = useRef<HTMLButtonElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -941,7 +943,13 @@ export function Modal({
   if (!open) return null;
   return (
     <div className="modal-backdrop" role="presentation">
-      <div ref={containerRef} className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        ref={containerRef}
+        className={`modal ${className}`.trim()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <header className="modal__head">
           <h2>{title}</h2>
           <button

@@ -775,12 +775,17 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
         </div>
       </Modal>
 
-      <Modal open={helpOpen} title="Missions de flotte" onClose={() => setHelpOpen(false)}>
+      <Modal
+        open={helpOpen}
+        title="Missions de flotte"
+        onClose={() => setHelpOpen(false)}
+        className="modal--missions"
+      >
         <p className="muted">
           Choisis une mission et une cible, puis les vaisseaux à envoyer. La composition et le
           carburant sont recalculés à chaque changement.
         </p>
-        <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
+        <div className="mission-guide">
           {MISSIONS.map((item) => {
             const guide = MISSION_GUIDE[item.id];
             return (
@@ -799,14 +804,15 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
                 <p className="small" style={{ margin: '6px 0' }}>
                   {item.help}
                 </p>
-                <dl className="kv">
-                  <dt>Cible</dt>
-                  <dd>{guide.target}</dd>
-                  <dt>À envoyer</dt>
-                  <dd>{guide.ships}</dd>
-                  <dt>Conseil</dt>
-                  <dd>{guide.tip}</dd>
-                </dl>
+                <p className="small" style={{ margin: '2px 0' }}>
+                  <b>Cible :</b> {guide.target}
+                </p>
+                <p className="small" style={{ margin: '2px 0' }}>
+                  <b>À envoyer :</b> {guide.ships}
+                </p>
+                <p className="small muted" style={{ margin: '2px 0' }}>
+                  <b>Conseil :</b> {guide.tip}
+                </p>
               </section>
             );
           })}
