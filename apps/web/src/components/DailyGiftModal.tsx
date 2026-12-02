@@ -34,7 +34,7 @@ function msUntilLocalMidnight(now = new Date()): number {
  * - Se redéclenche automatiquement au passage de minuit (heure locale) ou d'un nouveau jour métier
  *   si l'onglet est resté ouvert.
  */
-export function DailyGiftModal(): JSX.Element | null {
+export function DailyGiftModal({ blocked = false }: { blocked?: boolean } = {}): JSX.Element | null {
   const { view, session } = useGame();
   const { notify } = useToast();
   const retention = retentionOf(view.world);
@@ -93,6 +93,7 @@ export function DailyGiftModal(): JSX.Element | null {
   const currentTriggerKey = `${today}:${midnightKey}`;
   const open =
     giftReady &&
+    !blocked &&
     !view.readOnly &&
     !tutorialActive &&
     dismissedForKey !== currentTriggerKey;

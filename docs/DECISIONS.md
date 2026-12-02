@@ -1146,3 +1146,11 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
   les nouvelles cadences s'appliquent au tick suivant.
 - **Budget overflow** : graine 7 recalibré à 20 Md (marge 5,6 % sur 18,94 Md) pour absorber la nouvelle économie, sans toucher aux seuils planètes/déficits/combats.
 - **Porte décennale** : graine 7 `f2f24fb8ede0ddb4` (2 581 combats, 32 planètes, 0 déficit final), graine 42 `733044b1fd39a765` (2 983 combats, 32 planètes, 0 déficit). PASS.
+
+### D114 - Rapport de retour côté client
+
+- **Déclencheur** : au retour (`visibilitychange` visible, `focus`, `pageshow` avec bfcache) ou toutes les minutes pour une fenêtre restée au premier plan sans geste. Seuil : **4 h d'inactivité** si l'onglet est resté ouvert, **4 jours** s'il a été fermé puis rouvert (`sessionStorage` absent au chargement). Le temps de jeu doit avoir avancé d'au moins 30 s.
+- **Référence** : instantané local dans `localStorage` (clé `hs-presence-v1-<graine>-<empire>`) des ressources des planètes et cargaisons de flottes, niveaux de bâtiments et de recherche, commandes de chantier et production perdue. Il est posé à la sortie (fenêtre inactive, onglet caché, fermeture), après fermeture du rapport, et en mémoire au fil des interactions (au plus toutes les 10 s) pour mesurer l'inactivité depuis le dernier geste réel.
+- **Contenu** : variation nette métal/cristal/deutérium, débordement de stockage, constructions, recherches et unités terminées, nouvelles colonies, combats et pertes, puis options finançables immédiatement sur la planète sélectionnée.
+- **Priorité** : le rapport passe avant le cadeau quotidien ; le cadeau reste bloqué tant que le rapport est ouvert.
+- **Limites** : l'instantané vit dans le navigateur. Sur un autre appareil ou après effacement du stockage, aucun récap n'est possible. Le serveur reste seul autoritaire et produit 24/7 (tick d'une seconde, sauvegarde toutes les 15 s, rattrapage au redémarrage) ; le client ne fait que raconter l'écart.

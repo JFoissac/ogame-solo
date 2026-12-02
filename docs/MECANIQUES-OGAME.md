@@ -559,6 +559,7 @@ Le détail technique est dans [IA-ET-SIMULATION-PERSISTANTE.md](IA-ET-SIMULATION
 - Une option ×2 ou ×5 peut exister pour les tests, mais ce n'est pas le mode normal.
 - Pas de pause permanente : le monde doit vivre. Le mode vacances met le monde en pause pour le joueur, avec un cooldown.
 - Quand le joueur est absent, le serveur continue de tourner 24/7. Les attaques sont résolues normalement. Au retour, un écran « Pendant votre absence » donne la chronologie, les combats, les pertes et les gains.
+  - V1 (D114) : popup « Rapport de retour » après 4 h d'inactivité (onglet ouvert) ou 4 jours après fermeture de l'onglet (ressources nettes, files terminées, unités, combats, améliorations finançables). La chronologie complète reste à faire.
 - Au redémarrage du serveur, on rattrape par événements, pas par ticks : production analytique jusqu'au prochain événement, puis application.
 - Le joueur peut protéger sa flotte avant de fermer (fleetsave), comme dans OGame.
 

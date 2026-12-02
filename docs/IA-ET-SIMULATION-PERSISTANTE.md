@@ -84,6 +84,8 @@ Au chargement, un écran « Pendant votre absence » présente une chronologie :
 
 Chaque combat est rejouable en 3D. On peut filtrer par importance : un raid raté contre une sonde ne doit pas noyer un raid réussi contre la capitale.
 
+> **V1 implémentée (D114)** : popup « Rapport de retour » après 4 h d'inactivité (onglet resté ouvert) ou 4 jours après fermeture de l'onglet. Elle affiche la variation nette des ressources, les constructions/recherches/unités terminées, les nouvelles colonies, les combats et les améliorations finançables. L'instantané de comparaison est local au navigateur ; la chronologie complète et le rejeu de chaque combat restent à faire.
+
 ### 2.5 Équité hors ligne
 
 Le joueur doit pouvoir s'absenter sans que la partie soit perdue d'avance, mais sans supprimer la tension.

@@ -120,6 +120,11 @@ terminé » et « pack indisponible » sont lisibles. Les quatre menus d'une par
 neuve restent Tableau de bord, Empire, Bâtiments, Recherche ; les autres
 écrans se débloquent selon Q39.
 
+Depuis D114, un popup « Rapport de retour » s'ouvre en plus après 4 h
+d'inactivité (onglet resté ouvert) ou 4 jours si l'onglet a été fermé :
+variation nette des ressources, files terminées, unités, combats et
+améliorations finançables. Il passe avant le cadeau quotidien.
+
 ## 4. Ressources
 
 ```text

@@ -20,6 +20,7 @@ import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 import { AudioBridge } from './AudioBridge.tsx';
 import { DailyGiftModal } from './DailyGiftModal.tsx';
+import { ReturnRecapModal, useReturnRecap } from './ReturnRecap.tsx';
 import { Illustration } from './Illustration.tsx';
 import {
   buildingIllustration,
@@ -105,6 +106,7 @@ export function Shell({
 }): JSX.Element {
   const { view, session } = useGame();
   const { notify } = useToast();
+  const returnRecap = useReturnRecap();
   const [helpOpen, setHelpOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
@@ -197,7 +199,12 @@ export function Shell({
   return (
     <div className="app">
       <AudioBridge />
-      <DailyGiftModal />
+      <DailyGiftModal blocked={returnRecap.recap !== null} />
+      <ReturnRecapModal
+        recap={returnRecap.recap}
+        navigate={navigate}
+        onClose={returnRecap.close}
+      />
       {nextRaid !== undefined ? (
         <div
           className="raid-alert-banner"
