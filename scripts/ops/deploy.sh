@@ -92,22 +92,25 @@ fi
 # ── 1. Code hors données ────────────────────────────────────────────────────
 if [ "$SOURCE" != "$TARGET" ]; then
   command -v rsync >/dev/null 2>&1 || fail "rsync absent"
+  # Les exclusions de données sont ancrées à la racine. Sans le « / », `data/`
+  # excluait aussi `packages/data/` : le build gardait un catalogue périmé
+  # (ruleset-1) et échouait sur les types du nouveau moteur.
   rsync -a --delete \
     --exclude='.git/' \
     --exclude='node_modules/' \
-    --exclude='data/' \
-    --exclude='data-staging/' \
-    --exclude='backups/' \
-    --exclude='logs/' \
-    --exclude='.ops/' \
-    --exclude='out/' \
+    --exclude='/data/' \
+    --exclude='/data-staging/' \
+    --exclude='/backups/' \
+    --exclude='/logs/' \
+    --exclude='/.ops/' \
+    --exclude='/out/' \
     --exclude='dist/' \
     --exclude='test-results/' \
     --exclude='playwright-report/' \
     --include='.env.example' \
     --exclude='.env*' \
     "$SOURCE"/ "$TARGET"/
-  log info "rsync terminé (data/, .env, logs, builds locaux exclus)"
+  log info "rsync terminé (data racine, .env, logs, builds locaux exclus)"
 fi
 if [ -f "$TARGET/.env" ]; then
   chmod 600 "$TARGET/.env"
