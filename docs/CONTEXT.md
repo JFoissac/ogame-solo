@@ -3,8 +3,8 @@ titre: CONTEXT — OgameSolo
 projet: OgameSolo
 statut: actif
 last_reviewed: 2026-12-02
-context_for_commit: 6795d55d50f006a75d480e21865672c30c54e675
-genere_le: 2026-12-02T21:30:28+01:00
+context_for_commit: 219c300891bac35a858563e7f14e3cb98e58f60e
+genere_le: 2026-12-02T21:44:16+01:00
 genere: scripts/devbrain/memory.py
 ---
 
@@ -48,11 +48,11 @@ curl -s -o /dev/null -w '%{http_code}' https://ogame.169-58-117-253.sslip.io/api
 
 ## Derniers changements
 
+- 219c300 2026-12-02 memory(ogamesolo): memoire projet
 - 6795d55 2026-12-02 docs(ogamesolo): ecriture FICHE.md
 - 432c8d5 2026-12-02 memory(ogamesolo): memoire projet
 - f73c5c8 2026-12-02 docs(ogamesolo): ecriture FICHE.md
 - 7df99ff 2026-12-02 docs(context): contexte synthetique v2 (commit 5ae92e6)
-- aa3488b 2026-12-02 Docs Flotte: popup récapitulatif à l'envoi et flotte dans le panneau droit
 
 ## Références
 
