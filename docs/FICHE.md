@@ -2,15 +2,15 @@
 titre: FICHE — Héritage Stellaire (ogame-solo)
 projet: OgameSolo
 role: Jeu de gestion spatiale solo inspiré d'OGame — économie, flotte, galaxie 3D et empires IA sur un serveur autoritaire qui vit 24/7.
-stack: ["Node 22 + TypeScript strict, monorepo pnpm", "React 19 + Vite + Three.js (client)", "SQLite WAL via node:sqlite (serveur)", "Docker Compose + Caddy (TLS, en-têtes)", "Vitest + Playwright", "LLM DeepSeek / Gemini Flash hors boucle de tick"]
+stack: "Node 22 + TypeScript strict (monorepo pnpm) ; React 19 + Vite + Three.js ; SQLite WAL via node:sqlite ; Docker Compose + Caddy ; Vitest + Playwright ; LLM DeepSeek/Gemini hors boucle de tick"
 ports: { prod: 8787, staging: 8891 }
 urls: ["https://ogame.169-58-117-253.sslip.io", "https://ogame-staging.169-58-117-253.sslip.io"]
 depots: ["/opt/dev/ogame-solo (VPS, dev)", "/opt/apps/ogame-solo (VPS, prod)", "https://github.com/JFoissac/ogame-solo.git", "C:/Bureau/Dev/ogame-solo (PC, en retard)"]
 services: ["ogame-solo-game-1 (Docker prod, 127.0.0.1:8787)", "ogame-solo-staging-game-1 (Docker staging, 127.0.0.1:8891)", "Caddy (TLS, proxy /api et /ws)", "ogame-backup.timer (sauvegarde 04:16, gzip)", "ogame-watchdog.timer (contrôle chaque minute)"]
 donnees: "SQLite WAL /data/world.sqlite (volume ./data), saveVersion 10 ; sauvegardes gzip dans backups/ ; images Docker de rollback par déploiement"
 depend_de: ["Caddy", "GitHub origin", "API LLM DeepSeek / Gemini Flash (optionnelle)"]
-sante: "curl -s -o /dev/null -w '%{http_code}' https://ogame.169-58-117-253.sslip.io/api/health ; docker ps --filter name=ogame-solo-game-1"
-tests: "pnpm verify (typecheck + lint + tests), pnpm test:server, pnpm test:e2e ; dernier build prod : 502 tests OK (02/12 15:55)"
+sante: "curl -s -o /dev/null -w '%{http_code}' https://ogame.169-58-117-253.sslip.io/api/health"
+tests: "pnpm verify ; pnpm test:server ; pnpm test:e2e"
 branche_courante: master
 owner: JF
 statut: actif
