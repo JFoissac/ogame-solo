@@ -29,9 +29,16 @@ type JournalFilter =
   | 'alliance'
   | 'milestone';
 
+function initialReportsTab(): Tab {
+  const query = window.location.hash.split('?')[1] ?? '';
+  const tab = new URLSearchParams(query).get('tab');
+  if (tab === 'journal' || tab === 'combats' || tab === 'missions' || tab === 'sim') return tab;
+  return 'combats';
+}
+
 export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
-  const [tab, setTab] = useState<Tab>('combats');
+  const [tab, setTab] = useState<Tab>(initialReportsTab);
   const [filter, setFilter] = useState<JournalFilter>('mine');
   const [page, setPage] = useState(0);
   const [combatPage, setCombatPage] = useState(0);

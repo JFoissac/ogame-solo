@@ -116,6 +116,9 @@
   align-items: start;
   min-height: 0;
 }
+.layout.layout--wide {
+  grid-template-columns: 248px minmax(0, 1fr);
+}
 .nav,
 .context {
   position: sticky;

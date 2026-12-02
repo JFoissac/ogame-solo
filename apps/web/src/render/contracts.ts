@@ -14,7 +14,7 @@ export type PlanetArchetype = 'terrestrial' | 'ocean' | 'desert' | 'ice' | 'gas'
 export type EmpireRelationTone = 'player' | 'ally' | 'neutral' | 'hostile' | 'war' | 'pirate' | 'unknown';
 
 export interface StarSystemNode {
-  readonly systemIndex: number; // 1..250
+  readonly systemIndex: number; // 1..80 (ou plus sur ancienne sauvegarde)
   readonly ownerEmpireId: number | null;
   readonly ownerName: string | null;
   readonly relation: EmpireRelationTone;
@@ -33,6 +33,39 @@ export interface StarSystemNode {
   readonly hasActiveWar: boolean;
   readonly hasDebris: boolean;
   readonly hasPirateNest: boolean;
+  readonly sectorId?: 1 | 2 | 3 | 4;
+  readonly sectorLocked?: boolean;
+  readonly isDailySector?: boolean;
+}
+
+export interface Sector3DInfo {
+  readonly id: 1 | 2 | 3 | 4;
+  readonly code: string;
+  readonly name: string;
+  readonly minSystem: number;
+  readonly maxSystem: number;
+  readonly unlocked: boolean;
+  readonly unlockHint: string;
+  readonly accentHex: number;
+  readonly accentCss: string;
+}
+
+export interface ProjectedLabel {
+  readonly id: string;
+  readonly kind: 'system' | 'sector' | 'planet' | 'expedition';
+  readonly x: number;
+  readonly y: number;
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly tone: EmpireRelationTone | 'sector' | 'daily' | 'locked';
+  readonly systemIndex?: number;
+  readonly position?: number;
+  readonly locked?: boolean;
+  readonly isDailySector?: boolean;
+  readonly hasDebris?: boolean;
+  readonly hasWar?: boolean;
+  readonly selected?: boolean;
+  readonly hovered?: boolean;
 }
 
 export interface Fleet3DNode {
@@ -57,6 +90,8 @@ export interface Galaxy3DSnapshot {
   readonly playerRangeSystems: number;
   readonly systems: readonly StarSystemNode[];
   readonly fleets: readonly Fleet3DNode[];
+  readonly sectors?: readonly Sector3DInfo[];
+  readonly dailySectorSystem?: number | null;
 }
 
 export interface Planet3DNode {
@@ -98,6 +133,7 @@ export interface CombatPlaybackState {
 export type PickEvent =
   | { readonly kind: 'system'; readonly systemIndex: number; readonly node: StarSystemNode }
   | { readonly kind: 'planet'; readonly position: number; readonly node: Planet3DNode }
+  | { readonly kind: 'slot'; readonly position: number; readonly isExpedition: boolean }
   | { readonly kind: 'fleet'; readonly fleetId: string; readonly node: Fleet3DNode }
   | { readonly kind: 'combatGroup'; readonly groupId: string; readonly unitId: string; readonly visualClass: ShipVisualClass }
   | { readonly kind: 'none' };
@@ -148,7 +184,7 @@ export function createDemoGalaxySnapshot(nowMs = 1_000_000): Galaxy3DSnapshot {
   const systems: StarSystemNode[] = [];
   const relations: EmpireRelationTone[] = ['player', 'ally', 'neutral', 'hostile', 'war', 'pirate', 'unknown'];
 
-  for (let s = 1; s <= 250; s += 1) {
+  for (let s = 1; s <= 80; s += 1) {
     const isCapital = s <= 64 && (s - 1) % 7 === 0;
     const isPlayer = s === 1;
     const hash = (s * 2654435761) >>> 0;

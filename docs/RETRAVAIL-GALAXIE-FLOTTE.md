@@ -1,6 +1,6 @@
 # Retravail Galaxie et Flotte — brief pour Gemini Neon
 
-Statut : **à faire**, aucun code touché. Sert de point de départ à une session de design avec Gemini Neon, puis à un seul lot de développement.
+Statut : **Galaxie terminée** (voir [REFONTE-GALAXIE-TABLE-DE-GUERRE.md](REFONTE-GALAXIE-TABLE-DE-GUERRE.md)), **Flotte à faire** dans le lot suivant.
 
 Origine : retour utilisateur du 1er décembre 2026. Performance 3D validée (capture : 60 fps, 6 draw calls, 7 géométries) ; en revanche « je ne comprends pas l'intérêt de la Galaxie », et Flotte est à revoir dans la même passe.
 

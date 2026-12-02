@@ -3,11 +3,21 @@
  * Aucun import de three.js ici : seulement des types et des fonctions pures.
  */
 import type { World, Planet, Fleet, EmpireId } from '@ogame/sim';
+import { zeroResearch } from '@ogame/sim';
+import {
+  computePlayerRangeSystems,
+  getGalaxySystemCount,
+  getSectors,
+  isSectorUnlocked,
+  sectorForSystem,
+  sectorUnlockHint,
+} from '../galaxy/sectors.ts';
 import type {
   EmpireRelationTone,
   Fleet3DNode,
   Galaxy3DSnapshot,
   Planet3DNode,
+  Sector3DInfo,
   StarSystemNode,
   System3DSnapshot,
 } from './contracts.ts';
@@ -57,21 +67,35 @@ function archetypeForPlanetNode(planet: Planet): Planet3DNode['archetype'] {
   return 'terrestrial';
 }
 
-function systemCount(world: World): number {
-  let max = 250;
-  for (const planet of world.planets) max = Math.max(max, planet.coord.system);
-  return max;
-}
-
 function shipCount(fleet: Fleet): number {
   return Object.values(fleet.ships).reduce<number>((total, count) => total + (count ?? 0), 0);
 }
 
-/** Galaxie complète : un nœud par système, flottes en vol du joueur et des rivaux. */
+/** Galaxie complète : un nœud par système (80 par défaut, 4 secteurs), flottes en vol et portée. */
 export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
   const world = view.world;
   const playerId = view.playerEmpireId;
-  const total = systemCount(world);
+  const playerEmpire = world.empires[playerId];
+  const research = playerEmpire?.research ?? zeroResearch();
+  const total = getGalaxySystemCount(world);
+  const sectorDefs = getSectors(total);
+  const sectors: Sector3DInfo[] = sectorDefs.map((sector) => ({
+    id: sector.id,
+    code: sector.code,
+    name: sector.name,
+    minSystem: sector.minSystem,
+    maxSystem: sector.maxSystem,
+    unlocked: isSectorUnlocked(sector, research),
+    unlockHint: sectorUnlockHint(sector),
+    accentHex: sector.accentHex,
+    accentCss: sector.accentCss,
+  }));
+  const unlockedBySectorId = new Map<number, boolean>(
+    sectors.map((sector) => [sector.id, sector.unlocked]),
+  );
+  const dailySectorSystem =
+    world.retention?.[String(playerId)]?.sector?.coord.system ?? null;
+
   const bySystem = new Map<number, Planet[]>();
   for (const planet of world.planets) {
     const list = bySystem.get(planet.coord.system) ?? [];
@@ -85,6 +109,10 @@ export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
     const firstOwner = owned[0]?.ownerId ?? null;
     const playerPlanet = owned.some((planet) => planet.ownerId === playerId);
     const relation = relationOf(world, playerId, firstOwner);
+    const sectorDef = sectorForSystem(system, total);
+    const sectorUnlocked = unlockedBySectorId.get(sectorDef.id) ?? true;
+    const isDailySector = dailySectorSystem === system;
+    const sectorLocked = !sectorUnlocked && !playerPlanet;
     systems.push({
       systemIndex: system,
       ownerEmpireId: firstOwner,
@@ -111,13 +139,16 @@ export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
         0,
       ),
       recentActivity: 0,
-      fogged: !playerPlanet && owned.length === 0,
+      fogged: sectorLocked || (!playerPlanet && owned.length === 0),
       hasPlayerPlanet: playerPlanet,
       hasActiveWar: owned.some((planet) => relationOf(world, playerId, planet.ownerId) === 'war'),
       hasDebris: world.debrisFields.some(
         (field) => field.galaxy === (owned[0]?.coord.galaxy ?? 1) && field.system === system,
       ),
       hasPirateNest: false,
+      sectorId: sectorDef.id,
+      sectorLocked,
+      isDailySector,
     });
   }
 
@@ -145,9 +176,11 @@ export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
     nowMs: world.nowMs,
     galaxyIndex: home?.coord.galaxy ?? 1,
     playerHomeSystem: home?.coord.system ?? 1,
-    playerRangeSystems: 0,
+    playerRangeSystems: computePlayerRangeSystems(research, total),
     systems,
     fleets,
+    sectors,
+    dailySectorSystem,
   };
 }
 

@@ -10,6 +10,13 @@ import { relationLabel, memoryLabel } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { LlmFeed } from '../components/LlmFeed.tsx';
 
+const POSTURE_LABELS: Record<string, string> = {
+  expand: 'Expansion',
+  consolidate: 'Consolidation',
+  raid: 'Offensif',
+  defend: 'Défensif',
+};
+
 export function Diplomacy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
   const { notify } = useToast();
@@ -140,7 +147,12 @@ export function Diplomacy({ navigate }: { navigate: (route: Route) => void }): J
               const actions = availableDiplomacyActions(current);
               return (
                 <tr key={empire.id}>
-                  <td>{empire.name}</td>
+                  <td>
+                    <div>{empire.name}</div>
+                    <div className="small muted">
+                      Posture : {POSTURE_LABELS[empire.posture] ?? empire.posture}
+                    </div>
+                  </td>
                   <td className={current === 'war' || current === 'hostile' ? 'bad' : ''}>
                     {relationLabel(current)}
                   </td>

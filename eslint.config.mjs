@@ -35,6 +35,30 @@ export default tseslint.config(
     },
   },
   {
+    files: ['packages/sim/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['three', 'react', 'react-dom', '@ogame/web', '@ogame/server'],
+          patterns: ['three/*', '**/apps/web/**', '**/apps/server/**'],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/web/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['@ogame/server', 'node:sqlite'],
+          patterns: ['**/apps/server/**'],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.test.ts', 'apps/web/test/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',

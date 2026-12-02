@@ -381,24 +381,23 @@ export function createNebulaBackdropMaterial(): THREE.ShaderMaterial {
       varying vec3 vDir;
       ${NOISE_GLSL}
       void main() {
-        // Espace profond style Elite Dangerous : noir bleuté + bande Voie Lactée ambre/cyan
-        vec3 base = vec3(0.008, 0.015, 0.032);
-        // Bande galactique inclinée
+        // Espace profond style Elite Dangerous : noir pur bleuté + bande Voie Lactée subtile
+        vec3 base = vec3(0.005, 0.009, 0.018);
         float plane = abs(vDir.y * 0.86 + vDir.x * 0.35 - vDir.z * 0.22);
-        float milkyBand = exp(-plane * 6.5);
-        float dust = fbm(vDir * 4.2 + vec3(1.5, uTime * 0.001, 2.3));
-        float darkLane = smoothstep(0.38, 0.68, fbm(vDir * 7.5 + vec3(5.2, 0.4, 1.1)));
+        float milkyBand = exp(-plane * 7.5);
+        float dust = fbm(vDir * 3.6 + vec3(1.5, uTime * 0.001, 2.3));
+        float darkLane = smoothstep(0.38, 0.72, fbm(vDir * 7.0 + vec3(5.2, 0.4, 1.1)));
 
-        vec3 coreGlow = vec3(0.28, 0.16, 0.07) * milkyBand * smoothstep(0.25, 0.85, dust) * (1.0 - darkLane * 0.65);
-        vec3 cyanNebula = vec3(0.03, 0.14, 0.24) * smoothstep(0.45, 0.85, fbm(vDir * 2.8 + vec3(0.0, uTime * 0.002, 0.0))) * 0.75;
+        vec3 coreGlow = vec3(0.14, 0.08, 0.035) * milkyBand * smoothstep(0.30, 0.85, dust) * (1.0 - darkLane * 0.75);
+        vec3 cyanNebula = vec3(0.015, 0.06, 0.11) * smoothstep(0.48, 0.88, fbm(vDir * 2.5 + vec3(0.0, uTime * 0.002, 0.0)));
 
-        // Étoiles fines multi-couches (chaudes + bleues)
-        float starCell1 = hash31(floor(vDir * 380.0));
-        float star1 = pow(starCell1, 26.0) * 2.2;
-        float starCell2 = hash31(floor(vDir * 190.0 + 17.3));
-        float star2 = pow(starCell2, 24.0) * 1.6;
-        vec3 starTint1 = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.82, 0.58), fract(starCell1 * 97.3));
-        vec3 starTint2 = mix(vec3(0.65, 0.85, 1.0), vec3(1.0, 0.68, 0.42), fract(starCell2 * 53.1));
+        // Étoiles fines et rares (sous le seuil du bloom pour zéro neige)
+        float starCell1 = hash31(floor(vDir * 240.0));
+        float star1 = smoothstep(0.9965, 0.9996, starCell1) * 0.65;
+        float starCell2 = hash31(floor(vDir * 140.0 + 17.3));
+        float star2 = smoothstep(0.995, 0.9992, starCell2) * 0.45;
+        vec3 starTint1 = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.84, 0.62), fract(starCell1 * 97.3));
+        vec3 starTint2 = mix(vec3(0.65, 0.85, 1.0), vec3(1.0, 0.72, 0.48), fract(starCell2 * 53.1));
 
         vec3 col = base + coreGlow + cyanNebula + starTint1 * star1 + starTint2 * star2;
         gl_FragColor = vec4(col, 1.0);

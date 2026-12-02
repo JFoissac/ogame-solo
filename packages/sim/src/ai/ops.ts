@@ -589,7 +589,7 @@ function findColonyTarget(
   for (let offset = 1; offset <= 25; offset += 1) {
     for (const direction of [1, -1]) {
       const system = source.coord.system + offset * direction;
-      if (system < 1 || system > 250) continue;
+      if (system < 1 || system > 80) continue;
       for (let position = 4; position <= 12; position += 1) {
         if (astro < 1) continue;
         const coord = { galaxy: 1, system, position };

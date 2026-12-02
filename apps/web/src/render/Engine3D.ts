@@ -20,6 +20,7 @@ import type {
   Galaxy3DSnapshot,
   GalaxyFilterMode,
   PickEvent,
+  ProjectedLabel,
   RenderQuality,
   SceneMode,
   System3DSnapshot,
@@ -35,6 +36,8 @@ export interface Engine3DOptions {
   readonly quality?: RenderQuality;
   readonly reducedMotion?: boolean;
   readonly onPick?: (event: PickEvent) => void;
+  readonly onHover?: (event: PickEvent) => void;
+  readonly onLabelsUpdate?: (labels: readonly ProjectedLabel[]) => void;
   readonly onPlaybackUpdate?: (state: CombatPlaybackState) => void;
   /** Appelé si le contexte WebGL est perdu : l'écran doit basculer en 2D. */
   readonly onFallback2D?: (reason: string) => void;
@@ -85,8 +88,13 @@ export class Engine3D {
   private fpsFrames = 0;
   private currentFps = 60;
   private hudEmitAccum = 0;
+  private labelsEmitAccum = 0;
+  private elapsedSec = 0;
+  private lastHoverCheckMs = 0;
 
   private readonly onPick?: (event: PickEvent) => void;
+  private readonly onHover?: (event: PickEvent) => void;
+  private readonly onLabelsUpdate?: (labels: readonly ProjectedLabel[]) => void;
   private readonly onPlaybackUpdate?: (state: CombatPlaybackState) => void;
 
   constructor(private readonly opts: Engine3DOptions) {
@@ -95,6 +103,8 @@ export class Engine3D {
       opts.reducedMotion ??
       (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.onPick = opts.onPick;
+    this.onHover = opts.onHover;
+    this.onLabelsUpdate = opts.onLabelsUpdate;
     this.onPlaybackUpdate = opts.onPlaybackUpdate;
     opts.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
@@ -138,6 +148,8 @@ export class Engine3D {
 
     opts.canvas.addEventListener('pointerdown', this.handlePointerDown);
     opts.canvas.addEventListener('pointerup', this.handlePointerUp);
+    opts.canvas.addEventListener('pointermove', this.handlePointerMove);
+    opts.canvas.addEventListener('pointerleave', this.handlePointerLeave);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.startLoop();
@@ -147,7 +159,9 @@ export class Engine3D {
     try {
       const composer = new EffectComposer(this.renderer);
       const renderPass = new RenderPass(this.scene, this.camera);
-      const bloom = new UnrealBloomPass(new THREE.Vector2(800, 600), 0.58, 0.45, 0.62);
+      // Seuil élevé (0.88) : seuls les cœurs d'étoiles, halos et lasers déclenchent le bloom,
+      // jamais le fond spatial ni la poussière de Voie Lactée.
+      const bloom = new UnrealBloomPass(new THREE.Vector2(800, 600), 0.32, 0.35, 0.88);
       composer.addPass(renderPass);
       composer.addPass(bloom);
       this.composer = composer;
@@ -191,6 +205,35 @@ export class Engine3D {
     this.pointerDownPos = { x: e.clientX, y: e.clientY };
   };
 
+  private readonly handlePointerMove = (e: PointerEvent): void => {
+    const now = performance.now();
+    if (now - this.lastHoverCheckMs < 55) return;
+    this.lastHoverCheckMs = now;
+    if (this.mode !== 'galaxy' && this.mode !== 'system') return;
+
+    const rect = this.opts.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+
+    let event: PickEvent = { kind: 'none' };
+    if (this.mode === 'galaxy' && this.galaxyScene) {
+      event = this.galaxyScene.pick(this.raycaster);
+      this.galaxyScene.setHoveredSystem(event.kind === 'system' ? event.systemIndex : null);
+    } else if (this.mode === 'system' && this.systemScene) {
+      event = this.systemScene.pick(this.raycaster);
+    }
+    this.opts.canvas.style.cursor = event.kind === 'none' ? 'grab' : 'pointer';
+    this.onHover?.(event);
+  };
+
+  private readonly handlePointerLeave = (): void => {
+    this.galaxyScene?.setHoveredSystem(null);
+    this.opts.canvas.style.cursor = 'grab';
+    this.onHover?.({ kind: 'none' });
+  };
+
   private readonly handlePointerUp = (e: PointerEvent): void => {
     const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
     if (dist > 6) return;
@@ -204,14 +247,15 @@ export class Engine3D {
     if (this.mode === 'galaxy' && this.galaxyScene) {
       event = this.galaxyScene.pick(this.raycaster);
       if (event.kind === 'system') {
+        this.galaxyScene.setSelectedSystem(event.systemIndex);
         const target = this.galaxyScene.getSystemWorldPosition(event.systemIndex);
-        if (target) this.flyTo(target, new THREE.Vector3(0, 14, 18), true);
+        if (target) this.flyTo(target, new THREE.Vector3(0, 18, 24), true);
       }
     } else if (this.mode === 'system' && this.systemScene) {
       event = this.systemScene.pick(this.raycaster);
-      if (event.kind === 'planet') {
+      if (event.kind === 'planet' || event.kind === 'slot') {
         const target = this.systemScene.getPlanetWorldPosition(event.position);
-        if (target) this.flyTo(target, new THREE.Vector3(0, 3.8, 6.2), false);
+        if (target) this.flyTo(target, new THREE.Vector3(0, 4.5, 7.5), false);
       }
     } else if (this.mode === 'combat' && this.combatScene) {
       event = this.combatScene.pick(this.raycaster);
@@ -232,7 +276,7 @@ export class Engine3D {
     this.galaxyScene.setSnapshot(snapshot);
     this.galaxyScene.setFilter(filter);
     if (changed) {
-      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 56, 68), true);
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 68, 86), true);
       this.precompile();
     }
   }
@@ -245,6 +289,19 @@ export class Engine3D {
     this.galaxyScene?.setHeatmap(enabled);
   }
 
+  public setSelectedSystem(systemIndex: number | null): void {
+    this.galaxyScene?.setSelectedSystem(systemIndex);
+  }
+
+  public focusSystem(systemIndex: number): void {
+    if (this.mode !== 'galaxy' || !this.galaxyScene) return;
+    this.galaxyScene.setSelectedSystem(systemIndex);
+    const target = this.galaxyScene.getSystemWorldPosition(systemIndex);
+    if (target) {
+      this.flyTo(target, new THREE.Vector3(0, 18, 24), true);
+    }
+  }
+
   public showSystem(snapshot: System3DSnapshot): void {
     this.switchMode('system');
     if (!this.systemScene) {
@@ -252,7 +309,7 @@ export class Engine3D {
       this.scene.add(this.systemScene.root);
     }
     this.systemScene.setSnapshot(snapshot);
-    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 24, 38), true);
+    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 46, 70), false);
     this.precompile();
   }
 
@@ -296,9 +353,9 @@ export class Engine3D {
 
   public resetCamera(): void {
     if (this.mode === 'galaxy') {
-      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 56, 68), false);
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 68, 86), false);
     } else if (this.mode === 'system') {
-      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 24, 38), false);
+      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 46, 70), false);
     } else {
       this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 15, 28), false);
     }
@@ -390,9 +447,10 @@ export class Engine3D {
       const ub = this.backdropMat.uniforms['uTime'];
       if (ub) ub.value = (ub.value as number) + dtSec;
 
+      this.elapsedSec += dtSec;
       if (this.mode === 'galaxy' && this.galaxyScene) {
         const interpNowMs = this.snapshotBaseNowMs + (now - this.snapshotReceivedWallMs);
-        this.galaxyScene.update(dtSec, interpNowMs);
+        this.galaxyScene.update(this.elapsedSec, interpNowMs);
       } else if (this.mode === 'system' && this.systemScene) {
         this.systemScene.update(dtSec);
       } else if (this.mode === 'combat' && this.combatScene) {
@@ -401,6 +459,22 @@ export class Engine3D {
         if (this.hudEmitAccum >= 0.1) {
           this.hudEmitAccum = 0;
           this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+        }
+      }
+
+      if (this.onLabelsUpdate && (this.mode === 'galaxy' || this.mode === 'system')) {
+        this.labelsEmitAccum += dtSec;
+        if (this.labelsEmitAccum >= 0.06) {
+          this.labelsEmitAccum = 0;
+          const w = this.opts.canvas.clientWidth;
+          const h = this.opts.canvas.clientHeight;
+          const projected =
+            this.mode === 'galaxy' && this.galaxyScene
+              ? this.galaxyScene.computeProjectedLabels(this.camera, w, h)
+              : this.mode === 'system' && this.systemScene
+                ? this.systemScene.computeProjectedLabels(this.camera, w, h)
+                : [];
+          this.onLabelsUpdate(projected);
         }
       }
 
@@ -443,6 +517,8 @@ export class Engine3D {
     this.resizeObserver.disconnect();
     this.opts.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.opts.canvas.removeEventListener('pointerup', this.handlePointerUp);
+    this.opts.canvas.removeEventListener('pointermove', this.handlePointerMove);
+    this.opts.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.galaxyScene?.dispose();

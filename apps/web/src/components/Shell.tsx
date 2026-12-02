@@ -256,7 +256,7 @@ export function Shell({
           navigate('settings');
         }}
       />
-      <div className="layout">
+      <div className={route === 'galaxy' ? 'layout layout--wide' : 'layout'}>
         <nav className="nav" aria-label="Navigation principale">
           <div className="nav__brand">
             <img
@@ -370,6 +370,7 @@ export function Shell({
           )}
           {children}
         </main>
+        {route === 'galaxy' ? null : (
         <aside className="context" aria-label="Centre de contrôle">
           <div className="context__eyebrow">
             <span>Centre de contrôle</span>
@@ -564,6 +565,7 @@ export function Shell({
             )}
           </section>
         </aside>
+        )}
       </div>
       <footer className="ticker" aria-label="Fil d’actualité">
         <span className="ticker__date">{formatGameDate(view.world.nowMs)}</span>

@@ -59,7 +59,7 @@ export function generateEvent(
   const rng = deriveRng(world.seed, 720, day);
   const kind = forceKind ?? EVENT_KINDS[nextInt(rng, EVENT_KINDS.length)] ?? 'quiet';
   const human = world.humanEmpireId ?? 0;
-  const system = 1 + (mix32(world.seed, 721, day) % Math.max(1, 250));
+  const system = 1 + (mix32(world.seed, 721, day) % Math.max(1, 80));
   const sectorCoord: Coord = { galaxy: 1, system, position: 16 };
   if (state.sector === null || state.sector.day !== day) {
     state.sector = { day, coord: sectorCoord };

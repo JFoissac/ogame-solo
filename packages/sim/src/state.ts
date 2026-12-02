@@ -83,7 +83,7 @@ export function zeroMilli(): ResourcesMilli {
 export const DEFAULT_CONFIG: SimConfig = {
   seed: 42,
   empireCount: 10,
-  galaxySystems: 250,
+  galaxySystems: 80,
   positions: 15,
   start: {
     metal: 5_000,

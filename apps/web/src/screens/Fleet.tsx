@@ -43,6 +43,15 @@ const MISSIONS: { id: MissionChoice; label: string; help: string }[] = [
 ];
 
 const PLANET_MISSIONS: MissionChoice[] = ['transport', 'attack', 'espionage', 'station'];
+const ALL_MISSIONS: MissionChoice[] = [
+  'transport',
+  'attack',
+  'espionage',
+  'station',
+  'colonize',
+  'recycle',
+  'expedition',
+];
 
 function hashTarget(): number | null {
   const query = window.location.hash.split('?')[1] ?? '';
@@ -50,6 +59,27 @@ function hashTarget(): number | null {
   if (value === null) return null;
   const id = Number(value);
   return Number.isInteger(id) ? id : null;
+}
+
+function hashMission(): MissionChoice | null {
+  const query = window.location.hash.split('?')[1] ?? '';
+  const value = new URLSearchParams(query).get('mission');
+  if (value !== null && ALL_MISSIONS.includes(value as MissionChoice)) {
+    return value as MissionChoice;
+  }
+  return null;
+}
+
+function hashCoords(): { galaxy: number; system: number; position: number } {
+  const query = window.location.hash.split('?')[1] ?? '';
+  const params = new URLSearchParams(query);
+  const sys = Number(params.get('system'));
+  const pos = Number(params.get('position'));
+  return {
+    galaxy: 1,
+    system: Number.isInteger(sys) && sys >= 1 && sys <= 250 ? sys : 1,
+    position: Number.isInteger(pos) && pos >= 1 && pos <= 16 ? pos : 4,
+  };
 }
 
 function debrisKey(field: { galaxy: number; system: number; position: number }): string {
@@ -60,13 +90,13 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const { view, previews, session } = useGame();
   const { notify } = useToast();
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
-  // Le tutoriel demande Transport : ce choix par défaut ne s'applique qu'au
-  // montage. Un clic du joueur sur une autre mission reste prioritaire.
-  const [mission, setMission] = useState<MissionChoice>(() =>
-    tutorialWantsTransport(view) ? 'transport' : 'attack',
+  // Si une mission est passée dans le hash (?mission=...), elle prime ; sinon
+  // le tutoriel peut proposer Transport par défaut au montage.
+  const [mission, setMission] = useState<MissionChoice>(
+    () => hashMission() ?? (tutorialWantsTransport(view) ? 'transport' : 'attack'),
   );
   const [targetId, setTargetId] = useState<number | null>(hashTarget());
-  const [coords, setCoords] = useState({ galaxy: 1, system: 1, position: 4 });
+  const [coords, setCoords] = useState(hashCoords);
   const [debrisTarget, setDebrisTarget] = useState<string>('');
   const [ships, setShips] = useState<Partial<Record<string, number>>>({});
   const [speed, setSpeed] = useState(100);
@@ -225,6 +255,16 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
           </span>
           <button type="button" className="btn" onClick={() => navigate('galaxy')}>
             Choisir dans la galaxie
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              window.location.hash = '#/reports?tab=sim';
+              navigate('reports');
+            }}
+          >
+            Simulateur de combat
           </button>
         </div>
       </div>

@@ -79,7 +79,13 @@ describe('adaptateur sim → 3D', () => {
       playerEmpireId: 0,
       selectedPlanetId: 1,
     });
-    expect(snapshot.systems).toHaveLength(250);
+    expect(snapshot.systems).toHaveLength(80);
+    expect(snapshot.sectors).toHaveLength(4);
+    expect(snapshot.playerRangeSystems).toBeGreaterThanOrEqual(20);
+    expect(snapshot.systems[0]?.sectorId).toBe(1);
+    expect(snapshot.systems[0]?.sectorLocked).toBe(false);
+    expect(snapshot.systems[25]?.sectorId).toBe(2);
+    expect(snapshot.systems[25]?.sectorLocked).toBe(true);
     expect(snapshot.systems[0]?.relation).toBe('player');
     expect(snapshot.systems[0]?.hasActiveWar).toBe(true);
     // Chaque propriétaire compte une fois : 432 000 + 1 000.

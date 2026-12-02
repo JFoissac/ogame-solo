@@ -111,9 +111,8 @@ describe('scénario 7 jours', () => {
     expect(world.journal.some((entry) => entry.kind === 'research')).toBe(true);
     expect(world.journal.some((entry) => entry.kind === 'combat')).toBe(true);
 
-    // Hash épinglé après vérification manuelle du scénario (à mettre à jour
-    // uniquement avec la preuve du diff de comportement).
-    expect(continuous.hash).toBe('99540a70fb89df6c');
+    // Hash épinglé après passage de la galaxie à 80 systèmes / 4 secteurs.
+    expect(continuous.hash).toBe('40adb1a08acdc51c');
   });
 
   it('refuse la même attaque sans vaisseaux, sans mutation de file', async () => {
