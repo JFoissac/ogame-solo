@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionContext } from '../src/gameContext.ts';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
@@ -430,6 +430,11 @@ describe('avertissements et filtres', () => {
 });
 
 describe('flotte', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
   it('lit le flux de gauche à droite 1 → 2 → 3 sans bloc Sélection', async () => {
     const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
     await session.newGame({ seed: 42, empireId: 0 });
@@ -438,9 +443,15 @@ describe('flotte', () => {
         <Fleet navigate={() => undefined} />
       </SessionContext.Provider>,
     );
-    expect(screen.getByRole('heading', { name: '1. Composition de la flotte' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '2. Mission et cible' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '3. Résumé et envoi' })).toBeInTheDocument();
+    const headings = screen
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual([
+      '1. Cible et mission',
+      '2. Composition de la flotte',
+      '3. Résumé et envoi',
+      'Flottes en vol',
+    ]);
     expect(screen.queryByRole('heading', { name: 'Sélection' })).not.toBeInTheDocument();
   });
 
@@ -453,6 +464,36 @@ describe('flotte', () => {
       </SessionContext.Provider>,
     );
     expect(screen.getByRole('button', { name: 'Envoyer la flotte' })).toBeDisabled();
+  });
+
+  it('ouvre une confirmation avant l’envoi, annulable', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.ships.smallCargo = 1;
+    planet.resources = { metal: 5_000_000, crystal: 5_000_000, deuterium: 5_000_000 };
+    render(
+      <SessionContext.Provider value={session}>
+        <Fleet navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Transport' }));
+    const target = screen.getByLabelText('Planète cible');
+    const option = target.querySelectorAll('option')[1];
+    if (option === undefined) throw new Error('cible absente');
+    fireEvent.change(target, { target: { value: option.value } });
+    fireEvent.change(screen.getByLabelText('Nombre de Petit transporteur'), {
+      target: { value: '1' },
+    });
+    const send = screen.getByRole('button', { name: 'Envoyer la flotte' });
+    expect(send).toBeEnabled();
+    fireEvent.click(send);
+    const dialog = screen.getByRole('dialog', { name: 'Confirmer l’envoi' });
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog', { name: 'Confirmer l’envoi' })).not.toBeInTheDocument();
   });
 });
 

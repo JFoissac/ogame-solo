@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advance, dismissDailyGift, grantResources } from './helpers.ts';
+import { advance, dismissDailyGift, grantResources, confirmFleetSend } from './helpers.ts';
 
 function buildingDuration(page: Page): Promise<number> {
   return page.evaluate(() => {
@@ -120,8 +120,9 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   await expect(page.getByRole('heading', { level: 1, name: 'Flotte' })).toBeVisible();
   await page.locator('#fleet-target').selectOption({ index: 1 });
   await page.getByLabel('Nombre de Chasseur léger').fill('1');
-  await expect(page.getByText(/Carburant/)).toBeVisible();
+  await expect(page.locator('.fleet-live').getByText('Carburant')).toBeVisible();
   await page.getByRole('button', { name: 'Envoyer la flotte' }).click();
+  await confirmFleetSend(page);
   await expect(tour.getByText('Étape 10 / 10')).toBeVisible();
 
   // Le seul vaisseau est en vol : la galaxie reste débloquée.

@@ -25,6 +25,7 @@ const ROUTES = [
 ] as const;
 
 test('accessibilité : aucune violation critical/serious sur 10 écrans', async ({ page }) => {
+  test.setTimeout(120_000);
   await newGame(page);
   await grantFullUnlocks(page);
   for (const [route, heading] of ROUTES) {

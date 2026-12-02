@@ -47,6 +47,13 @@ export async function newGame(
   await dismissDailyGift(page);
 }
 
+/** Confirme la modale récapitulative ouverte par « Envoyer la flotte ». */
+export async function confirmFleetSend(page: Page): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: /Confirmer l’envoi/ });
+  await dialog.getByRole('button', { name: 'Envoyer', exact: true }).click();
+  await dialog.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);
+}
+
 export async function advance(page: Page, gameMs: number): Promise<void> {
   await page.evaluate(async (ms) => {
     const game = window.__game;

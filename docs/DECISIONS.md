@@ -1146,3 +1146,20 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
   les nouvelles cadences s'appliquent au tick suivant.
 - **Budget overflow** : graine 7 recalibré à 20 Md (marge 5,6 % sur 18,94 Md) pour absorber la nouvelle économie, sans toucher aux seuils planètes/déficits/combats.
 - **Porte décennale** : graine 7 `f2f24fb8ede0ddb4` (2 581 combats, 32 planètes, 0 déficit final), graine 42 `733044b1fd39a765` (2 983 combats, 32 planètes, 0 déficit). PASS.
+
+### D114 — Flotte : confirmation avant envoi et modèles locaux
+
+- **Popup récapitulative avant envoi** : le bouton « Envoyer la flotte » ouvre
+  une confirmation (cible, mission, composition, soute utilisée/restante,
+  carburant, ETA aller/retour) avec Annuler/Envoyer. Rien n'est envoyé avant
+  le clic « Envoyer » ; Échap et le focus piégé de `Modal` restent actifs.
+- **Modèles** : cinq compositions rapides (sonde, raid, transport, expédition,
+  recyclage) et trois emplacements locaux (`localStorage`, par graine et
+  empire). Les modèles ne contiennent ni cible ni règle de jeu.
+- **Brouillon de composition** : sessionStorage conserve mission, cible,
+  vaisseaux, vitesse et cargaison quand on passe par la Galaxie ; une cible
+  `?target=` reste prioritaire.
+- **Suivi** : les flottes sont groupées Sortantes / Entrantes-Raids / Retours /
+  Stationnées, avec progression, ETA et Rappeler ; le panneau contextuel droit
+  les affiche aussi après l'envoi.
+- Aucun changement de simulation, serveur ou schéma de sauvegarde.

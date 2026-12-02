@@ -16,6 +16,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { Modal, ProgressBar } from './ui.tsx';
 import { GlossaryList } from './Glossary.tsx';
 import { Tutorial } from './Tutorial.tsx';
+import { FleetMovements } from './FleetMovements.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 import { AudioBridge } from './AudioBridge.tsx';
@@ -537,6 +538,10 @@ export function Shell({
                 );
               })
             )}
+          </section>
+          <section className="context__section">
+            <h2>Flottes en vol</h2>
+            <FleetMovements compact />
           </section>
           <section className="context__section">
             <h2>Prochains événements</h2>
