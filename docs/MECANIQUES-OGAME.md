@@ -139,13 +139,12 @@ Facteurs :
 ### 2.5 Temps de construction
 
 ```text
-Bâtiment (heures) = (métal + cristal) / (D × (1 + Robotique) × 2^Nanites) / vitesse_univers
-  D = 12 000 jusqu’au niveau 9, puis décroissance linéaire 12 000 → 4 000 du niveau 9 au 15, 4 000 au-delà
+Bâtiment (heures) = (métal + cristal) / (2 500 × (1 + Robotique) × 2^Nanites) / vitesse_univers
 
 Vaisseau/défense (heures) = structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse_univers
 
-Recherche (heures) = (métal + cristal) / (1800 × (1 + niveau_labo_total)) / vitesse_univers
-  Niveaux 1–3 : durée ÷ 3 ; deutérium du coût ÷ 2. Niveau 4+ : valeurs nominales.
+Recherche (heures) = (métal + cristal) / (1000 × (1 + niveau_labo_total)) / vitesse_univers
+  Deutérium du coût ÷ 2 aux niveaux 1-3 (coût seulement).
 ```
 
 Le deutérium ne compte pas dans le temps. Le réseau de laboratoires (IRN) ajoute les niveaux des labos reliés.

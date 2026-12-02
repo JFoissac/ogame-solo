@@ -48,22 +48,21 @@ describe('formules du catalogue', () => {
   });
 
   it('temps de référence de DATA-ITEMS', () => {
-    expect(buildingTimeMs(catalog, 'metalMine', 1, 0, 0)).toBe(22_500);
-    expect(buildingTimeMs(catalog, 'metalMine', 1, 5, 0)).toBe(3_750);
-    expect(researchTimeMs(catalog, 'energyTechnology', 1, 5)).toBe(88_888);
+    expect(buildingTimeMs(catalog, 'metalMine', 1, 0, 0)).toBe(108_000);
+    expect(buildingTimeMs(catalog, 'metalMine', 1, 5, 0)).toBe(18_000);
+    expect(researchTimeMs(catalog, 'energyTechnology', 1, 5)).toBe(480_000);
     expect(unitTimeMs(catalog, 'lightFighter', 1, 0)).toBe(1_800_000);
     expect(researchTimeMs(catalog, 'gravitonTechnology', 1, 12)).toBe(GRAVITON_MIN_MS);
   });
 
-  it('lisse la construction 8–15 sans falaise 8→9', () => {
+  it('construction : temps proportionnel au coût, sans accélérateur', () => {
+    expect(buildingTimeMs(catalog, 'metalMine', 2, 0, 0)).toBe(161_280);
     const time = (level: number): number =>
       buildingTimeMs(catalog, 'metalMine', level, 2, 0);
-    expect(time(9) / time(8)).toBeLessThanOrEqual(1.5);
-    for (const level of [8, 9, 10]) {
-      expect(time(level)).toBeLessThanOrEqual(10 * 60_000);
+    for (let level = 9; level <= 15; level += 1) {
+      expect(time(level)).toBeGreaterThan(time(level - 1));
+      expect(time(level) / time(level - 1)).toBeLessThanOrEqual(1.51);
     }
-    // Le diviseur redescend progressivement : 12 000 → 4 000 au niveau 15.
-    expect(time(15)).toBeGreaterThan(time(14));
   });
 
   it('production et énergie dorées', () => {

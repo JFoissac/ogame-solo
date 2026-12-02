@@ -4,6 +4,11 @@ Date : 2 décembre 2026. Branche `equilibrage-debut`, base `master 32e2139`.
 Aucune migration : les sauvegardes `ruleset-2` gardent leurs constructions en
 cours et reçoivent les nouveaux taux au tick suivant.
 
+> Mise à jour du 3 décembre 2026 : les temps de construction et de recherche
+> ne suivent plus les leviers ci-dessous. Voir D116 — diviseur unique 2 500
+> (bâtiments) et 1 000 (recherches), sans accélérateur de début de partie.
+> Les tableaux de temps de ce document restent historiques.
+
 ## Leviers retenus (bonus plats, courbe long terme conservée)
 
 | Levier | Avant | Après |

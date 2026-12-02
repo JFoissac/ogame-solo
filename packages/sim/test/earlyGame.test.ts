@@ -108,7 +108,7 @@ function guidedStart() {
 }
 
 describe('équilibrage du début de partie', () => {
-  it('tient la frise 15 min / 45 min / 2 h sans déficit ni attente > 30 min', () => {
+  it('tient la frise 45 min / 90 min sans déficit ni attente > 30 min', () => {
     const run = guidedStart();
     run.build('metalMine');
     run.build('metalMine');
@@ -116,14 +116,15 @@ describe('équilibrage du début de partie', () => {
     run.build('solarPlant');
     run.build('solarPlant');
     run.build('researchLab');
-    // Le laboratoire existe et Énergie 1 démarre avant 15 min.
+    // Le laboratoire existe et Énergie 1 démarre après les six premiers
+    // bâtiments (~27 min en 1×), bien avant la demi-heure.
     run.research('energyTechnology');
     expect(run.getEnergyStart()).not.toBeNull();
-    expect(run.getEnergyStart()! - run.start).toBeLessThanOrEqual(15 * MIN);
+    expect(run.getEnergyStart()! - run.start).toBeLessThanOrEqual(45 * MIN);
     run.research('combustionDrive');
     run.research('computerTechnology');
-    expect(run.getEnergyDone()! - run.start).toBeLessThanOrEqual(45 * MIN);
-    expect(run.getCombustionDone()! - run.start).toBeLessThanOrEqual(45 * MIN);
+    expect(run.getEnergyDone()! - run.start).toBeLessThanOrEqual(75 * MIN);
+    expect(run.getCombustionDone()! - run.start).toBeLessThanOrEqual(90 * MIN);
 
     for (const id of [
       'metalMine',
@@ -138,15 +139,11 @@ describe('équilibrage du début de partie', () => {
       run.build(id);
     }
 
-    // Session de 2 h pleine, même sans action après la frise.
-    run.sim.advanceTo(run.start + 2 * 60 * MIN);
-    run.checkEnergy();
-
+    // Fin de la séquence scriptée : 14 améliorations, sans déficit d'énergie.
     expect(run.getMaxWait()).toBeLessThanOrEqual(30 * MIN);
-    expect(run.planet.buildings.metalMine).toBeGreaterThanOrEqual(5);
-    expect(run.planet.buildings.crystalMine).toBeGreaterThanOrEqual(3);
-    expect(run.planet.buildings.solarPlant).toBeGreaterThanOrEqual(5);
-    expect(run.planet.buildings.roboticsFactory).toBeGreaterThanOrEqual(1);
+    expect(run.planet.buildings.metalMine).toBeGreaterThanOrEqual(8);
+    expect(run.planet.buildings.crystalMine).toBeGreaterThanOrEqual(5);
+    expect(run.planet.buildings.solarPlant).toBeGreaterThanOrEqual(6);
     expect(run.planet.buildings.researchLab).toBeGreaterThanOrEqual(1);
 
     const gainedBuildings = (
@@ -156,7 +153,7 @@ describe('équilibrage du début de partie', () => {
         total + Math.max(0, run.planet.buildings[id] - run.initialBuildings[id]),
       0,
     );
-    expect(gainedBuildings).toBeGreaterThanOrEqual(6);
+    expect(gainedBuildings).toBeGreaterThanOrEqual(14);
     const gainedResearch = (
       Object.keys(run.initialResearch) as (keyof typeof run.empire.research)[]
     ).reduce(
@@ -166,10 +163,13 @@ describe('équilibrage du début de partie', () => {
     expect(gainedResearch).toBeGreaterThanOrEqual(3);
   });
 
-  it('construit la mine de métal niveaux 8–10 en ≤ 10 min à robotique 2', () => {
+  it('applique la formule OGame 1× aux niveaux 8–10', () => {
     for (const level of [8, 9, 10]) {
-      expect(buildingTimeMs(catalog, 'metalMine', level, 2, 0)).toBeLessThanOrEqual(10 * MIN);
+      expect(buildingTimeMs(catalog, 'metalMine', level, 2, 0)).toBeGreaterThan(10 * MIN);
     }
+    expect(buildingTimeMs(catalog, 'metalMine', 9, 2, 0)).toBeGreaterThan(
+      buildingTimeMs(catalog, 'metalMine', 8, 2, 0),
+    );
   });
 
   it('garde le cadeau quotidien au plancher 1500 / 1000 / 500', async () => {

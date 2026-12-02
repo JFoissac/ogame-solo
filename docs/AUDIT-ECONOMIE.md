@@ -114,10 +114,9 @@ Le coût est payé **au démarrage de l'ordre** (immédiatement pour une command
 ## 7. Temps
 
 ```text
-Bâtiment : floor((métal + cristal) × 3 600 000 / (D × (1 + Robotique) × 2^Nanite))
-           D = 12 000 si niveau cible < 8, sinon 4 000
+Bâtiment : floor((métal + cristal) × 3 600 000 / (2 500 × (1 + Robotique) × 2^Nanite))
 
-Recherche : floor((métal + cristal) × 3 600 000 / (1 800 × (1 + Labo effectif)))
+Recherche : floor((métal + cristal) × 3 600 000 / (1 000 × (1 + Labo effectif)))
             Graviton : 1 000 ms (valeur plancher)
 
 Unité     : floor(structure × 3 600 000 / (4 000 × (1 + Chantier) × 2^Nanite)), minimum 1 ms
@@ -171,8 +170,8 @@ Le décret `fuel` réduit ce coût de 20 %. Un rappel rembourse le carburant cor
 | Coût mine métal L20 | 133 010 / 33 252 |
 | Coût mine métal L30 | 7 670 042 / 1 917 510 |
 | Stockage L10 / L20 | 5 355 000 / 2 296 600 000 |
-| Temps mine métal L10 (Robotique 1) | 1 296 900 ms ≈ 21,6 min |
-| Temps mine métal L20 (Robotique 1) | 74 817 900 ms ≈ 20,8 h |
+| Temps mine métal L10 (Robotique 1) | 2 075 040 ms ≈ 34,6 min |
+| Temps mine métal L20 (Robotique 1) | 119 708 640 ms ≈ 33,3 h |
 | Capitale de départ type (mines 3/2/0, solaire 3, Tmax 50) | 239 métal/h, 102 cristal/h, 0 deut/h, énergie 79/63 |
 | Vol 5 000 de vitesse, 1 position d'écart (D = 1 005) | 4 972 104 ms ≈ 1,38 h |
 | Vol 5 000, système voisin (D = 2 795) | 8 285 113 ms ≈ 2,30 h |

@@ -1164,3 +1164,11 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **État vide** : si la planète n'a aucun vaisseau mobile mais que des flottes sont en vol ou des vaisseaux sont sur une autre planète, l'écran le dit et propose « Voir les flottes en vol » ou « Voir mes planètes » ; « Construire mon premier vaisseau » ne s'affiche que pour une vraie première flotte.
 - **Aide compacte** : modale large (980 px), grille de missions en deux colonnes, en-tête fixe et corps défilable.
 - **Tests** : `fleetPreview` (satellite refusé, chasseur accepté) et ouverture de l'aide des missions.
+
+### D116 — Durées OGame 1× : fin des accélérateurs de départ
+
+- **Contexte** : Solo-100 (D113) accélérait les constructions (diviseur 12 000, puis 4 000) et les recherches (1 800, durées ÷ 3 aux niveaux 1–3). Les files se vidaient en 1 à 5 min alors qu'un achat demande 50 min à 1 h 30 de ressources : le jeu tournait à vide.
+- **Décision** : formule OGame 1× classique. Bâtiment : `D = 2 500` unique, sans palier de niveau. Recherche : `1 000` × (1 + Labo effectif), sans multiplicateur de début de partie. Chantier spatial (`4 000`), graviton (1 000 ms), décret recherche (−20 %) et économie 45 / 30 / 15 sont inchangés.
+- **Repères** : mine de métal 1→2 ≈ 2 min 40 (Robotique 0), Énergie 1 ≈ 24 min (Labo 1), mine de métal 9→10 ≈ 35 min (Robotique 1) / 17 min (Robotique 3).
+- **Hashes** : régénérés et verrouillés — 30 j `812f03c7b63a20a3`, 90 j `986ea932fa4ebade`, 365 j `d4a9af10f443739c`, scénario joueur 7 j `dd0e73f7bf0c4153`.
+- **Docs** : `DATA-ITEMS.md` (formules et colonnes de temps), `AUDIT-ECONOMIE.md` §7, `MECANIQUES-OGAME.md` §2.5 recalculés. `EQUILIBRAGE-DEBUT.md` garde ses tableaux historiques avec renvoi vers cette décision.
