@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { formatExactResource, formatGameDate, formatRate, formatResource, plural } from '../format.ts';
+import { formatExactResource, formatParisClock, formatRate, formatResource, plural } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import { computePlanetEconomy } from '@ogame/sim';
 import { catalog } from '@ogame/data';
@@ -95,6 +95,11 @@ export function ResourceBar({
   onOpenSettings: () => void;
 }): JSX.Element {
   const { view, previews } = useGame();
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const empire = view.world.empires[view.playerEmpireId];
   if (planet === undefined || empire === undefined) return <header className="topbar" />;
@@ -172,8 +177,8 @@ export function ResourceBar({
       </div>
       <div className="topbar__right">
         {view.timeScale !== 1 ? <span className="badge">×{view.timeScale}</span> : null}
-        <time className="game-clock" dateTime={new Date(view.world.nowMs).toISOString()}>
-          {formatGameDate(view.world.nowMs)}
+        <time className="game-clock" dateTime={clock.toISOString()} title="Heure de Paris">
+          J{Math.floor(view.world.nowMs / 86_400_000)} · {formatParisClock(clock)}
         </time>
         {alertCount > 0 ? (
           <span className="alert-badge" title={plural(alertCount, 'alerte')}>

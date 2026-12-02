@@ -92,6 +92,7 @@
   height: 34px;
   display: grid;
   place-items: center;
+  padding: 0;
   background: rgba(18, 30, 54, 0.35);
   transition:
     border-color 150ms ease,

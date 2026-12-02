@@ -55,7 +55,8 @@ export function Icon({ name, ...props }: { name: IconName } & SVGProps<SVGSVGEle
       focusable="false"
       {...props}
     >
-      <path d={paths[name]} />
+      {/* L'engrenage est dessiné une unité à droite du centre du viewBox : on le recentre. */}
+      <path d={paths[name]} transform={name === 'settings' ? 'translate(-1 0)' : undefined} />
     </svg>
   );
 }

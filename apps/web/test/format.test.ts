@@ -6,6 +6,7 @@ import {
   energyPercent,
   formatExactResource,
   formatGameDate,
+  formatParisClock,
   formatPercent,
   formatRate,
   formatResource,
@@ -72,5 +73,17 @@ describe('formatage du temps', () => {
     expect(energyPercent(0.9985)).toBe(99);
     expect(energyPercent(0.88)).toBe(88);
     expect(energyPercent(0.999)).toBe(99);
+  });
+});
+
+describe('horloge de Paris', () => {
+  it('affiche l’heure de Paris en 24 h, été comme hiver', () => {
+    expect(formatParisClock(new Date('2026-12-02T13:04:00Z'))).toBe('14:04');
+    expect(formatParisClock(new Date('2026-07-02T13:04:00Z'))).toBe('15:04');
+  });
+
+  it('affiche minuit « 00:00 », jamais « 24:00 »', () => {
+    expect(formatParisClock(new Date('2026-12-01T23:00:00Z'))).toBe('00:00');
+    expect(formatParisClock(new Date('2026-06-30T22:00:00Z'))).toBe('00:00');
   });
 });

@@ -79,6 +79,18 @@ export function formatGameDate(nowMs: number): string {
   return `J${day} · ${hh}:${mm}`;
 }
 
+const PARIS_CLOCK = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'Europe/Paris',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+/** Heure de Paris au format 24 h, ex. « 09:05 » (jamais « 24:00 »). */
+export function formatParisClock(date: Date): string {
+  return PARIS_CLOCK.format(date).replace(/^24:/, '00:');
+}
+
 export function formatPercent(value: number): string {
   return `${Math.round(value * 100)} %`;
 }
