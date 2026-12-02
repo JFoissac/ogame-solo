@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { catalog, SHIP_IDS, type ShipId } from '@ogame/data';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
@@ -144,6 +144,16 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const [cargoUnits, setCargoUnits] = useState({ metal: 0, crystal: 0, deuterium: 0 });
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+
+  // Une modale de flotte passe devant le tutoriel : on le masque tant qu'elle
+  // est ouverte, sinon sa carte recouvre le bas de la popup.
+  useEffect(() => {
+    if (!confirmOpen && !helpOpen) return;
+    window.dispatchEvent(new CustomEvent('hs:overlay', { detail: true }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('hs:overlay', { detail: false }));
+    };
+  }, [confirmOpen, helpOpen]);
 
   if (planet === undefined) return <EmptyState title="Planète absente" />;
   const empire = view.world.empires[view.playerEmpireId];
