@@ -1165,7 +1165,15 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Aide compacte** : modale large (980 px), grille de missions en deux colonnes, en-tête fixe et corps défilable.
 - **Tests** : `fleetPreview` (satellite refusé, chasseur accepté) et ouverture de l'aide des missions.
 
-### D116 - Tokens, Inférence IA, Large Language Model et pré-commande bâtiment
+### D116 — Durées OGame 1× : fin des accélérateurs de départ
+
+- **Contexte** : Solo-100 (D113) accélérait les constructions (diviseur 12 000, puis 4 000) et les recherches (1 800, durées ÷ 3 aux niveaux 1–3). Les files se vidaient en 1 à 5 min alors qu'un achat demande 50 min à 1 h 30 de ressources : le jeu tournait à vide.
+- **Décision** : formule OGame 1× classique. Bâtiment : `D = 2 500` unique, sans palier de niveau. Recherche : `1 000` × (1 + Labo effectif), sans multiplicateur de début de partie. Chantier spatial (`4 000`), graviton (1 000 ms), décret recherche (−20 %) et économie 45 / 30 / 15 sont inchangés.
+- **Repères** : mine de métal 1→2 ≈ 2 min 40 (Robotique 0), Énergie 1 ≈ 24 min (Labo 1), mine de métal 9→10 ≈ 35 min (Robotique 1) / 17 min (Robotique 3).
+- **Hashes** : régénérés et verrouillés — 30 j `812f03c7b63a20a3`, 90 j `986ea932fa4ebade`, 365 j `d4a9af10f443739c`, scénario joueur 7 j `dd0e73f7bf0c4153`.
+- **Docs** : `DATA-ITEMS.md` (formules et colonnes de temps), `AUDIT-ECONOMIE.md` §7, `MECANIQUES-OGAME.md` §2.5 recalculés. `EQUILIBRAGE-DEBUT.md` garde ses tableaux historiques avec renvoi vers cette décision.
+
+### D117 - Tokens, Inférence IA, Large Language Model et pré-commande bâtiment
 
 - **Ressource Tokens** : stockée sur l'empire en milli-Tokens (1 Token = 1 000). Le joueur commence avec 180 Tokens ; les IA restent à 0 et ne construisent ni `aiInference` ni `llmCore`. Fenêtre de contexte = `300 + 250 × Inférence IA` Tokens.
 - **Recherche `aiInference`** : coût 0/1 000/600, facteur ×2,5, labo 2, prérequis Labo 2 + Ordinateur 2. Elle débloque le LLM et ouvre un slot de pré-commande aux niveaux 1, 4 et 7 (1 de base, 4 au maximum).
@@ -1175,6 +1183,6 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Zéro polling** : un seul événement daté `buildingPreorderCheck` est armé par planète, recalculé à la fin d'un chantier et à chaque commande ou événement qui change les ressources. Le moteur réconcilie les entrées sans contrôle armé à chaque `settle`, sans événement récurrent.
 - **Sources actives** : expéditions non hostiles (`25 + 15·astro + ⌊min(soute,500 000)/5 000⌋·5`, ×1,5 avec un Pathfinder), combats gagnés et nid pirate (`clamp(⌊structure détruite/4 000⌋, 15, 600)`), ordre du jour (`15 + 10·colonies`), PNA/alliance signés (+50), revenu quotidien (`+30` par PNA, `+60` par alliance).
 - **Persistance** : sauvegarde **v11**, migration idempotente depuis v2-v10 (180 Tokens au joueur, 0 aux IA, files vides, ancre d'accumulation posée à `nowMs` pour éviter tout rétroactif). `CATALOG_VERSION` passe à `ruleset-3`.
-- **Hashes** : 365 j `2825e35151850765`, 30 j `e6081b17147d247b`, 90 j `7f9b4a9129a8acfd`, scénario 7 j `c9e1b40799e62be3`, décennie graine 7 `2fc7d19595c23469` et graine 42 `5663fee0fdeda89c`. Les combats et colonies sont identiques à D113 : seule la version de sauvegarde et les nouveaux champs changent le hash.
+- **Hashes** : recalculés après fusion avec D116 (valeurs finales dans `AUDIT-CONTROLES.md`).
 - **UI** : cellule Tokens dans la barre (valeur/cap, taux, interpolation comme les ressources), bouton **Programmer (X Tokens)** à la place du bouton désactivé quand les prérequis sont remplis mais la construction impossible, refus explicites (« Stockage insuffisant », « X Tokens requis », « File de pré-commande pleine »), panneau Pré-commandes dans le centre de contrôle avec niveau, badge file/ressources, compte à rebours et Annuler.
 - **Tests** : `packages/sim/test/tokens-preorder.test.ts` (formules, additivité, déficit énergétique, devis, démarrage exact, raid, refus, annulation, sources, migration) et mise à jour des hashes dorés.

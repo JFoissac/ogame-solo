@@ -123,17 +123,9 @@ export function buildingTimeMs(
   naniteLevel: number,
 ): number {
   const cost = buildingCost(cat, id, targetLevel);
-  // Falaise lissée : 12 000 jusqu'au niveau 9, puis décroissance linéaire
-  // jusqu'à 4 000 au niveau 15 (4 000 au-delà). Le plateau 8→9 garde un
-  // rapport de temps ≤ 1,5 malgré le coût ×1,5, puis la décroissance reste
-  // progressive sans accélérer brutalement le jeu à haut niveau.
-  const divisor =
-    targetLevel <= 9
-      ? 12_000n
-      : targetLevel >= 15
-        ? 4_000n
-        : BigInt(12_000 - Math.floor(((targetLevel - 9) * 8_000) / 6));
-  return timeFromCostMs(cost, divisor, roboticsLevel, naniteLevel);
+  // Formule OGame 1× : diviseur unique, sans accélérateur de début de partie
+  // ni palier de niveau. Le temps suit le coût (×1,5 par niveau).
+  return timeFromCostMs(cost, 2_500n, roboticsLevel, naniteLevel);
 }
 
 /** Temps de recherche, en ms, avec le niveau de laboratoire effectif. */
@@ -146,11 +138,8 @@ export function researchTimeMs(
   if (id === 'gravitonTechnology') return GRAVITON_MIN_MS; // TODO(source) Q3
   const cost = researchCost(cat, id, targetLevel);
   const num = BigInt(cost.metal + cost.crystal) * MS_PER_HOUR;
-  const den = 1_800n * BigInt(1 + laboratoryLevel);
-  const base = Number(num / den);
-  // Amorçage : les trois premiers niveaux de chaque technologie sont trois
-  // fois plus rapides ; la durée nominale revient au niveau 4.
-  return targetLevel <= 3 ? Math.max(1, Math.floor(base / 3)) : Math.max(1, base);
+  const den = 1_000n * BigInt(1 + laboratoryLevel);
+  return Math.max(1, Number(num / den));
 }
 
 /** Temps de production d'une unité de chantier, en ms. */

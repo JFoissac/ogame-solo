@@ -20,7 +20,7 @@ describe('files de construction, recherche et chantier', () => {
     planet.lastAccrualMs = 0;
     const order = enqueueBuilding(world, catalog, planet, 'metalMine');
     expect(order.targetLevel).toBe(1);
-    expect(order.durationMs).toBe(22_500);
+    expect(order.durationMs).toBe(108_000);
     expect(planet.resources.metal).toBe(1_000_000 - 60_000);
     expect(planet.buildingQueue).toHaveLength(1);
     sim(world).advanceTo(order.finishAt);

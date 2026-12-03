@@ -184,7 +184,7 @@ describe('Pré-commande : devis, démarrage et Tokens', () => {
     expect(planet.resources.metal).toBe(0);
     expect(planet.resources.crystal).toBe(30_000);
     expect(world.empires[0]!.tokens).toBe(150_000);
-    sim(world).advanceTo(quote.startAtMs + 20_000);
+    sim(world).advanceTo(quote.startAtMs + 120_000);
     expect(planet.buildings.metalMine).toBe(1);
   });
 
