@@ -10,17 +10,16 @@ import {
   totalFields,
 } from '@ogame/sim';
 import { catalog } from '@ogame/data';
-import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatDurationPrecise, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import { eventLabel, buildingName, fleetStatusLabel, missionLabel, playerEvents, researchName, unitName } from '../labels.ts';
 import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { Modal, ProgressBar } from './ui.tsx';
-import { GlossaryList } from './Glossary.tsx';
+import { ProgressBar } from './ui.tsx';
 import { Tutorial } from './Tutorial.tsx';
 import { useToast } from './Toast.tsx';
-import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
+import { routeLabel, routeLock } from '../unlocks.ts';
 import { AudioBridge } from './AudioBridge.tsx';
 import { DailyGiftModal } from './DailyGiftModal.tsx';
 import { ReturnRecapModal, useReturnRecap } from './ReturnRecap.tsx';
@@ -42,7 +41,8 @@ export type Route =
   | 'moon'
   | 'reports'
   | 'diplomacy'
-  | 'settings';
+  | 'settings'
+  | 'help';
 
 const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string }[] = [
   { id: 'today', label: 'Tableau de bord', icon: 'today', key: '1', tour: 'nav-today' },
@@ -110,8 +110,8 @@ export function Shell({
   const { view, session } = useGame();
   const { notify } = useToast();
   const returnRecap = useReturnRecap();
-  const [helpOpen, setHelpOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const lastRoute = useRef<Route>('today');
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
   const researchQueue = view.world.empires[view.playerEmpireId]?.researchQueue ?? [];
@@ -146,6 +146,10 @@ export function Shell({
   }, [visibleKeys, notify, visibleNav]);
 
   useEffect(() => {
+    if (route !== 'help') lastRoute.current = route;
+  }, [route]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.target instanceof HTMLElement) {
         const tag = event.target.tagName;
@@ -161,11 +165,10 @@ export function Shell({
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === '?') {
         event.preventDefault();
-        setHelpOpen(true);
+        navigate(route === 'help' ? lastRoute.current : 'help');
         return;
       }
       if (event.key === 'Escape') {
-        setHelpOpen(false);
         setMobileMenuOpen(false);
         return;
       }
@@ -177,7 +180,7 @@ export function Shell({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navigate, visibleNav]);
+  }, [navigate, route, visibleNav]);
 
   const nextEvents = useMemo(() => {
     return playerEvents(view.world, view.playerEmpireId, 3);
@@ -281,7 +284,15 @@ export function Shell({
           navigate('settings');
         }}
       />
-      <div className={route === 'galaxy' ? 'layout layout--wide' : 'layout'}>
+      <div
+        className={
+          route === 'galaxy'
+            ? 'layout layout--wide'
+            : route === 'help'
+              ? 'layout layout--wide layout--help'
+              : 'layout'
+        }
+      >
         <nav className="nav" aria-label="Navigation principale">
           <div className="nav__brand">
             <img
@@ -347,7 +358,13 @@ export function Shell({
             <Icon name="menu" />
             <span>Menu</span>
           </button>
-          <button type="button" className="nav__item nav__help" onClick={() => setHelpOpen(true)} data-tour="nav-help">
+          <button
+            type="button"
+            className={`nav__item nav__help ${route === 'help' ? 'nav__item--active' : ''}`}
+            onClick={() => navigate('help')}
+            aria-current={route === 'help' ? 'page' : undefined}
+            data-tour="nav-help"
+          >
             <span>Aide et glossaire</span>
             <kbd>?</kbd>
           </button>
@@ -734,48 +751,6 @@ export function Shell({
         </div>
       </footer>
       <Tutorial route={route} navigate={navigate} />
-      <Modal open={helpOpen} title="Aide et glossaire" onClose={() => setHelpOpen(false)}>
-        <div className="chips">
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => {
-              window.dispatchEvent(new Event('hs:tutorial-restart'));
-              setHelpOpen(false);
-            }}
-          >
-            Revoir le tutoriel
-          </button>
-        </div>
-        <h3>Raccourcis clavier</h3>
-        <dl className="kv">
-          <dt>1 – 9, 0</dt>
-          <dd>Écrans de gauche, dans l’ordre où ils se débloquent</dd>
-          <dt>S</dt>
-          <dd>Réglages</dd>
-          <dt>?</dt>
-          <dd>Cette aide</dd>
-          <dt>Échap</dt>
-          <dd>Fermer cette fenêtre</dd>
-        </dl>
-        <h3>Déblocage des écrans</h3>
-        <dl className="kv" data-tour="unlock-guide">
-          {UNLOCK_GUIDE.map((entry) => {
-            const locked = routeLock(view, entry.route).locked;
-            return (
-              <Fragment key={entry.route}>
-                <dt>{routeLabel(entry.route)}</dt>
-                <dd>
-                  {entry.requirement} — {locked ? 'verrouillé' : 'débloqué'} · à faire dans{' '}
-                  {routeLabel(entry.where)}
-                </dd>
-              </Fragment>
-            );
-          })}
-        </dl>
-        <h3>Glossaire</h3>
-        <GlossaryList />
-      </Modal>
     </div>
   );
 }

@@ -18,6 +18,7 @@ const Fleet = lazy(() => import('./screens/Fleet.tsx').then((m) => ({ default: m
 const Galaxy = lazy(() => import('./screens/Galaxy.tsx').then((m) => ({ default: m.Galaxy })));
 const Diplomacy = lazy(() => import('./screens/Diplomacy.tsx').then((m) => ({ default: m.Diplomacy })));
 const Settings = lazy(() => import('./screens/Settings.tsx').then((m) => ({ default: m.Settings })));
+const Help = lazy(() => import('./screens/Help.tsx').then((m) => ({ default: m.Help })));
 import type { ClientSession } from './session/types.ts';
 import { ErrorState, ProgressBar } from './components/ui.tsx';
 import { Illustration } from './components/Illustration.tsx';
@@ -37,6 +38,7 @@ const ROUTES: readonly Route[] = [
   'reports',
   'diplomacy',
   'settings',
+  'help',
 ];
 
 const LEGACY_ROUTES: Record<string, Route> = {
@@ -370,5 +372,7 @@ function Screen({ route, navigate }: { route: Route; navigate: (route: Route) =>
       return <Diplomacy navigate={navigate} />;
     case 'settings':
       return <Settings navigate={navigate} />;
+    case 'help':
+      return <Help navigate={navigate} />;
   }
 }

@@ -286,5 +286,7 @@ export function routeLabel(route: Route): string {
       return 'Diplomatie';
     case 'settings':
       return 'Réglages';
+    case 'help':
+      return 'Aide et glossaire';
   }
 }

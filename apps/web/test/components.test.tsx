@@ -550,11 +550,7 @@ describe('shell', () => {
     fireEvent.keyDown(window, { key: '3' });
     expect(navigate).toHaveBeenCalledWith('buildings');
     fireEvent.keyDown(window, { key: '?' });
-    expect(screen.getByRole('dialog', { name: 'Aide et glossaire' })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Aide et glossaire' })).not.toBeInTheDocument();
-    });
+    expect(navigate).toHaveBeenCalledWith('help');
   });
 
   it('cache les menus verrouillés au lieu de les griser', async () => {
