@@ -72,25 +72,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         </button>
       </div>
 
-      <section className="objective" data-tour="today-objective" aria-label="Objectif conseillé">
-        <span className="objective__icon" aria-hidden="true">
-          <Icon name={ADVICE_ICONS[advice.route]} width={30} height={30} />
-        </span>
-        <div className="objective__text">
-          <span className={`next-step__label${adviceCompleted ? ' is-done' : ''}`}>
-            {adviceCompleted ? '✓ Étape complétée !' : 'Prochaine étape conseillée'}
-          </span>
-          <h2>{advice.title}</h2>
-          <p>{advice.text}</p>
-        </div>
-        <button type="button" className="btn btn--primary btn--hero" onClick={() => navigate(advice.route)}>
-          {advice.action}
-        </button>
-      </section>
-
-      <Ritual />
-
-      <div className="stats-row">
+      <div className="stats-row dash-recap" aria-label="Recapitulatif de l’empire">
         <Stat label="Planètes" value={planets.length} sub={`${previews.availableFields} champs libres`} />
         <Stat
           label="Emplacements de flotte"
@@ -110,70 +92,89 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         />
       </div>
 
-      <div className="split" style={{ marginTop: 'var(--space-4)' }}>
-        <div>
-          <LlmFeed
-            kind="news"
-            title="Actualités du monde"
-            subtitle="Un appel groupé par jour ; sans LLM, aucun panneau n’est affiché."
-            emptyTitle="Pas encore d’actualités générées"
-            emptyText="Les titres apparaissent au fil des jours de jeu."
-          />
-        </div>
+      <div className="dash-bento">
+        <section
+          className="objective dash-bento__objective"
+          data-tour="today-objective"
+          aria-label="Objectif conseillé"
+        >
+          <span className="objective__icon" aria-hidden="true">
+            <Icon name={ADVICE_ICONS[advice.route]} width={30} height={30} />
+          </span>
+          <div className="objective__text">
+            <span className={`next-step__label${adviceCompleted ? ' is-done' : ''}`}>
+              {adviceCompleted ? '✓ Étape complétée !' : 'Prochaine étape conseillée'}
+            </span>
+            <h2>{advice.title}</h2>
+            <p>{advice.text}</p>
+          </div>
+          <button type="button" className="btn btn--primary btn--hero" onClick={() => navigate(advice.route)}>
+            {advice.action}
+          </button>
+        </section>
 
-        <div>
-          <Panel title="Alertes">
-            {incoming.length === 0 && !storageAlert && !energyAlert ? (
-              <p className="good">Aucune alerte.</p>
-            ) : (
-              <div className="timeline">
-                {incoming.map((fleet) => (
-                  <div key={fleet.id} className="timeline__item bad">
-                    Flotte ennemie vers la planète {fleet.targetPlanetId} ·{' '}
-                    {formatDuration(Math.max(0, fleet.arriveAt - view.world.nowMs))}
-                  </div>
-                ))}
-                {storageAlert ? (
-                  <div className="timeline__item warn">
-                    Stockage plein : une partie de la production est perdue.
-                  </div>
-                ) : null}
-                {energyAlert ? (
-                  <div className="timeline__item warn">
-                    Déficit d’énergie (−
-                    {Math.max(0, previews.energy.consumed - previews.energy.produced)} E) ·
-                    rendement mines : {energyPercent(previews.energy.ratio)} %
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </Panel>
+        <Panel title="Alertes" className="dash-bento__alerts">
+          {incoming.length === 0 && !storageAlert && !energyAlert ? (
+            <p className="good">Aucune alerte.</p>
+          ) : (
+            <div className="timeline">
+              {incoming.map((fleet) => (
+                <div key={fleet.id} className="timeline__item bad">
+                  Flotte ennemie vers la planète {fleet.targetPlanetId} ·{' '}
+                  {formatDuration(Math.max(0, fleet.arriveAt - view.world.nowMs))}
+                </div>
+              ))}
+              {storageAlert ? (
+                <div className="timeline__item warn">
+                  Stockage plein : une partie de la production est perdue.
+                </div>
+              ) : null}
+              {energyAlert ? (
+                <div className="timeline__item warn">
+                  Déficit d’énergie (−
+                  {Math.max(0, previews.energy.consumed - previews.energy.produced)} E) ·
+                  rendement mines : {energyPercent(previews.energy.ratio)} %
+                </div>
+              ) : null}
+            </div>
+          )}
+        </Panel>
 
-          <Panel title="Rapports récents">
-            {combats.length === 0 ? (
-              <p className="muted">Aucun combat récent.</p>
-            ) : (
-              combats
-                .slice(-5)
-                .reverse()
-                .map((combat) => (
-                  <div className="report-row" key={combat.id}>
-                    <span className="mono">#{combat.id}</span>
-                    <span>{combat.attackerId === player ? 'Attaque' : 'Défense'}</span>
-                    <span className="small muted">{formatGameDate(combat.at)}</span>
-                  </div>
-                ))
-            )}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => navigate('reports')}
-              style={{ marginTop: 'var(--space-3)' }}
-            >
-              Tous les rapports
-            </button>
-          </Panel>
-        </div>
+        <Panel title="Rapports récents" className="dash-bento__reports">
+          {combats.length === 0 ? (
+            <p className="muted">Aucun combat récent.</p>
+          ) : (
+            combats
+              .slice(-5)
+              .reverse()
+              .map((combat) => (
+                <div className="report-row" key={combat.id}>
+                  <span className="mono">#{combat.id}</span>
+                  <span>{combat.attackerId === player ? 'Attaque' : 'Défense'}</span>
+                  <span className="small muted">{formatGameDate(combat.at)}</span>
+                </div>
+              ))
+          )}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => navigate('reports')}
+            style={{ marginTop: 'var(--space-3)' }}
+          >
+            Tous les rapports
+          </button>
+        </Panel>
+
+        <Ritual bento />
+
+        <LlmFeed
+          kind="news"
+          title="Actualités du monde"
+          subtitle="Un appel groupé par jour ; sans LLM, aucun panneau n’est affiché."
+          emptyTitle="Pas encore d’actualités générées"
+          emptyText="Les titres apparaissent au fil des jours de jeu."
+          className="dash-bento__news"
+        />
       </div>
     </div>
   );

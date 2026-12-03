@@ -22,7 +22,7 @@ import { GlossaryTerm } from './Glossary.tsx';
 import { Illustration } from './Illustration.tsx';
 import { itemIllustration } from '../illustration.ts';
 
-export function Ritual(): JSX.Element | null {
+export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element | null {
   const { view, session } = useGame();
   const { notify } = useToast();
   const retention = retentionOf(view.world);
@@ -51,13 +51,16 @@ export function Ritual(): JSX.Element | null {
   };
   const disabled = view.readOnly;
 
-  return (
-    <Panel
-      title="Rituel du jour"
-      subtitle={`Jour ${today} · ${giftReady ? 'cadeau disponible' : 'cadeau réclamé'} · série ${retention.streak} j (record ${retention.bestStreak})`}
-    >
-      <div className="ritual">
-        <section className="ritual__card" aria-labelledby="ritual-gift">
+  const subtitle = `Jour ${today} · ${giftReady ? 'cadeau disponible' : 'cadeau réclamé'} · série ${retention.streak} j (record ${retention.bestStreak})`;
+  const footer = (
+    <p className="small muted" style={{ marginTop: 'var(--space-2)' }}>
+      Dernière activité&nbsp;: {formatGameDate(retention.lastActiveAt)}. Le rituel se fait en
+      quelques clics ; l’empire continue sans vous.
+    </p>
+  );
+  const cards = (
+    <div className={bento ? 'ritual ritual--bento' : 'ritual'}>
+        <section className="ritual__card" data-ritual="gift" aria-labelledby="ritual-gift">
           <h3 id="ritual-gift">Cadeau du jour</h3>
           <p className="muted">30 min de production de la capitale, 1 fragment garanti, 10 % d’objet.</p>
           {giftReady ? (
@@ -79,7 +82,7 @@ export function Ritual(): JSX.Element | null {
         </section>
 
         {report.packAvailable ? (
-          <section className="ritual__card" aria-labelledby="ritual-return">
+          <section className="ritual__card" data-ritual="return" aria-labelledby="ritual-return">
             <h3 id="ritual-return">Rapport de retour</h3>
             <p>
               {plural(report.daysAbsent, 'jour')} d’absence · {plural(report.combats, 'combat')} ·{' '}
@@ -103,7 +106,7 @@ export function Ritual(): JSX.Element | null {
             </button>
           </section>
         ) : (
-          <section className="ritual__card" aria-labelledby="ritual-return">
+          <section className="ritual__card" data-ritual="return" aria-labelledby="ritual-return">
             <h3 id="ritual-return">Pendant votre absence</h3>
             <p className="muted">
               {report.daysAbsent === 0
@@ -117,7 +120,7 @@ export function Ritual(): JSX.Element | null {
           </section>
         )}
 
-        <section className="ritual__card" aria-labelledby="ritual-decree">
+        <section className="ritual__card" data-ritual="decree" aria-labelledby="ritual-decree">
           <h3 id="ritual-decree">Décret du jour</h3>
           {decree === null ? (
             <div className="chips">
@@ -142,7 +145,7 @@ export function Ritual(): JSX.Element | null {
           <p className="small muted">Aucun cumul : un seul décret actif à la fois.</p>
         </section>
 
-        <section className="ritual__card ritual__card--wide" aria-labelledby="ritual-orders">
+        <section className="ritual__card ritual__card--wide" data-ritual="orders" aria-labelledby="ritual-orders">
           <div className="ritual__head">
             <h3 id="ritual-orders">Ordres du jour</h3>
             <button
@@ -195,7 +198,7 @@ export function Ritual(): JSX.Element | null {
           )}
         </section>
 
-        <section className="ritual__card" aria-labelledby="ritual-sector">
+        <section className="ritual__card" data-ritual="sector" aria-labelledby="ritual-sector">
           <h3 id="ritual-sector">Secteur du jour</h3>
           {retention.sector === null ? (
             <p className="muted">Secteur inconnu.</p>
@@ -207,7 +210,7 @@ export function Ritual(): JSX.Element | null {
           )}
         </section>
 
-        <section className="ritual__card" aria-labelledby="ritual-event">
+        <section className="ritual__card" data-ritual="event" aria-labelledby="ritual-event">
           <h3 id="ritual-event">Événement</h3>
           {event === null ? (
             <p className="muted">Aucun événement.</p>
@@ -248,7 +251,7 @@ export function Ritual(): JSX.Element | null {
           )}
         </section>
 
-        <section className="ritual__card" aria-labelledby="ritual-collection">
+        <section className="ritual__card" data-ritual="collection" aria-labelledby="ritual-collection">
           <h3 id="ritual-collection">Collection</h3>
           <p className="small">
             {plural(retention.relics, 'relique')} · {retention.items.blueprintFragment ?? 0}/10
@@ -372,10 +375,24 @@ export function Ritual(): JSX.Element | null {
           </div>
         </section>
       </div>
-      <p className="small muted" style={{ marginTop: 'var(--space-2)' }}>
-        Dernière activité&nbsp;: {formatGameDate(retention.lastActiveAt)}. Le rituel se fait en
-        quelques clics ; l’empire continue sans vous.
-      </p>
+  );
+  if (bento) {
+    return (
+      <>
+        <header className="dash-bento__section">
+          <h2>Rituel du jour</h2>
+          <p>{subtitle}</p>
+          <p>Cadeau, absence, décret, ordres, secteur, événement et collection du jour.</p>
+        </header>
+        {cards}
+        <div className="dash-bento__note">{footer}</div>
+      </>
+    );
+  }
+  return (
+    <Panel title="Rituel du jour" subtitle={subtitle}>
+      {cards}
+      {footer}
     </Panel>
   );
 }

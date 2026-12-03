@@ -147,7 +147,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
 
   return (
     <div>
-      <div className="screen-head">
+      <div className="screen-head screen-hero screen-hero--buildings">
         <div>
           <h1>Bâtiments</h1>
           <p>

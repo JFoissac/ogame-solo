@@ -365,6 +365,10 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
   background: url('/assets/headers/header-research.webp') center right / cover no-repeat;
 }
 
+.screen-hero--buildings {
+  background: url('/assets/headers/header-buildings.webp') center right / cover no-repeat;
+}
+
 @media (max-width: 520px) {
   .screen-hero {
     min-height: 120px;
