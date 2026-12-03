@@ -206,31 +206,65 @@
 
 .tech-main {
   min-width: 0;
+  container: tech-main / inline-size;
 }
 
 .tech-toolbar {
   display: grid;
   grid-template-columns: minmax(240px, 340px) minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
+  grid-template-areas:
+    'search filters actions'
+    'search state actions';
   gap: 7px 16px;
   margin-bottom: 10px;
 }
 
 .tech-search {
   position: relative;
-  grid-row: span 2;
+  grid-area: search;
   align-self: start;
 }
 
+.tech-filters {
+  grid-area: filters;
+}
+
+.tech-filters--state {
+  grid-area: state;
+}
+
 .tech-view-actions {
-  grid-column: 3;
-  grid-row: 1 / span 2;
+  grid-area: actions;
   align-self: start;
   justify-self: end;
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/*
+ * Toolbar étroite (sidebar ouverte, 1024–1440 px de viewport, panneau droit) :
+ * les filtres prennent toute la largeur sur leurs propres lignes et les
+ * actions (Liens + zoom) passent sous la recherche. Aucune colonne ne peut
+ * tomber à 0, donc plus de chips empilés ni de chevauchement.
+ */
+@container tech-main (max-width: 1040px) {
+  .tech-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'search actions'
+      'filters filters'
+      'state state';
+  }
+
+  .tech-search {
+    max-width: 340px;
+  }
+
+  .tech-filters {
+    justify-content: flex-start;
+  }
 }
 
 .tech-edge-toggle {
@@ -1583,16 +1617,18 @@
 
   .tech-toolbar {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
+    grid-template-areas:
+      'search'
+      'filters'
+      'state'
+      'actions';
   }
 
   .tech-search {
-    grid-row: auto;
+    max-width: none;
   }
 
   .tech-view-actions {
-    grid-column: 1;
-    grid-row: auto;
     justify-self: end;
   }
 
