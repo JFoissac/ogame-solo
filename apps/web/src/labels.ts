@@ -163,11 +163,17 @@ const SHORT_NAMES: Record<string, string> = {
   shieldingTechnology: 'Bouclier',
   armourTechnology: 'Blindage',
   aiInference: 'Inférence IA',
+  orbitalBallistics: 'Balistique orbitale',
+  hypervelocityKinetics: 'Propulsion cinétique',
 };
 
 /** Nom compact pour les badges de prérequis (« Labo 3 », « Impulsion 3 »). */
 export function shortName(id: string): string {
-  return SHORT_NAMES[id] ?? buildingName(id);
+  return (
+    SHORT_NAMES[id] ??
+    catalog.research[id as keyof typeof catalog.research]?.name ??
+    buildingName(id)
+  );
 }
 
 export function unitName(id: string): string {

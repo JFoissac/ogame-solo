@@ -42,7 +42,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 8 &&
     version !== 9 &&
     version !== 10 &&
-    version !== 11
+    version !== 11 &&
+    version !== 12
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -298,6 +299,24 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 11;
   }
+  if (version < 12) {
+    for (const empire of world.empires) {
+      const research = empire.research as unknown as Record<string, number>;
+      for (const id of ['orbitalBallistics', 'hypervelocityKinetics']) {
+        if (typeof research[id] !== 'number') research[id] = 0;
+      }
+    }
+    for (const planet of world.planets) {
+      const defenses = planet.defenses as unknown as Record<string, number>;
+      if (typeof defenses['orbitalSentinel'] !== 'number') defenses['orbitalSentinel'] = 0;
+    }
+    world.saveVersion = 12;
+    warnings.push(
+      'Sauvegarde migrée en v12 : Balistique Orbitale, Propulsion Cinétique Hypervéloce et Sentinelle Orbitale initialisées à 0.',
+    );
+  } else {
+    world.saveVersion = 12;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -408,7 +427,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 11) fail(`version ${String(world.saveVersion)} ≠ 11`);
+  if (world.saveVersion !== 12) fail(`version ${String(world.saveVersion)} ≠ 12`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');

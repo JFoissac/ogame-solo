@@ -502,13 +502,20 @@ export function checkUnit(
   if (planet.buildings.shipyard < def.shipyard) {
     return { ok: false, reason: `chantier niveau ${def.shipyard} requis` };
   }
-  if (id === 'smallShieldDome' || id === 'largeShieldDome') {
-    if (count > 1) return { ok: false, reason: 'un seul dôme de ce type par planète' };
+  const cap = 'maxPerPlanet' in def ? def.maxPerPlanet : undefined;
+  if (cap !== undefined) {
     const queued = planet.shipyardQueue
       .filter((order) => order.unitId === id)
       .reduce((total, order) => total + order.count, 0);
-    if (planet.defenses[id] + queued > 0) {
-      return { ok: false, reason: 'un seul dôme de ce type par planète' };
+    const owned = planet.defenses[id as DefenseId] ?? 0;
+    if (owned + queued + count > cap) {
+      return {
+        ok: false,
+        reason:
+          cap === 1
+            ? 'un seul dôme de ce type par planète'
+            : `${def.name} : ${cap} maximum par planète (${owned + queued} déjà possédée(s) ou en file)`,
+      };
     }
   }
   const unit = unitCost(cat, id);

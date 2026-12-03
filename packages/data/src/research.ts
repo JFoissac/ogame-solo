@@ -190,6 +190,34 @@ export const research = {
     effect:
       'Débloque le Large Language Model, +250 Tokens de fenêtre de contexte et +1 slot de pré-commande (niv. 1, 4, 7)',
   },
+  orbitalBallistics: {
+    id: 'orbitalBallistics',
+    name: 'Balistique Orbitale',
+    cost: { metal: 400_000, crystal: 300_000, deuterium: 200_000 },
+    factor: [2, 1],
+    laboratory: 10,
+    prerequisites: [
+      { kind: 'research', id: 'weaponsTechnology', level: 10 },
+      { kind: 'research', id: 'computerTechnology', level: 8 },
+      { kind: 'research', id: 'espionageTechnology', level: 8 },
+    ],
+    effect: 'Guidage orbital : verrou de la Sentinelle Orbitale Cinétique (niv. 5).',
+  },
+  hypervelocityKinetics: {
+    id: 'hypervelocityKinetics',
+    name: 'Propulsion Cinétique Hypervéloce',
+    cost: { metal: 1_000_000, crystal: 1_200_000, deuterium: 800_000 },
+    factor: [2, 1],
+    laboratory: 12,
+    prerequisites: [
+      { kind: 'research', id: 'orbitalBallistics', level: 4 },
+      { kind: 'research', id: 'plasmaTechnology', level: 7 },
+      { kind: 'research', id: 'hyperspaceTechnology', level: 6 },
+      { kind: 'research', id: 'energyTechnology', level: 10 },
+    ],
+    effect:
+      'Verrou technologique ultime : débloque la Sentinelle Orbitale Cinétique au niveau 3.',
+  },
 } satisfies Record<ResearchId, ResearchDef>;
 
 export type ResearchCatalog = typeof research;

@@ -31,7 +31,9 @@ describe('illustrations locales', () => {
   it('fournit un rendu WebP local léger pour chaque SVG', () => {
     // Les illustrations de recherche sont des rendus 3D 1280×720 : la limite
     // couvre leur poids photo (~30–70 Ko) tout en refusant les fichiers lourds.
-    expect(webps.length).toBe(files.length);
+    // La Sentinelle orbitale fournit un WebP sans SVG source : au moins une
+    // vignette par SVG, les rendus fournis en plus sont acceptés.
+    expect(webps.length).toBeGreaterThanOrEqual(files.length);
     for (const file of files) {
       const webp = resolve(dir, file.replace(/\.svg$/, '.webp'));
       expect(existsSync(webp), webp).toBe(true);

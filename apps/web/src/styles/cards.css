@@ -1602,6 +1602,7 @@ html[data-density='compact'] .grid {
   color: var(--amber, #e0a94a);
 }
 
+
 /* ---------- Réglages en bento ---------- */
 
 .settings-bento {
@@ -1672,5 +1673,65 @@ html[data-density='compact'] .grid {
   .settings-bento__debug,
   .settings-bento__danger {
     grid-column: 1 / -1;
+  }
+}
+
+
+/* Prérequis nombreux : liste déroulante compacte (cartes Sentinelle). */
+.reqs-details {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.reqs-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  list-style: none;
+}
+
+.reqs-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reqs-details--met > summary {
+  color: var(--green);
+}
+
+.reqs-details--missing > summary {
+  color: var(--amber);
+}
+
+.reqs-details__chevron {
+  transition: transform 160ms ease;
+}
+
+.reqs-details[open] .reqs-details__chevron {
+  transform: rotate(180deg);
+}
+
+.reqs-details__body {
+  display: grid;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.reqs-details__body h4 {
+  margin: 4px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reqs-details__chevron {
+    transition: none;
   }
 }

@@ -666,7 +666,7 @@ describe('shell', () => {
 describe('glossaire thématique et objectif épinglé', () => {
   it('regroupe les 43 termes par thèmes et filtre par thème + recherche', () => {
     render(<GlossaryList />);
-    expect(screen.getByText(`43 / ${GLOSSARY.length} termes`)).toBeInTheDocument();
+    expect(screen.getByText(`${GLOSSARY.length} / ${GLOSSARY.length} termes`)).toBeInTheDocument();
     for (const theme of GLOSSARY_THEMES) {
       expect(screen.getByRole('heading', { level: 3, name: theme.label })).toBeInTheDocument();
     }

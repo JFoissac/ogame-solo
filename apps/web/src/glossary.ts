@@ -317,6 +317,30 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     theme: 'rituals',
     definition: 'La garantie que le jeu rejoue exactement la même histoire avec les mêmes entrées.',
   },
+  {
+    id: 'orbitalSentinel',
+    term: 'Sentinelle orbitale cinétique',
+    theme: 'buildings',
+    definition:
+      'Défense orbitale de fin de partie, trois au maximum par planète (8 M métal, 6 M cristal, 3 M deutérium), avec des tirs rapides contre sondes, satellites et chasseurs.',
+    aliases: ['sentinelle', 'défense orbitale', 'orbitalSentinel'],
+  },
+  {
+    id: 'orbitalBallistics',
+    term: 'Balistique orbitale',
+    theme: 'buildings',
+    definition:
+      'Recherche endgame (laboratoire 10) qui ouvre la Sentinelle orbitale cinétique ; son niveau 5 est exigé.',
+    aliases: ['balistique', 'orbitalBallistics'],
+  },
+  {
+    id: 'hypervelocityKinetics',
+    term: 'Propulsion cinétique hypervéloce',
+    theme: 'buildings',
+    definition:
+      'Recherche ultime (laboratoire 12) qui débloque la Sentinelle orbitale cinétique à son niveau 3.',
+    aliases: ['propulsion cinétique', 'hypervelocityKinetics'],
+  },
 ];
 
 const BY_ID = new Map(GLOSSARY.map((entry) => [entry.id, entry]));

@@ -11,7 +11,7 @@ import { formatGameDate } from '../format.ts';
 type HelpTab = 'tree' | 'guide' | 'glossary';
 
 const TABS: { id: HelpTab; label: string; hint: string }[] = [
-  { id: 'tree', label: 'Arbre technologique', hint: 'Les 60 entités et leurs dépendances' },
+  { id: 'tree', label: 'Arbre technologique', hint: 'Les 63 entités et leurs dépendances' },
   { id: 'guide', label: 'Guide & Raccourcis', hint: 'Progression, tutoriel et clavier' },
   { id: 'glossary', label: 'Glossaire', hint: 'Les mots du jeu, en une phrase' },
 ];

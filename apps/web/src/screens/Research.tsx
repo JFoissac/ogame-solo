@@ -20,7 +20,7 @@ import { audio } from '../audio.ts';
 import type { Route } from '../components/Shell.tsx';
 import type { TechOption } from '../session/types.ts';
 
-const GROUPS: { title: string; ids: ResearchId[] }[] = [
+export const RESEARCH_GROUPS: { title: string; ids: ResearchId[] }[] = [
   {
     title: 'Économie',
     ids: ['energyTechnology', 'plasmaTechnology', 'astrophysics'],
@@ -45,6 +45,10 @@ const GROUPS: { title: string; ids: ResearchId[] }[] = [
       'intergalacticResearchNetwork',
       'gravitonTechnology',
     ],
+  },
+  {
+    title: 'Endgame orbital',
+    ids: ['orbitalBallistics', 'hypervelocityKinetics'],
   },
 ];
 
@@ -137,7 +141,7 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
         </Panel>
       ) : null}
 
-      {GROUPS.map((group) => {
+      {RESEARCH_GROUPS.map((group) => {
         const options = previews.research
           .filter((option) => group.ids.includes(option.id))
           .filter(visible);

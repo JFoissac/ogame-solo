@@ -118,6 +118,8 @@ export interface DefenseDef {
   readonly shipyard: number;
   readonly prerequisites: readonly Requirement[];
   readonly rapidFire?: Partial<Record<UnitId, number>>;
+  /** Plafond de possession par planète (dômes : 1, Sentinelle orbitale : 3). */
+  readonly maxPerPlanet?: number;
 }
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';

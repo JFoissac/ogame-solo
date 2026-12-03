@@ -108,7 +108,7 @@ parallèle à maintenir.
 
 ## 6. Tests et vérifications
 
-- `apps/web/test/techTree.test.ts` : 60 nœuds, 18/17/17/8, clés uniques,
+- `apps/web/test/techTree.test.ts` : 63 nœuds, 18/19/17/9, clés uniques,
   0 cycle, 7 paliers, monotonie des arêtes, plan `llmCore` (Labo + Ordinateur
   + Inférence IA), porte lunaire, disposition et recherche accentuée.
 - `apps/web/e2e/help-tech-tree.spec.ts` : `#/help`, 60 cartes, assets

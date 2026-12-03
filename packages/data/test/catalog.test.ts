@@ -30,8 +30,8 @@ describe('catalogue : exhaustivité des records', () => {
     expect(Object.keys(catalog.buildings)).not.toContain('allianceDepot');
   });
 
-  it('contient exactement 17 recherches, tous les ids déclarés', () => {
-    expect(Object.keys(catalog.research)).toHaveLength(17);
+  it('contient exactement 19 recherches, tous les ids déclarés', () => {
+    expect(Object.keys(catalog.research)).toHaveLength(19);
     expect(sorted(Object.keys(catalog.research))).toEqual(sorted(RESEARCH_IDS));
   });
 
@@ -40,8 +40,8 @@ describe('catalogue : exhaustivité des records', () => {
     expect(sorted(Object.keys(catalog.ships))).toEqual(sorted(SHIP_IDS));
   });
 
-  it('contient exactement 8 défenses, tous les ids déclarés', () => {
-    expect(Object.keys(catalog.defenses)).toHaveLength(8);
+  it('contient exactement 9 défenses, tous les ids déclarés', () => {
+    expect(Object.keys(catalog.defenses)).toHaveLength(9);
     expect(sorted(Object.keys(catalog.defenses))).toEqual(sorted(DEFENSE_IDS));
   });
 
@@ -58,8 +58,8 @@ describe('catalogue : exhaustivité des records', () => {
     for (const id of ITEM_IDS) expect(catalog.items[id].id).toBe(id);
   });
 
-  it('est valide et versionné ruleset-3', () => {
-    expect(catalog.version).toBe('ruleset-3');
+  it('est valide et versionné ruleset-4', () => {
+    expect(catalog.version).toBe('ruleset-4');
     expect(validateCatalog(catalog)).toEqual([]);
     expect(() => assertValidCatalog(catalog)).not.toThrow();
   });
@@ -355,8 +355,22 @@ describe('catalogue : vaisseaux', () => {
 });
 
 describe('catalogue : défenses', () => {
-  it('aucune défense n’a de tir rapide', () => {
-    for (const id of DEFENSE_IDS) expect(catalog.defenses[id].rapidFire).toEqual({});
+  it('seule la Sentinelle orbitale a des tirs rapides', () => {
+    for (const id of DEFENSE_IDS) {
+      if (id === 'orbitalSentinel') continue;
+      expect(catalog.defenses[id].rapidFire).toEqual({});
+    }
+    expect(catalog.defenses.orbitalSentinel.rapidFire).toEqual({
+      espionageProbe: 250,
+      solarSatellite: 250,
+      lightFighter: 40,
+      heavyFighter: 25,
+      cruiser: 15,
+      battleship: 8,
+      battlecruiser: 8,
+      bomber: 5,
+      destroyer: 5,
+    });
   });
 
   it('coûts et prérequis du canon Gauss', () => {
@@ -381,9 +395,9 @@ describe('catalogue : défenses', () => {
 });
 
 describe('catalogue : unités', () => {
-  it('allUnitIds couvre 17 vaisseaux + 8 défenses, sans doublon', () => {
-    expect(allUnitIds).toHaveLength(25);
-    expect(new Set(allUnitIds).size).toBe(25);
+  it('allUnitIds couvre 17 vaisseaux + 9 défenses, sans doublon', () => {
+    expect(allUnitIds).toHaveLength(26);
+    expect(new Set(allUnitIds).size).toBe(26);
     expect(sorted(allUnitIds)).toEqual(sorted([...SHIP_IDS, ...DEFENSE_IDS]));
   });
 
