@@ -36,7 +36,7 @@ export function PlayerEntry({
     <div className="welcome player-entry">
       <main className="welcome__panel player-entry__panel">
         <div className="player-entry__visual" aria-hidden="true">
-          <Illustration src={screenIllustration('empire')} alt="" size="thumb" />
+          <Illustration src={screenIllustration('welcome')} alt="" size="banner" />
           <span className="player-entry__scan" />
         </div>
         <div className="welcome__copy">

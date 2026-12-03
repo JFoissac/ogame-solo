@@ -16,11 +16,14 @@ const TABS: { id: HelpTab; label: string; hint: string }[] = [
   { id: 'glossary', label: 'Glossaire', hint: 'Les mots du jeu, en une phrase' },
 ];
 
-function currentTab(): HelpTab {
-  if (typeof window === 'undefined') return 'tree';
+function currentParams(): { tab: HelpTab; node: string | null } {
+  if (typeof window === 'undefined') return { tab: 'tree', node: null };
   const query = window.location.hash.split('?')[1] ?? '';
-  const tab = new URLSearchParams(query).get('tab');
-  return tab === 'guide' || tab === 'glossary' ? tab : 'tree';
+  const params = new URLSearchParams(query);
+  const tabRaw = params.get('tab');
+  const tab: HelpTab = tabRaw === 'guide' || tabRaw === 'glossary' ? tabRaw : 'tree';
+  const node = params.get('node');
+  return { tab, node: node !== null && node.length > 0 ? node : null };
 }
 
 function tabHash(tab: HelpTab): string {
@@ -29,7 +32,8 @@ function tabHash(tab: HelpTab): string {
 
 export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view } = useGame();
-  const [tab, setTab] = useState<HelpTab>(currentTab);
+  const [tab, setTab] = useState<HelpTab>(() => currentParams().tab);
+  const [focusNodeKey, setFocusNodeKey] = useState<string | null>(() => currentParams().node);
   const planet =
     view.world.planets.find((item) => item.id === view.selectedPlanetId) ??
     view.world.planets.find((item) => item.ownerId === view.playerEmpireId);
@@ -39,7 +43,11 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
   );
 
   useEffect(() => {
-    const onHash = (): void => setTab(currentTab());
+    const onHash = (): void => {
+      const next = currentParams();
+      setTab(next.tab);
+      setFocusNodeKey(next.node);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -127,7 +135,7 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
           aria-labelledby="help-tab-tree"
           className="help-panel"
         >
-          <TechTree graph={graph} navigate={navigate} />
+          <TechTree graph={graph} navigate={navigate} focusNodeKey={focusNodeKey} />
         </section>
       ) : null}
 
@@ -138,7 +146,11 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
           aria-labelledby="help-tab-guide"
           className="help-panel help-guide"
         >
-          <Panel title="Revoir le tutoriel" subtitle="Les 10 étapes reprennent depuis le début, sans perdre la partie.">
+          <Panel
+            className="help-guide__tutoriel"
+            title="Revoir le tutoriel"
+            subtitle="Les 10 étapes reprennent depuis le début, sans perdre la partie."
+          >
             <p className="help-guide__lead">
               Le tutoriel reste disponible à tout moment. Vous pouvez aussi le passer : il ne
               verrouille aucun écran et cette aide garde les seuils à jour.
@@ -156,6 +168,7 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
           </Panel>
 
           <Panel
+            className="help-guide__unlocks"
             title="Déblocage des écrans"
             subtitle="L’état est lu en direct sur la partie ; chaque ligne mène à l’écran où agir."
           >
@@ -191,7 +204,11 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
             </div>
           </Panel>
 
-          <Panel title="Raccourcis clavier" subtitle="Hors champ de saisie.">
+          <Panel
+            className="help-guide__shortcuts"
+            title="Raccourcis clavier"
+            subtitle="Hors champ de saisie."
+          >
             <dl className="kv help-shortcuts">
               <dt>1 – 9, 0</dt>
               <dd>Écrans de gauche, dans l’ordre où ils se débloquent</dd>
@@ -208,7 +225,11 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
             </dl>
           </Panel>
 
-          <Panel title="Ce que contient l’arbre" subtitle="Source unique : le catalogue du jeu.">
+          <Panel
+            className="help-guide__tree"
+            title="Ce que contient l’arbre"
+            subtitle="Source unique : le catalogue du jeu."
+          >
             <ul className="help-checks">
               <li>
                 <strong>{graph.nodes.length} entités</strong> : {counts.building} bâtiments,{' '}

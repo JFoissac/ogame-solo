@@ -3,6 +3,7 @@ import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
 import {
   buildTechGraph,
+  goalProgress,
   layoutTechGraph,
   nodeKey,
   searchTechNodes,
@@ -134,5 +135,39 @@ describe('arbre technologique', () => {
       'Inférence IA',
     );
     expect(searchTechNodes(graph.nodes, 'xyzzy')).toEqual([]);
+  });
+
+  it('calcule une progression stable vers un objectif épinglé', async () => {
+    const view = await freshView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    const empire = view.world.empires[view.playerEmpireId];
+    expect(planet).toBeDefined();
+    expect(empire).toBeDefined();
+    if (planet === undefined || empire === undefined) return;
+
+    const initial = goalProgress(graphOf(view), nodeKey('building', 'llmCore'));
+    expect(initial?.done).toBe(0);
+    expect(initial?.total).toBe(3);
+    expect(initial?.nextStep?.name).toBe('Laboratoire de recherche');
+    expect(initial?.nextRoute).toBe('buildings');
+
+    planet.buildings.researchLab = 2;
+    empire.research.computerTechnology = 2;
+    const partial = goalProgress(graphOf(view), nodeKey('building', 'llmCore'));
+    expect(partial?.done).toBe(2);
+    expect(partial?.total).toBe(3);
+    expect(partial?.nextStep?.name).toBe('Inférence IA');
+    expect(partial?.nextRoute).toBe('research');
+
+    empire.research.aiInference = 1;
+    const ready = goalProgress(graphOf(view), nodeKey('building', 'llmCore'));
+    expect(ready?.done).toBe(3);
+    expect(ready?.total).toBe(3);
+    expect(ready?.nextStep).toBeNull();
+    expect(ready?.nextRoute).toBe('buildings');
+
+    const rootGoal = goalProgress(graphOf(view), nodeKey('building', 'metalMine'));
+    expect(rootGoal?.total).toBe(1);
+    expect(rootGoal?.done).toBe(1);
   });
 });

@@ -457,35 +457,40 @@ export function BuildCard({
           )}
         </>
       )}
-      {canProgram && program !== null ? (
+      {canProgram && program !== null && program.available ? (
         <button
           type="button"
           className="btn btn--preorder"
           onClick={runProgram}
-          disabled={!program.available || programPending}
+          disabled={programPending}
           aria-busy={programPending}
-          title={
-            program.available
-              ? `Réserve la construction avec ${program.tokensCost} Tokens ; les ressources seront débitées au démarrage réel.`
-              : (program.reason ?? 'Pré-commande indisponible')
-          }
+          title={`Réserve la construction avec ${program.tokensCost} Tokens ; les ressources seront débitées au démarrage réel.`}
         >
-          {program.available
-            ? `Programmer (${program.tokensCost} Tokens)`
-            : (program.reason ?? 'Pré-commande indisponible')}
+          {`Programmer (${program.tokensCost} Tokens)`}
         </button>
       ) : state === 'locked' ? null : (
-        <button
-          type="button"
-          className={`btn ${state === 'available' && !energyWarning ? 'btn--primary' : ''}`}
-          onClick={run}
-          disabled={state !== 'available' || pending}
-          aria-busy={pending}
-          data-tour={tour === undefined ? undefined : `${tour}-btn`}
-          aria-label={buttonLabel === actionLabel ? actionName : `${buttonLabel} — ${actionName}`}
-        >
-          {buttonLabel}
-        </button>
+        <>
+          {canProgram && program !== null ? (
+            <p
+              className="card__preorder-note"
+              title={program.reason ?? 'Pré-commande indisponible'}
+            >
+              <Icon name="tokens" />
+              <span>Pré-commande : {program.reason ?? 'indisponible'}</span>
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className={`btn ${state === 'available' && !energyWarning ? 'btn--primary' : ''}`}
+            onClick={run}
+            disabled={state !== 'available' || pending}
+            aria-busy={pending}
+            data-tour={tour === undefined ? undefined : `${tour}-btn`}
+            aria-label={buttonLabel === actionLabel ? actionName : `${buttonLabel} — ${actionName}`}
+          >
+            {buttonLabel}
+          </button>
+        </>
       )}
       {energyWarning && onSolar !== undefined ? (
         <button

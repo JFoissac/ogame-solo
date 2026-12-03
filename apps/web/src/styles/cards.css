@@ -389,6 +389,27 @@
   border-color: var(--line-strong);
   background: transparent;
 }
+.card__preorder-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: var(--muted);
+  font-family: var(--font-num);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+.card__preorder-note svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  color: rgba(34, 211, 238, 0.65);
+}
 .btn--danger {
   border-color: var(--red);
   color: var(--red);
@@ -595,6 +616,145 @@ a:focus-visible {
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: var(--space-4);
   align-items: start;
+}
+
+/* ---------- tableau de bord en bento ---------- */
+
+/* Recap compact : premier bloc de contenu, une bande de 4 tuiles. */
+.dash-recap {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: var(--space-4);
+}
+
+.dash-recap .stat {
+  padding: var(--space-2) var(--space-3);
+}
+
+.dash-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.dash-bento > * {
+  min-width: 0;
+}
+
+.dash-bento__objective {
+  grid-column: span 8;
+  margin: 0;
+}
+
+.dash-bento__alerts,
+.dash-bento__reports,
+.dash-bento [data-ritual='gift'] {
+  grid-column: span 4;
+}
+
+.dash-bento__news,
+.dash-bento__note {
+  grid-column: 1 / -1;
+}
+
+.dash-bento__note p {
+  margin: 0;
+}
+
+/* Bandeau de section du rituel, aligné comme une tuile. */
+.dash-bento__section {
+  grid-column: span 4;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel, transparent);
+}
+
+.dash-bento__section h2 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.dash-bento__section p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Les cartes du rituel deviennent des tuiles sœurs du bento. */
+.dash-bento .ritual--bento {
+  display: contents;
+}
+
+.dash-bento [data-ritual='return'],
+.dash-bento [data-ritual='decree'] {
+  grid-column: span 6;
+}
+
+.dash-bento [data-ritual='orders'] {
+  grid-column: span 12;
+}
+
+.dash-bento [data-ritual='sector'],
+.dash-bento [data-ritual='event'],
+.dash-bento [data-ritual='collection'] {
+  grid-column: span 4;
+}
+
+@media (max-width: 1100px) {
+  .dash-bento {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .dash-bento__objective,
+  .dash-bento__alerts,
+  .dash-bento__reports,
+  .dash-bento__section,
+  .dash-bento [data-ritual='orders'],
+  .dash-bento [data-ritual='collection'],
+  .dash-bento__news {
+    grid-column: 1 / -1;
+  }
+
+  .dash-bento [data-ritual='gift'],
+  .dash-bento [data-ritual='return'],
+  .dash-bento [data-ritual='decree'],
+  .dash-bento [data-ritual='sector'],
+  .dash-bento [data-ritual='event'] {
+    grid-column: span 3;
+  }
+}
+
+@media (max-width: 620px) {
+  .dash-recap {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dash-bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dash-bento > *,
+  .dash-bento [data-ritual] {
+    grid-column: 1 / -1;
+  }
+
+  /* Ordre mobile demandé : recap, objectif, alertes, rituel, rapports, actualités. */
+  .dash-bento__reports {
+    order: 2;
+  }
+
+  .dash-bento__news,
+  .dash-bento__note {
+    order: 3;
+  }
 }
 .fleet-form {
   display: grid;

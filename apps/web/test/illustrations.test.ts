@@ -36,7 +36,10 @@ describe('illustrations locales', () => {
       const webp = resolve(dir, file.replace(/\.svg$/, '.webp'));
       expect(existsSync(webp), webp).toBe(true);
       expect(statSync(webp).size, webp).toBeGreaterThan(500);
-      expect(statSync(webp).size, webp).toBeLessThan(150_000);
+      // Bannière d'accueil et rendus 3D de recherche : poids photo assumé,
+      // les autres SVG restent des vignettes légères.
+      const maxBytes = file === 'ui-welcome-banner.svg' ? 200_000 : 150_000;
+      expect(statSync(webp).size, webp).toBeLessThan(maxBytes);
     }
   });
 });

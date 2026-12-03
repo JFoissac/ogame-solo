@@ -4,8 +4,11 @@ import { SessionContext } from '../src/gameContext.ts';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
 import { BuildCard, TechCard, UnitCard } from '../src/components/ui.tsx';
+import { GlossaryList } from '../src/components/Glossary.tsx';
 import { ResourceBar } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
+import { savePinnedGoal } from '../src/pinnedGoal.ts';
+import { GLOSSARY, GLOSSARY_THEMES } from '../src/glossary.ts';
 import { Buildings } from '../src/screens/Buildings.tsx';
 import { Research } from '../src/screens/Research.tsx';
 import { Fleet } from '../src/screens/Fleet.tsx';
@@ -285,6 +288,29 @@ describe('cartes de construction', () => {
     await waitFor(() => {
       expect(metal).toHaveTextContent('Améliorer');
     });
+  });
+
+  it('affiche les Tokens requis en mention discrète et non en gros bouton', () => {
+    render(
+      <BuildCard
+        option={buildOption({
+          affordable: false,
+          blockers: ['Ressources insuffisantes'],
+          readyInMs: 600_000,
+          preorder: {
+            available: false,
+            tokensCost: 271,
+            reason: '271 Tokens requis',
+            startInMs: 0,
+          },
+        })}
+        onBuild={() => undefined}
+        onProgram={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /271 Tokens requis/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Pré-commande : 271 Tokens requis')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Prêt dans 10 min/ })).toBeDisabled();
   });
 });
 
@@ -601,5 +627,69 @@ describe('shell', () => {
     );
     fireEvent.keyDown(screen.getByLabelText('champ'), { key: '3' });
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('masque le Centre de contrôle sur #/help et garde l’annulation bâtiment dans le panneau droit', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.resources.metal = 1_000_000;
+    planet.resources.crystal = 1_000_000;
+    await session.command({ type: 'enqueueBuilding', planetId: planet.id, buildingId: 'metalMine' });
+
+    const { unmount } = render(
+      <SessionContext.Provider value={session}>
+        <Shell route="help" navigate={() => undefined}>
+          <p>Aide</p>
+        </Shell>
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByLabelText('Centre de contrôle')).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <SessionContext.Provider value={session}>
+        <Shell route="buildings" navigate={() => undefined}>
+          <Buildings />
+        </Shell>
+      </SessionContext.Provider>,
+    );
+    const aside = screen.getByLabelText('Centre de contrôle');
+    expect(within(aside).getByRole('button', { name: 'Annuler' })).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(within(main).queryByRole('heading', { name: 'File de construction' })).not.toBeInTheDocument();
+  });
+});
+
+describe('glossaire thématique et objectif épinglé', () => {
+  it('regroupe les 43 termes par thèmes et filtre par thème + recherche', () => {
+    render(<GlossaryList />);
+    expect(screen.getByText(`43 / ${GLOSSARY.length} termes`)).toBeInTheDocument();
+    for (const theme of GLOSSARY_THEMES) {
+      expect(screen.getByRole('heading', { level: 3, name: theme.label })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Combat & Lune/ }));
+    expect(screen.getByText('Lune')).toBeInTheDocument();
+    expect(screen.queryByText('Métal')).not.toBeInTheDocument();
+  });
+
+  it('affiche le widget d’objectif épinglé dans le header et le désépingle en 1 clic', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    savePinnedGoal(null, 42, 0, 'building:llmCore');
+    render(
+      <SessionContext.Provider value={session}>
+        <ResourceBar onOpenSettings={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    const trigger = screen.getByRole('button', { name: /Large Language Model/ });
+    expect(trigger).toHaveTextContent('0/3');
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Objectif Large Language Model' })).toBeInTheDocument();
+    expect(screen.getByText(/Prochaine étape : Laboratoire de recherche/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Désépingler l’objectif' }));
+    expect(screen.queryByRole('button', { name: /Large Language Model/ })).not.toBeInTheDocument();
   });
 });

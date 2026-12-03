@@ -13,8 +13,7 @@ import {
   ProgressBar,
   type CardFilter,
 } from '../components/ui.tsx';
-import { energyPercent, formatDurationPrecise, formatResource, plural } from '../format.ts';
-import { buildingName } from '../labels.ts';
+import { energyPercent, formatResource, plural } from '../format.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { tutorialAssistActive } from '../tutorial.ts';
 import { audio } from '../audio.ts';
@@ -148,7 +147,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
 
   return (
     <div>
-      <div className="screen-head">
+      <div className="screen-head screen-hero screen-hero--buildings">
         <div>
           <h1>Bâtiments</h1>
           <p>
@@ -210,36 +209,6 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
         <FutureCards count={futureOptions.length} label="Voir les bâtiments futurs">
           {futureOptions.map(renderCard)}
         </FutureCards>
-      ) : null}
-
-      {planet.buildingQueue.length > 0 ? (
-        <Panel title="File de construction">
-          {planet.buildingQueue.map((order) => (
-            <div key={order.id} className="queue-line" data-tour="build-queue">
-              <span>
-                {buildingName(order.buildingId)} → niveau {order.targetLevel}
-              </span>
-              <small>{formatDurationPrecise(Math.max(0, order.finishAt - view.world.nowMs))}</small>
-              <ProgressBar
-                value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
-                label="construction"
-              />
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => {
-                  void runCommand(
-                    session,
-                    { type: 'cancelBuilding', planetId: planet.id, orderId: order.id },
-                    notify,
-                  );
-                }}
-              >
-                Annuler
-              </button>
-            </div>
-          ))}
-        </Panel>
       ) : null}
     </div>
   );

@@ -280,6 +280,7 @@ export function Shell({
         </div>
       )}
       <ResourceBar
+        navigate={navigate}
         onOpenSettings={() => {
           const lock = routeLock(view, 'settings');
           if (lock.locked) {
@@ -442,7 +443,7 @@ export function Shell({
           )}
           {children}
         </main>
-        {route === 'galaxy' ? null : (
+        {route === 'galaxy' || route === 'help' ? null : (
         <aside className="context" aria-label="Centre de contrôle">
           <div className="context__eyebrow">
             <span>Centre de contrôle</span>
@@ -473,7 +474,27 @@ export function Shell({
                         value={1 - remaining / order.durationMs}
                         label={`${buildingName(order.buildingId)} ${order.targetLevel}`}
                       />
-                      <BoostButton target="building" planetId={planet?.id} />
+                      <div className="queue-card__actions">
+                        <BoostButton target="building" planetId={planet?.id} />
+                        <button
+                          type="button"
+                          className="btn btn--ghost small"
+                          title="Annuler la construction"
+                          onClick={() => {
+                            void session
+                              .command({
+                                type: 'cancelBuilding',
+                                planetId: planet.id,
+                                orderId: order.id,
+                              })
+                              .then((result) => {
+                                if (!result.ok) notify(result.message ?? 'Annulation refusée', 'error');
+                              });
+                          }}
+                        >
+                          Annuler
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

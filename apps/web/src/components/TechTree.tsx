@@ -10,6 +10,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Route } from './Shell.tsx';
+import { useGame } from '../gameContext.ts';
+import { savePinnedGoal, usePinnedGoal } from '../pinnedGoal.ts';
 import { Illustration } from './Illustration.tsx';
 import { buildingIllustration, researchIllustration, unitIllustration } from '../illustration.ts';
 import { formatResource } from '../format.ts';
@@ -32,6 +34,7 @@ import {
 
 type KindFilter = 'all' | TechKind;
 type StateFilter = 'all' | 'unlocked' | 'available' | 'locked';
+type EdgeMode = 'selection' | 'all';
 
 const KIND_COLORS: Record<TechKind, string> = {
   building: '#f59e0b',
@@ -108,16 +111,26 @@ function statusClass(state: TechState): string {
 export function TechTree({
   graph,
   navigate,
+  focusNodeKey = null,
 }: {
   graph: TechGraph;
   navigate: (route: Route) => void;
+  focusNodeKey?: string | null;
 }): JSX.Element {
+  const { view: gameView, session } = useGame();
+  const scope = session.getTutorialScope?.() ?? session.getPlayerPseudo?.() ?? null;
+  const seed = gameView.world.seed;
+  const empireId = gameView.playerEmpireId;
   const layout = useMemo(() => layoutTechGraph(graph), [graph]);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(() =>
+    focusNodeKey !== null && graph.byKey.has(focusNodeKey) ? focusNodeKey : null,
+  );
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [stateFilter, setStateFilter] = useState<StateFilter>('all');
+  const [edgeMode, setEdgeMode] = useState<EdgeMode>('selection');
+  const pinnedKey = usePinnedGoal(scope, seed, empireId);
   const [view, setView] = useState<ViewState>({ zoom: 0.7, x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -253,6 +266,15 @@ export function TechTree({
     },
     [centerOn],
   );
+
+  useEffect(() => {
+    if (focusNodeKey === null || !graph.byKey.has(focusNodeKey)) return;
+    const raf = window.requestAnimationFrame(() => {
+      setSelectedKey(focusNodeKey);
+      centerOn(focusNodeKey);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [focusNodeKey, graph.byKey, centerOn]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return;
@@ -498,17 +520,30 @@ export function TechTree({
             ))}
           </div>
 
-          <div className="tech-zoom" role="group" aria-label="Zoom de l’arbre">
-            <button type="button" className="tech-zoom__btn" aria-label="Dézoomer" onClick={() => zoomBy(0.82)}>
-              −
+          <div className="tech-view-actions">
+            <button
+              type="button"
+              className={`tech-filter tech-edge-toggle ${edgeMode === 'all' ? 'tech-filter--active' : ''}`}
+              aria-pressed={edgeMode === 'all'}
+              title="Basculer entre les liens de la sélection uniquement et tous les liens"
+              onClick={() =>
+                setEdgeMode((current) => (current === 'selection' ? 'all' : 'selection'))
+              }
+            >
+              {edgeMode === 'selection' ? 'Liens : Sélection' : 'Liens : Tous'}
             </button>
-            <span className="tech-zoom__value">{Math.round(view.zoom * 100)} %</span>
-            <button type="button" className="tech-zoom__btn" aria-label="Zoomer" onClick={() => zoomBy(1.22)}>
-              +
-            </button>
-            <button type="button" className="tech-zoom__btn tech-zoom__fit" onClick={fit}>
-              Tout ajuster
-            </button>
+            <div className="tech-zoom" role="group" aria-label="Zoom de l’arbre">
+              <button type="button" className="tech-zoom__btn" aria-label="Dézoomer" onClick={() => zoomBy(0.82)}>
+                −
+              </button>
+              <span className="tech-zoom__value">{Math.round(view.zoom * 100)} %</span>
+              <button type="button" className="tech-zoom__btn" aria-label="Zoomer" onClick={() => zoomBy(1.22)}>
+                +
+              </button>
+              <button type="button" className="tech-zoom__btn tech-zoom__fit" onClick={fit}>
+                Tout ajuster
+              </button>
+            </div>
           </div>
         </div>
 
@@ -569,13 +604,16 @@ export function TechTree({
                 const inUpstream = upstream.has(edge.from) && upstream.has(edge.to);
                 const inDownstream = downstream.has(edge.from) && downstream.has(edge.to);
                 const active = focusVisible && (inUpstream || inDownstream);
-                const edgeClass = !focusVisible
-                  ? 'tech-edge'
-                  : inUpstream
-                    ? 'tech-edge is-upstream'
-                    : inDownstream
-                      ? 'tech-edge is-downstream'
-                      : 'tech-edge is-muted';
+                const hidden = edgeMode === 'selection' && !active;
+                const edgeClass = hidden
+                  ? 'tech-edge is-hidden'
+                  : !focusVisible
+                    ? 'tech-edge'
+                    : inUpstream
+                      ? 'tech-edge is-upstream'
+                      : inDownstream
+                        ? 'tech-edge is-downstream'
+                        : 'tech-edge is-muted';
                 return (
                   <g key={`${edge.from}->${edge.to}`} className={edgeClass}>
                     <path d={path.d} />
@@ -774,13 +812,30 @@ export function TechTree({
               </div>
             </div>
             <p className="tech-detail__effect">{selected.description}</p>
-            <button
-              type="button"
-              className="btn btn--primary tech-detail__cta"
-              onClick={() => navigate(actionRoute(selected))}
-            >
-              {ACTION_LABELS[actionRoute(selected)]}
-            </button>
+            <div className="tech-detail__actions">
+              <button
+                type="button"
+                className="btn btn--primary tech-detail__cta"
+                onClick={() => navigate(actionRoute(selected))}
+              >
+                {ACTION_LABELS[actionRoute(selected)]}
+              </button>
+              <button
+                type="button"
+                className={`btn ${pinnedKey === selected.key ? 'btn--preorder' : 'btn--ghost'} tech-detail__pin`}
+                aria-pressed={pinnedKey === selected.key}
+                onClick={() =>
+                  savePinnedGoal(
+                    scope,
+                    seed,
+                    empireId,
+                    pinnedKey === selected.key ? null : selected.key,
+                  )
+                }
+              >
+                {pinnedKey === selected.key ? 'Objectif épinglé · Retirer' : 'Épingler en objectif'}
+              </button>
+            </div>
 
             <section className="tech-plan" aria-labelledby="tech-plan-title">
               <div className="tech-plan__head">

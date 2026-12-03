@@ -14,6 +14,7 @@ export function LlmFeed({
   emptyTitle,
   emptyText,
   limit = 8,
+  className,
 }: {
   kind: 'diplomacy' | 'news';
   title: string;
@@ -21,13 +22,14 @@ export function LlmFeed({
   emptyTitle: string;
   emptyText: string;
   limit?: number;
+  className?: string;
 }): JSX.Element | null {
   const { view } = useGame();
   const state = view.llm;
   if (state === undefined || !state.enabled) return null;
   const messages = (kind === 'diplomacy' ? state.diplomacy : state.news).slice(0, limit);
   return (
-    <Panel title={title} subtitle={subtitle}>
+    <Panel title={title} subtitle={subtitle} className={className}>
       {messages.length === 0 ? (
         <EmptyState title={emptyTitle} icon="reports">{emptyText}</EmptyState>
       ) : (
