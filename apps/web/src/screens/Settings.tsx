@@ -140,7 +140,6 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
 
   return (
     <div>
-      <div className="settings-bento-wrap">
       <div className="screen-head screen-hero screen-hero--settings">
         <div>
           <h1>Réglages</h1>
@@ -363,7 +362,6 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
           )}
         </div>
       </Panel>
-      </div>
       </div>
 
       <Modal open={resetOpen} title="Réinitialiser la partie ?" onClose={() => setResetOpen(false)}>
