@@ -375,6 +375,20 @@
 .btn--ghost {
   border-color: var(--line);
 }
+.btn--preorder {
+  border-color: rgba(34, 211, 238, 0.55);
+  color: var(--cyan);
+  background: rgba(34, 211, 238, 0.06);
+}
+.btn--preorder:hover:not(:disabled) {
+  background: rgba(34, 211, 238, 0.16);
+  border-color: var(--cyan);
+}
+.btn--preorder:disabled {
+  color: var(--muted);
+  border-color: var(--line-strong);
+  background: transparent;
+}
 .btn--danger {
   border-color: var(--red);
   color: var(--red);

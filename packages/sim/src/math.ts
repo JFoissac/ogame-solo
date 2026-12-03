@@ -108,6 +108,20 @@ export function accrue(
 }
 
 /**
+ * Temps minimal pour combler `deltaMilli` milli-unités à un débit
+ * `rateMilliPerHour`, arrondi au supérieur. Entiers uniquement, BigInt.
+ */
+export function msForDeltaCeil(deltaMilli: number, rateMilliPerHour: number): number {
+  if (!Number.isInteger(deltaMilli) || !Number.isInteger(rateMilliPerHour)) {
+    throw new Error(`msForDeltaCeil: entiers requis (${deltaMilli}, ${rateMilliPerHour})`);
+  }
+  if (deltaMilli <= 0) return 0;
+  if (rateMilliPerHour <= 0) throw new Error('msForDeltaCeil: débit nul ou négatif');
+  const num = BigInt(deltaMilli) * BigInt(MS_PER_HOUR);
+  return toSafeNumber((num + BigInt(rateMilliPerHour) - 1n) / BigInt(rateMilliPerHour));
+}
+
+/**
  * Distance OGame (MECANIQUES §8.1) : entière, indépendante de l'ordre des
  * arguments.
  */

@@ -31,7 +31,14 @@ const MINES = new Set([
 
 const STORAGE = new Set(['metalStorage', 'crystalStorage', 'deuteriumTank']);
 
-const INFRA = new Set(['roboticsFactory', 'naniteFactory', 'shipyard', 'researchLab', 'terraformer']);
+const INFRA = new Set([
+  'roboticsFactory',
+  'naniteFactory',
+  'shipyard',
+  'researchLab',
+  'terraformer',
+  'llmCore',
+]);
 
 /** Une carte est disponible quand tous ses prérequis sont remplis. */
 const isAvailable = (option: BuildOption): boolean => option.requirementsMet && option.fieldsOk;
@@ -50,6 +57,16 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
       notify,
     );
     if (ok) audio.play('build');
+    return ok;
+  };
+
+  const program = async (id: BuildOption['id']): Promise<boolean> => {
+    const ok = await runCommand(
+      session,
+      { type: 'queueBuildingPreorder', planetId: planet.id, buildingId: id },
+      notify,
+    );
+    if (ok) audio.play('uiClick');
     return ok;
   };
 
@@ -100,6 +117,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
         tour={`build-${option.id}`}
         queue={queueFor(option.id)}
         onBuild={() => build(option.id)}
+        onProgram={() => program(option.id)}
         onNavigate={navigate}
         available={planet.resources}
         energyDeficit={energyDeficit}
@@ -123,7 +141,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
     },
     {
       title: 'Infrastructure',
-      subtitle: 'Le laboratoire n’est proposé que sur la capitale ; le chantier débloque les vaisseaux.',
+      subtitle: 'Laboratoire et LLM sur la capitale uniquement ; le chantier débloque les vaisseaux.',
       options: previews.buildings.filter((option) => INFRA.has(option.id)),
     },
   ];

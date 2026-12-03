@@ -1,6 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { validatePlayerCommand } from '../src/protocol.ts';
 
+describe('validation réseau des pré-commandes bâtiment', () => {
+  it('accepte la mise en file et l’annulation', () => {
+    expect(
+      validatePlayerCommand({ type: 'queueBuildingPreorder', planetId: 3, buildingId: 'metalMine' }),
+    ).toEqual({ type: 'queueBuildingPreorder', planetId: 3, buildingId: 'metalMine' });
+    expect(
+      validatePlayerCommand({ type: 'cancelBuildingPreorder', planetId: 3, preorderId: 9 }),
+    ).toEqual({ type: 'cancelBuildingPreorder', planetId: 3, preorderId: 9 });
+  });
+
+  it('refuse les charges incomplètes ou négatives', () => {
+    expect(validatePlayerCommand({ type: 'queueBuildingPreorder', planetId: 3 })).toBeNull();
+    expect(
+      validatePlayerCommand({ type: 'queueBuildingPreorder', planetId: -1, buildingId: 'metalMine' }),
+    ).toBeNull();
+    expect(validatePlayerCommand({ type: 'cancelBuildingPreorder', planetId: 3 })).toBeNull();
+    expect(
+      validatePlayerCommand({ type: 'cancelBuildingPreorder', planetId: 3, preorderId: -2 }),
+    ).toBeNull();
+  });
+});
+
 describe('validation réseau des commandes diplomatiques (B4)', () => {
   it('accepte guerre, paix, alliance et réponse', () => {
     expect(validatePlayerCommand({ type: 'declareWar', targetEmpireId: 1 })).toEqual({

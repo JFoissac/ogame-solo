@@ -1,4 +1,5 @@
 import { catalog as defaultCatalog, type Catalog } from '@ogame/data';
+import { grantTokens } from '../tokens.ts';
 import type { GameMs, World } from '../types.ts';
 import { businessDay, ensureRetention } from './core.ts';
 import { refreshAchievements } from './achievements.ts';
@@ -28,6 +29,21 @@ export function settleRetention(
   while (state.day < day) {
     state.day += 1;
     state.event = generateEvent(world, cat, state, state.day);
+    // Revenu diplomatique du jour traversé : 30 Tokens par PNA, 60 par alliance.
+    if (world.humanEmpireId !== null) {
+      const player = world.empires[world.humanEmpireId];
+      if (player !== undefined) {
+        let peace = 0;
+        let alliance = 0;
+        for (const relation of Object.values(player.relations)) {
+          if (relation.state === 'peace') peace += 1;
+          if (relation.state === 'alliance') alliance += 1;
+        }
+        if (peace > 0 || alliance > 0) {
+          grantTokens(world, player, 30 * peace + 60 * alliance);
+        }
+      }
+    }
   }
   if (state.ordersDay !== day) generateOrders(world, cat, state, day, 0);
   if (state.event === null || state.event.day !== day) state.event = generateEvent(world, cat, state, day);

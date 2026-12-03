@@ -9,10 +9,11 @@ import { deriveRng, nextRange } from '../rng.ts';
 import { accruePlanetWithRetention, isProtected } from '../retention.ts';
 import { canColonize } from '../rules.ts';
 import { nextId, planetById, zeroBuildings, zeroDefenses, zeroShips } from '../state.ts';
+import { grantTokens } from '../tokens.ts';
 import type { Fleet, Planet, World } from '../types.ts';
 import { resolveAttack } from './attack.ts';
 import { debrisValue, findDebrisField } from './debris.ts';
-import { cargoCapacity, coordLabel, isFreeCoordinate } from './navigation.ts';
+import { cargoCapacity, coordLabel, fleetCargo, isFreeCoordinate } from './navigation.ts';
 import { startReturn } from './recall.ts';
 import { recordMission } from './reports.ts';
 
@@ -28,6 +29,18 @@ function handleExpeditionArrival(
   empire: World['empires'][number],
 ): void {
   const result = resolveExpedition(cat, world, fleet, empire);
+  if (
+    world.humanEmpireId !== null &&
+    empire.id === world.humanEmpireId &&
+    (result.kind === 'resources' || result.kind === 'ships' || result.kind === 'item')
+  ) {
+    const astro = empire.research.astrophysics;
+    const capacity = fleetCargo(cat, fleet);
+    let base =
+      25 + 15 * astro + Math.floor(Math.min(capacity, 500_000) / 5_000) * 5;
+    if ((fleet.ships.pathfinder ?? 0) > 0) base = Math.floor((base * 3) / 2);
+    grantTokens(world, empire, base);
+  }
   if (result.resources !== undefined) {
     fleet.cargo = {
       metal: fleet.cargo.metal + result.resources.metal,
@@ -315,6 +328,8 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       overflowLost: zeroResources(),
       lastAccrualMs: world.nowMs,
       buildingQueue: [],
+      buildingPreorders: [],
+      preorderCheckAtMs: null,
       shipyardQueue: [],
       colonizedAt: world.nowMs,
       jumpGateReadyAt: 0,

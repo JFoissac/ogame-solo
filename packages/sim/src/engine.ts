@@ -7,6 +7,7 @@ import { empirePlanets, findFleet } from './state.ts';
 import { handleFleetArrival, handleFleetReturn } from './flight.ts';
 import { hashWorld } from './hash.ts';
 import { log, milestone } from './journal.ts';
+import { reconcilePreorders, tryStartNextPreorder } from './preorders.ts';
 import { accruePlanetWithRetention, settleRetention } from './retention.ts';
 import { reconcileResearchQueue, scheduleResearchRetry, startNextResearch } from './rules.ts';
 import type { BuildingOrder, GameMs, SimEvent, World } from './types.ts';
@@ -55,6 +56,7 @@ export class Simulation {
    */
   reconcile(): void {
     reconcileResearchQueue(this.world, this.cat);
+    reconcilePreorders(this.world, this.cat);
   }
 
   hash(): string {
@@ -72,6 +74,7 @@ export class Simulation {
     // le chargement d'une sauvegarde interrompue. Sans effet quand tout tourne.
     reconcileResearchQueue(world, this.cat);
     settleRetention(world, this.cat, targetMs);
+    reconcilePreorders(world, this.cat);
     if (world.humanEmpireId !== null) {
       const player = world.empires[world.humanEmpireId];
       if (player !== undefined) {
@@ -88,6 +91,14 @@ export class Simulation {
       case 'buildingDone':
         this.finishBuilding(event.planetId, event.orderId, event.finishAt);
         break;
+      case 'buildingPreorderCheck': {
+        const planet = world.planets.find((item) => item.id === event.planetId);
+        if (planet !== undefined && planet.preorderCheckAtMs === event.at) {
+          planet.preorderCheckAtMs = null;
+          tryStartNextPreorder(world, this.cat, planet);
+        }
+        break;
+      }
       case 'researchDone':
         this.finishResearch(event.empireId, event.orderId, event.finishAt);
         break;
@@ -107,12 +118,16 @@ export class Simulation {
         break;
       case 'fleetArrive': {
         const fleet = findFleet(world, event.fleetId);
+        const targetId = fleet?.targetPlanetId ?? null;
         if (fleet !== undefined) handleFleetArrival(world, this.cat, fleet);
+        this.tryPreorderOn(targetId);
         break;
       }
       case 'fleetReturn': {
         const fleet = findFleet(world, event.fleetId);
+        const originId = fleet?.originPlanetId ?? null;
         if (fleet !== undefined) handleFleetReturn(world, this.cat, fleet);
+        this.tryPreorderOn(originId);
         break;
       }
       case 'aiOps': {
@@ -158,8 +173,21 @@ export class Simulation {
     }
   }
 
-  private finishBuilding(planetId: number, orderId: number, finishAt: GameMs): void {
-    const world = this.world;
+  /** Réévalue la pré-commande d'une planète après une arrivée ou un retour. */
+  private tryPreorderOn(planetId: number | null): void {
+    if (planetId === null) return;
+    const planet = this.world.planets.find((item) => item.id === planetId);
+    if (
+      planet === undefined ||
+      planet.ownerId !== this.world.humanEmpireId ||
+      planet.buildingPreorders.length === 0
+    ) {
+      return;
+    }
+    tryStartNextPreorder(this.world, this.cat, planet);
+  }
+
+  private finishBuilding(planetId: number, orderId: number, finishAt: GameMs): void {    const world = this.world;
     const planet = world.planets.find((item) => item.id === planetId);
     if (planet === undefined) return;
     const index = planet.buildingQueue.findIndex((order) => order.id === orderId);
@@ -194,6 +222,8 @@ export class Simulation {
         milestone(world, `shipyard4:${empire.id}`, world.nowMs, `${empire.name} ouvre un chantier niveau 4.`, empire.id);
       }
     }
+    // La file payée est libre : une pré-commande peut démarrer immédiatement.
+    tryStartNextPreorder(world, this.cat, planet);
   }
 
   private finishResearch(empireId: number, orderId: number, finishAt: GameMs): void {

@@ -62,6 +62,8 @@ export type {
   ReturnReport,
 } from './retention.ts';
 export * from './rules.ts';
+export * from './preorders.ts';
+export * from './tokens.ts';
 export * from './flight.ts';
 export * from './formulas.ts';
 export * from './economy.ts';
@@ -80,6 +82,7 @@ export {
   flightTimeMs,
   fuelCostMilli,
   isqrt,
+  msForDeltaCeil,
   powRatFloor,
   powRatFloorScaled,
   roundHalfUp,

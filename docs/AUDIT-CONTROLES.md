@@ -26,11 +26,11 @@ Simulation 100 % IA, graine 42, 10 empires, 365 jours, branche `master` :
 
 ```text
 pnpm sim --seed 42 --days 365 --empires 10
-Hash final : 2302377e8bf846ea
-Durée mesurée : 1 928 ms de simulation (machine de build, 1er décembre 2026)
+Hash final : 2825e35151850765
+Durée mesurée : 1 518 ms de simulation (médiane bench, 3 décembre 2026)
 ```
 
-Les hashes courts sont eux aussi régénérés : 30 j `69ddcf9360ce6c77`, 90 j `7370d74bc02b8de7`, scénario joueur 7 j `99540a70fb89df6c`. Contrôle décennal exécuté le même jour : graine 7 `f2f24fb8ede0ddb4` (2 581 combats), graine 42 `733044b1fd39a765` (2 983 combats), 32 planètes et 0 déficit final sur les deux, PASS.
+Les hashes courts sont eux aussi régénérés : 30 j `e6081b17147d247b`, 90 j `7f9b4a9129a8acfd`, scénario joueur 7 j `c9e1b40799e62be3`. Contrôle décennal exécuté le même jour : graine 7 `2fc7d19595c23469` (2 581 combats), graine 42 `5663fee0fdeda89c` (2 983 combats), 32 planètes et 0 déficit final sur les deux, PASS. Les nombres de combats et de colonies sont inchangés par rapport à D113 : seul le hash change (version de sauvegarde et nouveaux champs Tokens/pré-commande).
 
 Ce hash est un point de comparaison, pas une constante de test. S'il change sans changement de code de simulation, vérifier d'abord `CATALOG_VERSION`, les valeurs de `packages/data`, puis l'ordre des appels. Un hash qui change après une modification cosmétique de l'UI est un signal fort : une valeur de simulation a bougé.
 
@@ -49,7 +49,7 @@ Ce hash est un point de comparaison, pas une constante de test. S'il change sans
 | Recherche | une active + file de 5 relayée par le serveur, démarrage immédiat si aucune active et reprise après annulation, labo effectif = min(somme des labos éligibles, 1 + IRN) | `rules.startNextResearch`, `protocol.ts` |
 | File de recherche | ajout, déplacement et annulation acceptés par le protocole serveur | `apps/server/test/http.test.ts` |
 | Flotte | slots = 1 + Ordinateur ; stationnement à domicile gratuit | `rules.activeFleetCount` |
-| Migration | v8, v9 puis v10 idempotentes, stationnement à domicile fusionné, bonus d'ordres initialisé à `null`, sessions persistées en SQLite | `migrate.ts`, tests dédiés |
+| Migration | v8, v9, v10 puis v11 idempotentes, stationnement à domicile fusionné, bonus d'ordres initialisé à `null`, Tokens et pré-commandes initialisés sans rétroactif, sessions persistées en SQLite | `migrate.ts`, tests dédiés |
 | Persistance | une commande = une transaction ; refus = recharge | `GameService.command` |
 | Rejeu combat | même graine + mêmes entrées = même résultat | `resolveCombat`, `verify:combat` |
 | Protection | attaque annulée, espionnage toujours possible | `isProtected` |

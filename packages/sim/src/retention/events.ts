@@ -1,6 +1,7 @@
 import { catalog as defaultCatalog, SHIP_IDS, type Catalog, type ShipId } from '@ogame/data';
 import { resolveCombat } from '../combat.ts';
 import { deriveRng, mix32, nextInt } from '../rng.ts';
+import { combatTokens, grantTokens, structureDestroyed } from '../tokens.ts';
 import type {
   Coord,
   DailyEventKind,
@@ -249,6 +250,11 @@ export function raidPirateNest(
     event.nest.defeated = true;
     event.rewardClaimed = true;
     state.totalClaims += 1;
+    grantTokens(
+      world,
+      empire,
+      combatTokens(structureDestroyed(cat, result.defenderShipsLost, result.defenderDefensesLost)),
+    );
   }
   state.lastActiveDay = businessDay(nowMs);
   state.lastActiveAt = nowMs;

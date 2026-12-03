@@ -49,6 +49,7 @@ Ces temps servent de repère de balancing, pas de promesse d'affichage en jeu.
 | Base lunaire | 20 000 / 40 000 / 20 000 | 2 | Lune | 50,0 min | 53,3 j | +3 champs, en occupe 1 |
 | Phalange | 20 000 / 40 000 / 20 000 | 2 | Base lunaire 1 | 4,0 h | 85,3 j | Portée L²−1 systèmes |
 | Porte spatiale | 2 000 000 / 4 000 000 / 2 000 000 | 2 | Base lunaire 1, Hyperespace 7 | 16,7 j | — | Saut instantané, recharge 1 h |
+| Large Language Model | 1 200 / 1 500 / 600 | 3 | Inférence IA 1, capitale | — | — | +6·L·1,2^L Tokens/h, −35·L·1,5^L énergie |
 
 Notes :
 
@@ -82,6 +83,7 @@ divisée par trois par `researchCost` / `researchTimeMs`.
 | Armes | 800 / 200 / 0 | 2 | 4 | — | 5,6 min | +10 % attaque/niveau |
 | Bouclier | 200 / 600 / 0 | 2 | 6 | Énergie 3 | 4,4 min | +10 % bouclier/niveau |
 | Blindage | 1 000 / 0 / 0 | 2 | 2 | — | 5,6 min | +10 % coque/niveau |
+| Inférence IA | 0 / 1 000 / 600 | 2,5 | 2 | Labo 2, Ordinateur 2 | — | Débloque le LLM, +250 Tokens et slots 1/4/7 |
 
 L'astrophysique arrondit ses coûts au multiple de 100 le plus proche. Le graviton ne coûte pas de ressources mais exige 100 000 énergie produite NETTE (production moins consommation).
 

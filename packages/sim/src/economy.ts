@@ -3,6 +3,7 @@ import { accrue } from './math.ts';
 import {
   fusionDeuteriumUsePerHour,
   fusionEnergyPerHour,
+  llmEnergyPerHour,
   mineEnergyUsePerHour,
   mineRatePerHour,
   satelliteEnergy,
@@ -77,6 +78,7 @@ interface EconomyInputs {
   deuteriumSynthesizer: number;
   solarPlant: number;
   fusionReactor: number;
+  llmCore: number;
   metalStorage: number;
   crystalStorage: number;
   deuteriumTank: number;
@@ -100,6 +102,7 @@ function economyInputs(cat: Catalog, planet: Planet, research: ResearchLevels): 
     deuteriumSynthesizer: b.deuteriumSynthesizer,
     solarPlant: b.solarPlant,
     fusionReactor: b.fusionReactor,
+    llmCore: b.llmCore,
     metalStorage: b.metalStorage,
     crystalStorage: b.crystalStorage,
     deuteriumTank: b.deuteriumTank,
@@ -126,6 +129,7 @@ function sameEconomyInputs(a: EconomyInputs, b: EconomyInputs): boolean {
     a.deuteriumSynthesizer === b.deuteriumSynthesizer &&
     a.solarPlant === b.solarPlant &&
     a.fusionReactor === b.fusionReactor &&
+    a.llmCore === b.llmCore &&
     a.metalStorage === b.metalStorage &&
     a.crystalStorage === b.crystalStorage &&
     a.deuteriumTank === b.deuteriumTank &&
@@ -160,6 +164,7 @@ function computeEconomyCore(
     mineEnergyUsePerHour(cat, 'metalMine', b.metalMine) +
     mineEnergyUsePerHour(cat, 'crystalMine', b.crystalMine) +
     mineEnergyUsePerHour(cat, 'deuteriumSynthesizer', b.deuteriumSynthesizer) +
+    llmEnergyPerHour(b.llmCore) +
     active * CRAWLER_ENERGY;
 
   const ratioNum = energyConsumed > energyProduced ? energyProduced : 1;

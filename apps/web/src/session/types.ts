@@ -136,6 +136,17 @@ export interface BuildGain {
   tone: 'good' | 'warn' | 'default';
 }
 
+export interface PreorderOption {
+  /** true si le devis est accepté maintenant. */
+  available: boolean;
+  /** Coût exact en Tokens entiers (1 Token = 1 min d'attente). */
+  tokensCost: number;
+  /** Raison du refus, affichée telle quelle sur le bouton. */
+  reason: string | null;
+  /** Démarrage estimé, en ms de jeu. */
+  startInMs: number;
+}
+
 export interface BuildOption {
   id: BuildingId;
   name: string;
@@ -158,6 +169,8 @@ export interface BuildOption {
   waitingFor: ResourceKey | null;
   /** Nombre de paliers manquants avant déblocage (0 = débloqué). */
   lockDepth: number;
+  /** Pré-commande en Tokens, null quand elle n'a pas de sens (prérequis). */
+  preorder: PreorderOption | null;
 }
 
 export interface TechOption {

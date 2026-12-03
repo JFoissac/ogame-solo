@@ -18,6 +18,7 @@ export type IconName =
   | 'crystal'
   | 'deuterium'
   | 'energy'
+  | 'tokens'
   | 'alert';
 
 const paths: Record<IconName, string> = {
@@ -37,6 +38,7 @@ const paths: Record<IconName, string> = {
   crystal: 'M12 3l6 6-6 12-6-12zM6 9h12M12 3v18',
   deuterium: 'M12 3c3 4 6 7 6 10a6 6 0 11-12 0c0-3 3-6 6-10z',
   energy: 'M13 2L4 14h6l-1 8 9-12h-6z',
+  tokens: 'M7 7h10v10H7zM9 9h6v6H9zM12 3v2M12 19v2M3 12h2M19 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
   alert: 'M12 3l9 17H3zM12 9v5M12 17v1',
 };
 

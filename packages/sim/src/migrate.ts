@@ -24,6 +24,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * sauvegardes ; rien n'est relancé rétroactivement).
  * v8 → v9 ajoute l'idempotence du bonus 3/3 des ordres du jour
  * (`ordersBonusDay`, null sur les anciennes sauvegardes).
+ * v10 → v11 ajoute la ressource Tokens, `aiInference`, `llmCore` et la file de
+ * pré-commande bâtiment (vide sur les anciennes sauvegardes).
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
@@ -39,7 +41,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 7 &&
     version !== 8 &&
     version !== 9 &&
-    version !== 10
+    version !== 10 &&
+    version !== 11
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -260,6 +263,41 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 10;
   }
+  // v11 : Tokens, Inférence IA, Large Language Model et pré-commande bâtiment.
+  // Aucun token rétroactif : l'ancre d'accumulation est posée à maintenant.
+  let tokensInitialized = false;
+  for (const empire of world.empires) {
+    if (empire.tokens === undefined || !Number.isInteger(empire.tokens)) {
+      empire.tokens = empire.id === world.humanEmpireId ? 180_000 : 0;
+      tokensInitialized = true;
+    }
+    if (empire.tokenRemainder === undefined || !Number.isInteger(empire.tokenRemainder)) {
+      empire.tokenRemainder = 0;
+    }
+    if (empire.tokenAccrualAtMs === undefined || !Number.isInteger(empire.tokenAccrualAtMs)) {
+      empire.tokenAccrualAtMs = world.nowMs;
+    }
+    if (empire.research.aiInference === undefined) empire.research.aiInference = 0;
+  }
+  for (const planet of world.planets) {
+    if (!Array.isArray(planet.buildingPreorders)) planet.buildingPreorders = [];
+    if (planet.preorderCheckAtMs === undefined) planet.preorderCheckAtMs = null;
+    const buildings = planet.buildings as unknown as Record<string, number>;
+    if (buildings['llmCore'] === undefined) buildings['llmCore'] = 0;
+  }
+  if (!Number.isInteger(world.nextPreorderId) || world.nextPreorderId < 1) {
+    world.nextPreorderId = 1;
+  }
+  if (version < 11) {
+    world.saveVersion = 11;
+    warnings.push(
+      tokensInitialized
+        ? 'Sauvegarde migrée en v11 : 180 Tokens au joueur, 0 aux IA, files de pré-commande vides.'
+        : 'Sauvegarde migrée en v11 : Tokens et pré-commandes inchangés.',
+    );
+  } else {
+    world.saveVersion = 11;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -370,13 +408,15 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 10) fail(`version ${String(world.saveVersion)} ≠ 10`);
+  if (world.saveVersion !== 11) fail(`version ${String(world.saveVersion)} ≠ 11`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
   if (!Number.isInteger(world.nextEntityId) || world.nextEntityId < 1)
     fail('nextEntityId invalide');
   if (!Number.isInteger(world.nextOrderId) || world.nextOrderId < 1) fail('nextOrderId invalide');
+  if (!Number.isInteger(world.nextPreorderId) || world.nextPreorderId < 1)
+    fail('nextPreorderId invalide');
   if (!Number.isInteger(world.nextEventSeq) || world.nextEventSeq < 1)
     fail('nextEventSeq invalide');
   if (!Number.isInteger(world.nextCombatId) || world.nextCombatId < 1)
@@ -401,6 +441,11 @@ export function validateWorldV9(world: World): void {
   }
   world.empires.forEach((empire, index) => {
     if (empire.id !== index) fail(`empire ${index} a l’id ${empire.id}`);
+    if (!isInt(empire.tokens)) fail(`tokens invalides pour l’empire ${empire.id}`);
+    if (!isInt(empire.tokenRemainder) || empire.tokenRemainder >= 3_600_000) {
+      fail(`reste de Tokens invalide pour l’empire ${empire.id}`);
+    }
+    if (!isInt(empire.tokenAccrualAtMs)) fail(`ancre de Tokens invalide pour l’empire ${empire.id}`);
     if (!isRecord(empire.relations)) fail(`relations absentes pour l’empire ${empire.id}`);
     for (const other of world.empires) {
       if (other.id === empire.id) continue;
@@ -431,6 +476,18 @@ export function validateWorldV9(world: World): void {
       if (!isInt(planet.resources?.[key])) fail(`ressource ${key} invalide pour ${planet.id}`);
     }
     if (!Array.isArray(planet.buildingQueue)) fail(`file bâtiment invalide pour ${planet.id}`);
+    if (!Array.isArray(planet.buildingPreorders)) fail(`file de pré-commande invalide pour ${planet.id}`);
+    for (const entry of planet.buildingPreorders) {
+      if (!isInt(entry.id) || !isInt(entry.targetLevel) || entry.targetLevel < 1) {
+        fail(`pré-commande invalide pour ${planet.id}`);
+      }
+      if (!isInt(entry.tokensPaid) || !isInt(entry.queuedAtMs)) {
+        fail(`pré-commande sans Tokens ou date pour ${planet.id}`);
+      }
+    }
+    if (planet.preorderCheckAtMs !== null && !isInt(planet.preorderCheckAtMs)) {
+      fail(`contrôle de pré-commande invalide pour ${planet.id}`);
+    }
     if (!Array.isArray(planet.shipyardQueue)) fail(`file chantier invalide pour ${planet.id}`);
   }
   const fleetIds = new Set<number>();
@@ -479,3 +536,4 @@ export const validateWorldV6 = validateWorldV9;
 export const validateWorldV7 = validateWorldV9;
 export const validateWorldV8 = validateWorldV9;
 export const validateWorldV10 = validateWorldV9;
+export const validateWorldV11 = validateWorldV9;

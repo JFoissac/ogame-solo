@@ -254,6 +254,36 @@ export function fusionDeuteriumUsePerHour(cat: Catalog, level: number): number {
   return powRatFloorScaled(rule.base * level, 11, 10, level, 1, 1);
 }
 
+/**
+ * Consommation d'énergie du Large Language Model, en unités/heure :
+ * `floor(35 × L × (3/2)^L)`.
+ */
+export function llmEnergyPerHour(level: number): number {
+  if (level <= 0) return 0;
+  return powRatFloor(35 * level, 3, 2, level);
+}
+
+/**
+ * Production passive de Tokens du Large Language Model, en Tokens/heure :
+ * `floor(6 × L × (6/5)^L)`.
+ */
+export function llmTokenRatePerHour(level: number): number {
+  if (level <= 0) return 0;
+  return powRatFloor(6 * level, 6, 5, level);
+}
+
+/** Plafond de stockage de Tokens, en milli-Tokens. */
+export function tokenCapMilli(aiInferenceLevel: number): number {
+  const level = Math.max(0, Math.floor(aiInferenceLevel));
+  return (300 + 250 * level) * 1_000;
+}
+
+/** Slots de pré-commande bâtiment : 1 de base, +1 aux paliers 1, 4 et 7. */
+export function maxPreorderSlots(aiInferenceLevel: number): number {
+  const level = Math.max(0, Math.floor(aiInferenceLevel));
+  return 1 + (level >= 1 ? 1 : 0) + (level >= 4 ? 1 : 0) + (level >= 7 ? 1 : 0);
+}
+
 /** Énergie produite par un satellite solaire, selon la température. */
 export function satelliteEnergy(maxTemp: number): number {
   return Math.max(0, Math.floor((maxTemp + 140) / 5));

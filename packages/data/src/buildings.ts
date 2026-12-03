@@ -195,6 +195,17 @@ export const buildings = {
     fields: 1,
     effect: 'Saut instantané entre lunes, recharge 1 h',
   },
+  llmCore: {
+    id: 'llmCore',
+    name: 'Large Language Model',
+    cost: { metal: 1_200, crystal: 1_500, deuterium: 600 },
+    factor: [3, 1],
+    prerequisites: [{ kind: 'research', id: 'aiInference', level: 1 }],
+    fields: 1,
+    // Consommation d'énergie et production de Tokens hors barème générique :
+    // voir llmEnergyPerHour / llmTokenRatePerHour (formulas.ts).
+    effect: '+6·L·1,2^L Tokens/h, −35·L·1,5^L énergie',
+  },
 } satisfies Record<BuildingId, BuildingDef>;
 
 export type BuildingCatalog = typeof buildings;

@@ -40,6 +40,7 @@ export function hashWorld(world: World): string {
     nowMs: world.nowMs,
     nextEntityId: world.nextEntityId,
     nextOrderId: world.nextOrderId,
+    nextPreorderId: world.nextPreorderId,
     nextEventSeq: world.nextEventSeq,
     nextCombatId: world.nextCombatId,
     nextReportId: world.nextReportId,

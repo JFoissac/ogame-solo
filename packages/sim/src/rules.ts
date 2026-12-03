@@ -150,6 +150,9 @@ export function checkBuilding(
 ): BuildCheck {
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) throw new Error(`checkBuilding: empire ${planet.ownerId} inconnu`);
+  if (id === 'llmCore' && capitalPlanet(world, empire.id).id !== planet.id) {
+    return { ok: false, reason: 'capitale uniquement' };
+  }
   const def = cat.buildings[id];
   const missing = missingRequirement(cat, empire, planet, def.prerequisites);
   if (missing !== null) return { ok: false, reason: missing };

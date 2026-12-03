@@ -91,6 +91,8 @@ export function maybeCreateMoon(
     overflowLost: zeroMilli(),
     lastAccrualMs: world.nowMs,
     buildingQueue: [],
+    buildingPreorders: [],
+    preorderCheckAtMs: null,
     shipyardQueue: [],
     colonizedAt: world.nowMs,
     jumpGateReadyAt: 0,

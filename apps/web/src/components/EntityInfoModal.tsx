@@ -48,6 +48,8 @@ const TACTICAL_TIPS: Partial<Record<string, string>> = {
   recycler: 'Récolte le métal et le cristal des champs de débris créés après les batailles spatiales.',
   espionageProbe: 'Ultra-rapide : révèle ressources, flottes et défenses d’une planète étrangère.',
   colonyShip: 'Fonde une nouvelle colonie sur une coordonnée libre (le vaisseau est consommé à l’arrivée).',
+  llmCore: 'Produit des Tokens utilisés pour pré-commander des bâtiments. Il consomme beaucoup d’énergie et ne s’installe que sur la capitale.',
+  aiInference: 'Débloque le Large Language Model, agrandit la fenêtre de contexte (+250 Tokens/niv.) et ouvre un slot de pré-commande aux niveaux 1, 4 et 7.',
 };
 
 function formatPrereq(req: { kind: string; id?: string; level?: number }): string {

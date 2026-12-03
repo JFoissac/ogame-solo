@@ -26,6 +26,10 @@ const GROUPS: { title: string; ids: ResearchId[] }[] = [
     ids: ['energyTechnology', 'plasmaTechnology', 'astrophysics'],
   },
   {
+    title: 'Intelligence',
+    ids: ['aiInference'],
+  },
+  {
     title: 'Combat',
     ids: ['laserTechnology', 'ionTechnology', 'weaponsTechnology', 'shieldingTechnology', 'armourTechnology'],
   },

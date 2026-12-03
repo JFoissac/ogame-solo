@@ -47,6 +47,8 @@ function makeMoon(world: ReturnType<typeof testWorld>, ownerId: number): Planet 
     overflowLost: zeroMilli(),
     lastAccrualMs: 0,
     buildingQueue: [],
+    buildingPreorders: [],
+    preorderCheckAtMs: null,
     shipyardQueue: [],
     colonizedAt: 0,
     jumpGateReadyAt: 0,

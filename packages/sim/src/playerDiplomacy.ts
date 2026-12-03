@@ -3,6 +3,7 @@ import { distance } from './math.ts';
 import { SHIP_IDS } from '@ogame/data';
 import { capitalPlanet } from './rules.ts';
 import { empirePlanets } from './state.ts';
+import { grantTokens } from './tokens.ts';
 import { addMemory, hasRecentMemory } from './ai/perception.ts';
 import type {
   DiplomaticProposal,
@@ -236,6 +237,7 @@ export function declareWar(world: World, playerId: number, targetId: number): vo
 function applyPeace(world: World, player: Empire, target: Empire): void {
   setState(world, player, target, 'peace', 10);
   world.stats.peacesSigned += 1;
+  grantTokens(world, player, 50);
   addMemory(player, {
     at: world.nowMs,
     kind: 'peace',
@@ -261,6 +263,7 @@ function applyPeace(world: World, player: Empire, target: Empire): void {
 
 function applyAlliance(world: World, player: Empire, target: Empire): void {
   setState(world, player, target, 'alliance', 5);
+  grantTokens(world, player, 50);
   log(
     world,
     world.nowMs,

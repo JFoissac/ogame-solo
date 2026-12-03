@@ -8,6 +8,7 @@ import { maybeCreateMoon, maybeDestroyMoon, parentPlanetOf } from '../moon.ts';
 import { accruePlanetWithRetention } from '../retention.ts';
 import { mix32 } from '../rng.ts';
 import { zeroDefenses, zeroShips } from '../state.ts';
+import { combatTokens, grantTokens, structureDestroyed } from '../tokens.ts';
 import type { Catalog, ShipId } from '@ogame/data';
 import type {
   CombatJournal,
@@ -256,6 +257,13 @@ export function resolveAttack(
     /* Le butin n'est compté qu'au retour, après le clamp de stockage. */
     const amount = Math.floor((loot.metal + loot.crystal + loot.deuterium) / 1000);
     targetOwner.stats.resourcesLost += amount;
+    if (world.humanEmpireId !== null && empire.id === world.humanEmpireId) {
+      grantTokens(
+        world,
+        empire,
+        combatTokens(structureDestroyed(cat, defenderShipLosses, defenderDefenseLosses)),
+      );
+    }
   } else if (result.winner === 'defender') {
     empire.stats.attacksLost += 1;
     milestone(

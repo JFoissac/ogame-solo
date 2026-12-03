@@ -177,6 +177,19 @@ export const research = {
     prerequisites: [],
     effect: '+10 % de coque par niveau',
   },
+  aiInference: {
+    id: 'aiInference',
+    name: 'Inférence IA',
+    cost: { metal: 0, crystal: 1_000, deuterium: 600 },
+    factor: [5, 2],
+    laboratory: 2,
+    prerequisites: [
+      { kind: 'building', id: 'researchLab', level: 2 },
+      { kind: 'research', id: 'computerTechnology', level: 2 },
+    ],
+    effect:
+      'Débloque le Large Language Model, +250 Tokens de fenêtre de contexte et +1 slot de pré-commande (niv. 1, 4, 7)',
+  },
 } satisfies Record<ResearchId, ResearchDef>;
 
 export type ResearchCatalog = typeof research;

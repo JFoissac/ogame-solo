@@ -5,6 +5,8 @@ const COMMAND_TYPES = new Set([
   'selectPlanet',
   'enqueueBuilding',
   'cancelBuilding',
+  'queueBuildingPreorder',
+  'cancelBuildingPreorder',
   'enqueueResearch',
   'cancelResearch',
   'queueResearch',
@@ -61,6 +63,20 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         type: value['type'],
         planetId: value['planetId'],
         orderId: value['orderId'],
+      };
+    case 'cancelBuildingPreorder':
+      if (!integer(value['planetId']) || !integer(value['preorderId'])) return null;
+      return {
+        type: 'cancelBuildingPreorder',
+        planetId: value['planetId'],
+        preorderId: value['preorderId'],
+      };
+    case 'queueBuildingPreorder':
+      if (!integer(value['planetId']) || typeof value['buildingId'] !== 'string') return null;
+      return {
+        type: 'queueBuildingPreorder',
+        planetId: value['planetId'],
+        buildingId: value['buildingId'] as BuildingId,
       };
     case 'enqueueResearch':
       if (typeof value['researchId'] !== 'string') return null;

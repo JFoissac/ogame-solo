@@ -21,8 +21,8 @@ import {
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 
 describe('catalogue : exhaustivité des records', () => {
-  it('contient exactement 17 bâtiments, tous les ids déclarés', () => {
-    expect(Object.keys(catalog.buildings)).toHaveLength(17);
+  it('contient exactement 18 bâtiments, tous les ids déclarés', () => {
+    expect(Object.keys(catalog.buildings)).toHaveLength(18);
     expect(sorted(Object.keys(catalog.buildings))).toEqual(sorted(BUILDING_IDS));
   });
 
@@ -30,8 +30,8 @@ describe('catalogue : exhaustivité des records', () => {
     expect(Object.keys(catalog.buildings)).not.toContain('allianceDepot');
   });
 
-  it('contient exactement 16 recherches, tous les ids déclarés', () => {
-    expect(Object.keys(catalog.research)).toHaveLength(16);
+  it('contient exactement 17 recherches, tous les ids déclarés', () => {
+    expect(Object.keys(catalog.research)).toHaveLength(17);
     expect(sorted(Object.keys(catalog.research))).toEqual(sorted(RESEARCH_IDS));
   });
 
@@ -58,8 +58,8 @@ describe('catalogue : exhaustivité des records', () => {
     for (const id of ITEM_IDS) expect(catalog.items[id].id).toBe(id);
   });
 
-  it('est valide et versionné ruleset-2', () => {
-    expect(catalog.version).toBe('ruleset-2');
+  it('est valide et versionné ruleset-3', () => {
+    expect(catalog.version).toBe('ruleset-3');
     expect(validateCatalog(catalog)).toEqual([]);
     expect(() => assertValidCatalog(catalog)).not.toThrow();
   });

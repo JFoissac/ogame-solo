@@ -71,6 +71,8 @@ function eventForPlayer(event: QueuedEvent, world: World, playerId: number): boo
       return event.empireId === playerId;
     case 'researchRetry':
       return false; // rappel interne de la file, jamais affiché
+    case 'buildingPreorderCheck':
+      return false; // contrôle interne de pré-commande
     case 'fleetArrive':
     case 'fleetReturn': {
       const fleet = world.fleets.find((item) => item.id === event.fleetId);
@@ -143,6 +145,7 @@ const SHORT_NAMES: Record<string, string> = {
   lunarBase: 'Base lunaire',
   sensorPhalanx: 'Phalange',
   jumpGate: 'Porte spatiale',
+  llmCore: 'LLM',
   energyTechnology: 'Énergie',
   laserTechnology: 'Laser',
   ionTechnology: 'Ion',
@@ -159,6 +162,7 @@ const SHORT_NAMES: Record<string, string> = {
   weaponsTechnology: 'Armes',
   shieldingTechnology: 'Bouclier',
   armourTechnology: 'Blindage',
+  aiInference: 'Inférence IA',
 };
 
 /** Nom compact pour les badges de prérequis (« Labo 3 », « Impulsion 3 »). */

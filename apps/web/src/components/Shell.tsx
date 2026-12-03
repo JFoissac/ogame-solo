@@ -3,10 +3,13 @@ import {
   DECREE_LABELS,
   availableFields,
   businessDay,
+  maxPreorderSlots,
   orderProgress,
+  preorderStartEstimates,
   retentionOf,
   totalFields,
 } from '@ogame/sim';
+import { catalog } from '@ogame/data';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { formatDuration, formatDurationPrecise, formatGameDate } from '../format.ts';
 import { useGame } from '../gameContext.ts';
@@ -112,6 +115,10 @@ export function Shell({
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
   const researchQueue = view.world.empires[view.playerEmpireId]?.researchQueue ?? [];
+  const playerEmpire = view.world.empires[view.playerEmpireId];
+  const preorderStarts =
+    planet === undefined ? [] : preorderStartEstimates(view.world, catalog, planet);
+  const preorderSlots = maxPreorderSlots(playerEmpire?.research.aiInference ?? 0);
   const retention = retentionOf(view.world);
   const decree = activeDecree(retention, view.world.nowMs);
   const orderStatus = retention === null ? [] : orderProgress(view.world, retention);
@@ -425,6 +432,70 @@ export function Shell({
                 );
               })
             )}
+            {planet !== undefined && planet.buildingPreorders.length > 0 ? (
+              <>
+                <div className="context__subhead">
+                  <span>Pré-commandes</span>
+                  <span className="mono">
+                    {planet.buildingPreorders.length}/{preorderSlots}
+                  </span>
+                </div>
+                {planet.buildingPreorders.map((entry, index) => {
+                  const startAt = preorderStarts[index] ?? view.world.nowMs;
+                  const blocked = startAt >= Number.MAX_SAFE_INTEGER;
+                  const remaining = blocked ? 0 : Math.max(0, startAt - view.world.nowMs);
+                  const waitingQueue = planet.buildingQueue.length > 0 || index > 0;
+                  return (
+                    <div key={entry.id} className="queue-line queue-card queue-card--preorder">
+                      <Illustration
+                        src={buildingIllustration(entry.buildingId)}
+                        alt=""
+                        size="icon"
+                        className="queue-card__art"
+                      />
+                      <div className="queue-card__body">
+                        <div className="queue-card__top">
+                          <span>
+                            {buildingName(entry.buildingId)} → niv. {entry.targetLevel}
+                          </span>
+                          <small className="queue-card__badge">
+                            {blocked
+                              ? 'Production ou stockage insuffisant'
+                              : waitingQueue
+                                ? 'En attente de file'
+                                : 'En attente de ressources'}
+                          </small>
+                        </div>
+                        <div className="queue-card__sub">
+                          {blocked
+                            ? 'Démarrage impossible pour le moment'
+                            : `Démarrage dans ${formatDuration(remaining)}`}{' '}
+                          · {Math.floor(entry.tokensPaid / 1_000)} Tokens payés
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn--ghost small"
+                          title="Rembourse 50 % des Tokens"
+                          onClick={() => {
+                            void session
+                              .command({
+                                type: 'cancelBuildingPreorder',
+                                planetId: planet.id,
+                                preorderId: entry.id,
+                              })
+                              .then((result) => {
+                                if (!result.ok) notify(result.message, 'error');
+                              });
+                          }}
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            ) : null}
           </section>
           <section className="context__section">
             <h2>Recherche</h2>

@@ -1,5 +1,7 @@
 import { catalog as defaultCatalog, type Catalog } from '@ogame/data';
 import { deriveRng, nextInt } from '../rng.ts';
+import { empirePlanets } from '../state.ts';
+import { grantTokens } from '../tokens.ts';
 import type {
   Empire,
   GameMs,
@@ -176,6 +178,8 @@ export function claimOrder(
   const empire = world.empires[human];
   if (empire === undefined) throw new Error('Empire joueur inconnu');
   grantReward(world, cat, state, planet, order.reward);
+  // 15 Tokens + 10 par colonie (hors capitale).
+  grantTokens(world, empire, 15 + 10 * Math.max(0, empirePlanets(world, human).length - 1));
   order.claimed = true;
   // Bonus de complétion 3/3 : une seule fois par jour, réarmé au reset 04:00.
   const day = businessDay(nowMs);

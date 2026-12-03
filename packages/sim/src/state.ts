@@ -144,6 +144,9 @@ function createEmpire(id: number, cat: Catalog): Empire {
     lastColonyAt: null,
     lastTransportAt: null,
     alive: true,
+    tokens: 0,
+    tokenRemainder: 0,
+    tokenAccrualAtMs: 0,
   };
 }
 
@@ -184,6 +187,8 @@ function createHomeworld(
     overflowLost: zeroMilli(),
     lastAccrualMs: 0,
     buildingQueue: [],
+    buildingPreorders: [],
+    preorderCheckAtMs: null,
     shipyardQueue: [],
     colonizedAt: 0,
     jumpGateReadyAt: 0,
@@ -215,12 +220,13 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 10,
+    saveVersion: 11,
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,
     nextEntityId: 1,
     nextOrderId: 1,
+    nextPreorderId: 1,
     nextEventSeq: 1,
     nextCombatId: 1,
     nextReportId: 1,
@@ -262,6 +268,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
 
   for (let i = 0; i < config.empireCount; i += 1) {
     const empire = createEmpire(i, cat);
+    if (i === humanEmpireId) empire.tokens = 180_000;
     world.empires.push(empire);
 
     const rng = deriveRng(config.seed, 1, i);

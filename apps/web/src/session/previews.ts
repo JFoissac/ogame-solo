@@ -30,6 +30,7 @@ import {
   nextBuildingLevel,
   meetsRequirements,
   planetCapacity,
+  preorderQuote,
   previewFlight,
   researchCost,
   researchTimeMs,
@@ -284,6 +285,7 @@ const INFRASTRUCTURE_BUILDINGS: readonly BuildingId[] = [
   'shipyard',
   'researchLab',
   'terraformer',
+  'llmCore',
 ];
 
 export function buildOptions(world: World, planet: Planet): BuildOption[] {
@@ -296,6 +298,10 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     const def = catalog.buildings[id];
     if (id === 'researchLab' && capitalPlanet(world, empire.id).id !== planet.id) {
       // Le laboratoire n'est utile que sur la capitale pour cette version.
+      continue;
+    }
+    if (id === 'llmCore' && capitalPlanet(world, empire.id).id !== planet.id) {
+      // Le LLM est unique par empire et vit sur la capitale.
       continue;
     }
     const targetLevel = nextBuildingLevel(planet, id);
@@ -321,6 +327,8 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     const wait = has(planet.resources, costMilliValue)
       ? { readyInMs: 0, waitingFor: null }
       : timeUntilAffordable(planet.resources, economy.ratesMilli, costMilliValue);
+    const canPreorder = requirementsMet && fieldsOk;
+    const quote = canPreorder ? preorderQuote(world, catalog, planet, id) : null;
     options.push({
       id,
       name: def.name,
@@ -342,6 +350,22 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
           ? 0
           : 1
         : Math.max(1, requirementGap(def, planet, empire)),
+      preorder:
+        quote === null
+          ? null
+          : quote.ok
+            ? {
+                available: true,
+                tokensCost: quote.tokensCost,
+                reason: null,
+                startInMs: Math.max(0, quote.startAtMs - world.nowMs),
+              }
+            : {
+                available: false,
+                tokensCost: quote.tokensCost ?? 0,
+                reason: quote.message,
+                startInMs: 0,
+              },
     });
   }
   return options;

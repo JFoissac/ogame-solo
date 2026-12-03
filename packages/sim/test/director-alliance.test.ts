@@ -31,6 +31,8 @@ function addColony(world: ReturnType<typeof testWorld>, ownerId: number, id = 90
     overflowLost: zeroMilli(),
     lastAccrualMs: world.nowMs,
     buildingQueue: [],
+    buildingPreorders: [],
+    preorderCheckAtMs: null,
     shipyardQueue: [],
     colonizedAt: 1,
     jumpGateReadyAt: 0,

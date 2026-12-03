@@ -20,7 +20,7 @@ La 3D a un rôle précis : rendre lisibles et spectaculaires trois écrans — l
 
 Stack recommandée : Vite + TypeScript strict + React pour l'interface + Three.js pour la scène. La simulation est un moteur pur TypeScript, sans DOM, testable et déterministe. La sauvegarde est locale (IndexedDB + export JSON).
 
-Périmètre du MVP : économie, bâtiments, 16 recherches, vaisseaux, défenses, flottes, combat, colonisation, expéditions, lunes, IA. Lifeforms est une extension après le MVP.
+Périmètre du MVP : économie, bâtiments, 17 recherches, vaisseaux, défenses, flottes, combat, colonisation, expéditions, lunes, IA. Lifeforms est une extension après le MVP.
 
 ---
 
@@ -587,7 +587,7 @@ Le détail technique est dans [IA-ET-SIMULATION-PERSISTANTE.md](IA-ET-SIMULATION
 On garde :
 
 - Les 3 ressources, l'énergie, les formules de coût et de production.
-- Les 16 recherches, les 17 vaisseaux, les 8 défenses.
+- Les 17 recherches, les 17 vaisseaux, les 8 défenses.
 - Les files d'attente, les flottes, les distances, le carburant.
 - Le combat en 6 rounds, les débris, les lunes.
 - La colonisation, les expéditions, les classes.
@@ -943,7 +943,7 @@ Commencer par la phase A : la simulation headless. C'est elle qui dira si le mon
 Ordre concret :
 
 1. Créer le projet TypeScript avec un moteur de simulation pur, sans interface.
-2. Écrire `data/` avec les 17 bâtiments, 16 recherches, 17 vaisseaux, 8 défenses.
+2. Écrire `data/` avec les 18 bâtiments, 17 recherches, 17 vaisseaux, 8 défenses.
 3. Écrire `formulas.ts`, `economy.ts`, `flight.ts`, `combat.ts`.
 4. Écrire l'IA : perception, économie, militaire, diplomatie, personnalité.
 5. Écrire `offline.ts` et la CLI de rattrapage (1 an en quelques secondes).

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { formatExactResource, formatParisClock, formatRate, formatResource, plural } from '../format.ts';
 import { useGame } from '../gameContext.ts';
-import { computePlanetEconomy } from '@ogame/sim';
+import { computePlanetEconomy, llmTokenRatePerHour, tokenCapMilli } from '@ogame/sim';
 import { catalog } from '@ogame/data';
 import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar } from './ui.tsx';
@@ -89,6 +89,43 @@ function storageTone(fill: number): ResourceTone {
   return 'cyan';
 }
 
+function TokenCell({
+  value,
+  rate,
+  cap,
+}: {
+  value: number;
+  rate: number;
+  cap: number;
+}): JSX.Element {
+  const display = useLiveResource({
+    value,
+    ratePerHour: rate,
+    capacity: cap,
+    anchorMs: 0,
+  });
+  const fill = cap > 0 ? value / cap : 0;
+  return (
+    <div
+      className="res res--cell res--tokens"
+      title={`Tokens : ${formatExactResource(value)} / ${formatExactResource(cap)} (${formatRate(rate)} via LLM — 1 Token = 1 min de pré-commande)`}
+    >
+      <span className="res__icon res__icon--tokens">
+        <Icon name="tokens" />
+      </span>
+      <div className="res__body">
+        <div className="res__line">
+          <b data-resource="tokens" data-value={value}>
+            {formatLiveResource(display, rate)} / {formatExactResource(cap)}
+          </b>
+          <small>Tokens</small>
+        </div>
+        <ProgressBar value={fill} tone="cyan" label="Fenêtre de contexte des Tokens" />
+      </div>
+    </div>
+  );
+}
+
 export function ResourceBar({
   onOpenSettings,
 }: {
@@ -105,6 +142,20 @@ export function ResourceBar({
   if (planet === undefined || empire === undefined) return <header className="topbar" />;
   const economy = computePlanetEconomy(catalog, planet, empire.research);
   const energyRatio = previews.energy.ratio;
+  const capital = view.world.planets
+    .filter((item) => item.ownerId === view.playerEmpireId && !item.isMoon)
+    .sort((a, b) => a.id - b.id)[0];
+  const tokensCap = tokenCapMilli(empire.research.aiInference);
+  let tokensRate = 0;
+  if (capital !== undefined && capital.buildings.llmCore > 0) {
+    const capitalEconomy = computePlanetEconomy(catalog, capital, empire.research);
+    tokensRate = llmTokenRatePerHour(capital.buildings.llmCore) * 1_000;
+    if (capitalEconomy.energyConsumed > capitalEconomy.energyProduced) {
+      tokensRate = Math.floor(
+        (tokensRate * capitalEconomy.energyProduced) / capitalEconomy.energyConsumed,
+      );
+    }
+  }
   const resources: ResourceView[] = [
     {
       id: 'metal',
@@ -148,6 +199,7 @@ export function ResourceBar({
         {resources.map((resource) => (
           <ResourceCell key={resource.id} resource={resource} />
         ))}
+        <TokenCell value={empire.tokens} rate={tokensRate} cap={tokensCap} />
         <div
           className={`res res--cell res--energy ${energyRatio < 1 ? 'res--warn' : ''}`}
           title={`Énergie : ${economy.energyProduced} produite / ${economy.energyConsumed} consommée`}

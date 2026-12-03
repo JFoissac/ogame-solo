@@ -234,6 +234,12 @@ export interface Empire {
   lastColonyAt: GameMs | null;
   lastTransportAt: GameMs | null;
   alive: boolean;
+  /** Ressource Tokens, en milli-Tokens (1 Token = 1 000). */
+  tokens: number;
+  /** Reste d'accumulation des Tokens, dans [0, 3 600 000). */
+  tokenRemainder: number;
+  /** Ancre d'accumulation des Tokens. */
+  tokenAccrualAtMs: GameMs;
 }
 
 export interface BuildingOrder {
@@ -244,6 +250,21 @@ export interface BuildingOrder {
   finishAt: GameMs;
   durationMs: number;
   costPaid: ResourcesMilli;
+}
+
+/**
+ * Pré-commande de bâtiment : réservée avec des Tokens, elle démarre d'elle-même
+ * dès que la planète peut payer son coût. Les ressources M/C/D ne sont débitées
+ * qu'au démarrage réel (aucun coffre-fort). Distincte de `buildingQueue`, qui
+ * contient les constructions déjà payées et en cours.
+ */
+export interface BuildingPreorder {
+  id: number;
+  buildingId: BuildingId;
+  targetLevel: number;
+  /** Tokens payés à la mise en file, en milli-Tokens. */
+  tokensPaid: number;
+  queuedAtMs: GameMs;
 }
 
 export interface ShipyardOrder {
@@ -298,6 +319,10 @@ export interface Planet {
   overflowLost: ResourcesMilli;
   lastAccrualMs: GameMs;
   buildingQueue: BuildingOrder[];
+  /** Pré-commandes payées en Tokens, exécutées après la file payée. */
+  buildingPreorders: BuildingPreorder[];
+  /** Instant du prochain contrôle de pré-commande, null si aucun n'est armé. */
+  preorderCheckAtMs: GameMs | null;
   shipyardQueue: ShipyardOrder[];
   colonizedAt: GameMs;
   /** Instant de disponibilité de la porte spatiale (v5). 0 = prête. */
@@ -407,6 +432,7 @@ export interface MissionReport {
 
 export type SimEventKind =
   | 'buildingDone'
+  | 'buildingPreorderCheck'
   | 'researchDone'
   | 'researchRetry'
   | 'shipyardDone'
@@ -419,6 +445,7 @@ export type SimEventKind =
 
 export type SimEvent =
   | { kind: 'buildingDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
+  | { kind: 'buildingPreorderCheck'; planetId: PlanetId }
   | { kind: 'researchDone'; empireId: EmpireId; orderId: number; finishAt: GameMs }
   | { kind: 'researchRetry'; empireId: EmpireId }
   | { kind: 'shipyardDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
@@ -721,6 +748,7 @@ export interface World {
   plannedEndMs: GameMs;
   nextEntityId: number;
   nextOrderId: number;
+  nextPreorderId: number;
   nextEventSeq: number;
   nextCombatId: number;
   nextReportId: number;

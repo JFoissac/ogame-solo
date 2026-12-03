@@ -348,6 +348,7 @@ export function FutureCards({
 export function BuildCard({
   option,
   onBuild,
+  onProgram,
   actionLabel = 'Améliorer',
   tour,
   queue,
@@ -359,6 +360,7 @@ export function BuildCard({
 }: {
   option: BuildOption;
   onBuild: () => void | Promise<unknown>;
+  onProgram?: () => void | Promise<unknown>;
   actionLabel?: string;
   tour?: string;
   queue?: CardQueue;
@@ -372,6 +374,7 @@ export function BuildCard({
   onSolar?: () => void | Promise<unknown>;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
+  const [programPending, setProgramPending] = useState(false);
   const locked = !option.requirementsMet || !option.fieldsOk;
   const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
   const otherBlockers = nonRequirementBlockers(option.blockers);
@@ -388,6 +391,15 @@ export function BuildCard({
     setPending(true);
     void Promise.resolve(onBuild()).finally(() => {
       setPending(false);
+    });
+  };
+  const program = option.preorder;
+  const canProgram = program !== null && state !== 'available' && onProgram !== undefined;
+  const runProgram = (): void => {
+    if (programPending || program === null || !program.available || onProgram === undefined) return;
+    setProgramPending(true);
+    void Promise.resolve(onProgram()).finally(() => {
+      setProgramPending(false);
     });
   };
   return (
@@ -445,7 +457,24 @@ export function BuildCard({
           )}
         </>
       )}
-      {state === 'locked' ? null : (
+      {canProgram && program !== null ? (
+        <button
+          type="button"
+          className="btn btn--preorder"
+          onClick={runProgram}
+          disabled={!program.available || programPending}
+          aria-busy={programPending}
+          title={
+            program.available
+              ? `Réserve la construction avec ${program.tokensCost} Tokens ; les ressources seront débitées au démarrage réel.`
+              : (program.reason ?? 'Pré-commande indisponible')
+          }
+        >
+          {program.available
+            ? `Programmer (${program.tokensCost} Tokens)`
+            : (program.reason ?? 'Pré-commande indisponible')}
+        </button>
+      ) : state === 'locked' ? null : (
         <button
           type="button"
           className={`btn ${state === 'available' && !energyWarning ? 'btn--primary' : ''}`}

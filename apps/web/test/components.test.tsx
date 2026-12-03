@@ -39,6 +39,7 @@ function buildOption(overrides: Partial<BuildOption> = {}): BuildOption {
     readyInMs: 0,
     waitingFor: null,
     lockDepth: 0,
+    preorder: null,
     ...overrides,
   };
 }

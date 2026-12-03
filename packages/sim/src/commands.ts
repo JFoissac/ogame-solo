@@ -14,6 +14,11 @@ import {
 } from './rules.ts';
 import { launchFleet, recallFleet } from './flight.ts';
 import { jumpFleet, scanPhalanx } from './moon.ts';
+import {
+  cancelBuildingPreorder,
+  queueBuildingPreorder as queuePreorder,
+  reconcileEmpirePreorders,
+} from './preorders.ts';
 import { declareWar, proposeAlliance, proposePeace, respondProposal } from './playerDiplomacy.ts';
 import {
   claimDailyGift,
@@ -43,12 +48,15 @@ export type CommandErrorCode =
   | 'MOON'
   | 'DIPLOMACY'
   | 'RETENTION'
+  | 'TOKENS'
   | 'UNKNOWN';
 
 export type PlayerCommand =
   | { type: 'selectPlanet'; planetId: number }
   | { type: 'enqueueBuilding'; planetId: number; buildingId: BuildingId; assist?: boolean }
   | { type: 'cancelBuilding'; planetId: number; orderId: number }
+  | { type: 'queueBuildingPreorder'; planetId: number; buildingId: BuildingId }
+  | { type: 'cancelBuildingPreorder'; planetId: number; preorderId: number }
   | { type: 'enqueueResearch'; researchId: ResearchId; assist?: boolean }
   | { type: 'cancelResearch' }
   | { type: 'queueResearch'; researchId: ResearchId }
@@ -100,13 +108,14 @@ export function mapCommandError(message: string): CommandErrorCode {
     return 'RETENTION';
   }
   if (/flotte|rappel|retour/i.test(message)) return 'FLEET';
+  if (/Tokens/i.test(message)) return 'TOKENS';
   if (/carburant/i.test(message)) return 'FUEL';
   if (/cargaison|soute/i.test(message)) return 'CARGO';
   if (/champs/i.test(message)) return 'FIELDS';
   if (/propre planète|coordonnée|occupée|planète inconnue|cible/i.test(message)) return 'TARGET';
   if (/ressources/i.test(message)) return 'RESOURCES';
   if (/déjà|file|en cours/i.test(message)) return 'QUEUE';
-  if (/requis|prérequis|laboratoire|astrophysique|limite|dôme|énergie/i.test(message)) {
+  if (/requis|prérequis|laboratoire|astrophysique|limite|dôme|énergie|capitale/i.test(message)) {
     return 'REQUIREMENTS';
   }
   return 'UNKNOWN';
@@ -154,6 +163,22 @@ export function applyCommand(
           cat,
           requirePlanet(world, playerEmpireId, command.planetId),
           command.orderId,
+        );
+        break;
+      case 'queueBuildingPreorder':
+        queuePreorder(
+          world,
+          cat,
+          requirePlanet(world, playerEmpireId, command.planetId),
+          command.buildingId,
+        );
+        break;
+      case 'cancelBuildingPreorder':
+        cancelBuildingPreorder(
+          world,
+          cat,
+          requirePlanet(world, playerEmpireId, command.planetId),
+          command.preorderId,
         );
         break;
       case 'enqueueResearch':
@@ -269,6 +294,7 @@ export function applyCommand(
         );
         break;
     }
+    reconcileEmpirePreorders(world, cat, playerEmpireId);
     return { ok: true, at: world.nowMs };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

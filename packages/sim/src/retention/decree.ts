@@ -1,5 +1,6 @@
 import { catalog as defaultCatalog, type Catalog } from '@ogame/data';
 import { accruePlanet } from '../economy.ts';
+import { accrueTokens } from '../tokens.ts';
 import type { GameMs, DecreeBuff, Planet, ResearchLevels, RetentionState, World } from '../types.ts';
 import { businessDay, DAY_MS, ensureRetention, RETURN_BEACON_DURATION_MS, retentionOf } from './core.ts';
 import { settleRetention } from './settle.ts';
@@ -101,6 +102,9 @@ export function accruePlanetWithRetention(
     accruePlanet(cat, planet, research, toMs);
     return;
   }
+  // Les Tokens ont leur propre ancre : on les crédite une fois pour tout
+  // l'intervalle, avant les découpages liés aux fenêtres de bonus.
+  accrueTokens(world, cat, planet, research, toMs);
   const windows = productionBonusWindows(world);
   const from = planet.lastAccrualMs;
   if (windows.length === 0 || toMs <= from) {
