@@ -194,9 +194,7 @@ export function TechTree({
 
   useEffect(() => {
     focusView();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [fit, focusView]);
+  }, [focusView]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -499,6 +497,19 @@ export function TechTree({
               </button>
             ))}
           </div>
+
+          <div className="tech-zoom" role="group" aria-label="Zoom de l’arbre">
+            <button type="button" className="tech-zoom__btn" aria-label="Dézoomer" onClick={() => zoomBy(0.82)}>
+              −
+            </button>
+            <span className="tech-zoom__value">{Math.round(view.zoom * 100)} %</span>
+            <button type="button" className="tech-zoom__btn" aria-label="Zoomer" onClick={() => zoomBy(1.22)}>
+              +
+            </button>
+            <button type="button" className="tech-zoom__btn tech-zoom__fit" onClick={fit}>
+              Tout ajuster
+            </button>
+          </div>
         </div>
 
         <div
@@ -663,19 +674,6 @@ export function TechTree({
                 </button>
               );
             })}
-          </div>
-
-          <div className="tech-zoom" role="group" aria-label="Zoom de l’arbre">
-            <button type="button" className="tech-zoom__btn" aria-label="Dézoomer" onClick={() => zoomBy(0.82)}>
-              −
-            </button>
-            <span className="tech-zoom__value">{Math.round(view.zoom * 100)} %</span>
-            <button type="button" className="tech-zoom__btn" aria-label="Zoomer" onClick={() => zoomBy(1.22)}>
-              +
-            </button>
-            <button type="button" className="tech-zoom__btn tech-zoom__fit" onClick={fit}>
-              Tout ajuster
-            </button>
           </div>
 
           <div className="tech-legend" aria-label="Légende">

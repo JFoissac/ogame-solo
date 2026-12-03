@@ -19,6 +19,17 @@ test('arbre technologique complet, recherche, plan de déblocage et navigation d
     'true',
   );
   await expect(page.locator('.tech-node')).toHaveCount(60);
+  const zoomBar = page.locator('.tech-zoom');
+  await expect(zoomBar).toBeVisible();
+  const zoomBefore = await zoomBar.boundingBox();
+  const canvas = await page.locator('.tech-viewport').boundingBox();
+  expect(zoomBefore).not.toBeNull();
+  expect(canvas).not.toBeNull();
+  if (zoomBefore !== null && canvas !== null) {
+    expect(zoomBefore.x).toBeGreaterThanOrEqual(0);
+    expect(zoomBefore.x + zoomBefore.width).toBeLessThanOrEqual(1600);
+    expect(zoomBefore.y + zoomBefore.height).toBeLessThanOrEqual(canvas.y + 1);
+  }
 
   const axe = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -43,6 +54,9 @@ test('arbre technologique complet, recherche, plan de déblocage et navigation d
   await result.click();
   await expect(page.getByRole('heading', { name: 'Étoile de la mort' })).toBeVisible();
   await expect(page.locator('.tech-detail .tech-eyebrow')).toContainText('Palier VII');
+  // La barre de zoom est hors du canvas : elle ne bouge pas quand la carte se recentre.
+  const zoomAfter = await zoomBar.boundingBox();
+  expect(zoomAfter).toEqual(zoomBefore);
 
   // Le plan remonte les prérequis transitifs et propose l'écran d'action.
   const plan = page.locator('.tech-plan');
