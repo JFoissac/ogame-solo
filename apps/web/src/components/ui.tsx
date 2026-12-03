@@ -215,14 +215,13 @@ function InfoTip({
   );
 }
 
-function RequirementBadges({
+function RequirementChips({
   items,
   onNavigate,
 }: {
   items: RequirementStatus[];
   onNavigate?: (route: RequirementRoute) => void;
-}): JSX.Element | null {
-  if (items.length === 0) return null;
+}): JSX.Element {
   return (
     <div className="reqs" aria-label="Prérequis">
       {items.map((item) => (
@@ -241,6 +240,52 @@ function RequirementBadges({
         </button>
       ))}
     </div>
+  );
+}
+
+function RequirementBadges({
+  items,
+  onNavigate,
+}: {
+  items: RequirementStatus[];
+  onNavigate?: (route: RequirementRoute) => void;
+}): JSX.Element | null {
+  if (items.length === 0) return null;
+  // Jusqu'à 6 prérequis la pile reste lisible ; au-delà, une liste déroulante
+  // native (clavier et aria gratuits) évite une carte interminable.
+  if (items.length <= 6) return <RequirementChips items={items} onNavigate={onNavigate} />;
+  const met = items.filter((item) => item.met).length;
+  const missing = items.length - met;
+  const buildings = items.filter((item) => !item.key.startsWith('r:'));
+  const research = items.filter((item) => item.key.startsWith('r:'));
+  const summary = `Prérequis · ${met}/${items.length}${
+    missing > 0 ? ` · ${missing} manquant${missing > 1 ? 's' : ''}` : ''
+  }`;
+  return (
+    <details
+      className={`reqs-details ${missing === 0 ? 'reqs-details--met' : 'reqs-details--missing'}`}
+    >
+      <summary>
+        <span>{summary}</span>
+        <span className="reqs-details__chevron" aria-hidden="true">
+          ▾
+        </span>
+      </summary>
+      <div className="reqs-details__body">
+        {buildings.length === 0 ? null : (
+          <>
+            <h4>Bâtiments</h4>
+            <RequirementChips items={buildings} onNavigate={onNavigate} />
+          </>
+        )}
+        {research.length === 0 ? null : (
+          <>
+            <h4>Recherches</h4>
+            <RequirementChips items={research} onNavigate={onNavigate} />
+          </>
+        )}
+      </div>
+    </details>
   );
 }
 
