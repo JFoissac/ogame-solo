@@ -16,6 +16,12 @@ export function ChangelogGate(): JSX.Element | null {
   const open = eligible && seen !== LATEST_CHANGELOG.version && !dismissed;
 
   if (!open) return null;
+  // Fermer (croix, Échap, fond) vaut lecture : la version est mémorisée sans
+  // bloquer la fermeture. Pas de fermeture automatique.
+  const dismiss = (): void => {
+    setDismissed(true);
+    void session.markChangelogSeen(LATEST_CHANGELOG.version).catch(() => undefined);
+  };
   const acknowledge = async (): Promise<void> => {
     setBusy(true);
     try {
@@ -29,7 +35,7 @@ export function ChangelogGate(): JSX.Element | null {
     <Modal
       open
       title={LATEST_CHANGELOG.title}
-      onClose={() => setDismissed(true)}
+      onClose={dismiss}
       className="changelog-modal"
     >
       <div className="changelog">
