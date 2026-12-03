@@ -86,8 +86,11 @@ read_world_state() {
     true\ * | false\ *) ;;
     *) out="$(node -e "$WORLD_STATE_SQL" "$db" 2>>"$LOG" | tail -n 1 || true)" ;;
   esac
-  # Une lecture partielle n'est pas une référence : on la jette.
-  if [ "$(printf '%s' "$out" | wc -w)" != "7" ]; then out=""; fi
+  # Une lecture partielle ou non numérique n'est pas une référence : on la jette
+  # (sinon les comparaisons arithmétiques de verify échouent salement).
+  if ! printf '%s' "$out" | grep -Eq '^(true|false) [0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+$'; then
+    out=""
+  fi
   printf '%s' "$out"
 }
 
@@ -104,6 +107,15 @@ PRE_EMPIRES=""
 PRE_PLANETS=""
 PRE_SAVE=""
 PRE_STATE=""
+# POST_* sont renseignés par verify() et lus par le retour arrière : les déclarer
+# ici évite un « unbound variable » sous `set -u` quand verify n'y arrive pas.
+POST_STARTED=""
+POST_SEQ=""
+POST_SEED=""
+POST_HUMAN=""
+POST_EMPIRES=""
+POST_PLANETS=""
+POST_SAVE=""
 if [ -f "$TARGET/data/world.sqlite" ]; then
   PRE_STATE="$(read_world_state "$TARGET/data/world.sqlite")"
 fi
@@ -327,8 +339,8 @@ write_rollback_doc() {
   {
     printf '# Rollback — prod ogame-solo, déploiement %s\n\n' "$STAMP"
     printf -- '- commit cible : %s\n' "$(git -C "$SOURCE" rev-parse HEAD 2>/dev/null || echo inconnu)"
-    printf -- '- schéma avant/après : %s -> %s\n' "${PRE_SAVE:-?}" "${POST_SAVE:-?}"
-    printf -- '- image précédente : %s (sha256 %s)\n' "${IMAGE%%:*}:previous" "$(docker image inspect --format '{{.Id}}' "${IMAGE%%:*}:previous" 2>/dev/null || echo inconnu)"
+    printf -- '- schéma avant/après : %s -> %s\n' "${PRE_SAVE:-?}" "${POST_SAVE:-illisible}"
+    printf -- '- image précédente : %s (%s)\n' "${IMAGE%%:*}:previous" "$(docker image inspect --format '{{.Id}}' "${IMAGE%%:*}:previous" 2>/dev/null || echo inconnu)"
     printf -- '- %s\n' "$db_line"
     printf -- '- sauvegarde à froid : %s\n\n' "${COLD_BACKUP:-aucune}"
     printf '## Procédure exécutée automatiquement\n\n```\n'
@@ -349,16 +361,34 @@ write_rollback_doc() {
 if ! verify; then
   log error "vérification échouée ; retour arrière automatique"
   RESTORED_DB=0
-  # Un schéma migré rend l'ancienne image incapable de lire la base : restaurer
-  # la sauvegarde à froid avant de rebasculer l'image.
-  if [ -n "$PRE_SAVE" ] && [ -n "$POST_SAVE" ] && [ "$POST_SAVE" -gt "$PRE_SAVE" ]; then
+  # POST_* n'est renseigné que si verify a pu atteindre la lecture du monde.
+  # Si le nouveau conteneur n'est jamais devenu sain, POST_SAVE est vide : relire
+  # la base ici, sinon on rebasculerait l'image seule sur un schéma déjà migré.
+  if [ -z "$POST_SAVE" ]; then
+    POST_STATE="$(read_world_state "$TARGET/data/world.sqlite")"
+    if [ -n "$POST_STATE" ]; then
+      read -r POST_STARTED POST_SEQ POST_SEED POST_HUMAN POST_EMPIRES POST_PLANETS POST_SAVE <<<"$POST_STATE"
+      log warn "monde après relu pour le retour arrière : saveVersion=$POST_SAVE seq=$POST_SEQ"
+    else
+      log error "monde après illisible : schéma de la base inconnu"
+    fi
+  fi
+  # Restaurer la base si le schéma a avancé, ou si on ne peut plus le lire alors
+  # qu'on avait une référence avant le déploiement.
+  NEED_DB_RESTORE=0
+  if [ -n "$PRE_SAVE" ]; then
+    if [ -z "$POST_SAVE" ] || [ "$POST_SAVE" -gt "$PRE_SAVE" ]; then
+      NEED_DB_RESTORE=1
+    fi
+  fi
+  if [ "$NEED_DB_RESTORE" = "1" ]; then
     if [ -z "${COLD_BACKUP:-}" ] || [ ! -f "$COLD_BACKUP" ]; then
-      log error "schéma $PRE_SAVE -> $POST_SAVE sans sauvegarde à froid ; aucun retour arrière tenté, base et image laissées telles quelles"
+      log error "schéma ${PRE_SAVE:-?} -> ${POST_SAVE:-illisible} sans sauvegarde à froid ; aucun retour arrière tenté, base et image laissées telles quelles"
       ROLLBACK_SUMMARY="échec : sauvegarde à froid absente, base et image laissées en l'état"
       write_rollback_doc
       exit 1
     fi
-    log warn "schéma $PRE_SAVE -> $POST_SAVE : restauration de $COLD_BACKUP"
+    log warn "schéma ${PRE_SAVE:-?} -> ${POST_SAVE:-illisible} : restauration de $COLD_BACKUP"
     if ! "${COMPOSE[@]}" stop -t 30 game >/dev/null 2>&1; then
       log error "arrêt du conteneur impossible ; base et image laissées telles quelles"
       ROLLBACK_SUMMARY="échec : arrêt impossible, base et image laissées en l'état"
