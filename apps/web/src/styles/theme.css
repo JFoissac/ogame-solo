@@ -118,6 +118,132 @@
   color: var(--accent-warning);
 }
 
+/* ---------- objectif technologique épinglé ---------- */
+.pinned-goal {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(34, 211, 238, 0.34);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(14, 26, 48, 0.86), rgba(6, 12, 24, 0.86));
+  max-width: 240px;
+  min-width: 0;
+}
+.pinned-goal__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px 3px 4px;
+  border: 0;
+  border-radius: 999px 0 0 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+.pinned-goal__trigger:hover {
+  background: rgba(34, 211, 238, 0.08);
+}
+.pinned-goal__art {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+}
+.pinned-goal__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  max-width: 120px;
+}
+.pinned-goal__progress {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.14);
+  color: var(--cyan);
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 600;
+}
+.pinned-goal__progress.is-ready {
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+}
+.pinned-goal__unpin {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 26px;
+  padding: 0 4px 0 2px;
+  border: 0;
+  border-left: 1px solid rgba(120, 170, 255, 0.16);
+  border-radius: 0 999px 999px 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pinned-goal__unpin:hover {
+  color: var(--text);
+  background: rgba(255, 92, 114, 0.14);
+}
+.pinned-goal__popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 50;
+  width: min(300px, calc(100vw - 24px));
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(34, 211, 238, 0.36);
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(13, 24, 43, 0.98), rgba(6, 11, 22, 0.98));
+  box-shadow: 0 22px 50px -20px #000;
+  backdrop-filter: blur(14px);
+}
+.pinned-goal__pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pinned-goal__pop-title {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.pinned-goal__eyebrow {
+  font-family: var(--font-num);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+}
+.pinned-goal__pop-title strong {
+  font-family: var(--font-display);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pinned-goal__step {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.pinned-goal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* ---------- layout & panneaux de verre ---------- */
 .layout {
   grid-template-columns: 248px minmax(0, 1fr) 304px;
@@ -1145,6 +1271,15 @@ select {
   }
   .topbar__right {
     margin-left: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  .pinned-goal {
+    max-width: 175px;
+  }
+  .pinned-goal__name {
+    max-width: 74px;
   }
   .res--cell {
     grid-template-columns: 24px minmax(0, 1fr);

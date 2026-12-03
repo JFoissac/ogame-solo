@@ -638,6 +638,70 @@ export function unlockingPlan(graph: TechGraph, key: string): TechPlanStep[] {
   return steps;
 }
 
+export interface TechGoalProgress {
+  node: TechNode;
+  done: number;
+  total: number;
+  nextStep: TechPlanStep | null;
+  nextRoute: TechActionRoute;
+}
+
+/**
+ * Progression vers un objectif épinglé : compte l'ensemble des prérequis
+ * directs et transitifs (acquis et manquants) pour garder un total stable.
+ */
+export function goalProgress(graph: TechGraph, key: string): TechGoalProgress | null {
+  const target = graph.byKey.get(key);
+  if (target === undefined) return null;
+
+  const collected = new Map<string, { required: number; met: boolean }>();
+  const seen = new Set<string>();
+
+  const collect = (currentKey: string): void => {
+    if (seen.has(currentKey)) return;
+    seen.add(currentKey);
+    const current = graph.byKey.get(currentKey);
+    if (current === undefined) return;
+    for (const requirement of current.requirements) {
+      const reqKey = requirement.nodeKey ?? 'moon:lune';
+      const previous = collected.get(reqKey);
+      if (previous === undefined || requirement.level > previous.required) {
+        collected.set(reqKey, { required: requirement.level, met: requirement.met });
+      }
+      if (requirement.nodeKey !== null) collect(requirement.nodeKey);
+    }
+  };
+
+  collect(key);
+
+  const plan = unlockingPlan(graph, key);
+  let done: number;
+  let total: number;
+  if (collected.size === 0) {
+    total = 1;
+    done = target.current > 0 ? 1 : 0;
+  } else {
+    total = collected.size;
+    done = [...collected.values()].filter((entry) => entry.met).length;
+  }
+
+  const nextStep = plan[0] ?? null;
+  const targetRoute: TechActionRoute =
+    target.kind === 'building'
+      ? 'buildings'
+      : target.kind === 'research'
+        ? 'research'
+        : 'shipyard';
+
+  return {
+    node: target,
+    done,
+    total,
+    nextStep,
+    nextRoute: nextStep?.route ?? targetRoute,
+  };
+}
+
 /** Normalisation pour la recherche : insensible aux accents et à la casse. */
 export function normalizeSearch(value: string): string {
   return value
