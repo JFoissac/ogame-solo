@@ -729,22 +729,27 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
    Le voile renforce le dégradé existant (il s'y ajoute) ; en dessous de
    640 px le sous-titre peut passer sur deux lignes sans être tronqué. */
 @media (max-width: 640px) {
+  /* Un peu plus haut pour laisser respirer l'image en haut du header. */
+  .screen-hero {
+    min-height: 168px;
+  }
+
+  /* Bloc de texte ancré en bas : l'image garde la moitié haute. */
+  .screen-hero > div:first-of-type {
+    margin-top: auto;
+  }
+
+  /* Voile vertical seul : l'image reste nette au-dessus de 45 %, le bas se
+     densifie sous le bloc de texte (la scène n'est pas un aplat sombre). */
   .screen-hero::before {
-    background:
-      linear-gradient(
-        180deg,
-        rgba(3, 8, 14, 0) 26%,
-        rgba(3, 8, 14, 0.72) 60%,
-        rgba(3, 8, 14, 0.94) 82%,
-        rgba(3, 8, 14, 0.96) 100%
-      ),
-      linear-gradient(
-        90deg,
-        rgba(3, 8, 14, 0.97) 0%,
-        rgba(3, 8, 14, 0.92) 55%,
-        rgba(3, 8, 14, 0.58) 84%,
-        rgba(3, 8, 14, 0.28) 100%
-      );
+    background: linear-gradient(
+      180deg,
+      rgba(3, 8, 14, 0) 0%,
+      rgba(3, 8, 14, 0.1) 40%,
+      rgba(3, 8, 14, 0.55) 58%,
+      rgba(3, 8, 14, 0.9) 78%,
+      rgba(3, 8, 14, 0.95) 100%
+    );
   }
 
   .screen-hero h1,
@@ -761,6 +766,19 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
     background: rgba(6, 12, 24, 0.72);
     border-color: rgba(139, 163, 191, 0.35);
     backdrop-filter: blur(6px);
+  }
+
+  /* Puces ancrées en haut à droite : elles restent lisibles sur l'image et
+     libèrent le bas du header pour le titre et le sous-titre. */
+  .screen-hero > .filter-toggle {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+  }
+
+  .screen-hero .filter-toggle__btn {
+    font-size: 10px;
+    padding: 3px 7px;
   }
 
   .screen-hero .filter-toggle__btn {
