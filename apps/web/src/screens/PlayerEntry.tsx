@@ -68,7 +68,7 @@ export function PlayerEntry({
                 value={pseudo}
                 onChange={(event) => setPseudo(event.target.value)}
                 aria-describedby="player-pseudo-help"
-                placeholder="jeff, capitaine-42…"
+                placeholder="commandant-42…"
               />
               <button
                 type="submit"

@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { GameService } from './game.ts';
 import { log } from './log.ts';
@@ -54,6 +54,7 @@ export class WorldManager {
   private readonly llm?: LlmConfig;
   private readonly onOpen?: (slug: string, service: GameService) => void;
   private readonly worlds = new Map<string, OpenWorld>();
+  private worldCountCache: { at: number; count: number } | null = null;
 
   constructor(options: WorldManagerOptions, onOpen?: (slug: string, service: GameService) => void) {
     const defaultSlug = normalizePseudo(options.defaultSlug);
@@ -82,6 +83,27 @@ export class WorldManager {
 
   has(slug: string): boolean {
     return existsSync(this.pathFor(slug));
+  }
+
+  /**
+   * Nombre de bases de joueurs sur disque sous `worlds/` (la base historique
+   * n'y est pas). Cache 5 s : le plafond ne doit pas scanner à chaque entrée.
+   */
+  countStoredWorlds(): number {
+    const now = this.now();
+    if (this.worldCountCache !== null && now - this.worldCountCache.at < 5_000) {
+      return this.worldCountCache.count;
+    }
+    let count = 0;
+    try {
+      for (const name of readdirSync(this.worldsDir)) {
+        if (name.endsWith('.sqlite')) count += 1;
+      }
+    } catch {
+      // Dossier absent : aucune base de joueur encore créée.
+    }
+    this.worldCountCache = { at: now, count };
+    return count;
   }
 
   /** true si le monde n'existait pas avant son ouverture par ce processus. */
@@ -114,6 +136,8 @@ export class WorldManager {
       lastUsedAt: this.now(),
       fresh: !existed,
     };
+    // Une création change le compte sur disque : le cache 5 s repart de zéro.
+    if (!existed) this.worldCountCache = null;
     this.worlds.set(normalized, entry);
     this.onOpen?.(normalized, service);
     log('info', 'player.world_open', {
