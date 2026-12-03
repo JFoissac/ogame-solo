@@ -40,18 +40,11 @@ test('lien d’évitement, raccourcis hors champ et dialogue au clavier', async 
   const help = page.getByRole('button', { name: /Aide et glossaire/ });
   await help.focus();
   await page.keyboard.press('?');
-  const dialog = page.getByRole('dialog', { name: 'Aide et glossaire' });
-  await expect(dialog).toBeVisible();
-  for (let i = 0; i < 20; i += 1) {
-    await page.keyboard.press('Tab');
-    const inside = await page.evaluate(
-      () => document.activeElement?.closest('[role="dialog"]') !== null,
-    );
-    expect(inside, `focus sorti du dialogue au Tab ${i + 1}`).toBe(true);
-  }
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(help).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Aide & Glossaire' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/help/);
+  await page.keyboard.press('?');
+  await expect(page.getByRole('heading', { level: 1, name: 'Bâtiments' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/buildings/);
 });
 
 test('cinq parcours critiques entièrement au clavier', async ({ page }) => {

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="title">
+<title id="title">Inférence IA</title>
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#040812"/><stop offset="1" stop-color="#081827"/></linearGradient>
+<radialGradient id="neb" cx="50%" cy="45%" r="72%"><stop offset="0" stop-color="#38bdf8" stop-opacity="0.22"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
+<linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5378"/><stop offset="1" stop-color="#12243d"/></linearGradient>
+<radialGradient id="planet" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#4a7fae"/><stop offset="0.55" stop-color="#1b3a5c"/><stop offset="1" stop-color="#081120"/></radialGradient>
+<radialGradient id="core" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#d9f7ff"/><stop offset="0.35" stop-color="#38bdf8" stop-opacity="0.85"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
+<radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.4"/></radialGradient>
+<filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.2"/></filter>
+</defs>
+<rect width="320" height="200" fill="url(#sky)"/>
+<ellipse cx="160" cy="102" rx="188" ry="102" fill="url(#neb)"/>
+<circle cx="277" cy="42" r="1.0" fill="#e6f1ff" opacity="0.55"/><circle cx="251" cy="74" r="0.7" fill="#e6f1ff" opacity="0.42"/><circle cx="63" cy="29" r="0.8" fill="#e6f1ff" opacity="0.5"/><circle cx="34" cy="86" r="0.6" fill="#e6f1ff" opacity="0.38"/><circle cx="105" cy="52" r="1.1" fill="#e6f1ff" opacity="0.35"/><circle cx="291" cy="101" r="0.7" fill="#e6f1ff" opacity="0.44"/><circle cx="18" cy="131" r="0.9" fill="#e6f1ff" opacity="0.3"/><circle cx="141" cy="22" r="0.6" fill="#e6f1ff" opacity="0.55"/><circle cx="229" cy="111" r="0.9" fill="#e6f1ff" opacity="0.28"/>
+<circle cx="280" cy="42" r="15" fill="url(#planet)"/><circle cx="280" cy="42" r="15" fill="none" stroke="#3a5573" stroke-width="1" opacity="0.55"/><path d="M267,34 A15,15 0 0 0 292,50 A17,17 0 0 1 267,34 Z" fill="#040812" opacity="0.55"/>
+<path d="M0 151 Q82 140 160 147 T320 142 V200 H0 Z" fill="#07101d"/>
+<path d="M0 151 Q82 140 160 147 T320 142" fill="none" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="2"/>
+
+<g opacity="0.9">
+<circle cx="160" cy="104" r="54" fill="url(#core)" opacity="0.5"/>
+<circle cx="160" cy="104" r="48" fill="none" stroke="#38bdf8" stroke-width="1" opacity="0.35"/>
+<circle cx="160" cy="104" r="40" fill="none" stroke="#38bdf8" stroke-width="1" opacity="0.22" stroke-dasharray="3 7"/>
+<g fill="none" stroke="#38bdf8" stroke-width="1.2" opacity="0.6">
+<path d="M160 62 L128 84 L130 124 L160 146 L190 124 L192 84 Z"/>
+<path d="M128 84 L192 84 M130 124 L190 124 M160 62 L160 146 M128 84 L160 104 L192 84 M130 124 L160 104 L190 124"/>
+</g>
+<g fill="#8fe8ff">
+<circle cx="160" cy="62" r="2.6"/><circle cx="128" cy="84" r="2.6"/><circle cx="192" cy="84" r="2.6"/><circle cx="130" cy="124" r="2.6"/><circle cx="190" cy="124" r="2.6"/><circle cx="160" cy="146" r="2.6"/>
+</g>
+<circle cx="160" cy="104" r="11" fill="#071523" stroke="#38bdf8" stroke-width="2"/>
+<circle cx="160" cy="104" r="5" fill="#bdeeff"/>
+<circle cx="160" cy="104" r="18" fill="none" stroke="#38bdf8" stroke-width="1" opacity="0.6" filter="url(#glow)"/>
+</g>
+<g stroke="#38bdf8" stroke-width="1" opacity="0.5">
+<path d="M112 150 L128 84"/><path d="M208 150 L192 84"/><path d="M160 150 L160 146"/>
+</g>
+<g fill="#38bdf8" opacity="0.85">
+<rect x="108" y="148" width="8" height="4" rx="1"/><rect x="204" y="148" width="8" height="4" rx="1"/>
+</g>
+<text x="160" y="180" text-anchor="middle" font-family="monospace" font-size="8" letter-spacing="3" fill="#7dd3fc" opacity="0.55">NEURAL INFERENCE</text>
+<rect width="320" height="200" fill="url(#vig)"/>
+</svg>

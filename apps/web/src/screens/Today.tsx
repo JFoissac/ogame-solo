@@ -22,6 +22,7 @@ const ADVICE_ICONS: Record<Route, IconName> = {
   reports: 'reports',
   diplomacy: 'diplomacy',
   settings: 'settings',
+  help: 'reports',
 };
 
 export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.Element {

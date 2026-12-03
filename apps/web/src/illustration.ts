@@ -22,6 +22,7 @@ const BUILDING_FILES: Partial<Record<BuildingId, string>> = {
   lunarBase: 'building-lunar-base',
   sensorPhalanx: 'building-sensor-phalanx',
   jumpGate: 'building-jump-gate',
+  llmCore: 'building-llmCore',
 };
 
 const RESEARCH_FILES: Record<string, string> = {
@@ -41,6 +42,7 @@ const RESEARCH_FILES: Record<string, string> = {
   weaponsTechnology: 'research-weaponsTechnology',
   shieldingTechnology: 'research-shieldingTechnology',
   armourTechnology: 'research-armourTechnology',
+  aiInference: 'research-aiInference',
 };
 
 const SHIP_FILES: Partial<Record<ShipId, string>> = {

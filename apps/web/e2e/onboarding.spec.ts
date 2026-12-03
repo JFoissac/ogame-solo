@@ -122,6 +122,9 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   await page.getByLabel('Nombre de Chasseur léger').fill('1');
   await expect(page.getByText(/Carburant/)).toBeVisible();
   await page.getByRole('button', { name: 'Envoyer la flotte' }).click();
+  const recap = page.getByRole('dialog', { name: 'Récapitulatif de la flotte' });
+  await expect(recap).toBeVisible();
+  await recap.getByRole('button', { name: 'Envoyer', exact: true }).click();
   await expect(tour.getByText('Étape 10 / 10')).toBeVisible();
 
   // Le seul vaisseau est en vol : la galaxie reste débloquée.
@@ -131,9 +134,12 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   await expect(page.getByRole('heading', { level: 1, name: 'Rapports' })).toBeVisible();
   await tour.getByRole('button', { name: 'J’ai compris, terminer' }).click();
   await expect(tour).toHaveCount(0);
+  // La fin du tutoriel libère la popup Cadeau : elle s'ouvre automatiquement.
+  await dismissDailyGift(page);
 
   await page.keyboard.press('?');
-  await expect(page.getByRole('dialog', { name: 'Aide et glossaire' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Aide & Glossaire' })).toBeVisible();
+  await page.getByRole('tab', { name: /Guide & Raccourcis/ }).click();
   await page.getByRole('button', { name: 'Revoir le tutoriel' }).click();
   await expect(page.getByRole('region', { name: 'Tutoriel' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Tutoriel' }).getByText('Étape 1 / 10')).toBeVisible();
