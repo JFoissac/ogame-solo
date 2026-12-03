@@ -1602,3 +1602,75 @@ html[data-density='compact'] .grid {
   color: var(--amber, #e0a94a);
 }
 
+/* ---------- Réglages en bento ---------- */
+
+.settings-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.settings-bento > .panel {
+  margin: 0;
+  height: 100%;
+}
+
+.settings-bento__profile {
+  grid-column: span 5;
+}
+
+.settings-bento__display {
+  grid-column: span 7;
+}
+
+/* Sans Profil (mode local), l'Affichage occupe toute la première rangée. */
+.settings-bento > .settings-bento__display:first-child {
+  grid-column: 1 / -1;
+}
+
+.settings-bento__game {
+  grid-column: span 8;
+}
+
+.settings-bento__server {
+  grid-column: span 4;
+}
+
+.settings-bento__debug,
+.settings-bento__danger {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1100px) {
+  .settings-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-bento__profile,
+  .settings-bento__display,
+  .settings-bento__game,
+  .settings-bento__server {
+    grid-column: span 1;
+  }
+
+  .settings-bento__debug,
+  .settings-bento__danger {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 620px) {
+  .settings-bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-bento__profile,
+  .settings-bento__display,
+  .settings-bento__game,
+  .settings-bento__server,
+  .settings-bento__debug,
+  .settings-bento__danger {
+    grid-column: 1 / -1;
+  }
+}

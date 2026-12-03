@@ -140,15 +140,21 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
 
   return (
     <div>
-      <div className="screen-head">
+      <div className="settings-bento-wrap">
+      <div className="screen-head screen-hero screen-hero--settings">
         <div>
           <h1>Réglages</h1>
           <p>{session.mode === 'local' ? 'Sauvegarde locale uniquement. Vider les données du site la supprime.' : 'Monde autoritaire : le serveur détient et sauvegarde le monde.'}</p>
         </div>
       </div>
 
+      <div className="settings-bento">
       {playerPseudo === null ? null : (
-        <Panel title="Profil joueur" subtitle="Le pseudo identifie votre monde solo sur ce serveur.">
+        <Panel
+          title="Profil joueur"
+          subtitle="Le pseudo identifie votre monde solo sur ce serveur."
+          className="settings-bento__profile"
+        >
           <div className="player-profile">
             <div>
               <span className="player-profile__label">Pseudo actif</span>
@@ -171,7 +177,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
         </Panel>
       )}
 
-      <Panel title="Affichage">
+      <Panel title="Affichage" className="settings-bento__display">
         <div className="kv">
           <label htmlFor="setting-reduced-motion">Réduire les animations</label>
           <div>
@@ -249,7 +255,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
         </div>
       </Panel>
 
-      <Panel title="Partie">
+      <Panel title="Partie" className="settings-bento__game">
         <div className="stats-row">
           <Stat label="Graine" value={view.world.seed} />
           <Stat label="Jour" value={Math.floor(view.world.nowMs / 86_400_000)} sub={formatGameDate(view.world.nowMs)} />
@@ -272,7 +278,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
 
       {session.mode === 'local' ? (
         <>
-          <Panel title="Sauvegarde">
+          <Panel title="Sauvegarde" className="settings-bento__server">
             <div className="chips">
               <button type="button" className="btn btn--primary" onClick={() => void session.saveNow()}>
                 Sauvegarder maintenant
@@ -301,7 +307,11 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
             </p>
           </Panel>
 
-          <Panel title="Échelle de temps (debug)" subtitle="Hors ligne : toujours ×1. Le badge est visible quand ≠ ×1.">
+          <Panel
+            title="Échelle de temps (debug)"
+            subtitle="Hors ligne : toujours ×1. Le badge est visible quand ≠ ×1."
+            className="settings-bento__debug"
+          >
             <div className="chips">
               {SCALES.map((scale) => (
                 <button
@@ -321,7 +331,11 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
           </Panel>
         </>
       ) : (
-        <Panel title="Serveur" subtitle="Le temps et la sauvegarde sont contrôlés par le serveur.">
+        <Panel
+          title="Serveur"
+          subtitle="Le temps et la sauvegarde sont contrôlés par le serveur."
+          className="settings-bento__server"
+        >
           <p className="muted">
             L’échelle de temps locale est désactivée. Les sauvegardes sont gérées côté serveur.
           </p>
@@ -329,6 +343,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
       )}
 
       <Panel
+        className="settings-bento__danger"
         title="Zone dangereuse"
         subtitle={
           session.mode === 'local'
@@ -348,6 +363,8 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
           )}
         </div>
       </Panel>
+      </div>
+      </div>
 
       <Modal open={resetOpen} title="Réinitialiser la partie ?" onClose={() => setResetOpen(false)}>
         <p>

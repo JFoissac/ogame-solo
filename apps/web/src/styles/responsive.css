@@ -369,6 +369,25 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
   background: url('/assets/headers/header-buildings.webp') center right / cover no-repeat;
 }
 
+/* Réglages : dégradé de secours si l'image n'est pas encore déposée. */
+.screen-hero--settings {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(3, 8, 14, 0.92) 0%,
+      rgba(3, 8, 14, 0.55) 55%,
+      rgba(3, 8, 14, 0.15) 100%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(3, 8, 14, 0.94) 0%,
+      rgba(3, 8, 14, 0.72) 38%,
+      rgba(3, 8, 14, 0.25) 68%,
+      transparent 100%
+    ),
+    url('/assets/headers/header-settings.webp') center right / cover no-repeat;
+}
+
 @media (max-width: 520px) {
   .screen-hero {
     min-height: 120px;
