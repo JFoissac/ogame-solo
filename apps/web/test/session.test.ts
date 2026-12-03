@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hashWorld, DAY_MS } from '@ogame/sim';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
+import { LATEST_CHANGELOG } from '../src/changelog.ts';
 
 function sessionAt(store: MemorySaveStore, wall: { value: number }): LocalGameSession {
   return new LocalGameSession({ store, now: () => wall.value });
@@ -202,5 +203,24 @@ describe('session locale', () => {
     await session.refresh();
     expect(session.getView().world.nowMs).toBe(visible + 1000);
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  });
+});
+
+describe('changelog local', () => {
+  it('nouveau monde : version courante lue ; ancien monde sans clé reste éligible', async () => {
+    const wall = { value: 1_700_000_000_000 };
+    const store = new MemorySaveStore();
+    localStorage.removeItem('hs-changelog-seen');
+    const first = sessionAt(store, wall);
+    await first.newGame({ seed: 42, empireId: 0 });
+    expect(first.changelogSeen).toBe(LATEST_CHANGELOG.version);
+    expect(first.changelogEligible).toBe(false);
+
+    localStorage.removeItem('hs-changelog-seen');
+    const second = sessionAt(store, wall);
+    const loaded = await second.load();
+    expect(loaded.status).toBe('loaded');
+    expect(second.changelogEligible).toBe(true);
+    expect(second.changelogSeen).toBeNull();
   });
 });

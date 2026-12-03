@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalog } from '@ogame/data';
 import { createWorld, DEFAULT_CONFIG, hashWorld } from '@ogame/sim';
 import { RemoteGameSession } from '../src/session/remoteSession.ts';
+import { LATEST_CHANGELOG } from '../src/changelog.ts';
 
 class FakeSocket {
   static instances: FakeSocket[] = [];
@@ -140,6 +141,15 @@ describe('RemoteGameSession', () => {
           }),
         );
       }
+      if (url.includes('/api/changelog/seen')) {
+        expect(JSON.parse(init?.body as string)).toEqual({ version: LATEST_CHANGELOG.version });
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
       if (url.includes('/api/player/enter')) {
         expect(init?.method).toBe('POST');
         expect(JSON.parse(init?.body as string)).toEqual({ pseudo: 'alice' });
@@ -171,6 +181,9 @@ describe('RemoteGameSession', () => {
     expect(session.getPlayerPseudo()).toBe('alice');
     expect(session.getTutorialScope()).toBe('alice');
     expect(session.getView().world.nowMs).toBe(12_345);
+    // Nouveau monde : le changelog courant est marqué lu, sans popup au reload.
+    expect(session.changelogSeen).toBe(LATEST_CHANGELOG.version);
+    expect(session.changelogEligible).toBe(false);
   });
 
   it('efface le pseudo sans supprimer le monde', async () => {

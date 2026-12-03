@@ -1,4 +1,5 @@
 import { catalog, type UnitId } from '@ogame/data';
+import { LATEST_CHANGELOG } from '../changelog.ts';
 import {
   applyCommand,
   capitalPlanet,
@@ -196,6 +197,10 @@ export class LocalGameSession implements GameSession {
     this.catchup = null;
     this.notice = null;
     this.changelogEligibleValue = false;
+    this.changelogSeenValue = LATEST_CHANGELOG.version;
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('hs-changelog-seen', LATEST_CHANGELOG.version);
+    }
     this.notify();
     await this.saveNow();
   }

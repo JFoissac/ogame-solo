@@ -1635,13 +1635,23 @@ html[data-density='compact'] .grid {
   line-height: 1.45;
 }
 
+/* Le corps du modal ne défile plus : seules les entrées défilent, les
+   actions restent sous elles sans masquer la dernière ligne. */
+.changelog-modal .modal__body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.changelog-modal .changelog {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+}
+
 .changelog__actions {
-  position: sticky;
-  bottom: 0;
   justify-content: flex-end;
-  margin-top: var(--space-2);
-  padding: var(--space-2) 0;
-  background: var(--bg-900);
+  margin-top: 0;
 }
 
 .changelog--list {

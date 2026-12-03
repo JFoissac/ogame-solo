@@ -2,6 +2,7 @@ import type { UnitId } from '@ogame/data';
 import type { CombatReplayLog, World } from '@ogame/sim';
 import { capitalPlanet, listEmpireChoices } from '@ogame/sim';
 import { buildPreviews, fleetPreview, unitPreview } from './previews.ts';
+import { LATEST_CHANGELOG } from '../changelog.ts';
 import type {
   ClientSession,
   CommandErrorCode,
@@ -218,6 +219,15 @@ export class RemoteGameSession implements ClientSession {
     this.isDefaultPlayer = body.isDefault === true;
     this.changelogEligibleValue = body.existing === true;
     this.changelogSeenValue = body.changelogSeen ?? null;
+    if (body.existing !== true) {
+      // Nouveau monde : le changelog courant est marqué lu pour ne pas
+      // s'afficher au prochain chargement par-dessus le tutoriel (D120).
+      try {
+        await this.markChangelogSeen(LATEST_CHANGELOG.version);
+      } catch {
+        // Best effort : le popup ne doit jamais bloquer l'entrée.
+      }
+    }
     this.playerRequired = false;
     this.authRequired = false;
     this.stopped = false;
