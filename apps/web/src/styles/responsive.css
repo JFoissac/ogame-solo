@@ -705,3 +705,51 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
 .combat-sim__field input, .combat-sim__seed input { width: 100%; }
 .diplomacy-memory { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
 @media (max-width: 640px) { .combat-sim { grid-template-columns: 1fr; } }
+
+/* Headers d'écran sur mobile : titre, sous-titre et puces lisibles sur l'image.
+   Le voile renforce le dégradé existant (il s'y ajoute) ; en dessous de
+   640 px le sous-titre peut passer sur deux lignes sans être tronqué. */
+@media (max-width: 640px) {
+  .screen-hero::before {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(3, 8, 14, 0) 26%,
+        rgba(3, 8, 14, 0.72) 60%,
+        rgba(3, 8, 14, 0.94) 82%,
+        rgba(3, 8, 14, 0.96) 100%
+      ),
+      linear-gradient(
+        90deg,
+        rgba(3, 8, 14, 0.97) 0%,
+        rgba(3, 8, 14, 0.92) 55%,
+        rgba(3, 8, 14, 0.58) 84%,
+        rgba(3, 8, 14, 0.28) 100%
+      );
+  }
+
+  .screen-hero h1,
+  .screen-hero > div > p {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  }
+
+  /* Sous-titre un peu plus clair : il garde 4,5:1 même sur les pixels clairs. */
+  .screen-hero > div > p {
+    color: #dbe6f5;
+  }
+
+  .screen-hero .filter-toggle {
+    background: rgba(6, 12, 24, 0.72);
+    border-color: rgba(139, 163, 191, 0.35);
+    backdrop-filter: blur(6px);
+  }
+
+  .screen-hero .filter-toggle__btn {
+    color: #dbe6f5;
+  }
+
+  .screen-hero .filter-toggle__btn--active {
+    background: rgba(6, 12, 24, 0.88);
+    color: #a9ecff;
+  }
+}
