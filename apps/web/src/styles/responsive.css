@@ -710,9 +710,9 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
    Le voile renforce le dégradé existant (il s'y ajoute) ; en dessous de
    640 px le sous-titre peut passer sur deux lignes sans être tronqué. */
 @media (max-width: 640px) {
-  /* Un peu plus haut pour laisser respirer l'image en haut du header. */
+  /* Bandeau d'image plus haut, texte ancré en bas. */
   .screen-hero {
-    min-height: 168px;
+    min-height: 150px;
   }
 
   /* Bloc de texte ancré en bas : l'image garde la moitié haute. */
@@ -720,17 +720,25 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
     margin-top: auto;
   }
 
-  /* Voile vertical seul : l'image reste nette au-dessus de 45 %, le bas se
-     densifie sous le bloc de texte (la scène n'est pas un aplat sombre). */
+  /* Deux voiles légers : horizontal pour le texte à gauche, vertical dense
+     seulement sous le bloc de texte. Le reste de l'image reste visible. */
   .screen-hero::before {
-    background: linear-gradient(
-      180deg,
-      rgba(3, 8, 14, 0) 0%,
-      rgba(3, 8, 14, 0.1) 40%,
-      rgba(3, 8, 14, 0.55) 58%,
-      rgba(3, 8, 14, 0.9) 78%,
-      rgba(3, 8, 14, 0.95) 100%
-    );
+    background:
+      linear-gradient(
+        180deg,
+        rgba(3, 8, 14, 0) 0%,
+        rgba(3, 8, 14, 0) 50%,
+        rgba(3, 8, 14, 0.5) 64%,
+        rgba(3, 8, 14, 0.9) 82%,
+        rgba(3, 8, 14, 0.95) 100%
+      ),
+      linear-gradient(
+        90deg,
+        rgba(3, 8, 14, 0.85) 0%,
+        rgba(3, 8, 14, 0.72) 55%,
+        rgba(3, 8, 14, 0.38) 82%,
+        rgba(3, 8, 14, 0.16) 100%
+      );
   }
 
   .screen-hero h1,
