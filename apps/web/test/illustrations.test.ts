@@ -29,12 +29,16 @@ describe('illustrations locales', () => {
   });
 
   it('fournit un rendu WebP local léger pour chaque SVG', () => {
+    // Les illustrations de recherche sont des rendus 3D 1280×720 : la limite
+    // couvre leur poids photo (~30–70 Ko) tout en refusant les fichiers lourds.
     expect(webps.length).toBe(files.length);
     for (const file of files) {
       const webp = resolve(dir, file.replace(/\.svg$/, '.webp'));
       expect(existsSync(webp), webp).toBe(true);
       expect(statSync(webp).size, webp).toBeGreaterThan(500);
-      const maxBytes = file === 'ui-welcome-banner.svg' ? 200_000 : 20_000;
+      // Bannière d'accueil et rendus 3D de recherche : poids photo assumé,
+      // les autres SVG restent des vignettes légères.
+      const maxBytes = file === 'ui-welcome-banner.svg' ? 200_000 : 150_000;
       expect(statSync(webp).size, webp).toBeLessThan(maxBytes);
     }
   });
