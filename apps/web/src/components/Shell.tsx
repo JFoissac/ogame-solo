@@ -112,6 +112,11 @@ export function Shell({
   const returnRecap = useReturnRecap();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const lastRoute = useRef<Route>('today');
+  const playerPseudo = session.getPlayerPseudo?.() ?? null;
+  const switchPlayer = (): void => {
+    if (session.logoutPlayer === undefined) return;
+    void session.logoutPlayer();
+  };
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const research = view.world.empires[view.playerEmpireId]?.researchOrder;
   const researchQueue = view.world.empires[view.playerEmpireId]?.researchQueue ?? [];
@@ -358,6 +363,15 @@ export function Shell({
             <Icon name="menu" />
             <span>Menu</span>
           </button>
+          {playerPseudo === null ? null : (
+            <div className="nav__player">
+              <span className="nav__player-label">Joueur</span>
+              <strong className="nav__player-name">{playerPseudo}</strong>
+              <button type="button" className="nav__player-switch" onClick={switchPlayer}>
+                Changer de pseudo
+              </button>
+            </div>
+          )}
           <button
             type="button"
             className={`nav__item nav__help ${route === 'help' ? 'nav__item--active' : ''}`}
@@ -376,6 +390,22 @@ export function Shell({
                   Fermer
                 </button>
               </div>
+              {playerPseudo === null ? null : (
+                <div className="nav__player nav__player--drawer">
+                  <span className="nav__player-label">Joueur</span>
+                  <strong className="nav__player-name">{playerPseudo}</strong>
+                  <button
+                    type="button"
+                    className="nav__player-switch"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      switchPlayer();
+                    }}
+                  >
+                    Changer de pseudo
+                  </button>
+                </div>
+              )}
               <ul>
                 {visibleNav.map((item) => (
                   <li key={item.id}>

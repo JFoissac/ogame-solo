@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
-import { TUTORIAL_STEPS, nextStepIndex, loadTutorial, resetTutorial, saveTutorial } from '../src/tutorial.ts';
+import {
+  TUTORIAL_STEPS,
+  loadTutorial,
+  nextStepIndex,
+  resetTutorial,
+  saveTutorial,
+  setTutorialScope,
+} from '../src/tutorial.ts';
 
 const WALL = 1_700_000_000_000;
+
+afterEach(() => setTutorialScope(null));
 
 describe('tutoriel de première partie', () => {
   it('compte entre 7 et 10 étapes, chacune en deux phrases maximum', () => {
@@ -51,6 +60,16 @@ describe('tutoriel de première partie', () => {
   it('relit toutes les étapes après « Revoir le tutoriel »', () => {
     expect(resetTutorial(42, 0)).toEqual({ step: 0, done: false, skipped: false, replay: true });
     expect(loadTutorial(42, 0).replay).toBe(true);
+  });
+
+  it('isole la progression du tutoriel par pseudo', () => {
+    setTutorialScope('alice');
+    saveTutorial(77, 0, { step: 5, done: false, skipped: false });
+    expect(loadTutorial(77, 0).step).toBe(5);
+    setTutorialScope('bob');
+    expect(loadTutorial(77, 0).step).toBe(0);
+    setTutorialScope(null);
+    expect(loadTutorial(77, 0).step).toBe(0);
   });
 
   it('démarre un nouveau monde sans mode relecture, assistance comprise', () => {

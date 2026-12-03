@@ -45,7 +45,7 @@ describe('RemoteGameSession', () => {
     expect(session.getPreviews().buildings.length).toBeGreaterThan(0);
     const select = await session.command({ type: 'selectPlanet', planetId: 1 });
     expect(select.ok).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('applique les snapshots WebSocket sans sauter les séquences', async () => {
@@ -60,7 +60,7 @@ describe('RemoteGameSession', () => {
       data: JSON.stringify({ type: 'state', ...state(4) }),
     });
     expect(session.getView().world.nowMs).toBe(12_345);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('demande une connexion quand le serveur répond 401', async () => {
@@ -127,6 +127,69 @@ describe('RemoteGameSession', () => {
     expect(JSON.parse(call[1].body as string)).toEqual({ seed: 7, empireId: 3 });
     expect(session.needsNewGame()).toBe(false);
     expect(session.getView().selectedPlanetId).toBeGreaterThan(0);
+  });
+
+  it('demande un pseudo puis entre dans un monde isolé', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const fetchMock = vi.fn((input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/player/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ pseudo: null, defaultPseudo: 'jeff', isDefault: false }), {
+            status: 200,
+          }),
+        );
+      }
+      if (url.includes('/api/player/enter')) {
+        expect(init?.method).toBe('POST');
+        expect(JSON.parse(init?.body as string)).toEqual({ pseudo: 'alice' });
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ok: true,
+              pseudo: 'alice',
+              existing: false,
+              isDefault: false,
+              defaultPseudo: 'jeff',
+              ...state(3),
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: false, code: 'PLAYER_REQUIRED' }), { status: 401 }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const session = new RemoteGameSession();
+    await session.load();
+    expect(session.needsPlayer()).toBe(true);
+    expect(session.needsLogin()).toBe(false);
+    await session.enterPlayer('alice');
+    expect(session.needsPlayer()).toBe(false);
+    expect(session.getPlayerPseudo()).toBe('alice');
+    expect(session.getTutorialScope()).toBe('alice');
+    expect(session.getView().world.nowMs).toBe(12_345);
+  });
+
+  it('efface le pseudo sans supprimer le monde', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const fetchMock = vi.fn((input: unknown) => {
+      const url = String(input);
+      if (url.includes('/api/player/logout')) {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify(state()), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const session = new RemoteGameSession();
+    await session.load();
+    await session.logoutPlayer();
+    expect(session.needsPlayer()).toBe(true);
+    expect(session.getPlayerPseudo()).toBeNull();
   });
 
   it('exporte le monde serveur et le remplace avec sauvegarde (B7)', async () => {

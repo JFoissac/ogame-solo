@@ -37,6 +37,8 @@ const port = await game.listen();
 log('info', 'server.ready', {
   port,
   dbPath: config.dbPath,
+  defaultPseudo: config.defaultPlayerPseudo ?? 'jeff',
+  maxOpenWorlds: config.maxOpenWorlds ?? 12,
   message: `écoute sur http://${config.host}:${port}`,
 });
 log('info', 'server.health_url', {

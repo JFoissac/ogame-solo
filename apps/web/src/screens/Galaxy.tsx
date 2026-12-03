@@ -744,7 +744,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
 
           {(dirFilter === 'rivals' || dirFilter === 'mine') && (
             <div style={{ overflowX: 'auto' }}>
-              <table className="table">
+              <table className="table galaxy-table">
                 <thead>
                   <tr>
                     <th>Coord.</th>
@@ -773,23 +773,23 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                       const intel = playerEmpire.intel[String(p.ownerId)]?.planetsIntel[String(p.id)];
                       return (
                         <tr key={p.id}>
-                          <td>
+                          <td data-label="Coord.">
                             <strong>
                               {p.coord.galaxy}:{p.coord.system}:{p.coord.position}
                             </strong>
                           </td>
-                          <td>Secteur {sec.code}</td>
-                          <td>{owner?.name ?? 'Inconnu'}</td>
-                          <td>{isMine ? 'Vous' : relationLabel(rel)}</td>
-                          <td>{formatDurationPrecise(eta.probeTravelMs)}</td>
-                          <td className="muted">
+                          <td data-label="Secteur">Secteur {sec.code}</td>
+                          <td data-label="Propriétaire">{owner?.name ?? 'Inconnu'}</td>
+                          <td data-label="Relation">{isMine ? 'Vous' : relationLabel(rel)}</td>
+                          <td data-label="ETA sonde">{formatDurationPrecise(eta.probeTravelMs)}</td>
+                          <td data-label="Renseignements" className="muted">
                             {isMine
                               ? 'Vision directe'
                               : intel
                                 ? formatAge(view.world.nowMs - intel.observedAt)
                                 : 'Jamais sondée'}
                           </td>
-                          <td>
+                          <td data-label="Actions">
                             <div className="chips">
                               <button
                                 type="button"
@@ -836,7 +836,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
 
           {dirFilter === 'colonize' && (
             <div style={{ overflowX: 'auto' }}>
-              <table className="table">
+              <table className="table galaxy-table">
                 <thead>
                   <tr>
                     <th>Position libre</th>
@@ -849,15 +849,15 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                 <tbody>
                   {colonizableCandidates.map((slot) => (
                     <tr key={`${slot.system}:${slot.position}`}>
-                      <td>
+                      <td data-label="Position">
                         <strong>
                           1:{slot.system}:{slot.position}
                         </strong>
                       </td>
-                      <td>Secteur {slot.sectorCode}</td>
-                      <td>{slot.profile.label}</td>
-                      <td className="muted">{slot.profile.bonus}</td>
-                      <td>
+                      <td data-label="Secteur">Secteur {slot.sectorCode}</td>
+                      <td data-label="Profil">{slot.profile.label}</td>
+                      <td data-label="Bonus" className="muted">{slot.profile.bonus}</td>
+                      <td data-label="Action">
                         <button
                           type="button"
                           className="btn btn--primary"
@@ -909,7 +909,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                 {view.world.debrisFields.filter((f) => f.metal + f.crystal > 0).length === 0 ? (
                   <p className="muted">Aucun champ de débris détecté pour l’instant.</p>
                 ) : (
-                  <table className="table">
+                  <table className="table galaxy-table">
                     <thead>
                       <tr>
                         <th>Coord.</th>
@@ -923,14 +923,14 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
                         .filter((f) => f.metal + f.crystal > 0)
                         .map((f) => (
                           <tr key={`${f.galaxy}:${f.system}:${f.position}`}>
-                            <td>
+                            <td data-label="Coord.">
                               <strong>
                                 {f.galaxy}:{f.system}:{f.position}
                               </strong>
                             </td>
-                            <td>{formatResource(f.metal)}</td>
-                            <td>{formatResource(f.crystal)}</td>
-                            <td>
+                            <td data-label="Métal">{formatResource(f.metal)}</td>
+                            <td data-label="Cristal">{formatResource(f.crystal)}</td>
+                            <td data-label="Action">
                               <button
                                 type="button"
                                 className="btn btn--primary"

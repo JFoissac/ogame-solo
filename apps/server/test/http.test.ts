@@ -267,7 +267,7 @@ describe('protocole HTTP', () => {
     expect(replacedBody.ok).toBe(true);
     expect(replacedBody.started).toBe(false);
     expect(replacedBody.seq).toBe(createdBody.seq + 1);
-    expect(replacedBody.backup).toMatch(/^world\.sqlite\.bak-/);
+    expect(replacedBody.backup).toMatch(/\.sqlite\.bak-/);
     const backupPath = join(dirname(server.service.store.path), replacedBody.backup);
     expect(existsSync(backupPath)).toBe(true);
 

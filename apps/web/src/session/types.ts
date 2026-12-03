@@ -87,6 +87,15 @@ export interface ClientSession extends GameSession {
   login?(password: string): Promise<void>;
   logout?(): Promise<void>;
   needsLogin?(): boolean;
+  /** true quand le serveur attend un pseudo (cookie ogame_player absent). */
+  needsPlayer?(): boolean;
+  /** Entre dans un monde solo ; crée le monde au premier passage. */
+  enterPlayer?(pseudo: string): Promise<void>;
+  /** Efface le cookie de pseudo sans supprimer la sauvegarde. */
+  logoutPlayer?(): Promise<void>;
+  getPlayerPseudo?(): string | null;
+  /** Portée localStorage du tutoriel : null pour le joueur par défaut. */
+  getTutorialScope?(): string | null;
   /** true quand le serveur répond mais qu'aucune partie n'a encore été fondée. */
   needsNewGame?(): boolean;
   clearNotice(): void;

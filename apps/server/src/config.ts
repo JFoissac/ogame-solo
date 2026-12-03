@@ -1,10 +1,15 @@
 import { loadLlmConfig, type LlmConfig } from './llm/config.ts';
+import { normalizePseudo } from './players.ts';
 
 export interface ServerConfig {
   port: number;
   host: string;
   dataDir: string;
   dbPath: string;
+  /** Pseudo rattaché à la base historique `world.sqlite`. */
+  defaultPlayerPseudo?: string;
+  /** Nombre maximal de bases ouvertes simultanément (cache LRU). */
+  maxOpenWorlds?: number;
   password: string;
   /** GAME_OPEN_ACCESS=1 : acces public temporaire sans mot de passe (Donwar). */
   openAccess?: boolean;
@@ -48,6 +53,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const port = integer(env, 'PORT', 8787);
   const dataDir = env['DATA_DIR']?.trim() || 'data';
   const dbPath = env['DB_PATH']?.trim() || `${dataDir}/world.sqlite`;
+  const defaultPlayerPseudo = normalizePseudo(env['DEFAULT_PLAYER_PSEUDO']?.trim() || 'jeff');
+  if (defaultPlayerPseudo === null) {
+    throw new Error(
+      'Configuration serveur invalide : DEFAULT_PLAYER_PSEUDO doit faire 2 à 24 caractères [a-z0-9_-].',
+    );
+  }
+  const maxOpenWorlds = integer(env, 'MAX_OPEN_WORLDS', 12);
   const timeScale = integer(env, 'GAME_TIME_SCALE', 1);
   const origin = env['PUBLIC_ORIGIN']?.trim();
   const allowedOrigins = [
@@ -64,6 +76,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     host: env['HOST']?.trim() || '127.0.0.1',
     dataDir,
     dbPath,
+    defaultPlayerPseudo,
+    maxOpenWorlds,
     password,
     openAccess,
     timeScale,
