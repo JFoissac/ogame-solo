@@ -2,7 +2,7 @@ import type { BuildingId, DefenseId, ShipId } from '@ogame/data';
 
 const BASE = '/assets/illustrations';
 // Version de cache des illustrations : change quand les SVG, rendus ou bannières changent.
-const V = '?v=20261203a';
+const V = '?v=20261203b';
 
 const BUILDING_FILES: Partial<Record<BuildingId, string>> = {
   metalMine: 'building-metal-mine',
