@@ -26,11 +26,11 @@ Simulation 100 % IA, graine 42, 10 empires, 365 jours, branche `master` :
 
 ```text
 pnpm sim --seed 42 --days 365 --empires 10
-Hash final : 2825e35151850765
-Durée mesurée : 1 518 ms de simulation (médiane bench, 3 décembre 2026)
+Hash final : 9601da5b4e8ae8ff
+Durée mesurée : 1 422 ms de simulation (médiane bench, 3 décembre 2026)
 ```
 
-Les hashes courts sont eux aussi régénérés : 30 j `e6081b17147d247b`, 90 j `7f9b4a9129a8acfd`, scénario joueur 7 j `c9e1b40799e62be3`. Contrôle décennal exécuté le même jour : graine 7 `2fc7d19595c23469` (2 581 combats), graine 42 `5663fee0fdeda89c` (2 983 combats), 32 planètes et 0 déficit final sur les deux, PASS. Les nombres de combats et de colonies sont inchangés par rapport à D113 : seul le hash change (version de sauvegarde et nouveaux champs Tokens/pré-commande).
+Les hashes courts sont eux aussi régénérés : 30 j `c67f28b1fcda37cd`, 90 j `4b07d89496b29cf0`, scénario joueur 7 j `85ee6c70e14b1ddc`. Contrôle décennal exécuté le même jour : graine 7 `624a2ff7778e0253` (3 089 combats), graine 42 `21f715c229a94f56` (2 964 combats), PASS.
 
 Ce hash est un point de comparaison, pas une constante de test. S'il change sans changement de code de simulation, vérifier d'abord `CATALOG_VERSION`, les valeurs de `packages/data`, puis l'ordre des appels. Un hash qui change après une modification cosmétique de l'UI est un signal fort : une valeur de simulation a bougé.
 
