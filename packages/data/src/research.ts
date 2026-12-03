@@ -180,7 +180,7 @@ export const research = {
   aiInference: {
     id: 'aiInference',
     name: 'Inférence IA',
-    cost: { metal: 0, crystal: 1_000, deuterium: 600 },
+    cost: { metal: 5_000, crystal: 7_000, deuterium: 2_000 },
     factor: [5, 2],
     laboratory: 2,
     prerequisites: [

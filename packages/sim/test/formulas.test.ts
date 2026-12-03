@@ -48,15 +48,15 @@ describe('formules du catalogue', () => {
   });
 
   it('temps de référence de DATA-ITEMS', () => {
-    expect(buildingTimeMs(catalog, 'metalMine', 1, 0, 0)).toBe(108_000);
-    expect(buildingTimeMs(catalog, 'metalMine', 1, 5, 0)).toBe(18_000);
-    expect(researchTimeMs(catalog, 'energyTechnology', 1, 5)).toBe(480_000);
+    expect(buildingTimeMs(catalog, 'metalMine', 1, 0, 0)).toBe(337_500);
+    expect(buildingTimeMs(catalog, 'metalMine', 1, 5, 0)).toBe(56_250);
+    expect(researchTimeMs(catalog, 'energyTechnology', 1, 5)).toBe(1_200_000);
     expect(unitTimeMs(catalog, 'lightFighter', 1, 0)).toBe(1_800_000);
     expect(researchTimeMs(catalog, 'gravitonTechnology', 1, 12)).toBe(GRAVITON_MIN_MS);
   });
 
   it('construction : temps proportionnel au coût, sans accélérateur', () => {
-    expect(buildingTimeMs(catalog, 'metalMine', 2, 0, 0)).toBe(161_280);
+    expect(buildingTimeMs(catalog, 'metalMine', 2, 0, 0)).toBe(504_000);
     const time = (level: number): number =>
       buildingTimeMs(catalog, 'metalMine', level, 2, 0);
     for (let level = 9; level <= 15; level += 1) {

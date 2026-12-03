@@ -139,11 +139,11 @@ Facteurs :
 ### 2.5 Temps de construction
 
 ```text
-Bâtiment (heures) = (métal + cristal) / (2 500 × (1 + Robotique) × 2^Nanites) / vitesse_univers
+Bâtiment (heures) = (métal + cristal) / (800 × (1 + Robotique) × 2^Nanites) / vitesse_univers
 
 Vaisseau/défense (heures) = structure / (4000 × (1 + Chantier) × 2^Nanites) / vitesse_univers
 
-Recherche (heures) = (métal + cristal) / (1000 × (1 + niveau_labo_total)) / vitesse_univers
+Recherche (heures) = (métal + cristal) / (400 × (1 + niveau_labo_total)) / vitesse_univers
   Deutérium du coût ÷ 2 aux niveaux 1-3 (coût seulement).
 ```
 

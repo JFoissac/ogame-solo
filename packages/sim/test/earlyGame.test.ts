@@ -108,7 +108,7 @@ function guidedStart() {
 }
 
 describe('équilibrage du début de partie', () => {
-  it('tient la frise 45 min / 90 min sans déficit ni attente > 30 min', () => {
+  it('tient la frise d’ouverture sans déficit ni attente > 30 min', () => {
     const run = guidedStart();
     run.build('metalMine');
     run.build('metalMine');
@@ -117,14 +117,16 @@ describe('équilibrage du début de partie', () => {
     run.build('solarPlant');
     run.build('researchLab');
     // Le laboratoire existe et Énergie 1 démarre après les six premiers
-    // bâtiments (~27 min en 1×), bien avant la demi-heure.
+    // bâtiments (~86 min avec le diviseur 800), sous la barre des 100 min.
     run.research('energyTechnology');
     expect(run.getEnergyStart()).not.toBeNull();
-    expect(run.getEnergyStart()! - run.start).toBeLessThanOrEqual(45 * MIN);
+    expect(run.getEnergyStart()! - run.start).toBeLessThanOrEqual(100 * MIN);
     run.research('combustionDrive');
     run.research('computerTechnology');
-    expect(run.getEnergyDone()! - run.start).toBeLessThanOrEqual(75 * MIN);
-    expect(run.getCombustionDone()! - run.start).toBeLessThanOrEqual(90 * MIN);
+    // Diviseurs D118 (800 / 400) : l'ouverture reste sous 2 h 30 pour Énergie 1
+    // et 3 h 45 pour le Combustion, sans attente de ressources.
+    expect(run.getEnergyDone()! - run.start).toBeLessThanOrEqual(160 * MIN);
+    expect(run.getCombustionDone()! - run.start).toBeLessThanOrEqual(230 * MIN);
 
     for (const id of [
       'metalMine',

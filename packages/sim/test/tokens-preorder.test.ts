@@ -73,7 +73,7 @@ function colony(world: World, ownerId: number, id = 900): Planet {
 
 describe('Tokens : catalogue et formules', () => {
   it('coûts exacts de Inférence IA (×2,5) et du LLM (×3)', () => {
-    expect(catalog.research.aiInference.cost).toEqual({ metal: 0, crystal: 1_000, deuterium: 600 });
+    expect(catalog.research.aiInference.cost).toEqual({ metal: 5_000, crystal: 7_000, deuterium: 2_000 });
     expect(catalog.research.aiInference.factor).toEqual([5, 2]);
     expect(catalog.research.aiInference.laboratory).toBe(2);
     expect(catalog.buildings.llmCore.cost).toEqual({
@@ -82,7 +82,7 @@ describe('Tokens : catalogue et formules', () => {
       deuterium: 600,
     });
     expect(catalog.buildings.llmCore.factor).toEqual([3, 1]);
-    expect(researchCost(catalog, 'aiInference', 2).crystal).toBe(2_500);
+    expect(researchCost(catalog, 'aiInference', 2).crystal).toBe(17_500);
     expect(buildingCost(catalog, 'llmCore', 2)).toEqual({
       metal: 3_600,
       crystal: 4_500,
@@ -184,7 +184,7 @@ describe('Pré-commande : devis, démarrage et Tokens', () => {
     expect(planet.resources.metal).toBe(0);
     expect(planet.resources.crystal).toBe(30_000);
     expect(world.empires[0]!.tokens).toBe(150_000);
-    sim(world).advanceTo(quote.startAtMs + 120_000);
+    sim(world).advanceTo(quote.startAtMs + 340_000);
     expect(planet.buildings.metalMine).toBe(1);
   });
 

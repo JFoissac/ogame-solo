@@ -125,7 +125,7 @@ export function buildingTimeMs(
   const cost = buildingCost(cat, id, targetLevel);
   // Formule OGame 1× : diviseur unique, sans accélérateur de début de partie
   // ni palier de niveau. Le temps suit le coût (×1,5 par niveau).
-  return timeFromCostMs(cost, 2_500n, roboticsLevel, naniteLevel);
+  return timeFromCostMs(cost, 800n, roboticsLevel, naniteLevel);
 }
 
 /** Temps de recherche, en ms, avec le niveau de laboratoire effectif. */
@@ -138,7 +138,7 @@ export function researchTimeMs(
   if (id === 'gravitonTechnology') return GRAVITON_MIN_MS; // TODO(source) Q3
   const cost = researchCost(cat, id, targetLevel);
   const num = BigInt(cost.metal + cost.crystal) * MS_PER_HOUR;
-  const den = 1_000n * BigInt(1 + laboratoryLevel);
+  const den = 400n * BigInt(1 + laboratoryLevel);
   return Math.max(1, Number(num / den));
 }
 

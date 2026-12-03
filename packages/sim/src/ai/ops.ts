@@ -9,7 +9,7 @@ import {
   researchCost,
   unitCost,
 } from '../formulas.ts';
-import { cargoCapacity, findPlanetAt, isFreeCoordinate, launchFleet } from '../flight.ts';
+import { cargoCapacity, findPlanetAt, isFreeCoordinate, launchFleet, previewFlight } from '../flight.ts';
 import { accruePlanetWithRetention } from '../retention.ts';
 import { mix32 } from '../rng.ts';
 import { meetsRequirements, availableFields, capitalPlanet, canColonize } from '../rules.ts';
@@ -339,6 +339,29 @@ function scoreBuilding(
   return best;
 }
 
+
+/**
+ * Vérifie que la planète d'origine peut payer le carburant du trajet avant de
+ * lancer une flotte. Sans ce garde-fou, une IA sans deutérium accumule les
+ * rejets `carburant insuffisant` à chaque tick (compteur d'erreurs faussé).
+ */
+function hasFuelFor(
+  world: World,
+  cat: Catalog,
+  empire: Empire,
+  origin: Planet,
+  target: { galaxy: number; system: number; position: number },
+  ships: Partial<Record<ShipId, number>>,
+): boolean {
+  accruePlanetWithRetention(world, cat, origin, empire.research, world.nowMs);
+  try {
+    const preview = previewFlight(cat, empire.research, origin.coord, target, ships);
+    return origin.resources.deuterium >= preview.fuelMilli;
+  } catch {
+    // Trajet invalide : laissons `launchFleet` remonter l'erreur réelle.
+    return true;
+  }
+}
 export function maybeBuild(world: World, cat: Catalog, empire: Empire): void {
   const personality = personalityOf(empire.personality);
   for (const planet of empirePlanets(world, empire.id)) {
@@ -570,6 +593,7 @@ export function maybeColonize(world: World, cat: Catalog, empire: Empire): void 
     const target = findColonyTarget(world, planet, empire);
     if (target === null) continue;
     const ships = { colonyShip: 1, smallCargo: planet.ships.smallCargo > 0 ? 1 : 0 };
+    if (!hasFuelFor(world, cat, empire, planet, target, ships)) continue;
     try {
       launchFleet(world, cat, empire.id, planet.id, { planetId: null, coord: target }, 'colonize', ships);
       return;
@@ -661,6 +685,7 @@ export function maybeLogistics(world: World, cat: Catalog, empire: Empire): void
     };
     const remaining = maxCargo - (cargo.metal + cargo.crystal + cargo.deuterium);
     if (remaining > 0) cargo.metal += remaining;
+    if (!hasFuelFor(world, cat, empire, origin, destination.coord, cargoShips)) continue;
 
     try {
       launchFleet(
@@ -719,6 +744,7 @@ function maybeScout(world: World, cat: Catalog, empire: Empire): void {
       : 0;
   const target = candidates[pickIdx];
   if (target === undefined) return;
+  if (!hasFuelFor(world, cat, empire, source, target.coord, { espionageProbe: 1 })) return;
   try {
     launchFleet(
       world,

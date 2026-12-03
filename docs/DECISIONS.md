@@ -1186,3 +1186,10 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Hashes** : recalculés après fusion avec D116 — 365 j `9601da5b4e8ae8ff`, 30 j `c67f28b1fcda37cd`, 90 j `4b07d89496b29cf0`, scénario 7 j `85ee6c70e14b1ddc`, décennie graine 7 `624a2ff7778e0253` (3 089 combats) et graine 42 `21f715c229a94f56` (2 964 combats).
 - **UI** : cellule Tokens dans la barre (valeur/cap, taux, interpolation comme les ressources), bouton **Programmer (X Tokens)** à la place du bouton désactivé quand les prérequis sont remplis mais la construction impossible, refus explicites (« Stockage insuffisant », « X Tokens requis », « File de pré-commande pleine »), panneau Pré-commandes dans le centre de contrôle avec niveau, badge file/ressources, compte à rebours et Annuler.
 - **Tests** : `packages/sim/test/tokens-preorder.test.ts` (formules, additivité, déficit énergétique, devis, démarrage exact, raid, refus, annulation, sources, migration) et mise à jour des hashes dorés.
+
+### D118 - Équilibrage des durées bâtiments/recherches et coût d'Inférence IA
+
+- **Diviseurs de durée (`packages/sim/src/formulas.ts`)** : bâtiment `2 500 → 800` (≈ ×3,125 plus lent : niv. 1–3 rapides, niv. 10 ≈ 45–60 min, niv. 15+ plusieurs heures) ; recherche `1 000 → 400` (≈ ×2,5 plus lent). Le tutoriel reste gratuit et plafonné à 6 s.
+- **Coût `aiInference` (`packages/data/src/research.ts`)** : coût de base niv. 1 relevé à `{ metal: 5_000, crystal: 7_000, deuterium: 2_000 }` (`(5 000 + 7 000) / (400 × (1 + 4)) = 6 h` au Labo 4).
+- **Hashes dorés** : 30 j `faf0e1ae83bc7eca`, 90 j `caebffbdc7783431`, 365 j `fb4d23a11270c9fd`, scénario 7 j `e60f5487ecbbfa13`.
+- **IA (ops.ts)** : contrôle du carburant (`previewFlight`) avant colonisation, transport et espionnage ; sans lui, le diviseur plus lent laissait les empires sans deutérium et comptait 1 389 faux rejets `carburant insuffisant` sur 120 j.
