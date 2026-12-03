@@ -346,6 +346,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       const bodyRoute =
         url.pathname === '/api/login' ||
         url.pathname === '/api/player/enter' ||
+        url.pathname === '/api/changelog/seen' ||
         url.pathname === '/api/replace' ||
         url.pathname === '/api/newgame' ||
         url.pathname === '/api/command';
@@ -522,6 +523,51 @@ export function createGameServer(config: ServerConfig): GameServer {
               code === 'JSON_INVALID'
                 ? 'JSON invalide.'
                 : 'Entrée dans le monde impossible ; réessayez.',
+          });
+          return;
+        }
+      }
+      if (url.pathname === '/api/changelog/seen') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
+          return;
+        }
+        if (cookiePlayer === null) {
+          sendJson(res, 401, {
+            ok: false,
+            code: 'PLAYER_REQUIRED',
+            message: 'Choisissez un pseudo pour continuer.',
+          });
+          return;
+        }
+        try {
+          const body = await readJson(req);
+          const version =
+            typeof body === 'object' && body !== null && 'version' in body
+              ? (body as { version?: unknown }).version
+              : undefined;
+          if (
+            typeof version !== 'string' ||
+            version.length > 40 ||
+            !/^\d{4}-\d{2}-\d{2}(\.\d+)?$/.test(version)
+          ) {
+            sendJson(res, 400, {
+              ok: false,
+              code: 'VERSION_INVALID',
+              message: 'Version de changelog invalide.',
+            });
+            return;
+          }
+          manager.get(cookiePlayer).store.setMeta('changelog_seen', version);
+          log('info', 'player.changelog_seen', { pseudo: cookiePlayer, version });
+          sendJson(res, 200, { ok: true });
+          return;
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'UNKNOWN';
+          sendJson(res, code === 'BODY_TOO_LARGE' ? 413 : code === 'JSON_INVALID' ? 400 : 500, {
+            ok: false,
+            code,
+            message: code === 'JSON_INVALID' ? 'JSON invalide.' : 'Enregistrement impossible.',
           });
           return;
         }

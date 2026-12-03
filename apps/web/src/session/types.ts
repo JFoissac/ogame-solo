@@ -94,6 +94,11 @@ export interface ClientSession extends GameSession {
   /** Efface le cookie de pseudo sans supprimer la sauvegarde. */
   logoutPlayer?(): Promise<void>;
   getPlayerPseudo?(): string | null;
+  /** Dernière version de changelog lue par ce compte (null si jamais). */
+  readonly changelogSeen: string | null;
+  /** true quand le monde existait déjà : pas de popup sur un nouveau compte. */
+  readonly changelogEligible: boolean;
+  markChangelogSeen(version: string): Promise<void>;
   /** Portée localStorage du tutoriel : null pour le joueur par défaut. */
   getTutorialScope?(): string | null;
   /** true quand le serveur répond mais qu'aucune partie n'a encore été fondée. */

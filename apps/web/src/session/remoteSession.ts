@@ -2,6 +2,7 @@ import type { UnitId } from '@ogame/data';
 import type { CombatReplayLog, World } from '@ogame/sim';
 import { capitalPlanet, listEmpireChoices } from '@ogame/sim';
 import { buildPreviews, fleetPreview, unitPreview } from './previews.ts';
+import { LATEST_CHANGELOG } from '../changelog.ts';
 import type {
   ClientSession,
   CommandErrorCode,
@@ -23,6 +24,7 @@ interface ServerState {
   gameMs: number;
   started?: boolean;
   world: World;
+  changelogSeen?: string | null;
   llm?: LlmPublicState;
 }
 
@@ -56,6 +58,8 @@ function selectedDefault(world: World, playerEmpireId: number): number {
 export class RemoteGameSession implements ClientSession {
   readonly mode = 'server' as const;
   private world: World | null = null;
+  private changelogSeenValue: string | null = null;
+  private changelogEligibleValue = false;
   private playerEmpireId = 0;
   private selectedPlanetId = 0;
   private seq = 0;
@@ -116,6 +120,26 @@ export class RemoteGameSession implements ClientSession {
     return this.playerPseudo;
   }
 
+  get changelogSeen(): string | null {
+    return this.changelogSeenValue;
+  }
+
+  get changelogEligible(): boolean {
+    return this.changelogEligibleValue;
+  }
+
+  async markChangelogSeen(version: string): Promise<void> {
+    const response = await fetch('/api/changelog/seen', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ version }),
+    });
+    if (!response.ok) throw new Error(`Enregistrement refusé (${response.status}).`);
+    this.changelogSeenValue = version;
+    this.notify();
+  }
+
   needsNewGame(): boolean {
     return this.world !== null && !this.started;
   }
@@ -159,6 +183,9 @@ export class RemoteGameSession implements ClientSession {
     if (!response.ok) return { status: 'error', message: `Serveur indisponible (${response.status}).` };
     const state = (await response.json()) as ServerState;
     this.applyState(state);
+    // Un monde chargé depuis un cookie existait déjà : le changelog s'applique.
+    this.changelogEligibleValue = true;
+    this.changelogSeenValue = state.changelogSeen ?? this.changelogSeenValue;
     this.authRequired = false;
     this.connect();
     return { status: 'loaded' };
@@ -176,6 +203,7 @@ export class RemoteGameSession implements ClientSession {
       pseudo?: string;
       existing?: boolean;
       isDefault?: boolean;
+      changelogSeen?: string | null;
       message?: string;
     };
     if (!response.ok || body.ok !== true || typeof body.pseudo !== 'string') {
@@ -183,6 +211,17 @@ export class RemoteGameSession implements ClientSession {
     }
     this.playerPseudo = body.pseudo;
     this.isDefaultPlayer = body.isDefault === true;
+    this.changelogEligibleValue = body.existing === true;
+    this.changelogSeenValue = body.changelogSeen ?? null;
+    if (body.existing !== true) {
+      // Nouveau monde : le changelog courant est marqué lu pour ne pas
+      // s'afficher au prochain chargement par-dessus le tutoriel (D120).
+      try {
+        await this.markChangelogSeen(LATEST_CHANGELOG.version);
+      } catch {
+        // Best effort : le popup ne doit jamais bloquer l'entrée.
+      }
+    }
     this.playerRequired = false;
     this.authRequired = false;
     this.stopped = false;

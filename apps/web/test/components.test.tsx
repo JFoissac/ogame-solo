@@ -15,7 +15,11 @@ import { Fleet } from '../src/screens/Fleet.tsx';
 import Moon from '../src/screens/Moon.tsx';
 import { LockedScreen } from '../src/components/LockedScreen.tsx';
 import { Ritual } from '../src/components/Ritual.tsx';
+import { ChangelogGate } from '../src/components/ChangelogGate.tsx';
+import { LATEST_CHANGELOG } from '../src/changelog.ts';
 import { Reports } from '../src/screens/Reports.tsx';
+
+
 import type { BuildOption, TechOption, UnitOption } from '../src/session/types.ts';
 
 const WALL = 1_700_000_000_000;
@@ -691,5 +695,56 @@ describe('glossaire thématique et objectif épinglé', () => {
     expect(screen.getByText(/Prochaine étape : Laboratoire de recherche/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Désépingler l’objectif' }));
     expect(screen.queryByRole('button', { name: /Large Language Model/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('popup de nouveautés', () => {
+  async function fakeSession(
+    overrides: { changelogSeen?: string | null; changelogEligible?: boolean } = {},
+  ) {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    Object.defineProperty(session, 'changelogSeen', {
+      configurable: true,
+      value: overrides.changelogSeen ?? null,
+    });
+    Object.defineProperty(session, 'changelogEligible', {
+      configurable: true,
+      value: overrides.changelogEligible ?? true,
+    });
+    const mark = vi.fn(() => Promise.resolve());
+    session.markChangelogSeen = mark;
+    return { session, mark };
+  }
+
+  it('s’affiche sur un monde éligible et mémorise la fermeture par la croix', async () => {
+    const { session, mark } = await fakeSession();
+    render(
+      <SessionContext.Provider value={session}>
+        <ChangelogGate />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
+    await waitFor(() => {
+      expect(mark).toHaveBeenCalledWith(LATEST_CHANGELOG.version);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('ne s’affiche ni sur un nouveau monde ni sur une version déjà lue', async () => {
+    for (const overrides of [
+      { changelogEligible: false },
+      { changelogSeen: LATEST_CHANGELOG.version },
+    ]) {
+      const { session } = await fakeSession(overrides);
+      const { unmount } = render(
+        <SessionContext.Provider value={session}>
+          <ChangelogGate />
+        </SessionContext.Provider>,
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });

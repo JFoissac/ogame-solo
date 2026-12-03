@@ -7,13 +7,15 @@ import { Panel } from '../components/ui.tsx';
 import { buildTechGraph } from '../techTree.ts';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 import { formatGameDate } from '../format.ts';
+import { CHANGELOG } from '../changelog.ts';
 
-type HelpTab = 'tree' | 'guide' | 'glossary';
+type HelpTab = 'tree' | 'guide' | 'glossary' | 'news';
 
 const TABS: { id: HelpTab; label: string; hint: string }[] = [
   { id: 'tree', label: 'Arbre technologique', hint: 'Les 63 entités et leurs dépendances' },
   { id: 'guide', label: 'Guide & Raccourcis', hint: 'Progression, tutoriel et clavier' },
   { id: 'glossary', label: 'Glossaire', hint: 'Les mots du jeu, en une phrase' },
+  { id: 'news', label: 'Nouveautés', hint: 'Le journal des mises à jour' },
 ];
 
 function currentParams(): { tab: HelpTab; node: string | null } {
@@ -21,7 +23,8 @@ function currentParams(): { tab: HelpTab; node: string | null } {
   const query = window.location.hash.split('?')[1] ?? '';
   const params = new URLSearchParams(query);
   const tabRaw = params.get('tab');
-  const tab: HelpTab = tabRaw === 'guide' || tabRaw === 'glossary' ? tabRaw : 'tree';
+  const tab: HelpTab =
+    tabRaw === 'guide' || tabRaw === 'glossary' || tabRaw === 'news' ? tabRaw : 'tree';
   const node = params.get('node');
   return { tab, node: node !== null && node.length > 0 ? node : null };
 }
@@ -123,7 +126,9 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
             onKeyDown={(event) => onTabKeyDown(event, index)}
           >
             <span className="help-tab__label">{entry.label}</span>
-            <span className="help-tab__hint">{entry.hint}</span>
+            <span className="help-tab__hint">
+              {entry.id === 'tree' ? `${graph.nodes.length} entités et leurs dépendances` : entry.hint}
+            </span>
           </button>
         ))}
       </div>
@@ -239,6 +244,38 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
               <li>Les paliers I à VII viennent de la profondeur réelle des prérequis, pas d’une liste manuelle.</li>
               <li>Le plan de déblocage remonte toute la chaîne et mène directement à l’écran d’action.</li>
             </ul>
+          </Panel>
+        </section>
+      ) : null}
+
+      {tab === 'news' ? (
+        <section
+          id="help-panel-news"
+          role="tabpanel"
+          aria-labelledby="help-tab-news"
+          className="help-panel"
+        >
+          <Panel title="Nouveautés" subtitle="Chaque mise à jour ajoute une entrée en tête.">
+            <div className="changelog changelog--list">
+              {CHANGELOG.map((entry) => (
+                <article key={entry.version} className="changelog__entry">
+                  <header>
+                    <h3>{entry.title}</h3>
+                    <span className="mono small muted">{entry.version}</span>
+                  </header>
+                  {entry.sections.map((section) => (
+                    <section key={section.title} className="changelog__section">
+                      <h4>{section.title}</h4>
+                      <ul>
+                        {section.items.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </article>
+              ))}
+            </div>
           </Panel>
         </section>
       ) : null}

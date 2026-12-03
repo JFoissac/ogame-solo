@@ -1603,6 +1603,7 @@ html[data-density='compact'] .grid {
 }
 
 
+
 /* ---------- Réglages en bento ---------- */
 
 .settings-bento {
@@ -1734,4 +1735,80 @@ html[data-density='compact'] .grid {
   .reqs-details__chevron {
     transition: none;
   }
+}
+
+
+/* Nouveautés : popup (une fois par compte) et onglet d'aide. */
+.modal.changelog-modal {
+  width: min(760px, 100%);
+}
+
+.changelog {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.changelog__section h3,
+.changelog__section h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.changelog__section h4 {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.changelog ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Le corps du modal ne défile plus : seules les entrées défilent, les
+   actions restent sous elles sans masquer la dernière ligne. */
+.changelog-modal .modal__body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.changelog-modal .changelog {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+}
+
+.changelog__actions {
+  justify-content: flex-end;
+  margin-top: 0;
+}
+
+.changelog--list {
+  gap: var(--space-4);
+}
+
+.changelog__entry {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+}
+
+.changelog__entry > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.changelog__entry > header h3 {
+  margin: 0;
+  font-size: 14px;
 }

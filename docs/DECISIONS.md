@@ -1195,3 +1195,9 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Persistance** : sauvegarde **v12** (migration idempotente : deux recherches et la défense initialisées à 0), `CATALOG_VERSION` passe à `ruleset-4`.
 - **Hashes** : recalculés après bump de version — 30 j `0f5846bfc6443ea3`, 90 j `fe0a5950f3bbc494`, 365 j `477818b27031c5fe`, scénario 7 j `d67da012821c74a6`.
 - **UI** : carte Défenses en fin de liste, badge `LIMITE ORBITALE : X / 3`, quantité bornée par le plafond restant, illustration `defense-orbital-sentinel.webp` (304×228) avec cache `?v=20261203c`.
+### D120 — Nouveautés / changelog
+
+- **Source** : `apps/web/src/changelog.ts` liste des entrées `{ version, date, title, sections }` triées du plus récent au plus ancien ; `LATEST_CHANGELOG` sert de référence au popup. Règle : **chaque merge sur `master` ajoute une entrée en tête**, avec sa version `AAAA-MM-JJ`.
+- **« Lu » par compte** : clé `changelog_seen` dans les métadonnées du monde (SQLite). `POST /api/changelog/seen` (cookie joueur obligatoire, JSON `{ version }`, format `^\d{4}-\d{2}-\d{2}(\.\d+)?$`, ≤ 40 caractères) écrit la valeur dans le monde du cookie ; `/api/player/enter` et `/api/world` renvoient `changelogSeen`. En local, `hs-changelog-seen` dans `localStorage`.
+- **Popup** : affiché au chargement seulement si la version lue diffère de `LATEST_CHANGELOG.version` **et** que le monde existait déjà (`existing: true` / sauvegarde locale chargée). Jamais sur le tutoriel d'un nouveau compte. Modal existante, contenu scrollable, bouton « J'ai lu » qui enregistre puis ferme, sans fermeture automatique.
+- **Onglet permanent** : 4e onglet « Nouveautés » de l'aide (`#/help?tab=news`) qui liste toutes les entrées sans modifier le « vu ». Le hint de l'onglet Arbre utilise désormais `graph.nodes.length` (63 entités).

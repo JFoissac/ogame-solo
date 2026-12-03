@@ -63,6 +63,8 @@ export interface StateSnapshot {
   /** false tant qu'aucune partie n'a été fondée explicitement (D57). */
   started: boolean;
   world: World;
+  /** Dernière version de changelog lue par ce compte (null si jamais). */
+  changelogSeen: string | null;
   /** Messages générés et compteurs publics ; absent si le LLM est éteint. */
   llm?: LlmPublicState;
 }
@@ -220,6 +222,7 @@ export class GameService {
     // même si le ticker périodique n'a pas encore tourné.
     this.tick();
     return {
+      changelogSeen: this.store.getMeta('changelog_seen'),
       saveVersion: this.world.saveVersion,
       seq: this.seq,
       hash: this.lastHash,

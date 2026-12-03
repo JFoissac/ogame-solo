@@ -211,4 +211,39 @@ describe('HTTP multi-pseudos', () => {
     const again = await enter(base, 'monde-a');
     expect(again.body).toMatchObject({ ok: true, pseudo: 'monde-a' });
   });
+
+  it('mémorise la version de changelog lue par le compte', async () => {
+    const { config } = setup();
+    const { base } = await start(config);
+    const entered = await enter(base, 'lecteur');
+    expect(entered.body['changelogSeen']).toBeNull();
+    const cookie = entered.cookie;
+
+    const noCookie = await fetch(`${base}/api/changelog/seen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: '2026-12-03' }),
+    });
+    expect(noCookie.status).toBe(401);
+    expect(await noCookie.json()).toMatchObject({ code: 'PLAYER_REQUIRED' });
+
+    const invalid = await fetch(`${base}/api/changelog/seen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ version: 'pas-une-version' }),
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ code: 'VERSION_INVALID' });
+
+    const saved = await fetch(`${base}/api/changelog/seen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ version: '2026-12-03' }),
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ ok: true });
+
+    const again = await enter(base, 'lecteur');
+    expect(again.body['changelogSeen']).toBe('2026-12-03');
+  });
 });

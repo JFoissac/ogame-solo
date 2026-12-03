@@ -1,0 +1,96 @@
+/**
+ * Journal des nouveautés affiché une fois par compte (D120).
+ * Chaque fusion sur `master` ajoute une entrée en tête, triée du plus récent
+ * au plus ancien ; `LATEST_CHANGELOG` sert de référence au popup.
+ */
+export interface ChangelogSection {
+  title: string;
+  items: string[];
+}
+
+export interface ChangelogEntry {
+  /** Version au format `AAAA-MM-JJ` (ou suffixe `.n`). */
+  version: string;
+  date: string;
+  title: string;
+  sections: ChangelogSection[];
+}
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '2026-12-03',
+    date: '2026-12-03',
+    title: 'Nouveautés — mise à jour du 3 décembre 2026',
+    sections: [
+      {
+        title: 'Réglages',
+        items: [
+          "L'écran Réglages passe en bento : Profil, Affichage, Partie, Serveur et Zone dangereuse s'organisent en tuiles lisibles.",
+          'Nouveau header illustré : les archives cristallines aux mondes lumineux.',
+          'Les réglages eux-mêmes ne changent pas : pseudo, animations, densité, sons et volume restent au même endroit.',
+        ],
+      },
+      {
+        title: 'Lisibilité sur mobile',
+        items: [
+          "Les headers d'écran sont plus hauts et mieux protégés : le titre et le sous-titre restent nets, même sur les zones claires de l'image.",
+          'Les puces « Disponibles / Tout afficher » passent en haut à droite et restent lisibles.',
+          "L'illustration reste visible : plus de bande noire à la place de l'image.",
+          "Le header Bâtiments est réparé : l'image est bien servie, plus de 404.",
+        ],
+      },
+      {
+        title: 'Sentinelle Orbitale Cinétique — défense endgame',
+        items: [
+          'Nouvelle défense orbitale, trois exemplaires maximum par planète.',
+          'Coût : 8 000 000 métal, 6 000 000 cristal, 3 000 000 deutérium. Bouclier 35 000, attaque 120 000.',
+          "Environ 5,6 jours par unité au Chantier 12 avec l'Usine de nanites 1 ; deux fois moins avec Nanites 2.",
+          'Prérequis : Chantier 12, Nanites 2, Silo à missiles 6, Armes 12, Bouclier 10, Blindage 12, Ordinateur 10, Plasma 7, Hyperespace 6, Balistique orbitale 5, Propulsion cinétique hypervéloce 3.',
+          'Deux nouvelles recherches : Balistique orbitale (laboratoire 10) et Propulsion cinétique hypervéloce (laboratoire 12).',
+          "Tirs rapides contre sondes, satellites, chasseurs, croiseurs, cuirassés, bombardiers et destructeurs. L'Étoile de la mort n'a aucun tir rapide contre elle.",
+          'Carte illustrée dans Chantier → Défenses, avec le badge de plafond « 0 / 3 ».',
+          "Les prérequis s'affichent dans une liste déroulante quand ils sont nombreux, avec le nombre déjà acquis.",
+          'Sauvegarde v12 : la migration est automatique, aucune partie perdue.',
+        ],
+      },
+      {
+        title: 'Aide et arbre',
+        items: [
+          "Les deux nouvelles technologies apparaissent dans l'onglet Recherche, dans l'arbre technologique et dans le glossaire.",
+          "L'arbre compte désormais 63 entités.",
+          'Le glossaire reçoit la Sentinelle et les deux technologies endgame.',
+        ],
+      },
+      {
+        title: 'Accès et sécurité',
+        items: [
+          "Le formulaire d'entrée ne suggère plus aucun pseudo existant.",
+          "Validation stricte du pseudo, noms réservés bloqués, messages d'erreur clairs.",
+          'Protections renforcées contre les essais répétés et la création massive de mondes.',
+          "Aucune information interne n'est plus renvoyée en cas d'erreur serveur.",
+        ],
+      },
+      {
+        title: "Déjà en ligne plus tôt aujourd'hui",
+        items: [
+          'Tableau de bord en bento : récapitulatif, alertes et rapports, rituel et cadeau.',
+          'Header Bâtiments illustré.',
+          'Sept illustrations de recherche, plus les cartes LLM et Inférence IA.',
+        ],
+      },
+      {
+        title: 'Correctifs',
+        items: [
+          'Plus de 404 sur les images de header.',
+          'Contraste du texte sur les headers mobiles.',
+          'Fin de lignes des feuilles de style restaurée.',
+          "Compteur d'entités de l'aide remis à jour.",
+        ],
+      },
+    ],
+  },
+];
+
+const firstEntry = CHANGELOG[0];
+if (firstEntry === undefined) throw new Error('CHANGELOG vide');
+export const LATEST_CHANGELOG: ChangelogEntry = firstEntry;
