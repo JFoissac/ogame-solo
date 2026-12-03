@@ -10,6 +10,8 @@ export interface ServerConfig {
   defaultPlayerPseudo?: string;
   /** Nombre maximal de bases ouvertes simultanément (cache LRU). */
   maxOpenWorlds?: number;
+  /** Nombre maximal de bases de joueurs stockées sous <dataDir>/worlds. */
+  maxWorlds?: number;
   password: string;
   /** GAME_OPEN_ACCESS=1 : acces public temporaire sans mot de passe (Donwar). */
   openAccess?: boolean;
@@ -60,6 +62,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     );
   }
   const maxOpenWorlds = integer(env, 'MAX_OPEN_WORLDS', 12);
+  const maxWorlds = integer(env, 'MAX_WORLDS', 300);
   const timeScale = integer(env, 'GAME_TIME_SCALE', 1);
   const origin = env['PUBLIC_ORIGIN']?.trim();
   const allowedOrigins = [
@@ -78,6 +81,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     dbPath,
     defaultPlayerPseudo,
     maxOpenWorlds,
+    maxWorlds,
     password,
     openAccess,
     timeScale,

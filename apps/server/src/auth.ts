@@ -33,7 +33,14 @@ export function parseCookies(header: string | undefined): Record<string, string>
     if (index < 0) continue;
     const key = part.slice(0, index).trim();
     const value = part.slice(index + 1).trim();
-    if (key.length > 0) result[key] = decodeURIComponent(value);
+    if (key.length === 0) continue;
+    // Un cookie malformé (`%` seul) ne doit pas faire tomber la requête :
+    // la valeur est ignorée, comme un cookie absent.
+    try {
+      result[key] = decodeURIComponent(value);
+    } catch {
+      continue;
+    }
   }
   return result;
 }

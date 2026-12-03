@@ -20,6 +20,9 @@ import { WorldManager } from './worlds.ts';
 const MAX_BODY_BYTES = 32 * 1024;
 const API_RATE_WINDOW_MS = 60_000;
 const API_RATE_MAX = 300;
+/** Entrées de pseudo : 6/min et 40/h par IP, en plus du plafond global. */
+const ENTER_RATE_MINUTE = 6;
+const ENTER_RATE_HOUR = 40;
 const STATIC_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -218,6 +221,42 @@ export function createGameServer(config: ServerConfig): GameServer {
     current.count += 1;
     return true;
   };
+  const enterMinute = new Map<string, { windowStart: number; count: number }>();
+  const enterHour = new Map<string, { windowStart: number; count: number }>();
+  /** Renvoie 0 si l'entrée est permise, sinon le délai Retry-After (secondes). */
+  const allowPlayerEnter = (ip: string): number => {
+    const now = Date.now();
+    pruneAttempts(enterMinute, 60_000);
+    pruneAttempts(enterHour, 3_600_000);
+    const minute = enterMinute.get(ip);
+    if (minute !== undefined && now - minute.windowStart < 60_000) {
+      if (minute.count >= ENTER_RATE_MINUTE) {
+        return Math.max(1, Math.ceil((60_000 - (now - minute.windowStart)) / 1000));
+      }
+    }
+    const hour = enterHour.get(ip);
+    if (hour !== undefined && now - hour.windowStart < 3_600_000) {
+      if (hour.count >= ENTER_RATE_HOUR) {
+        return Math.max(1, Math.ceil((3_600_000 - (now - hour.windowStart)) / 1000));
+      }
+    }
+    return 0;
+  };
+  const notePlayerEnter = (ip: string): void => {
+    const now = Date.now();
+    const minute = enterMinute.get(ip);
+    if (minute === undefined || now - minute.windowStart >= 60_000) {
+      enterMinute.set(ip, { windowStart: now, count: 1 });
+    } else {
+      minute.count += 1;
+    }
+    const hour = enterHour.get(ip);
+    if (hour === undefined || now - hour.windowStart >= 3_600_000) {
+      enterHour.set(ip, { windowStart: now, count: 1 });
+    } else {
+      hour.count += 1;
+    }
+  };
   const commandAttempts = new Map<string, { windowStart: number; count: number }>();
   const allowCommand = (ip: string): boolean => {
     const now = Date.now();
@@ -397,7 +436,6 @@ export function createGameServer(config: ServerConfig): GameServer {
       if (url.pathname === '/api/player/me') {
         sendJson(res, 200, {
           pseudo: cookiePlayer,
-          defaultPseudo: defaultSlug,
           isDefault: cookiePlayer === defaultSlug,
         });
         return;
@@ -407,6 +445,18 @@ export function createGameServer(config: ServerConfig): GameServer {
           sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
           return;
         }
+        const retryAfter = allowPlayerEnter(ip);
+        if (retryAfter > 0) {
+          res.setHeader('Retry-After', String(retryAfter));
+          log('warn', 'player.enter_limited', { ip: clientFingerprint(ip), retryAfter });
+          sendJson(res, 429, {
+            ok: false,
+            code: 'RATE_LIMIT',
+            message: 'Trop d’entrées de pseudo ; réessayez plus tard.',
+          });
+          return;
+        }
+        notePlayerEnter(ip);
         try {
           const body = await readJson(req);
           const rawPseudo =
@@ -423,8 +473,25 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
-          const fresh = manager.isFresh(slug);
-          const existed = !fresh && manager.has(slug);
+          // `has` lit le disque : un monde créé plus tôt par ce processus
+          // reste « existant » et n'est jamais bloqué par le plafond.
+          const existed = manager.has(slug);
+          const fresh = !existed;
+          const maxWorlds = config.maxWorlds ?? 300;
+          if (fresh && manager.countStoredWorlds() >= maxWorlds) {
+            log('warn', 'player.worlds_full', {
+              pseudo: slug,
+              count: manager.countStoredWorlds(),
+              maxWorlds,
+            });
+            sendJson(res, 503, {
+              ok: false,
+              code: 'WORLDS_FULL',
+              message:
+                'Le serveur a atteint son nombre maximal de mondes. Réessayez plus tard ou contactez l’administrateur.',
+            });
+            return;
+          }
           const world = manager.get(slug);
           if (fresh && !world.isStarted()) {
             world.newGame({ seed: 42, empireId: 0 }, Date.now());
@@ -441,7 +508,6 @@ export function createGameServer(config: ServerConfig): GameServer {
             pseudo: slug,
             existing: existed,
             isDefault: slug === defaultSlug,
-            defaultPseudo: defaultSlug,
             ...snapshot,
           });
           broadcast(slug, true);
@@ -685,7 +751,13 @@ export function createGameServer(config: ServerConfig): GameServer {
         return;
       }
       // SPA statique en production ; en développement Vite sert le client.
-      let pathname = decodeURIComponent(url.pathname);
+      let pathname: string;
+      try {
+        pathname = decodeURIComponent(url.pathname);
+      } catch {
+        sendJson(res, 400, { ok: false, code: 'BAD_PATH', message: 'Chemin invalide.' });
+        return;
+      }
       if (pathname === '/') pathname = '/index.html';
       const safePath = normalize(pathname).replace(/^(\.\.[/\\])+/, '');
       let filePath = join(distDir, safePath);
@@ -718,11 +790,15 @@ export function createGameServer(config: ServerConfig): GameServer {
       }
       createReadStream(filePath).pipe(res);
     })().catch((error: unknown) => {
+      // Le détail reste dans le log ; le client ne reçoit qu'un message générique.
+      log('error', 'http.error', {
+        message: error instanceof Error ? error.message : String(error),
+      });
       if (!res.headersSent) {
         sendJson(res, 500, {
           ok: false,
           code: 'INTERNAL',
-          message: error instanceof Error ? error.message : 'Erreur interne.',
+          message: 'Erreur interne du serveur.',
         });
       } else {
         res.destroy();

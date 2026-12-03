@@ -135,7 +135,7 @@ describe('RemoteGameSession', () => {
       const url = String(input);
       if (url.includes('/api/player/me')) {
         return Promise.resolve(
-          new Response(JSON.stringify({ pseudo: null, defaultPseudo: 'jeff', isDefault: false }), {
+          new Response(JSON.stringify({ pseudo: null, isDefault: false }), {
             status: 200,
           }),
         );
@@ -150,7 +150,6 @@ describe('RemoteGameSession', () => {
               pseudo: 'alice',
               existing: false,
               isDefault: false,
-              defaultPseudo: 'jeff',
               ...state(3),
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },

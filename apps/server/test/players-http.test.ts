@@ -147,4 +147,68 @@ describe('HTTP multi-pseudos', () => {
     expect(server.manager.has('alice')).toBe(false);
     expect(existsSync(join(dir, 'worlds', 'jeff.sqlite'))).toBe(false);
   });
+
+  it('ignore un cookie malformé sans 500 et ne renvoie plus defaultPseudo', async () => {
+    const { config } = setup();
+    const { base } = await start(config);
+    const response = await fetch(`${base}/api/player/me`, {
+      headers: { Cookie: 'ogame_player=%' },
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ pseudo: null, isDefault: false });
+    expect('defaultPseudo' in body).toBe(false);
+
+    const entered = await enter(base, 'Alice');
+    expect('defaultPseudo' in entered.body).toBe(false);
+    expect(entered.body['pseudo']).toBe('alice');
+  });
+
+  it('répond 400 à un chemin statique mal encodé', async () => {
+    const { config } = setup();
+    const { base } = await start(config);
+    const response = await fetch(`${base}/%`);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'BAD_PATH' });
+  });
+
+  it('limite les entrées de pseudo à 6 par minute et par IP', async () => {
+    const { config } = setup();
+    const { base } = await start(config);
+    for (let index = 0; index < 6; index += 1) {
+      const response = await fetch(`${base}/api/player/enter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pseudo: `joueur-${index}` }),
+      });
+      expect(response.status).toBe(200);
+    }
+    const limited = await fetch(`${base}/api/player/enter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pseudo: 'joueur-7' }),
+    });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).not.toBeNull();
+    expect(await limited.json()).toMatchObject({ code: 'RATE_LIMIT' });
+  });
+
+  it('refuse une nouvelle base au-delà de MAX_WORLDS sans bloquer les existants', async () => {
+    const { config } = setup();
+    const { base } = await start({ ...config, maxWorlds: 2 });
+    const existing = await enter(base, 'jeff');
+    expect(existing.body).toMatchObject({ ok: true, pseudo: 'jeff' });
+    // jeff occupe déjà une base : monde-a est la 2e, monde-b la 3e → refusée.
+    const first = await enter(base, 'monde-a');
+    expect(first.body['ok']).toBe(true);
+    const refused = await fetch(`${base}/api/player/enter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pseudo: 'monde-b' }),
+    });
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toMatchObject({ code: 'WORLDS_FULL' });
+    const again = await enter(base, 'monde-a');
+    expect(again.body).toMatchObject({ ok: true, pseudo: 'monde-a' });
+  });
 });

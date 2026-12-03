@@ -72,7 +72,6 @@ export class RemoteGameSession implements ClientSession {
   private authRequired = false;
   private playerRequired = false;
   private playerPseudo: string | null = null;
-  private defaultPseudo: string | null = null;
   private isDefaultPlayer = false;
   private stopped = false;
 
@@ -134,12 +133,9 @@ export class RemoteGameSession implements ClientSession {
       if (me.ok) {
         const identity = (await me.json()) as {
           pseudo?: unknown;
-          defaultPseudo?: unknown;
           isDefault?: unknown;
         };
         this.playerPseudo = typeof identity.pseudo === 'string' ? identity.pseudo : null;
-        this.defaultPseudo =
-          typeof identity.defaultPseudo === 'string' ? identity.defaultPseudo : null;
         this.isDefaultPlayer = identity.isDefault === true;
       }
     } catch {
@@ -180,14 +176,12 @@ export class RemoteGameSession implements ClientSession {
       pseudo?: string;
       existing?: boolean;
       isDefault?: boolean;
-      defaultPseudo?: string;
       message?: string;
     };
     if (!response.ok || body.ok !== true || typeof body.pseudo !== 'string') {
       throw new Error(body.message ?? `Entrée refusée (${response.status}).`);
     }
     this.playerPseudo = body.pseudo;
-    this.defaultPseudo = body.defaultPseudo ?? this.defaultPseudo;
     this.isDefaultPlayer = body.isDefault === true;
     this.playerRequired = false;
     this.authRequired = false;
