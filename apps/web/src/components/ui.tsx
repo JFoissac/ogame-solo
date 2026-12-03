@@ -635,8 +635,11 @@ export function UnitCard({
   queue,
   onNavigate,
   available,
+  limit,
 }: {
   option: UnitOption;
+  /** Plafond par planète affiché (Sentinelle orbitale). */
+  limit?: { label: string; owned: number; max: number };
   energyPerUnit?: number;
   count: number;
   onCount: (value: number) => void;
@@ -682,6 +685,11 @@ export function UnitCard({
           className="card__art"
         />
         <span className="badge">{option.kind === 'ship' ? 'Vaisseau' : 'Défense'}</span>
+        {limit === undefined ? null : (
+          <span className="badge badge--limit">
+            {limit.label} : {limit.owned} / {limit.max}
+          </span>
+        )}
         {queue === undefined ? null : (
           <span className="card__status">
             <span className="card__status-dot" aria-hidden="true" />
@@ -742,9 +750,15 @@ export function UnitCard({
               aria-label={`Quantité de ${option.name}`}
               type="number"
               min={1}
+              max={option.maxCount}
               value={count}
               onChange={(event) =>
-                onCount(Math.max(1, Math.floor(Number(event.target.value) || 1)))
+                onCount(
+                  Math.min(
+                    option.maxCount,
+                    Math.max(1, Math.floor(Number(event.target.value) || 1)),
+                  ),
+                )
               }
             />
             <button

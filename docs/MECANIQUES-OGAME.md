@@ -299,10 +299,12 @@ La flotte avance à la vitesse du vaisseau le plus lent. Certains vaisseaux chan
 | Tourelle plasma | 50 000 / 50 000 / 30 000 | 100 000 | 300 | 3 000 | Chantier 8, Énergie 8, Laser 10, Ion 5, Plasma 7 |
 | Petit dôme | 10 000 / 10 000 / 0 | 20 000 | 2 000 | 1 | Chantier 1, Bouclier 2 |
 | Grand dôme | 50 000 / 50 000 / 0 | 100 000 | 10 000 | 1 | Chantier 6, Bouclier 6 |
+| Sentinelle orbitale cinétique | 8 000 000 / 6 000 000 / 3 000 000 | 14 000 000 | 35 000 | 120 000 | Chantier 12, Nanites 2, Silo 6, Armes 12, Bouclier 10, Blindage 12, Ordinateur 10, Plasma 7, Hyperespace 6, Balistique Orbitale 5, Propulsion Cinétique Hypervéloce 3 |
 
 Règles :
 
 - Un seul petit dôme et un seul grand dôme par planète.
+- Trois Sentinelles orbitales cinétiques au maximum par planète.
 - Les défenses ne bougent pas et ne peuvent pas être recyclées.
 - Après un combat, chaque défense détruite a 70 % de chances d'être reconstruite gratuitement. Les missiles interplanétaires empêchent cette reconstruction.
 - Les défenses ne produisent pas de champ de débris.
@@ -380,11 +382,14 @@ Destructeur        : croiseur de bataille 2, laser léger 10, sonde 5, satellite
                       pathfinder 30, petit transporteur 250, grand transporteur 250,
                       vaisseau colon 250, recycleur 250, sonde 1 250, satellite 1 250,
                       crawler 1 250, lance-missiles 200, laser léger 200, laser lourd 100,
-                      canon ionique 100, canon Gauss 50
+                      canon ionique 100, canon Gauss 50, sentinelle orbitale 5
 Reaper             : cuirassé 7, bombardier 4, destructeur 3, canon ionique 2,
                       sonde 5, satellite 5, crawler 5, étoile de la mort 10
 Pathfinder         : chasseur léger 3, chasseur lourd 2, croiseur 3, sonde 5,
                       satellite 5, crawler 5
+Sentinelle orbitale: sonde 250, satellite 250, chasseur léger 40, chasseur lourd 25,
+                      croiseur 15, cuirassé 8, croiseur de bataille 8, bombardier 5,
+                      destructeur 5
 ```
 
 ### 7.4 Résultat

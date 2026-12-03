@@ -29,15 +29,15 @@ function graphOf(view: GameView) {
 }
 
 describe('arbre technologique', () => {
-  it('dérive exactement les 60 entités du catalogue, sans doublon', async () => {
+  it('dérive exactement les 63 entités du catalogue, sans doublon', async () => {
     const view = await freshView();
     const graph = graphOf(view);
-    expect(graph.nodes).toHaveLength(60);
-    expect(new Set(graph.nodes.map((node) => node.key)).size).toBe(60);
+    expect(graph.nodes).toHaveLength(63);
+    expect(new Set(graph.nodes.map((node) => node.key)).size).toBe(63);
     expect(graph.nodes.filter((node) => node.kind === 'building')).toHaveLength(18);
-    expect(graph.nodes.filter((node) => node.kind === 'research')).toHaveLength(17);
+    expect(graph.nodes.filter((node) => node.kind === 'research')).toHaveLength(19);
     expect(graph.nodes.filter((node) => node.kind === 'ship')).toHaveLength(17);
-    expect(graph.nodes.filter((node) => node.kind === 'defense')).toHaveLength(8);
+    expect(graph.nodes.filter((node) => node.kind === 'defense')).toHaveLength(9);
     expect(graph.byKey.has(nodeKey('building', 'llmCore'))).toBe(true);
     expect(graph.byKey.has(nodeKey('research', 'aiInference'))).toBe(true);
     expect(graph.edges.length).toBeGreaterThan(60);
@@ -117,11 +117,11 @@ describe('arbre technologique', () => {
     expect(moon.byKey.get(nodeKey('building', 'sensorPhalanx'))?.tier).toBe(2);
   });
 
-  it('dispose les 60 cartes en sept colonnes et normalise la recherche', async () => {
+  it('dispose les 63 cartes en sept colonnes et normalise la recherche', async () => {
     const view = await freshView();
     const graph = graphOf(view);
     const layout = layoutTechGraph(graph);
-    expect(layout.items).toHaveLength(60);
+    expect(layout.items).toHaveLength(63);
     expect(layout.columns).toHaveLength(7);
     expect(layout.width).toBeGreaterThan(1_000);
     expect(layout.height).toBeGreaterThan(500);

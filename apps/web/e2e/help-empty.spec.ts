@@ -10,7 +10,7 @@ test('aide plein-cadre : arbre par défaut, glossaire filtrable, ? revient à l�
     'aria-selected',
     'true',
   );
-  await expect(page.locator('.tech-node')).toHaveCount(60);
+  await expect(page.locator('.tech-node')).toHaveCount(63);
 
   await page.getByRole('tab', { name: /Glossaire/ }).click();
   const filter = page.getByLabel('Filtrer le glossaire');

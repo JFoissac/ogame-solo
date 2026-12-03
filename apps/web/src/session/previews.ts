@@ -449,12 +449,17 @@ function unitBlockers(world: World, planet: Planet, id: UnitId, count: number): 
   if (planet.buildings.shipyard < def.shipyard) {
     blockers.push(`Chantier spatial niveau ${def.shipyard} requis`);
   }
-  if (id === 'smallShieldDome' || id === 'largeShieldDome') {
+  const cap = 'maxPerPlanet' in def ? def.maxPerPlanet : undefined;
+  if (cap !== undefined) {
     const queued = planet.shipyardQueue
       .filter((order) => order.unitId === id)
       .reduce((sum, order) => sum + order.count, 0);
-    if (planet.defenses[id] + queued > 0) blockers.push('Un seul dôme de ce type');
-    if (count > 1) blockers.push('Un seul dôme de ce type');
+    const owned = planet.defenses[id as keyof typeof planet.defenses] ?? 0;
+    if (owned + queued + count > cap) {
+      blockers.push(
+        cap === 1 ? 'Un seul dôme de ce type' : `${cap} maximum par planète (${owned + queued} déjà)`,
+      );
+    }
   }
   const unit = unitCost(catalog, id);
   const total = {
@@ -523,7 +528,14 @@ export function unitPreview(
     if (unitCostMilli > 0) limits.push(Math.floor(planet.resources[key] / unitCostMilli));
   }
   let maxCount = limits.length === 0 ? 1 : Math.min(...limits);
-  if (id === 'smallShieldDome' || id === 'largeShieldDome') maxCount = 1;
+  const cap = 'maxPerPlanet' in def ? def.maxPerPlanet : undefined;
+  if (cap !== undefined) {
+    const queued = planet.shipyardQueue
+      .filter((order) => order.unitId === id)
+      .reduce((sum, order) => sum + order.count, 0);
+    const owned = planet.defenses[id as keyof typeof planet.defenses] ?? 0;
+    maxCount = Math.min(maxCount, Math.max(1, cap - owned - queued));
+  }
   maxCount = Math.max(1, Math.min(maxCount, 1_000_000));
   const affordable = has(planet.resources, cost);
   const wait = affordable

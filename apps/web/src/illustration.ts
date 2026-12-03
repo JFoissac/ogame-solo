@@ -2,7 +2,7 @@ import type { BuildingId, DefenseId, ShipId } from '@ogame/data';
 
 const BASE = '/assets/illustrations';
 // Version de cache des illustrations : change quand les SVG, rendus ou bannières changent.
-const V = '?v=20261203b';
+const V = '?v=20261203c';
 
 const BUILDING_FILES: Partial<Record<BuildingId, string>> = {
   metalMine: 'building-metal-mine',
@@ -74,6 +74,7 @@ const DEFENSE_FILES: Partial<Record<DefenseId, string>> = {
   plasmaTurret: 'defense-plasma',
   smallShieldDome: 'defense-dome',
   largeShieldDome: 'defense-large-dome',
+  orbitalSentinel: 'defense-orbital-sentinel',
 };
 
 const ITEM_FILES: Record<string, string> = {

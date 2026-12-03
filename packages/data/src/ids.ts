@@ -44,6 +44,8 @@ export const RESEARCH_IDS = [
   'shieldingTechnology',
   'armourTechnology',
   'aiInference',
+  'orbitalBallistics',
+  'hypervelocityKinetics',
 ] as const;
 
 export type ResearchId = (typeof RESEARCH_IDS)[number];
@@ -79,6 +81,7 @@ export const DEFENSE_IDS = [
   'plasmaTurret',
   'smallShieldDome',
   'largeShieldDome',
+  'orbitalSentinel',
 ] as const;
 
 export type DefenseId = (typeof DEFENSE_IDS)[number];

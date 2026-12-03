@@ -2,13 +2,13 @@ import type { DefenseId } from './ids.ts';
 import type { DefenseDef } from './types.ts';
 
 /**
- * Les 8 défenses planétaires.
+ * Les 9 défenses planétaires.
  *
  * Coûts et statistiques : `docs/DATA-ITEMS.md` §5.
  * Prérequis et niveau de chantier : `docs/MECANIQUES-OGAME.md` §6.
  *
- * Aucune défense n'a de tir rapide (la table §7.3 ne liste que des attaquants
- * vaisseaux) : `rapidFire` est vide pour toutes.
+ * Seule la Sentinelle Orbitale Cinétique a des tirs rapides (nettoyage d'orbite
+ * anti-sondes/satellites/chasseurs) ; les autres défenses restent sans RF.
  */
 export const defenses = {
   rocketLauncher: {
@@ -124,6 +124,7 @@ export const defenses = {
       { kind: 'research', id: 'shieldingTechnology', level: 2 },
     ],
     rapidFire: {},
+    maxPerPlanet: 1,
   },
   largeShieldDome: {
     id: 'largeShieldDome',
@@ -139,6 +140,42 @@ export const defenses = {
       { kind: 'research', id: 'shieldingTechnology', level: 6 },
     ],
     rapidFire: {},
+    maxPerPlanet: 1,
+  },
+  orbitalSentinel: {
+    id: 'orbitalSentinel',
+    name: 'Sentinelle Orbitale Cinétique',
+    role: 'Endgame orbital',
+    cost: { metal: 8_000_000, crystal: 6_000_000, deuterium: 3_000_000 },
+    structure: 14_000_000,
+    shield: 35_000,
+    attack: 120_000,
+    shipyard: 12,
+    prerequisites: [
+      { kind: 'building', id: 'shipyard', level: 12 },
+      { kind: 'building', id: 'naniteFactory', level: 2 },
+      { kind: 'building', id: 'missileSilo', level: 6 },
+      { kind: 'research', id: 'weaponsTechnology', level: 12 },
+      { kind: 'research', id: 'shieldingTechnology', level: 10 },
+      { kind: 'research', id: 'armourTechnology', level: 12 },
+      { kind: 'research', id: 'computerTechnology', level: 10 },
+      { kind: 'research', id: 'plasmaTechnology', level: 7 },
+      { kind: 'research', id: 'hyperspaceTechnology', level: 6 },
+      { kind: 'research', id: 'orbitalBallistics', level: 5 },
+      { kind: 'research', id: 'hypervelocityKinetics', level: 3 },
+    ],
+    rapidFire: {
+      espionageProbe: 250,
+      solarSatellite: 250,
+      lightFighter: 40,
+      heavyFighter: 25,
+      cruiser: 15,
+      battleship: 8,
+      battlecruiser: 8,
+      bomber: 5,
+      destroyer: 5,
+    },
+    maxPerPlanet: 3,
   },
 } satisfies Record<DefenseId, DefenseDef>;
 

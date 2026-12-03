@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react';
-import type { UnitId } from '@ogame/data';
+import { catalog, type UnitId } from '@ogame/data';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
@@ -83,7 +83,12 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
         tour={`unit-${option.unitId}`}
         queue={queueFor(option.unitId)}
         count={count}
-        onCount={(value) => setCounts((current) => ({ ...current, [option.unitId]: value }))}
+        onCount={(value) =>
+          setCounts((current) => ({
+            ...current,
+            [option.unitId]: Math.max(1, Math.min(value, preview.maxCount)),
+          }))
+        }
         onBuild={() => build(option.unitId)}
         stats={option.unitId === 'solarSatellite' ? undefined : stats}
         energyPerUnit={
@@ -93,6 +98,15 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
         }
         onNavigate={navigate}
         available={planet.resources}
+        limit={
+          option.unitId === 'orbitalSentinel'
+            ? {
+                label: 'Limite orbitale',
+                owned: planet.defenses.orbitalSentinel,
+                max: catalog.defenses.orbitalSentinel.maxPerPlanet ?? 3,
+              }
+            : undefined
+        }
       />
     );
   };
