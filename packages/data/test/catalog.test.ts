@@ -334,7 +334,6 @@ describe('catalogue : vaisseaux', () => {
       heavyLaser: 100,
       ionCannon: 100,
       gaussCannon: 50,
-      orbitalSentinel: 5,
     });
   });
 

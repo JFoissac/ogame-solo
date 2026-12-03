@@ -140,6 +140,7 @@ const UNIT_VISUAL_MAP: Record<string, ShipVisualClass> = {
   plasmaTurret: 'defense',
   smallShieldDome: 'defense',
   largeShieldDome: 'defense',
+  orbitalSentinel: 'defense',
 };
 
 export function resolveShipVisualClass(unitId: string): ShipVisualClass {

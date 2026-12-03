@@ -119,7 +119,6 @@ const EXPECTED_RAPID_FIRE: Record<ShipId, Partial<Record<UnitId, number>>> = {
     heavyLaser: 100,
     ionCannon: 100,
     gaussCannon: 50,
-    orbitalSentinel: 5,
   },
   reaper: {
     battleship: 7,

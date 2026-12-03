@@ -201,8 +201,7 @@ export const research = {
       { kind: 'research', id: 'computerTechnology', level: 8 },
       { kind: 'research', id: 'espionageTechnology', level: 8 },
     ],
-    effect:
-      'Guidage orbital : verrou de la Sentinelle Orbitale Cinétique (niv. 5). +3 % d’attaque aux défenses par niveau (non appliqué au moteur).',
+    effect: 'Guidage orbital : verrou de la Sentinelle Orbitale Cinétique (niv. 5).',
   },
   hypervelocityKinetics: {
     id: 'hypervelocityKinetics',

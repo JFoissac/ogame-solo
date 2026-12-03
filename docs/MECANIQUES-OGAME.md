@@ -382,7 +382,7 @@ Destructeur        : croiseur de bataille 2, laser léger 10, sonde 5, satellite
                       pathfinder 30, petit transporteur 250, grand transporteur 250,
                       vaisseau colon 250, recycleur 250, sonde 1 250, satellite 1 250,
                       crawler 1 250, lance-missiles 200, laser léger 200, laser lourd 100,
-                      canon ionique 100, canon Gauss 50, sentinelle orbitale 5
+                      canon ionique 100, canon Gauss 50
 Reaper             : cuirassé 7, bombardier 4, destructeur 3, canon ionique 2,
                       sonde 5, satellite 5, crawler 5, étoile de la mort 10
 Pathfinder         : chasseur léger 3, chasseur lourd 2, croiseur 3, sonde 5,

@@ -95,7 +95,7 @@ describe('Sentinelle Orbitale Cinétique — catalogue', () => {
       bomber: 5,
       destroyer: 5,
     });
-    expect(catalog.ships.deathstar.rapidFire.orbitalSentinel).toBe(5);
+    expect('orbitalSentinel' in catalog.ships.deathstar.rapidFire).toBe(false);
   });
 });
 
@@ -221,11 +221,11 @@ describe('Sentinelle — migration et combat', () => {
     expect(ratio).toBeLessThan(0.78);
   });
 
-  it('l’Étoile de la mort conserve son tir rapide de 5 contre la Sentinelle', () => {
-    expect(catalog.ships.deathstar.rapidFire.orbitalSentinel).toBe(5);
+  it('l’Étoile de la mort n’a pas de tir rapide contre la Sentinelle', () => {
+    expect('orbitalSentinel' in catalog.ships.deathstar.rapidFire).toBe(false);
     const result = resolveCombat(
       catalog,
-      { ships: ships({ deathstar: 2 }), research: research() },
+      { ships: ships({ deathstar: 120 }), research: research() },
       {
         ships: ships(),
         defenses: defenses({ orbitalSentinel: 3 }),
@@ -233,6 +233,8 @@ describe('Sentinelle — migration et combat', () => {
       },
       createRng(77),
     );
-    expect(result.defenderDefensesLost.orbitalSentinel).toBeGreaterThan(0);
+    const destroyed =
+      result.defenderDefensesLost.orbitalSentinel + result.defensesRebuilt.orbitalSentinel;
+    expect(destroyed).toBeGreaterThan(0);
   });
 });
