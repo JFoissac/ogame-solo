@@ -1,0 +1,150 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { GameService } from '../src/game.ts';
+import { createGameServer, type GameServer } from '../src/server.ts';
+
+const WALL = 1_700_000_000_000;
+const dirs: string[] = [];
+const servers: GameServer[] = [];
+
+function setup(): { dir: string; dbPath: string; config: Parameters<typeof createGameServer>[0] } {
+  const dir = mkdtempSync(join(tmpdir(), 'ogame-players-test-'));
+  dirs.push(dir);
+  const dbPath = join(dir, 'world.sqlite');
+  return {
+    dir,
+    dbPath,
+    config: {
+      port: 0,
+      host: '127.0.0.1',
+      dataDir: dir,
+      dbPath,
+      password: 'test-password',
+      timeScale: 1,
+      allowedOrigins: ['http://127.0.0.1:5173'],
+      secureCookie: false,
+      defaultPlayerPseudo: 'jeff',
+      maxOpenWorlds: 12,
+      now: () => WALL,
+    },
+  };
+}
+
+afterEach(async () => {
+  for (const server of servers.splice(0)) await server.close().catch(() => undefined);
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+async function start(config: Parameters<typeof createGameServer>[0]): Promise<{ server: GameServer; base: string }> {
+  const server = createGameServer(config);
+  servers.push(server);
+  return { server, base: `http://127.0.0.1:${await server.listen()}` };
+}
+
+async function enter(
+  base: string,
+  pseudo: string,
+): Promise<{ cookie: string; body: Record<string, unknown> }> {
+  const response = await fetch(`${base}/api/player/enter`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pseudo }),
+  });
+  const body = (await response.json()) as Record<string, unknown>;
+  return {
+    cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '',
+    body,
+  };
+}
+
+describe('HTTP multi-pseudos', () => {
+  it('isole la progression de deux pseudos et exige un pseudo', async () => {
+    const { config } = setup();
+    const { base } = await start(config);
+
+    const anonymous = await fetch(`${base}/api/world`);
+    expect(anonymous.status).toBe(401);
+    expect(await anonymous.json()).toMatchObject({ code: 'PLAYER_REQUIRED' });
+
+    const alice = await enter(base, 'Alice');
+    expect(alice.body).toMatchObject({ ok: true, pseudo: 'alice', existing: false });
+    expect(alice.cookie).toContain('ogame_player=alice');
+    const aliceWorld = alice.body['world'] as { seed: number; humanEmpireId: number };
+    expect(alice.body['started']).toBe(true);
+    expect(aliceWorld.seed).toBe(42);
+
+    const command = await fetch(`${base}/api/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: alice.cookie },
+      body: JSON.stringify({
+        commandId: crypto.randomUUID(),
+        command: { type: 'enqueueBuilding', planetId: 1, buildingId: 'metalMine' },
+      }),
+    });
+    expect(command.status).toBe(200);
+
+    const bob = await enter(base, 'bob');
+    expect(bob.body).toMatchObject({ ok: true, pseudo: 'bob', existing: false });
+    const bobWorld = (await (
+      await fetch(`${base}/api/world`, { headers: { Cookie: bob.cookie } })
+    ).json()) as {
+      world: { humanEmpireId: number; planets: { ownerId: number; buildingQueue: unknown[] }[] };
+    };
+    expect(
+      bobWorld.world.planets.find((planet) => planet.ownerId === bobWorld.world.humanEmpireId)
+        ?.buildingQueue,
+    ).toHaveLength(0);
+
+    const aliceAgain = (await (
+      await fetch(`${base}/api/world`, { headers: { Cookie: alice.cookie } })
+    ).json()) as {
+      world: { humanEmpireId: number; planets: { ownerId: number; buildingQueue: unknown[] }[] };
+    };
+    expect(
+      aliceAgain.world.planets.find((planet) => planet.ownerId === aliceAgain.world.humanEmpireId)
+        ?.buildingQueue,
+    ).toHaveLength(1);
+
+    const me = (await (
+      await fetch(`${base}/api/player/me`, { headers: { Cookie: alice.cookie } })
+    ).json()) as { pseudo: string; isDefault: boolean };
+    expect(me).toMatchObject({ pseudo: 'alice', isDefault: false });
+
+    const invalid = await fetch(`${base}/api/player/enter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pseudo: '../admin' }),
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ code: 'PSEUDO_INVALID' });
+
+    const logout = await fetch(`${base}/api/player/logout`, {
+      method: 'POST',
+      headers: { Cookie: alice.cookie },
+    });
+    expect(logout.status).toBe(200);
+    expect(logout.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  it('ouvre world.sqlite pour le pseudo par défaut sans créer de copie', async () => {
+    const { dir, dbPath, config } = setup();
+    const legacy = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => WALL });
+    legacy.newGame({ seed: 7, empireId: 1 }, WALL);
+    legacy.close();
+
+    const { base, server } = await start(config);
+    const jeff = await enter(base, 'jeff');
+    expect(jeff.body).toMatchObject({ ok: true, pseudo: 'jeff', existing: true, isDefault: true });
+    const world = jeff.body['world'] as { seed: number; humanEmpireId: number };
+    expect(world.seed).toBe(7);
+    expect(world.humanEmpireId).toBe(1);
+    expect(server.manager.pathFor('jeff')).toBe(dbPath);
+    expect(server.manager.has('jeff')).toBe(true);
+    expect(server.manager.has('alice')).toBe(false);
+    expect(existsSync(join(dir, 'worlds', 'jeff.sqlite'))).toBe(false);
+  });
+});

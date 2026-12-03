@@ -13,6 +13,15 @@ export interface TutorialStep {
 }
 
 const KEY_PREFIX = 'hs-tutorial-v1';
+let currentTutorialScope: string | null = null;
+
+/**
+ * Isole le tutoriel par pseudo. Le joueur par défaut garde la clé historique
+ * (scope null) pour ne pas relancer son tutoriel après la bascule multi-pseudos.
+ */
+export function setTutorialScope(scope: string | null): void {
+  currentTutorialScope = scope;
+}
 
 export interface TutorialProgress {
   step: number;
@@ -127,7 +136,8 @@ export function tutorialAssistActive(): boolean {
 }
 
 export function tutorialKey(seed: number, empireId: number): string {
-  return `${KEY_PREFIX}-${seed}-${empireId}`;
+  const scope = currentTutorialScope === null ? '' : `${currentTutorialScope}-`;
+  return `${KEY_PREFIX}-${scope}${seed}-${empireId}`;
 }
 
 export function loadTutorial(seed: number, empireId: number): TutorialProgress {

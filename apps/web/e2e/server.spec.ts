@@ -6,27 +6,31 @@ import { dismissDailyGift } from './helpers.ts';
 async function skipTutorial(page: Page): Promise<void> {
   const tour = page.getByRole('region', { name: 'Tutoriel' });
   if ((await tour.count()) === 0) return;
-  page.once('dialog', (dialog) => dialog.accept());
   await tour.getByRole('button', { name: 'Passer le tutoriel' }).click();
+  await tour.getByRole('button', { name: 'Confirmer' }).click();
   await expect(tour).toHaveCount(0);
+  // La fin du tutoriel libère la popup Cadeau : elle s'ouvre automatiquement.
+  await dismissDailyGift(page);
 }
 
-test('serveur : connexion, commande, rechargement et reconnexion sans divergence', async ({
+async function enterAs(page: Page, pseudo: string): Promise<void> {
+  await page.goto('/');
+  const input = page.getByLabel('Votre pseudo');
+  await expect(input).toBeVisible({ timeout: 15_000 });
+  await input.fill(pseudo);
+  await page.getByRole('button', { name: 'Jouer' }).click();
+  await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible({
+    timeout: 20_000,
+  });
+  await dismissDailyGift(page);
+}
+
+test('serveur : pseudo, commande, rechargement et reconnexion sans divergence', async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-  await expect(page.getByLabel('Mot de passe')).toBeVisible({ timeout: 15_000 });
-  await page.getByLabel('Mot de passe').fill('test-password');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
-  // Monde neuf : l'écran de nouvelle partie doit précéder le jeu (D57).
-  await expect(page.getByRole('button', { name: 'Fonder mon empire' })).toBeVisible({
-    timeout: 20_000,
-  });
-  await page.getByRole('button', { name: 'Fonder mon empire' }).click();
-  await expect(page.locator('h1').first()).toBeVisible({ timeout: 20_000 });
-  await dismissDailyGift(page);
+  await enterAs(page, 'jeff');
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -76,16 +80,7 @@ test('serveur : connexion, commande, rechargement et reconnexion sans divergence
 });
 
 test('serveur : les compteurs avancent chaque seconde sans rechargement', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByLabel('Mot de passe')).toBeVisible({ timeout: 15_000 });
-  await page.getByLabel('Mot de passe').fill('test-password');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
-  const fonder = page.getByRole('button', { name: 'Fonder mon empire' });
-  if ((await fonder.count()) > 0) {
-    await fonder.click();
-  }
-  await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible({ timeout: 20_000 });
-  await dismissDailyGift(page);
+  await enterAs(page, 'compteur');
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -102,6 +97,8 @@ test('serveur : les compteurs avancent chaque seconde sans rechargement', async 
     const card = page.locator('article.card').filter({ hasText: 'Mine de métal' });
     await card.getByRole('button', { name: /Améliorer Mine de métal/ }).click();
     await expect(page.locator('.context .queue-line').first()).toBeVisible();
+    await page.locator('nav').getByRole('button', { name: /Tableau de bord/ }).click();
+    await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
   }
 
   const read = async (): Promise<{ metal: number; progress: number }> =>
@@ -129,18 +126,7 @@ test('serveur : remplace la partie depuis les Réglages avec export puis sauvega
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-  await expect(page.getByLabel('Mot de passe')).toBeVisible({ timeout: 15_000 });
-  await page.getByLabel('Mot de passe').fill('test-password');
-  await page.getByRole('button', { name: 'Se connecter' }).click();
-  const fonder = page.getByRole('button', { name: 'Fonder mon empire' });
-  if ((await fonder.count()) > 0) {
-    await fonder.click();
-  }
-  await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible({
-    timeout: 20_000,
-  });
-  await dismissDailyGift(page);
+  await enterAs(page, 'remplace');
   await skipTutorial(page);
 
   const nav = page.locator('nav');
@@ -157,7 +143,7 @@ test('serveur : remplace la partie depuis les Réglages avec export puis sauvega
   await page.getByRole('button', { name: 'Remplacer la partie' }).click();
   const dialog = page.getByRole('dialog', { name: 'Remplacer la partie ?' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText(/world\.sqlite\.bak-/)).toBeVisible();
+  await expect(dialog.getByText(/\.sqlite\.bak-/)).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Exporter d’abord' }).click();

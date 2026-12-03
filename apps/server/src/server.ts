@@ -6,9 +6,16 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { isValidEmpireId, isValidSeed } from '@ogame/sim';
 import { Auth, parseCookies, SESSION_COOKIE } from './auth.ts';
 import type { ServerConfig } from './config.ts';
-import { GameService } from './game.ts';
+import type { GameService } from './game.ts';
 import { clientFingerprint, log } from './log.ts';
 import { validCommandId, validatePlayerCommand } from './protocol.ts';
+import {
+  clearPlayerCookie,
+  normalizePseudo,
+  PLAYER_COOKIE,
+  playerCookie,
+} from './players.ts';
+import { WorldManager } from './worlds.ts';
 
 const MAX_BODY_BYTES = 32 * 1024;
 const API_RATE_WINDOW_MS = 60_000;
@@ -166,22 +173,14 @@ function unsafeRequestError(req: IncomingMessage, config: ServerConfig, bodyRout
 
 export interface GameServer {
   service: GameService;
+  manager: WorldManager;
   close(): Promise<void>;
   listen(): Promise<number>;
 }
 
 export function createGameServer(config: ServerConfig): GameServer {
-  const service = new GameService({
-    dbPath: config.dbPath,
-    timeScale: config.timeScale,
-    llm: config.llm,
-    ...(config.now === undefined ? {} : { now: config.now }),
-  });
-  const auth = new Auth(config.password, config.secureCookie, {
-    list: (now) => service.store.sessionList(now),
-    put: (key, expiresAt) => service.store.sessionPut(key, expiresAt),
-    remove: (key) => service.store.sessionRemove(key),
-  });
+  const defaultSlug = config.defaultPlayerPseudo ?? 'jeff';
+  const service = (): GameService => manager.getDefault();
   const configuredDist = process.env['STATIC_DIR']?.trim();
   const distDir =
     configuredDist !== undefined && configuredDist.length > 0
@@ -191,9 +190,11 @@ export function createGameServer(config: ServerConfig): GameServer {
         ) ?? join(process.cwd(), 'apps/web/dist');
   const wss = new WebSocketServer({ noServer: true });
   let ticker: ReturnType<typeof setInterval> | null = null;
-  let lastPushHash = '';
-  let lastPushAt = 0;
+  const lastPushHash = new Map<string, string>();
+  const lastPushAt = new Map<string, number>();
   let broadcasting = false;
+  const socketWorlds = new Map<WebSocket, string>();
+  const activeWorldSlugs = (): Set<string> => new Set(socketWorlds.values());
   const apiAttempts = new Map<string, { windowStart: number; count: number }>();
   const pruneAttempts = (
     map: Map<string, { windowStart: number; count: number }>,
@@ -231,29 +232,32 @@ export function createGameServer(config: ServerConfig): GameServer {
     return true;
   };
 
-  const pushState = (socket: WebSocket): void => {
-    const snapshot = service.snapshot();
+  const pushState = (socket: WebSocket, slug: string): void => {
+    const snapshot = manager.get(slug).snapshot();
     socket.send(JSON.stringify({ type: 'state', ...snapshot }));
   };
 
-  const broadcast = (force = false): void => {
+  const broadcast = (slug: string, force = false): void => {
     // `snapshot()` peut notifier un changement d'horloge ; sans ce garde, le
     // listener ci-dessous rappellerait `broadcast` récursivement.
     if (broadcasting) return;
-    if (wss.clients.size === 0) return;
+    const targets = [...socketWorlds.entries()].filter(
+      ([socket, clientSlug]) => clientSlug === slug && socket.readyState === 1,
+    );
+    if (targets.length === 0) return;
     broadcasting = true;
     try {
       const now = Date.now();
       // Les commandes/événements (`force = true`) sont poussés immédiatement ;
       // le simple accrual passif de ressources est synchronisé toutes les 5 s
       // (le client interpole déjà en local via liveResources.ts).
-      if (!force && now - lastPushAt < 5_000) return;
-      const snapshot = service.snapshot();
-      if (!force && snapshot.hash === lastPushHash) return;
-      lastPushHash = snapshot.hash;
-      lastPushAt = now;
+      if (!force && now - (lastPushAt.get(slug) ?? 0) < 5_000) return;
+      const snapshot = manager.get(slug).snapshot();
+      if (!force && snapshot.hash === lastPushHash.get(slug)) return;
+      lastPushHash.set(slug, snapshot.hash);
+      lastPushAt.set(slug, now);
       const payload = JSON.stringify({ type: 'state', ...snapshot });
-      for (const client of wss.clients) {
+      for (const [client] of targets) {
         if (client.readyState === 1) client.send(payload);
       }
     } finally {
@@ -261,8 +265,29 @@ export function createGameServer(config: ServerConfig): GameServer {
     }
   };
 
-  // Un message LLM n'a pas besoin de changer le hash du monde pour être poussé.
-  service.subscribe(() => broadcast(true));
+  const manager = new WorldManager(
+    {
+      dataDir: config.dataDir,
+      legacyDbPath: config.dbPath,
+      defaultSlug,
+      maxOpen: config.maxOpenWorlds,
+      timeScale: config.timeScale,
+      llm: config.llm,
+      ...(config.now === undefined ? {} : { now: config.now }),
+    },
+    (slug, world) => {
+      // Un message LLM n'a pas besoin de changer le hash pour être poussé.
+      world.subscribe(() => broadcast(slug, true));
+    },
+  );
+  const auth = new Auth(config.password, config.secureCookie, {
+    list: (now) => service().store.sessionList(now),
+    put: (key, expiresAt) => service().store.sessionPut(key, expiresAt),
+    remove: (key) => service().store.sessionRemove(key),
+  });
+  // La base par défaut doit exister dès le démarrage : /api/health, les
+  // sessions historiques et les tests s'appuient sur ses compteurs.
+  manager.getDefault();
 
   const httpServer = createServer((req, res) => {
     void (async () => {
@@ -281,6 +306,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       }
       const bodyRoute =
         url.pathname === '/api/login' ||
+        url.pathname === '/api/player/enter' ||
         url.pathname === '/api/replace' ||
         url.pathname === '/api/newgame' ||
         url.pathname === '/api/command';
@@ -301,7 +327,13 @@ export function createGameServer(config: ServerConfig): GameServer {
         return;
       }
       if (url.pathname === '/api/health') {
-        sendJson(res, 200, { ...service.health(), version: '0.1.0', uptimeMs: process.uptime() * 1000 });
+        const health = service().health();
+        sendJson(res, 200, {
+          ...health,
+          version: '0.1.0',
+          uptimeMs: process.uptime() * 1000,
+          worlds: manager.stats(),
+        });
         return;
       }
       if (url.pathname === '/api/metrics') {
@@ -317,7 +349,7 @@ export function createGameServer(config: ServerConfig): GameServer {
           sendJson(res, 401, { ok: false, code: 'AUTH', message: 'Jeton d’exploitation requis.' });
           return;
         }
-        sendJson(res, 200, { ok: true, ...service.metrics() });
+        sendJson(res, 200, { ok: true, ...service().metrics(), worlds: manager.stats() });
         return;
       }
       if (url.pathname === '/api/login') {
@@ -361,18 +393,114 @@ export function createGameServer(config: ServerConfig): GameServer {
         sendJson(res, 200, { ok: true });
         return;
       }
-      if (!config.openAccess && !auth.authenticate(req) && url.pathname.startsWith('/api/')) {
-        sendJson(res, 401, { ok: false, code: 'AUTH', message: 'Authentification requise.' });
+      const cookiePlayer = normalizePseudo(parseCookies(req.headers.cookie)[PLAYER_COOKIE]);
+      if (url.pathname === '/api/player/me') {
+        sendJson(res, 200, {
+          pseudo: cookiePlayer,
+          defaultPseudo: defaultSlug,
+          isDefault: cookiePlayer === defaultSlug,
+        });
         return;
       }
+      if (url.pathname === '/api/player/enter') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
+          return;
+        }
+        try {
+          const body = await readJson(req);
+          const rawPseudo =
+            typeof body === 'object' && body !== null && 'pseudo' in body
+              ? (body as { pseudo?: unknown }).pseudo
+              : undefined;
+          const slug = normalizePseudo(rawPseudo);
+          if (slug === null) {
+            sendJson(res, 400, {
+              ok: false,
+              code: 'PSEUDO_INVALID',
+              message:
+                'Pseudo invalide : 2 à 24 caractères, lettres non accentuées, chiffres, tiret ou souligné.',
+            });
+            return;
+          }
+          const fresh = manager.isFresh(slug);
+          const existed = !fresh && manager.has(slug);
+          const world = manager.get(slug);
+          if (fresh && !world.isStarted()) {
+            world.newGame({ seed: 42, empireId: 0 }, Date.now());
+          }
+          res.setHeader('Set-Cookie', playerCookie(slug, config.secureCookie));
+          const snapshot = world.snapshot();
+          log('info', 'player.enter', {
+            pseudo: slug,
+            existing: existed,
+            ip: clientFingerprint(ip),
+          });
+          sendJson(res, 200, {
+            ok: true,
+            pseudo: slug,
+            existing: existed,
+            isDefault: slug === defaultSlug,
+            defaultPseudo: defaultSlug,
+            ...snapshot,
+          });
+          broadcast(slug, true);
+          return;
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'UNKNOWN';
+          const status = code === 'BODY_TOO_LARGE' ? 413 : code === 'JSON_INVALID' ? 400 : 500;
+          sendJson(res, status, {
+            ok: false,
+            code,
+            message:
+              code === 'JSON_INVALID'
+                ? 'JSON invalide.'
+                : 'Entrée dans le monde impossible ; réessayez.',
+          });
+          return;
+        }
+      }
+      if (url.pathname === '/api/player/logout') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
+          return;
+        }
+        res.setHeader('Set-Cookie', clearPlayerCookie(config.secureCookie));
+        if (cookiePlayer !== null) {
+          for (const [socket, slug] of socketWorlds) {
+            if (slug === cookiePlayer) socket.close();
+          }
+        }
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+      const sessionPlayer = auth.authenticate(req) ? defaultSlug : null;
+      const playerSlug = cookiePlayer ?? sessionPlayer;
+      if (url.pathname.startsWith('/api/') && playerSlug === null) {
+        sendJson(res, 401, {
+          ok: false,
+          code: 'PLAYER_REQUIRED',
+          message: 'Choisissez un pseudo pour entrer dans votre monde.',
+        });
+        return;
+      }
+      const apiSlug = playerSlug ?? defaultSlug;
+      const activeService = url.pathname.startsWith('/api/') ? manager.get(apiSlug) : null;
+      if (activeService !== null) {
+        manager.evictIdle(new Set([apiSlug, ...activeWorldSlugs()]));
+      }
+      const currentService = (): GameService => {
+        if (activeService === null) throw new Error('Service joueur indisponible hors API.');
+        return activeService;
+      };
       if (url.pathname === '/api/world') {
-        sendJson(res, 200, service.snapshot());
+        sendJson(res, 200, currentService().snapshot());
         return;
       }
       const replayMatch = /^\/api\/combats\/([0-9]{1,9})\/replay$/.exec(url.pathname);
       if (replayMatch !== null) {
         const id = Number(replayMatch[1]);
-        const replay = service.combatReplay(id);
+        const replay = currentService().combatReplay(id);
         if (replay === null) {
           sendJson(res, 404, { ok: false, code: 'NOT_FOUND', message: 'Rejeu indisponible.' });
           return;
@@ -381,9 +509,9 @@ export function createGameServer(config: ServerConfig): GameServer {
         return;
       }
       if (url.pathname === '/api/export') {
-        service.snapshot();
+        currentService().snapshot();
         // Le fichier exporté garde les journaux de rejeu, contrairement au snapshot.
-        const world = service.getWorld();
+        const world = currentService().getWorld();
         const humanEmpireId = world.humanEmpireId ?? 0;
         const selectedPlanetId =
           world.planets.find((planet) => planet.ownerId === humanEmpireId)?.id ?? 0;
@@ -425,13 +553,13 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
-          const result = service.resetToWaiting(Date.now());
+          const result = currentService().resetToWaiting(Date.now());
           sendJson(res, 200, {
             ok: true,
             backup: basename(result.backup),
             ...result.snapshot,
           });
-          broadcast(true);
+          broadcast(apiSlug, true);
           return;
         } catch (error) {
           const code = error instanceof Error ? error.message : 'UNKNOWN';
@@ -478,7 +606,7 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
-          if (service.isStarted()) {
+          if (currentService().isStarted()) {
             sendJson(res, 409, {
               ok: false,
               code: 'GAME_EXISTS',
@@ -486,12 +614,12 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
-          const snapshot = service.newGame(
+          const snapshot = currentService().newGame(
             { seed: record.seed, empireId: record.empireId },
             Date.now(),
           );
           sendJson(res, 200, { ok: true, ...snapshot });
-          broadcast(true);
+          broadcast(apiSlug, true);
           return;
         } catch (error) {
           const code = error instanceof Error ? error.message : 'UNKNOWN';
@@ -533,7 +661,7 @@ export function createGameServer(config: ServerConfig): GameServer {
             typeof record.baseSeq === 'number' && Number.isInteger(record.baseSeq)
               ? record.baseSeq
               : undefined;
-          const result = service.command(record.commandId, command, Date.now(), baseSeq);
+          const result = currentService().command(record.commandId, command, Date.now(), baseSeq);
           log(result.ok ? 'info' : 'warn', result.ok ? 'command.accepted' : 'command.refused', {
             type: command.type,
             seq: result.seq,
@@ -609,21 +737,31 @@ export function createGameServer(config: ServerConfig): GameServer {
       return;
     }
     const origin = req.headers.origin;
-    if (!isAllowedOrigin(origin, config) || (!config.openAccess && !auth.authenticate(req))) {
+    const cookiePlayer = normalizePseudo(parseCookies(req.headers.cookie)[PLAYER_COOKIE]);
+    const sessionPlayer = auth.authenticate(req) ? defaultSlug : null;
+    const wsSlug = cookiePlayer ?? sessionPlayer;
+    if (!isAllowedOrigin(origin, config) || wsSlug === null) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      socketWorlds.set(ws, wsSlug);
       wss.emit('connection', ws, req);
     });
   });
 
   wss.on('connection', (socket) => {
+    const slug = socketWorlds.get(socket);
+    if (slug === undefined) {
+      socket.close();
+      return;
+    }
+    const world = manager.get(slug);
     socket.send(
-      JSON.stringify({ type: 'hello', seq: service.getSeq(), saveVersion: service.getWorld().saveVersion }),
+      JSON.stringify({ type: 'hello', seq: world.getSeq(), saveVersion: world.getWorld().saveVersion }),
     );
-    pushState(socket);
+    pushState(socket, slug);
     socket.on('message', (raw: Buffer) => {
       try {
         const message: unknown = JSON.parse(raw.toString('utf8'));
@@ -633,28 +771,28 @@ export function createGameServer(config: ServerConfig): GameServer {
           'type' in message &&
           message.type === 'resync'
         ) {
-          pushState(socket);
+          pushState(socket, slug);
         }
       } catch {
         // message invalide ignoré
       }
     });
+    socket.on('close', () => {
+      socketWorlds.delete(socket);
+    });
   });
 
   return {
-    service,
+    get service() {
+      return manager.getDefault();
+    },
+    manager,
     async listen(): Promise<number> {
       await new Promise<void>((resolve) => {
         httpServer.listen(config.port, config.host, () => resolve());
       });
-      service.startLlm();
       ticker = setInterval(() => {
-        try {
-          service.tick();
-          broadcast();
-        } catch (error) {
-          service.recordError('tick.failed', error);
-        }
+        manager.tickAll();
       }, 1_000);
       const address = httpServer.address();
       const port = typeof address === 'object' && address !== null ? address.port : config.port;
@@ -663,6 +801,7 @@ export function createGameServer(config: ServerConfig): GameServer {
         host: config.host,
         openAccess: config.openAccess === true,
         llm: config.llm?.enabled === true,
+        defaultPseudo: defaultSlug,
       });
       return port;
     },
@@ -671,8 +810,9 @@ export function createGameServer(config: ServerConfig): GameServer {
       for (const client of wss.clients) client.close();
       wss.close();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
-      service.close();
-      log('info', 'server.closed', { seq: service.getSeq() });
+      const lastSeq = manager.getDefault().getSeq();
+      manager.closeAll();
+      log('info', 'server.closed', { seq: lastSeq });
     },
   };
 }

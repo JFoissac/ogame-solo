@@ -63,6 +63,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
   const [soundVolume, setSoundVolume] = useState(() => audio.getVolume());
   const fileRef = useRef<HTMLInputElement>(null);
   const player = view.world.empires[view.playerEmpireId];
+  const playerPseudo = session.getPlayerPseudo?.() ?? null;
 
   const exportSave = async (): Promise<void> => {
     const json = await session.exportSave();
@@ -145,6 +146,30 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
           <p>{session.mode === 'local' ? 'Sauvegarde locale uniquement. Vider les données du site la supprime.' : 'Monde autoritaire : le serveur détient et sauvegarde le monde.'}</p>
         </div>
       </div>
+
+      {playerPseudo === null ? null : (
+        <Panel title="Profil joueur" subtitle="Le pseudo identifie votre monde solo sur ce serveur.">
+          <div className="player-profile">
+            <div>
+              <span className="player-profile__label">Pseudo actif</span>
+              <strong>{playerPseudo}</strong>
+            </div>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => {
+                if (session.logoutPlayer === undefined) return;
+                void session.logoutPlayer();
+              }}
+            >
+              Changer de pseudo
+            </button>
+          </div>
+          <p className="muted small">
+            La sauvegarde reste intacte : vous pourrez revenir avec ce pseudo plus tard.
+          </p>
+        </Panel>
+      )}
 
       <Panel title="Affichage">
         <div className="kv">

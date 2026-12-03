@@ -13,6 +13,7 @@ const ROUTES = [
   ['reports', 'Rapports'],
   ['diplomacy', 'Diplomatie'],
   ['settings', 'Réglages'],
+  ['help', 'Aide & Glossaire'],
 ] as const;
 
 test('mobile 390 px : navigation sur une ligne, sélecteur de planète et cartes Galaxie', async ({
@@ -32,8 +33,7 @@ test('mobile 390 px : navigation sur une ligne, sélecteur de planète et cartes
   const row = page
     .locator('.galaxy-table tbody tr')
     .filter({ has: page.getByRole('button', { name: 'Cibler' }) })
-    .first();
-  await expect(row).toBeVisible();
+    .first();  await expect(row).toBeVisible();
   expect(await row.evaluate((element) => getComputedStyle(element).display)).toBe('block');
   await expect(row.getByRole('button', { name: 'Cibler' })).toBeVisible();
 });

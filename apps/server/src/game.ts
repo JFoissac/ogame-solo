@@ -512,6 +512,7 @@ export class GameService {
     this.saveNow();
     this.llm?.close();
     this.store.close();
+    this.listeners.clear();
   }
 
   private applyLlmFlag(world: World): void {

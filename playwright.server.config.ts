@@ -9,7 +9,7 @@ const webOrigin = `http://127.0.0.1:${webPort}`;
 
 export default defineConfig({
   testDir: 'apps/web/e2e',
-  testMatch: 'server.spec.ts',
+  testMatch: ['server.spec.ts', 'players.spec.ts'],
   timeout: 90_000,
   use: {
     baseURL: webOrigin,
@@ -27,6 +27,7 @@ export default defineConfig({
         // Dossier neuf à chaque run : le test peut prouver l'écran de nouvelle
         // partie au lieu d'hériter d'un monde déjà fondé.
         DATA_DIR: `out/e2e-server-${Date.now()}`,
+        DEFAULT_PLAYER_PSEUDO: 'jeff',
         GAME_TIME_SCALE: '1',
         PUBLIC_ORIGIN: webOrigin,
       },

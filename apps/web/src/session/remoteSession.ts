@@ -70,6 +70,10 @@ export class RemoteGameSession implements ClientSession {
   private reconnectIndex = 0;
   private connection: ConnectionState = 'offline';
   private authRequired = false;
+  private playerRequired = false;
+  private playerPseudo: string | null = null;
+  private defaultPseudo: string | null = null;
+  private isDefaultPlayer = false;
   private stopped = false;
 
   getView(): GameView {
@@ -100,6 +104,19 @@ export class RemoteGameSession implements ClientSession {
     return this.authRequired;
   }
 
+  needsPlayer(): boolean {
+    return this.playerRequired;
+  }
+
+  getPlayerPseudo(): string | null {
+    return this.playerPseudo;
+  }
+
+  getTutorialScope(): string | null {
+    if (this.playerPseudo === null || this.isDefaultPlayer) return null;
+    return this.playerPseudo;
+  }
+
   needsNewGame(): boolean {
     return this.world !== null && !this.started;
   }
@@ -112,8 +129,32 @@ export class RemoteGameSession implements ClientSession {
     // Après un logout, la session peut se reconnecter sans rechargement de
     // page : le drapeau d'arrêt ne doit pas rester armé et bloquer la WebSocket.
     this.stopped = false;
+    try {
+      const me = await fetch('/api/player/me', { credentials: 'same-origin' });
+      if (me.ok) {
+        const identity = (await me.json()) as {
+          pseudo?: unknown;
+          defaultPseudo?: unknown;
+          isDefault?: unknown;
+        };
+        this.playerPseudo = typeof identity.pseudo === 'string' ? identity.pseudo : null;
+        this.defaultPseudo =
+          typeof identity.defaultPseudo === 'string' ? identity.defaultPseudo : null;
+        this.isDefaultPlayer = identity.isDefault === true;
+      }
+    } catch {
+      // Le bootstrap /api/world donnera l'erreur utile.
+    }
     const response = await fetch('/api/world', { credentials: 'same-origin' });
     if (response.status === 401) {
+      const body = (await response.json().catch(() => ({}))) as { code?: string };
+      if (body.code === 'PLAYER_REQUIRED') {
+        this.playerRequired = true;
+        this.authRequired = false;
+        this.connection = 'auth';
+        this.notify();
+        return { status: 'error', message: 'Choisissez un pseudo pour entrer.' };
+      }
       this.authRequired = true;
       this.connection = 'auth';
       this.notify();
@@ -125,6 +166,47 @@ export class RemoteGameSession implements ClientSession {
     this.authRequired = false;
     this.connect();
     return { status: 'loaded' };
+  }
+
+  async enterPlayer(pseudo: string): Promise<void> {
+    const response = await fetch('/api/player/enter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ pseudo }),
+    });
+    const body = (await response.json().catch(() => ({}))) as ServerState & {
+      ok?: boolean;
+      pseudo?: string;
+      existing?: boolean;
+      isDefault?: boolean;
+      defaultPseudo?: string;
+      message?: string;
+    };
+    if (!response.ok || body.ok !== true || typeof body.pseudo !== 'string') {
+      throw new Error(body.message ?? `Entrée refusée (${response.status}).`);
+    }
+    this.playerPseudo = body.pseudo;
+    this.defaultPseudo = body.defaultPseudo ?? this.defaultPseudo;
+    this.isDefaultPlayer = body.isDefault === true;
+    this.playerRequired = false;
+    this.authRequired = false;
+    this.stopped = false;
+    if (body.world !== undefined) this.applyState(body);
+    else await this.load();
+    if (this.socket === null) this.connect();
+  }
+
+  async logoutPlayer(): Promise<void> {
+    await fetch('/api/player/logout', { method: 'POST', credentials: 'same-origin' });
+    this.disconnect();
+    this.playerPseudo = null;
+    this.isDefaultPlayer = false;
+    this.playerRequired = true;
+    this.authRequired = false;
+    this.world = null;
+    this.connection = 'auth';
+    this.notify();
   }
 
   async login(password: string): Promise<void> {
@@ -159,9 +241,7 @@ export class RemoteGameSession implements ClientSession {
       return;
     }
     if (response.status === 401) {
-      this.connection = 'auth';
-      this.authRequired = true;
-      this.notify();
+      await this.handleUnauthorized(response);
       return;
     }
     if (!response.ok) {
@@ -206,9 +286,7 @@ export class RemoteGameSession implements ClientSession {
       }
       if (response === null) throw new Error('fetch failed');
       if (response.status === 401) {
-        this.connection = 'auth';
-        this.authRequired = true;
-        this.notify();
+        await this.handleUnauthorized(response);
         return { ok: false, code: 'UNKNOWN', message: 'Session expirée.' };
       }
       const body = (await response.json()) as {
@@ -310,9 +388,7 @@ export class RemoteGameSession implements ClientSession {
       body: JSON.stringify({ seed: options.seed, empireId: options.empireId }),
     });
     if (response.status === 401) {
-      this.connection = 'auth';
-      this.authRequired = true;
-      this.notify();
+      await this.handleUnauthorized(response);
       throw new Error('Session expirée : reconnectez-vous.');
     }
     const body = (await response.json().catch(() => ({}))) as ServerState & {
@@ -335,9 +411,7 @@ export class RemoteGameSession implements ClientSession {
       body: JSON.stringify({ confirm: 'replace' }),
     });
     if (response.status === 401) {
-      this.connection = 'auth';
-      this.authRequired = true;
-      this.notify();
+      await this.handleUnauthorized(response);
       throw new Error('Session expirée : reconnectez-vous.');
     }
     const body = (await response.json().catch(() => ({}))) as ServerState & {
@@ -408,14 +482,23 @@ export class RemoteGameSession implements ClientSession {
     this.seq = state.seq;
     this.connection = 'online';
     this.authRequired = false;
+    this.playerRequired = false;
     this.version += 1;
     this.viewCache = null;
     this.previewsCache = null;
     for (const listener of this.listeners) listener();
   }
 
+  private async handleUnauthorized(response: Response): Promise<void> {
+    const body = (await response.json().catch(() => ({}))) as { code?: string };
+    this.playerRequired = body.code === 'PLAYER_REQUIRED';
+    this.authRequired = !this.playerRequired;
+    this.connection = 'auth';
+    this.notify();
+  }
+
   private connect(): void {
-    if (this.stopped || this.socket !== null) return;
+    if (this.stopped || this.socket !== null || this.playerRequired) return;
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
     this.socket = socket;

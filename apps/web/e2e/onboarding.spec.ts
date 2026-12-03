@@ -138,7 +138,9 @@ test('premier lancement : 4 menus, tutoriel guide, mine reelle, chantier, vaisse
   await dismissDailyGift(page);
 
   await page.keyboard.press('?');
-  await expect(page.getByRole('heading', { level: 1, name: 'Aide & Glossaire' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Aide & Glossaire' })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.getByRole('tab', { name: /Guide & Raccourcis/ }).click();
   await page.getByRole('button', { name: 'Revoir le tutoriel' }).click();
   await expect(page.getByRole('region', { name: 'Tutoriel' })).toBeVisible();

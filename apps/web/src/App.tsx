@@ -7,6 +7,8 @@ import { Shell, type Route } from './components/Shell.tsx';
 import { NewGame } from './screens/NewGame.tsx';
 import { Demo3D } from './screens/Demo3D.tsx';
 import { Today } from './screens/Today.tsx';
+import { PlayerEntry } from './screens/PlayerEntry.tsx';
+import { setTutorialScope } from './tutorial.ts';
 
 const Empire = lazy(() => import('./screens/Empire.tsx').then((m) => ({ default: m.Empire })));
 const Buildings = lazy(() => import('./screens/Buildings.tsx').then((m) => ({ default: m.Buildings })));
@@ -54,7 +56,7 @@ function parseRoute(): Route {
 }
 
 export function App({ session }: { session: ClientSession }): JSX.Element {
-  const [mode, setMode] = useState<'boot' | 'menu' | 'login' | 'game'>('boot');
+  const [mode, setMode] = useState<'boot' | 'menu' | 'login' | 'player' | 'game'>('boot');
   const [route, setRoute] = useState<Route>(parseRoute);
   const [error, setError] = useState<string | null>(null);
   const [bootProgress, setBootProgress] = useState<{ doneMs: number; totalMs: number } | null>(null);
@@ -69,10 +71,16 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
       .then((result) => {
         if (cancelled) return;
         setBootProgress(null);
+        if (session.needsPlayer?.() === true) {
+          setTutorialScope(null);
+          setMode('player');
+          return;
+        }
         if (session.needsLogin?.() === true) {
           setMode('login');
           return;
         }
+        setTutorialScope(session.getTutorialScope?.() ?? null);
         if (result.status === 'loaded') {
           setMode(session.needsNewGame?.() === true ? 'menu' : 'game');
         } else {
@@ -91,6 +99,17 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
       session.stopAutoSave();
     };
   }, [session]);
+
+  useEffect(
+    () =>
+      session.subscribe(() => {
+        if (session.needsPlayer?.() === true) {
+          setTutorialScope(null);
+          setMode('player');
+        }
+      }),
+    [session],
+  );
 
   useEffect(() => {
     const onHash = (): void => setRoute(parseRoute());
@@ -241,6 +260,22 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
         <Background3D />
         <Demo3D />
       </ToastProvider>
+    );
+  }
+
+  if (mode === 'player') {
+    return (
+      <>
+        <Background3D />
+        <PlayerEntry
+          session={session}
+          onEntered={() => {
+            setTutorialScope(session.getTutorialScope?.() ?? null);
+            navigate('today');
+            setMode(session.needsNewGame?.() === true ? 'menu' : 'game');
+          }}
+        />
+      </>
     );
   }
 
