@@ -18,6 +18,7 @@ import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar } from './ui.tsx';
 import { Tutorial } from './Tutorial.tsx';
+import { ChangelogGate } from './ChangelogGate.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock } from '../unlocks.ts';
 import { AudioBridge } from './AudioBridge.tsx';
@@ -802,6 +803,7 @@ export function Shell({
         </div>
       </footer>
       <Tutorial route={route} navigate={navigate} />
+      <ChangelogGate />
     </div>
   );
 }

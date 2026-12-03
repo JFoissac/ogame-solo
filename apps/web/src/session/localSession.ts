@@ -78,6 +78,9 @@ export class LocalGameSession implements GameSession {
   private saveQueued = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private interval: ReturnType<typeof setInterval> | null = null;
+  private changelogSeenValue: string | null =
+    typeof localStorage === 'undefined' ? null : localStorage.getItem('hs-changelog-seen');
+  private changelogEligibleValue = false;
 
   constructor(options: LocalSessionOptions = {}) {
     this.store = options.store ?? new MemorySaveStore();
@@ -85,6 +88,21 @@ export class LocalGameSession implements GameSession {
     this.autosave = options.autosave ?? false;
     this.getView = this.getView.bind(this);
     this.subscribe = this.subscribe.bind(this);
+  }
+
+  get changelogSeen(): string | null {
+    return this.changelogSeenValue;
+  }
+
+  get changelogEligible(): boolean {
+    return this.changelogEligibleValue;
+  }
+
+  markChangelogSeen(version: string): Promise<void> {
+    this.changelogSeenValue = version;
+    if (typeof localStorage !== 'undefined') localStorage.setItem('hs-changelog-seen', version);
+    this.notify();
+    return Promise.resolve();
   }
 
   getView(): GameView {
@@ -177,6 +195,7 @@ export class LocalGameSession implements GameSession {
     this.saveError = null;
     this.catchup = null;
     this.notice = null;
+    this.changelogEligibleValue = false;
     this.notify();
     await this.saveNow();
   }
@@ -197,6 +216,7 @@ export class LocalGameSession implements GameSession {
     }
     this.world = envelope.world;
     this.simulation = new Simulation(envelope.world, catalog);
+    this.changelogEligibleValue = true;
     this.playerEmpireId = envelope.humanEmpireId;
     this.selectedPlanetId = envelope.selectedPlanetId;
     this.gameEpochWallMs = envelope.gameEpochWallMs;
