@@ -4,7 +4,7 @@ import { PHALANX_SCAN_DEUT_MILLI, phalanxRange } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
-import { EmptyState, Panel, Stat } from '../components/ui.tsx';
+import { EmptyState, Panel, ScreenHead, Stat } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatDuration, formatResource, plural } from '../format.ts';
 import { missionLabel, unitName } from '../labels.ts';
@@ -92,30 +92,33 @@ export default function Moon({ navigate }: { navigate: (route: Route) => void })
 
   return (
     <div>
-      <div className="screen-head">
-        <div>
-          <h1>Lune</h1>
-          <p>
+      <ScreenHead
+        hero="common"
+        title="Lune"
+        subtitle={
+          <>
             {moon.name} · {moon.coord.galaxy}:{moon.coord.system}:{moon.coord.position} ·{' '}
             {moon.moonDiameter ?? '—'} km
-          </p>
-        </div>
-        <div className="chips">
-          {moons.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`btn ${item.id === moon.id ? 'btn--primary' : ''}`}
-              onClick={() => {
-                setSystem(item.coord.system);
-                void session.command({ type: 'selectPlanet', planetId: item.id });
-              }}
-            >
-              {item.name}
-            </button>
-          ))}
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <div className="chips">
+            {moons.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`btn ${item.id === moon.id ? 'btn--primary' : ''}`}
+                onClick={() => {
+                  setSystem(item.coord.system);
+                  void session.command({ type: 'selectPlanet', planetId: item.id });
+                }}
+              >
+                {item.name}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       <div className="split">
         <div>

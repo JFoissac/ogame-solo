@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { SessionContext } from '../src/gameContext.ts';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
-import { BuildCard, QueueActions, TechCard, UnitCard } from '../src/components/ui.tsx';
+import { BuildCard, QueueActions, ScreenHead, TechCard, UnitCard } from '../src/components/ui.tsx';
 import { GlossaryList } from '../src/components/Glossary.tsx';
-import { ResourceBar } from '../src/components/ResourceBar.tsx';
+import { ResourceBar, PlanetSelector } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
+import { Today } from '../src/screens/Today.tsx';
+import { formatGameDate } from '../src/format.ts';
 import { savePinnedGoal } from '../src/pinnedGoal.ts';
 import { GLOSSARY, GLOSSARY_THEMES } from '../src/glossary.ts';
 import { Buildings } from '../src/screens/Buildings.tsx';
@@ -978,5 +980,177 @@ describe('récap de mission', () => {
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     window.localStorage.setItem('hs-tutorial-skip', '1');
+  });
+});
+
+describe('ScreenHead', () => {
+  it('rend l’eyebrow, le titre et le sous-titre', () => {
+    render(
+      <ScreenHead
+        eyebrow="Héritage Stellaire"
+        title="Bâtiments"
+        subtitle="Planète · 12/25 champs"
+      />,
+    );
+    expect(screen.getByText('Héritage Stellaire')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bâtiments' })).toBeInTheDocument();
+    expect(screen.getByText('Planète · 12/25 champs')).toBeInTheDocument();
+  });
+
+  it('porte la classe du hero demandé', () => {
+    render(<ScreenHead hero="buildings" title="Bâtiments" />);
+    expect(document.querySelector('.screen-head')).toHaveClass('screen-hero--buildings');
+  });
+
+  it('rend les actions fournies dans screen-head__actions', () => {
+    render(
+      <ScreenHead
+        title="Bâtiments"
+        actions={
+          <button type="button" className="btn">
+            Filtrer
+          </button>
+        }
+      />,
+    );
+    const actions = document.querySelector('.screen-head__actions');
+    expect(actions).not.toBeNull();
+    expect(within(actions as HTMLElement).getByRole('button', { name: 'Filtrer' })).toBeInTheDocument();
+  });
+
+  it('réserve la ligne eyebrow même sans eyebrow', () => {
+    render(<ScreenHead title="Rapports" />);
+    expect(document.querySelector('.screen-head__eyebrow')).not.toBeNull();
+  });
+
+  it('rend les onglets dans screen-head__tabs', () => {
+    render(<ScreenHead title="Rapports" tabs={<div>Onglets</div>} />);
+    const tabs = document.querySelector('.screen-head__tabs');
+    expect(tabs).not.toBeNull();
+    expect(within(tabs as HTMLElement).getByText('Onglets')).toBeInTheDocument();
+  });
+});
+
+describe('lot C — entête, alertes et tableau de bord', () => {
+  it('affiche une horloge de jeu unique dans l’entête', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const { container } = render(
+      <SessionContext.Provider value={session}>
+        <ResourceBar onOpenSettings={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    const clock = container.querySelector('.game-clock');
+    expect(clock).not.toBeNull();
+    expect(clock?.textContent).toBe(formatGameDate(view.world.nowMs));
+    expect(clock?.getAttribute('title')).toContain('Heure de jeu');
+  });
+
+  it('ouvre le popover d’alertes, ferme à Échap et rend le focus au badge', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.buildings.solarPlant = 0;
+    planet.buildings.metalMine = 12;
+    planet.buildings.crystalMine = 10;
+    await session.command({ type: 'selectPlanet', planetId: planet.id });
+
+    render(
+      <SessionContext.Provider value={session}>
+        <ResourceBar onOpenSettings={() => undefined} navigate={vi.fn()} />
+      </SessionContext.Provider>,
+    );
+
+    const badge = screen.getByRole('button', { name: /alerte/i });
+    expect(badge.getAttribute('aria-label')).toBeTruthy();
+    fireEvent.click(badge);
+    const dialog = screen.getByRole('dialog', { name: 'Alertes' });
+    expect(within(dialog).getAllByRole('button').length).toBeGreaterThan(0);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Alertes' })).not.toBeInTheDocument();
+    expect(badge).toHaveFocus();
+  });
+
+  it('groupe les planètes par système, place la lune après sa planète et propose la colonisation', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const base = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (base === undefined) throw new Error('planète absente');
+
+    const colonie = structuredClone(base);
+    colonie.id = 9999;
+    colonie.name = 'Colonie test';
+    colonie.coord = { galaxy: 1, system: 2, position: 3 };
+    colonie.isMoon = false;
+    colonie.ships = { ...colonie.ships, colonyShip: 0 };
+    view.world.planets.push(colonie);
+
+    const lune = structuredClone(base);
+    lune.id = 9998;
+    lune.name = 'Lune test';
+    lune.isMoon = true;
+    lune.coord = { ...base.coord };
+    lune.ships = { ...lune.ships, colonyShip: 0 };
+    view.world.planets.push(lune);
+
+    const navigate = vi.fn();
+    const { container, unmount } = render(
+      <SessionContext.Provider value={session}>
+        <PlanetSelector navigate={navigate} />
+      </SessionContext.Provider>,
+    );
+    const groups = container.querySelectorAll('optgroup');
+    expect(groups).toHaveLength(2);
+    const baseGroup = container.querySelector(
+      `optgroup[label="Système ${base.coord.galaxy}:${base.coord.system}"]`,
+    );
+    expect(baseGroup).not.toBeNull();
+    expect(within(baseGroup as HTMLElement).getAllByRole('option')).toHaveLength(2);
+    expect(within(baseGroup as HTMLElement).getByRole('option', { name: /Lune test.*\(lune\)/ })).toBeInTheDocument();
+    unmount();
+
+    colonie.ships = { ...colonie.ships, colonyShip: 1 };
+    const second = render(
+      <SessionContext.Provider value={session}>
+        <PlanetSelector navigate={navigate} />
+      </SessionContext.Provider>,
+    );
+    const colonize = screen.getByRole('option', { name: 'Coloniser un système…' });
+    expect(colonize).toBeInTheDocument();
+    const select = second.container.querySelector('select');
+    expect(select).not.toBeNull();
+    fireEvent.change(select as HTMLSelectElement, { target: { value: 'colonize' } });
+    expect(window.location.hash).toBe('#/galaxy?filter=colonize');
+    expect(navigate).toHaveBeenCalledWith('galaxy', 'filter=colonize');
+    second.unmount();
+
+    colonie.ships = { ...colonie.ships, colonyShip: 0 };
+    render(
+      <SessionContext.Provider value={session}>
+        <PlanetSelector navigate={navigate} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByRole('option', { name: 'Coloniser un système…' })).not.toBeInTheDocument();
+  });
+
+  it('affiche trois bandes nommées et au plus trois lignes dans la première', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <Today navigate={vi.fn()} />
+      </SessionContext.Provider>,
+    );
+
+    for (const name of ['À faire maintenant', 'En cours', 'En attente de toi']) {
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    }
+    const todo = screen.getByRole('heading', { name: 'À faire maintenant' }).closest('.dash-band');
+    expect(todo).not.toBeNull();
+    expect(todo?.querySelectorAll('.dash-band__row').length).toBeLessThanOrEqual(3);
   });
 });

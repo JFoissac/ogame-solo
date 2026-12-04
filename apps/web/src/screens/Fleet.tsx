@@ -4,7 +4,7 @@ import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { soundEngine } from '../audio/SoundEngine.ts';
 import { useToast } from '../components/Toast.tsx';
-import { EmptyState, Modal, Panel, ProgressBar } from '../components/ui.tsx';
+import { EmptyState, Modal, Panel, ProgressBar, ScreenHead } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
 import { formatDuration, formatResource } from '../format.ts';
 import { fleetStatusLabel, missionLabel, unitName } from '../labels.ts';
@@ -299,33 +299,36 @@ export function Fleet({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
   return (
     <div>
-      <div className="screen-head screen-hero screen-hero--fleet">
-        <div>
-          <h1>Flotte</h1>
-          <p>
+      <ScreenHead
+        hero="fleet"
+        title="Flotte"
+        subtitle={
+          <>
             {planet.name} · <GlossaryTerm id="slot">emplacements</GlossaryTerm>{' '}
             {previews.activeFleets}/{previews.fleetSlots}
-          </p>
-        </div>
-        <div className="chips">
-          <span className="badge" aria-live="polite">
-            Emplacements {previews.activeFleets} / {previews.fleetSlots}
-          </span>
-          <button type="button" className="btn" onClick={() => navigate('galaxy')}>
-            Choisir dans la galaxie
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => {
-              window.location.hash = '#/reports?tab=sim';
-              navigate('reports');
-            }}
-          >
-            Simulateur de combat
-          </button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <div className="chips">
+            <span className="badge" aria-live="polite">
+              Emplacements {previews.activeFleets} / {previews.fleetSlots}
+            </span>
+            <button type="button" className="btn" onClick={() => navigate('galaxy')}>
+              Choisir dans la galaxie
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => {
+                window.location.hash = '#/reports?tab=sim';
+                navigate('reports');
+              }}
+            >
+              Simulateur de combat
+            </button>
+          </div>
+        }
+      />
 
       <div className="split">
         <div>

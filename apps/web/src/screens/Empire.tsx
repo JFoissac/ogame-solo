@@ -6,7 +6,7 @@ import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
 import { formatResource, plural } from '../format.ts';
 import { personalityLabel } from '../labels.ts';
-import { Panel } from '../components/ui.tsx';
+import { Panel, ScreenHead } from '../components/ui.tsx';
 
 export function Empire(): JSX.Element {
   const { view, session } = useGame();
@@ -17,15 +17,16 @@ export function Empire(): JSX.Element {
   if (research === undefined) return <p className="muted">Empire absent.</p>;
   return (
     <div>
-      <div className="screen-head screen-hero screen-hero--empire">
-        <div>
-          <h1>Empire</h1>
-          <p>
+      <ScreenHead
+        hero="empire"
+        title="Empire"
+        subtitle={
+          <>
             {empire?.name} · {personalityLabel(empire?.personality ?? '')} ·{' '}
             {plural(planets.length, 'planète')}
-          </p>
-        </div>
-      </div>
+          </>
+        }
+      />
       <Panel title="Planètes" subtitle="Cliquez une ligne pour la sélectionner. La capitale est le laboratoire de recherche.">
         <table className="data-table">
           <thead>

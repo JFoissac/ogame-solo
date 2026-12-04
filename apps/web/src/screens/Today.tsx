@@ -1,76 +1,175 @@
 import { useMemo, type JSX } from 'react';
+import { businessDay, retentionOf } from '@ogame/sim';
 import { useAdviceCompletion } from '../components/useAdviceCompletion.ts';
-import { energyPercent, formatDuration, formatGameDate, formatResource } from '../format.ts';
+import { formatDurationPrecise, formatGameDate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
-import { Panel, Stat } from '../components/ui.tsx';
+import { ScreenHead, Stat } from '../components/ui.tsx';
 import { recommendedAction } from '../advisor.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
-import { Icon, type IconName } from '../components/icons.tsx';
 import { LlmFeed } from '../components/LlmFeed.tsx';
 import { Ritual } from '../components/Ritual.tsx';
+import { buildAlerts } from '../alerts.ts';
+import { buildingName, researchName, unitName } from '../labels.ts';
+import { energySubtitleCompact, energyTone } from '../energy.ts';
 
-const ADVICE_ICONS: Record<Route, IconName> = {
-  today: 'today',
-  empire: 'empire',
-  buildings: 'buildings',
-  research: 'research',
-  shipyard: 'shipyard',
-  fleet: 'fleet',
-  galaxy: 'galaxy',
-  moon: 'galaxy',
-  reports: 'reports',
-  diplomacy: 'diplomacy',
-  settings: 'settings',
-  help: 'reports',
-};
+interface BandRow {
+  key: string;
+  title: string;
+  text: string;
+  action: string;
+  onClick: () => void;
+}
 
 export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
   const player = view.playerEmpireId;
-  const lastSeen = session.getLastSeenAtGameMs();
   const planets = view.world.planets.filter((planet) => planet.ownerId === player);
+  const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+  const empire = view.world.empires[player];
 
-  const combats = useMemo(
-    () =>
-      view.world.combats.filter(
-        (combat) =>
-          combat.at >= lastSeen && (combat.attackerId === player || combat.defenderId === player),
-      ),
-    [view, lastSeen, player],
-  );
-  const incoming = view.world.fleets.filter((fleet) => {
-    if (fleet.ownerId === player) return false;
-    if (fleet.status !== 'outbound') return false;
-    const target = fleet.targetPlanetId;
-    return target !== null && planets.some((item) => item.id === target);
-  });
   const advice = recommendedAction(view, previews);
   const adviceCompleted = useAdviceCompletion(advice.title);
-  const storageAlert =
-    previews.fill.metal > 0.98 || previews.fill.crystal > 0.98 || previews.fill.deuterium > 0.98;
-  const energyAlert = previews.energy.ratio < 1;
+  const alerts = buildAlerts(view, previews);
+  const firstAlert = alerts[0];
+  const retention = retentionOf(view.world);
+  const giftReady =
+    retention !== null && retention.lastClaimedDay !== businessDay(view.world.nowMs);
+
+  const focusGift = (): void => {
+    navigate('today');
+    window.requestAnimationFrame(() => {
+      const target = document.getElementById('ritual-gift');
+      if (target === null) return;
+      target.setAttribute('tabindex', '-1');
+      target.focus();
+      target.scrollIntoView?.({ block: 'center' });
+    });
+  };
+
+  const todoRows: BandRow[] = [
+    {
+      key: 'advice',
+      title: adviceCompleted ? 'Étape complétée' : 'Prochaine étape',
+      text: `${advice.title} — ${advice.text}`,
+      action: advice.action,
+      onClick: () => navigate(advice.route),
+    },
+    ...(firstAlert === undefined
+      ? []
+      : [
+          {
+            key: 'alert',
+            title: 'Alerte',
+            text: firstAlert.text,
+            action: firstAlert.action,
+            onClick: () => navigate(firstAlert.route),
+          },
+        ]),
+    ...(giftReady
+      ? [
+          {
+            key: 'gift',
+            title: 'Cadeau du jour',
+            text: 'Le cadeau du jour n’a pas encore été réclamé.',
+            action: 'Réclamer',
+            onClick: focusGift,
+          },
+        ]
+      : []),
+  ].slice(0, 3);
+
+  const buildingOrder = planet?.buildingQueue[0];
+  const researchOrder = empire?.researchOrder ?? null;
+  const shipyardOrder = planet?.shipyardQueue[0];
+  const queueRows: BandRow[] = [
+    ...(buildingOrder === undefined
+      ? []
+      : [
+          {
+            key: 'building',
+            title: `${buildingName(buildingOrder.buildingId)} → niv. ${buildingOrder.targetLevel}`,
+            text: `Fin dans ${formatDurationPrecise(
+              Math.max(0, buildingOrder.finishAt - view.world.nowMs),
+            )}`,
+            action: 'Bâtiments',
+            onClick: () => navigate('buildings'),
+          },
+        ]),
+    ...(researchOrder === null
+      ? []
+      : [
+          {
+            key: 'research',
+            title: `${researchName(researchOrder.researchId)} → niv. ${researchOrder.targetLevel}`,
+            text: `Fin dans ${formatDurationPrecise(
+              Math.max(0, researchOrder.finishAt - view.world.nowMs),
+            )}`,
+            action: 'Recherche',
+            onClick: () => navigate('research'),
+          },
+        ]),
+    ...(shipyardOrder === undefined
+      ? []
+      : [
+          {
+            key: 'shipyard',
+            title: `${unitName(shipyardOrder.unitId)} ×${shipyardOrder.count}`,
+            text: `Fin dans ${formatDurationPrecise(
+              Math.max(0, shipyardOrder.finishAt - view.world.nowMs),
+            )}`,
+            action: 'Chantier',
+            onClick: () => navigate('shipyard'),
+          },
+        ]),
+  ];
+
+  const recentReports = useMemo(() => {
+    const missions = view.world.missionReports
+      .filter((report) => report.empireId === player)
+      .map((report) => ({
+        key: `mission-${report.id}`,
+        at: report.at,
+        label: report.title,
+        detail: formatGameDate(report.at),
+      }));
+    const combats = view.world.combats
+      .filter((combat) => combat.attackerId === player || combat.defenderId === player)
+      .map((combat) => ({
+        key: `combat-${combat.id}`,
+        at: combat.at,
+        label: combat.attackerId === player ? 'Attaque' : 'Défense',
+        detail: `#${combat.id} · ${formatGameDate(combat.at)}`,
+      }));
+    return [...missions, ...combats].sort((left, right) => right.at - left.at).slice(0, 3);
+  }, [view, player]);
+
+  const tone = energyTone(previews.energy.consumed, previews.energy.produced);
+  const statTone = tone === 'red' ? 'bad' : tone === 'amber' ? 'warn' : 'good';
 
   return (
     <div>
-      <div className="screen-head">
-        <div>
-          <h1>Tableau de bord</h1>
-          <p>
+      <ScreenHead
+        hero="common"
+        title="Tableau de bord"
+        subtitle={
+          <>
             {view.world.empires[player]?.name} · jour {Math.floor(view.world.nowMs / 86_400_000)} ·{' '}
             {formatGameDate(view.world.nowMs)}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn--ghost"
-          onClick={() => {
-            session.markSeen();
-          }}
-        >
-          Marquer comme lu
-        </button>
-      </div>
+          </>
+        }
+        actions={
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              session.markSeen();
+            }}
+          >
+            Marquer comme lu
+          </button>
+        }
+      />
 
       <div className="stats-row dash-recap" aria-label="Recapitulatif de l’empire">
         <Stat label="Planètes" value={planets.length} sub={`${previews.availableFields} champs libres`} />
@@ -81,9 +180,9 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         />
         <Stat
           label="Énergie"
-          value={`${previews.energy.produced}/${previews.energy.consumed}`}
-          tone={energyAlert ? 'warn' : 'good'}
-          sub={energyAlert ? 'production insuffisante' : 'production / consommation'}
+          value={`${previews.energy.consumed}/${previews.energy.produced}`}
+          tone={statTone}
+          sub={energySubtitleCompact(previews.energy.consumed, previews.energy.produced)}
         />
         <Stat
           label="Puissance"
@@ -92,90 +191,81 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         />
       </div>
 
-      <div className="dash-bento">
+      <div className="dash-bands">
         <section
-          className="objective dash-bento__objective"
+          className="dash-band"
+          aria-label="À faire maintenant"
           data-tour="today-objective"
-          aria-label="Objectif conseillé"
         >
-          <span className="objective__icon" aria-hidden="true">
-            <Icon name={ADVICE_ICONS[advice.route]} width={30} height={30} />
-          </span>
-          <div className="objective__text">
-            <span className={`next-step__label${adviceCompleted ? ' is-done' : ''}`}>
-              {adviceCompleted ? '✓ Étape complétée !' : 'Prochaine étape conseillée'}
-            </span>
-            <h2>{advice.title}</h2>
-            <p>{advice.text}</p>
-          </div>
-          <button type="button" className="btn btn--primary btn--hero" onClick={() => navigate(advice.route)}>
-            {advice.action}
-          </button>
+          <h2>À faire maintenant</h2>
+          {todoRows.map((row) => (
+            <div className="dash-band__row" key={row.key}>
+              <div className="dash-band__text">
+                <strong>{row.title}</strong>
+                <span>{row.text}</span>
+              </div>
+              <button type="button" className="btn btn--primary small" onClick={row.onClick}>
+                {row.action}
+              </button>
+            </div>
+          ))}
         </section>
 
-        <Panel title="Alertes" className="dash-bento__alerts">
-          {incoming.length === 0 && !storageAlert && !energyAlert ? (
-            <p className="good">Aucune alerte.</p>
+        <section className="dash-band" aria-label="En cours">
+          <h2>En cours</h2>
+          {queueRows.length === 0 ? (
+            <p className="dash-band__empty">Aucun chantier en cours</p>
           ) : (
-            <div className="timeline">
-              {incoming.map((fleet) => (
-                <div key={fleet.id} className="timeline__item bad">
-                  Flotte ennemie vers la planète {fleet.targetPlanetId} ·{' '}
-                  {formatDuration(Math.max(0, fleet.arriveAt - view.world.nowMs))}
+            queueRows.map((row) => (
+              <div className="dash-band__row" key={row.key}>
+                <div className="dash-band__text">
+                  <strong>{row.title}</strong>
+                  <span>{row.text}</span>
                 </div>
-              ))}
-              {storageAlert ? (
-                <div className="timeline__item warn">
-                  Stockage plein : une partie de la production est perdue.
-                </div>
-              ) : null}
-              {energyAlert ? (
-                <div className="timeline__item warn">
-                  Déficit d’énergie (−
-                  {Math.max(0, previews.energy.consumed - previews.energy.produced)} E) ·
-                  rendement mines : {energyPercent(previews.energy.ratio)} %
-                </div>
-              ) : null}
-            </div>
+                <button type="button" className="btn btn--ghost small" onClick={row.onClick}>
+                  {row.action}
+                </button>
+              </div>
+            ))
           )}
-        </Panel>
+        </section>
 
-        <Panel title="Rapports récents" className="dash-bento__reports">
-          {combats.length === 0 ? (
-            <p className="muted">Aucun combat récent.</p>
+        <section className="dash-band" aria-label="En attente de toi">
+          <h2>En attente de toi</h2>
+          {recentReports.length === 0 ? (
+            <p className="dash-band__empty">Aucun rapport récent.</p>
           ) : (
-            combats
-              .slice(-5)
-              .reverse()
-              .map((combat) => (
-                <div className="report-row" key={combat.id}>
-                  <span className="mono">#{combat.id}</span>
-                  <span>{combat.attackerId === player ? 'Attaque' : 'Défense'}</span>
-                  <span className="small muted">{formatGameDate(combat.at)}</span>
+            recentReports.map((report) => (
+              <div className="dash-band__row" key={report.key}>
+                <div className="dash-band__text">
+                  <strong>{report.label}</strong>
+                  <span>{report.detail}</span>
                 </div>
-              ))
+              </div>
+            ))
           )}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => navigate('reports')}
-            style={{ marginTop: 'var(--space-3)' }}
-          >
-            Tous les rapports
-          </button>
-        </Panel>
-
-        <Ritual bento />
-
-        <LlmFeed
-          kind="news"
-          title="Actualités du monde"
-          subtitle="Un appel groupé par jour ; sans LLM, aucun panneau n’est affiché."
-          emptyTitle="Pas encore d’actualités générées"
-          emptyText="Les titres apparaissent au fil des jours de jeu."
-          className="dash-bento__news"
-        />
+          <div className="dash-band__footer">
+            <button type="button" className="btn btn--ghost small" onClick={() => navigate('reports')}>
+              Tous les rapports
+            </button>
+          </div>
+          <Ritual parts={['orders']} dense />
+          <Ritual parts={['event']} dense />
+        </section>
       </div>
+
+      <div className="dash-compact">
+        <Ritual parts={['return', 'decree', 'sector', 'collection']} dense />
+      </div>
+
+      <LlmFeed
+        kind="news"
+        title="Actualités du monde"
+        subtitle="Un appel groupé par jour ; sans LLM, aucun panneau n’est affiché."
+        emptyTitle="Pas encore d’actualités générées"
+        emptyText="Les titres apparaissent au fil des jours de jeu."
+        className="dash-bento__news"
+      />
     </div>
   );
 }

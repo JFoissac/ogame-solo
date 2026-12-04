@@ -5,7 +5,7 @@ import { runCommand } from '../actions.ts';
 import { soundEngine } from '../audio/SoundEngine.ts';
 import type { Route } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
-import { EmptyState, Panel } from '../components/ui.tsx';
+import { EmptyState, Panel, ScreenHead } from '../components/ui.tsx';
 import { Viewport3D } from '../components/Viewport3D.tsx';
 import { formatAge, formatDurationPrecise, formatResource } from '../format.ts';
 import {
@@ -26,6 +26,13 @@ import { worldViewToGalaxySnapshot, worldViewToSystemSnapshot } from '../render/
 
 type GalaxyTab = '3d' | '2d';
 type DirectoryFilter = 'rivals' | 'mine' | 'colonize' | 'opportunities';
+
+/** Lit `filter=colonize` dans le hash au montage, sans réapplication ensuite. */
+function hashWantsColonize(): boolean {
+  if (typeof window === 'undefined') return false;
+  const query = window.location.hash.split('?')[1];
+  return query !== undefined && new URLSearchParams(query).get('filter') === 'colonize';
+}
 
 function openFleetPlanet(
   planetId: number,
@@ -52,12 +59,13 @@ function openCombatSim(navigate: (route: Route) => void): void {
   navigate('reports');
 }
 
-export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
+export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) => void }): JSX.Element {
   const { view, previews, session } = useGame();
   const { notify } = useToast();
+  const colonizeFromHash = hashWantsColonize();
 
   const [viewMode, setViewMode] = useState<GalaxyTab>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 768 ? '2d' : '3d',
+    colonizeFromHash || (typeof window !== 'undefined' && window.innerWidth < 768) ? '2d' : '3d',
   );
   const [sceneMode, setSceneMode] = useState<'galaxy' | 'system'>('galaxy');
   const [heatmap, setHeatmap] = useState(false);
@@ -75,7 +83,9 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
   const [selectedSlot, setSelectedSlot] = useState<{ position: number; isExpedition: boolean } | null>(null);
   const [hoveredSystem, setHoveredSystem] = useState<number | null>(null);
   const [activeSectorFilter, setActiveSectorFilter] = useState<SectorId | 'all'>('all');
-  const [dirFilter, setDirFilter] = useState<DirectoryFilter>('rivals');
+  const [dirFilter, setDirFilter] = useState<DirectoryFilter>(() =>
+    colonizeFromHash ? 'colonize' : 'rivals',
+  );
   const [search, setSearch] = useState('');
   const [spyingPlanetId, setSpyingPlanetId] = useState<number | null>(null);
 
@@ -320,59 +330,62 @@ export function Galaxy({ navigate }: { navigate: (route: Route) => void }): JSX.
 
   return (
     <div>
-      <div className="screen-head screen-hero screen-hero--galaxy">
-        <div>
-          <h1>Galaxie — Table de guerre</h1>
-          <p>
+      <ScreenHead
+        hero="galaxy"
+        title="Galaxie — Table de guerre"
+        subtitle={
+          <>
             {unlockedSectorCount}/{sectors.length} secteurs débloqués · Portée capteurs :{' '}
             <strong>{rangeSystems}</strong> systèmes ·{' '}
             <strong>{probesAvailable}</strong> sonde{probesAvailable > 1 ? 's' : ''} sur {activePlanet.name}
-          </p>
-        </div>
-        <div className="chips">
-          <button
-            type="button"
-            className={`btn ${viewMode === '3d' ? 'btn--primary' : 'btn--ghost'}`}
-            onClick={() => setViewMode('3d')}
-          >
-            Carte 3D
-          </button>
-          <button
-            type="button"
-            className={`btn ${viewMode === '2d' ? 'btn--primary' : 'btn--ghost'}`}
-            onClick={() => setViewMode('2d')}
-          >
-            Liste 2D
-          </button>
-          {viewMode === '3d' && (
-            <>
-              <button
-                type="button"
-                className={`btn ${sceneMode === 'galaxy' ? 'btn--primary' : 'btn--ghost'}`}
-                onClick={() => setSceneMode('galaxy')}
-              >
-                Vue Galaxie
-              </button>
-              <button
-                type="button"
-                className={`btn ${sceneMode === 'system' ? 'btn--primary' : 'btn--ghost'}`}
-                onClick={() => setSceneMode('system')}
-                disabled={!selectedSectorUnlocked && selectedSystem !== dailySectorSystem}
-              >
-                Système 1:{selectedSystem}
-              </button>
-              <label className="chip" style={{ cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={heatmap}
-                  onChange={(e) => setHeatmap(e.target.checked)}
-                />{' '}
-                Heatmap
-              </label>
-            </>
-          )}
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <div className="chips">
+            <button
+              type="button"
+              className={`btn ${viewMode === '3d' ? 'btn--primary' : 'btn--ghost'}`}
+              onClick={() => setViewMode('3d')}
+            >
+              Carte 3D
+            </button>
+            <button
+              type="button"
+              className={`btn ${viewMode === '2d' ? 'btn--primary' : 'btn--ghost'}`}
+              onClick={() => setViewMode('2d')}
+            >
+              Liste 2D
+            </button>
+            {viewMode === '3d' && (
+              <>
+                <button
+                  type="button"
+                  className={`btn ${sceneMode === 'galaxy' ? 'btn--primary' : 'btn--ghost'}`}
+                  onClick={() => setSceneMode('galaxy')}
+                >
+                  Vue Galaxie
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${sceneMode === 'system' ? 'btn--primary' : 'btn--ghost'}`}
+                  onClick={() => setSceneMode('system')}
+                  disabled={!selectedSectorUnlocked && selectedSystem !== dailySectorSystem}
+                >
+                  Système 1:{selectedSystem}
+                </button>
+                <label className="chip" style={{ cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={heatmap}
+                    onChange={(e) => setHeatmap(e.target.checked)}
+                  />{' '}
+                  Heatmap
+                </label>
+              </>
+            )}
+          </div>
+        }
+      />
 
       {/* Bandeau des 4 secteurs débloquables */}
       <div className="sector-strip" role="region" aria-label="Secteurs galactiques">

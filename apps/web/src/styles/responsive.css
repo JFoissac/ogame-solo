@@ -783,3 +783,134 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
     color: #a9ecff;
   }
 }
+
+/* ---------- lot C : en-tête d'écran unique (ScreenHead) ---------- */
+/* Une seule ligne de base pour tous les écrans : la ligne eyebrow existe
+   toujours (espace insécable si absente), donc le h1 démarre au même point. */
+.screen-head.screen-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 150px;
+  padding: 22px 24px;
+  border-bottom: 0;
+  margin-bottom: var(--space-4);
+}
+
+.screen-head .screen-head__text {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.screen-head .screen-head__eyebrow {
+  margin: 0 0 6px;
+  min-height: 13px;
+  line-height: 13px;
+  font-family: var(--font-num);
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+  opacity: 0.9;
+}
+
+.screen-head.screen-hero h1 {
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1;
+  margin: 0;
+}
+
+.screen-head .screen-head__sub {
+  margin-top: 8px;
+  max-width: 780px;
+  font-family: inherit;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0.03em;
+  color: var(--text-secondary);
+}
+
+.screen-head .screen-head__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  align-self: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.help-screen .screen-head.screen-hero {
+  padding: 22px 24px;
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+
+.screen-hero--common {
+  background:
+    radial-gradient(circle at 82% 35%, rgba(34, 211, 238, 0.18), transparent 40%),
+    radial-gradient(circle at 90% 80%, rgba(245, 185, 66, 0.10), transparent 34%),
+    linear-gradient(115deg, #06101e 0%, #0a1a2e 52%, #071322 100%);
+}
+
+@media (max-width: 520px) {
+  .screen-head.screen-hero {
+    min-height: 120px;
+    padding: 16px;
+  }
+
+  .help-screen .screen-head.screen-hero {
+    padding: 16px;
+  }
+
+  .screen-head.screen-hero .screen-head__text {
+    margin-top: 0;
+  }
+
+  .screen-head .screen-head__eyebrow {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ---------- lot C : ajustements mobiles des bandes et du popover ---------- */
+@media (max-width: 1199px) {
+  .dash-bands {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dash-band {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .dash-bands,
+  .dash-band,
+  .dash-band__row,
+  .dash-compact,
+  .ritual--dense .ritual__card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .dash-band {
+    padding: var(--space-2);
+  }
+
+  .dash-band__row {
+    flex-wrap: wrap;
+  }
+
+  .dash-band__row .btn {
+    margin-left: 0;
+  }
+
+  .alert-popover {
+    max-height: 70vh;
+    overflow: auto;
+  }
+}

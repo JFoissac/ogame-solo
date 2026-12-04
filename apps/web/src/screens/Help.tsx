@@ -3,7 +3,7 @@ import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { TechTree } from '../components/TechTree.tsx';
 import { GlossaryList } from '../components/Glossary.tsx';
-import { Panel } from '../components/ui.tsx';
+import { Panel, ScreenHead } from '../components/ui.tsx';
 import { buildTechGraph } from '../techTree.ts';
 import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 import { formatGameDate } from '../format.ts';
@@ -89,27 +89,30 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
 
   return (
     <div className="help-screen">
-      <header className="screen-head screen-hero screen-hero--help">
-        <div>
-          <p className="help-kicker">Héritage Stellaire · Centre de connaissances</p>
-          <h1>Aide &amp; Glossaire</h1>
-          <p>
+      <ScreenHead
+        hero="help"
+        eyebrow="Héritage Stellaire · Centre de connaissances"
+        title="Aide & Glossaire"
+        subtitle={
+          <>
             Arbre technologique complet, guide de progression et glossaire. Contexte :{' '}
             <strong>{planet?.name ?? 'planète inconnue'}</strong>
             {planet === undefined
               ? null
               : ` · ${planet.coord.galaxy}:${planet.coord.system}:${planet.coord.position}${planet.isMoon ? ' · lune' : ''}`}{' '}
             · {formatGameDate(view.world.nowMs)}
-          </p>
-        </div>
-        <div className="help-orbit" aria-hidden="true">
-          <span>{graph.nodes.length}</span>
-          <small>entités cartographiées</small>
-          <em>
-            {counts.building} bât. · {counts.research} rech. · {counts.ship} vais. · {counts.defense} déf.
-          </em>
-        </div>
-      </header>
+          </>
+        }
+        actions={
+          <div className="help-orbit" aria-hidden="true">
+            <span>{graph.nodes.length}</span>
+            <small>entités cartographiées</small>
+            <em>
+              {counts.building} bât. · {counts.research} rech. · {counts.ship} vais. · {counts.defense} déf.
+            </em>
+          </div>
+        }
+      />
 
       <div className="help-tabs" role="tablist" aria-label="Aide">
         {TABS.map((entry, index) => (

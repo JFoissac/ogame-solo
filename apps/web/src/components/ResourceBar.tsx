@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { formatExactResource, formatParisClock, formatRate, formatResource, plural } from '../format.ts';
+import { formatExactResource, formatGameDate, formatRate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import {
   COLONIAL_REACTOR_ENERGY,
@@ -32,6 +32,8 @@ import {
 } from '../illustration.ts';
 import { buildTechGraph, goalProgress, type TechActionRoute, type TechNode } from '../techTree.ts';
 import { savePinnedGoal, usePinnedGoal } from '../pinnedGoal.ts';
+import { buildAlerts } from '../alerts.ts';
+import { AlertBadge } from './AlertBadge.tsx';
 import type { Route } from './Shell.tsx';
 
 type ResourceTone = 'cyan' | 'amber' | 'red' | 'green';
@@ -446,16 +448,10 @@ export function ResourceBar({
   navigate?: (route: Route, query?: string) => void;
 }): JSX.Element {
   const { view, previews } = useGame();
-  const [clock, setClock] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setClock(new Date()), 15_000);
-    return () => window.clearInterval(timer);
-  }, []);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const empire = view.world.empires[view.playerEmpireId];
   if (planet === undefined || empire === undefined) return <header className="topbar" />;
   const economy = computePlanetEconomy(catalog, planet, empire.research);
-  const energyRatio = previews.energy.ratio;
   const capital = view.world.planets
     .filter((item) => item.ownerId === view.playerEmpireId && !item.isMoon)
     .sort((a, b) => a.id - b.id)[0];
@@ -502,11 +498,8 @@ export function ResourceBar({
       anchorMs: view.world.nowMs,
     },
   ];
-  const alertCount =
-    (energyRatio < 1 ? 1 : 0) +
-    (previews.fill.metal >= 1 || previews.fill.crystal >= 1 || previews.fill.deuterium >= 1
-      ? 1
-      : 0);
+  const alerts = buildAlerts(view, previews);
+  const clockTitle = `Heure de jeu · ×${view.timeScale}`;
   return (
     <header className="topbar">
       <div className="res-group">
@@ -537,19 +530,19 @@ export function ResourceBar({
         />
       </div>
       <div className="topbar__planet">
-        <PlanetSelector />
+        <PlanetSelector navigate={navigate} />
       </div>
       <div className="topbar__right">
         <PinnedGoalWidget navigate={navigate} />
         {view.timeScale !== 1 ? <span className="badge">×{view.timeScale}</span> : null}
-        <time className="game-clock" dateTime={clock.toISOString()} title="Heure de Paris">
-          J{Math.floor(view.world.nowMs / 86_400_000)} · {formatParisClock(clock)}
+        <time
+          className="game-clock"
+          dateTime={new Date(view.world.nowMs).toISOString()}
+          title={clockTitle}
+        >
+          {formatGameDate(view.world.nowMs)}
         </time>
-        {alertCount > 0 ? (
-          <span className="alert-badge" title={plural(alertCount, 'alerte')}>
-            <Icon name="alert" /> {alertCount}
-          </span>
-        ) : null}
+        <AlertBadge alerts={alerts} navigate={navigate} />
         <button type="button" className="icon-btn" onClick={onOpenSettings} aria-label="Réglages">
           <Icon name="settings" />
         </button>
@@ -558,24 +551,73 @@ export function ResourceBar({
   );
 }
 
-export function PlanetSelector(): JSX.Element {
+export function PlanetSelector({
+  navigate,
+}: {
+  navigate?: (route: Route, query?: string) => void;
+} = {}): JSX.Element {
   const { view, session } = useGame();
   const planets = view.world.planets.filter((planet) => planet.ownerId === view.playerEmpireId);
+  const systemKeys = Array.from(
+    new Set(planets.map((planet) => `${planet.coord.galaxy}:${planet.coord.system}`)),
+  );
+  const canColonize = planets.some((planet) => planet.ships.colonyShip > 0);
+  const optionLabel = (planet: (typeof planets)[number]): string =>
+    `${planet.name} · ${planet.coord.galaxy}:${planet.coord.system}:${planet.coord.position}${
+      planet.isMoon ? ' (lune)' : ''
+    }`;
+
   return (
     <label className="planet-selector">
       <span className="sr-only">Planète sélectionnée</span>
       <select
         value={view.selectedPlanetId}
         onChange={(event) => {
+          if (event.target.value === 'colonize') {
+            if (typeof window !== 'undefined') {
+              window.location.hash = '#/galaxy?filter=colonize';
+            }
+            navigate?.('galaxy', 'filter=colonize');
+            return;
+          }
           void session.command({ type: 'selectPlanet', planetId: Number(event.target.value) });
         }}
       >
-        {planets.map((planet) => (
-          <option key={planet.id} value={planet.id}>
-            {planet.name} · {planet.coord.galaxy}:{planet.coord.system}:{planet.coord.position}
-            {planet.isMoon ? ' (lune)' : ''}
-          </option>
-        ))}
+        {systemKeys.map((key) => {
+          const inSystem = planets.filter(
+            (planet) => `${planet.coord.galaxy}:${planet.coord.system}` === key,
+          );
+          const systemPlanets = inSystem
+            .filter((planet) => !planet.isMoon)
+            .sort((left, right) => left.coord.position - right.coord.position || left.id - right.id);
+          return (
+            <optgroup key={key} label={`Système ${key}`}>
+              {systemPlanets.flatMap((planet) => {
+                const moons = inSystem
+                  .filter(
+                    (moon) =>
+                      moon.isMoon && moon.coord.position === planet.coord.position,
+                  )
+                  .sort((left, right) => left.id - right.id);
+                return [
+                  <option key={planet.id} value={planet.id}>
+                    {optionLabel(planet)}
+                  </option>,
+                  ...moons.map((moon) => (
+                    <option key={moon.id} value={moon.id}>
+                      {optionLabel(moon)}
+                    </option>
+                  )),
+                ];
+              })}
+            </optgroup>
+          );
+        })}
+        {canColonize ? (
+          <optgroup label="Nouveau">
+            <option value="colonize">Coloniser un système…</option>
+          </optgroup>
+        ) : null}
       </select>
     </label>
   );
