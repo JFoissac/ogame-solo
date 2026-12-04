@@ -508,6 +508,13 @@ export function handleFleetReturn(world: World, cat: Catalog, fleet: Fleet): voi
     report.returnedAt = world.nowMs;
     report.shipsReturned = shipsReturned;
     report.lootCredited = { ...credited };
+    // Seul le vrai débordement d'atterrissage est compté ici : `resources`
+    // peut désigner une livraison ou un remboursement, pas la soute revenue.
+    report.overflowLost = {
+      metal: Math.max(0, fleet.cargo.metal - credited.metal),
+      crystal: Math.max(0, fleet.cargo.crystal - credited.crystal),
+      deuterium: Math.max(0, fleet.cargo.deuterium - credited.deuterium),
+    };
   }
   log(
     world,

@@ -35,9 +35,9 @@ function totalMilli(resources: { metal: number; crystal: number; deuterium: numb
   return resources.metal + resources.crystal + resources.deuterium;
 }
 
-/** Part de la cargaison restée au sol : stockage plein à l'atterrissage. */
+/** Cargaison restée au sol à l'atterrissage (stockage plein), déjà calculée par le moteur. */
 function overflowOf(report: MissionReport): number {
-  return Math.max(0, totalMilli(report.resources) - totalMilli(report.lootCredited));
+  return totalMilli(report.overflowLost);
 }
 
 function lossesOf(report: MissionReport): number {
@@ -109,19 +109,27 @@ export function MissionRecapGate({
   const ships = recap.reduce((sum, report) => sum + report.shipsReturned, 0);
   const credited = recap.reduce((sum, report) => sum + totalMilli(report.lootCredited), 0);
   const destroyed = recap.filter((report) => report.outcome === 'destroyed').length;
+  const returned = recap.length - destroyed;
+  const title =
+    destroyed === recap.length
+      ? destroyed > 1
+        ? `Récap de mission · ${destroyed} flottes détruites`
+        : 'Flotte détruite en mission'
+      : `Récap de mission · ${recap.length} flotte${recap.length > 1 ? 's' : ''}`;
+  const intro =
+    returned === 0
+      ? destroyed > 1
+        ? `${destroyed} flottes ont été détruites en mission : aucun vaisseau n'est revenu.`
+        : "Votre flotte a été détruite en mission : aucun vaisseau n'est revenu."
+      : destroyed > 0
+        ? `${returned} flotte${returned > 1 ? 's sont rentrées' : ' est rentrée'}, ${destroyed} détruite${destroyed > 1 ? 's' : ''} en mission. Le détail est ci-dessous.`
+        : returned > 1
+          ? 'Vos flottes sont rentrées. Le détail de chaque retour est ci-dessous.'
+          : 'Votre flotte est rentrée. Le retour est gratuit : aucun carburant à repayer.';
 
   return (
-    <Modal
-      open
-      title={recap.length > 1 ? `Récap de mission · ${recap.length} retours` : 'Récap de mission'}
-      onClose={close}
-      className="mission-recap-modal"
-    >
-      <p className="muted">
-        {recap.length > 1
-          ? 'Vos flottes sont rentrées. Le détail de chaque retour est ci-dessous.'
-          : 'Votre flotte est rentrée. Le retour est gratuit : aucun carburant à repayer.'}
-      </p>
+    <Modal open title={title} onClose={close} className="mission-recap-modal">
+      <p className="muted">{intro}</p>
       <div className="stats-row" style={{ marginTop: 12 }}>
         <Stat label="Vaisseaux rentrés" value={ships} />
         <Stat label="Butin crédité" value={formatResource(credited)} tone="good" />
@@ -145,11 +153,20 @@ export function MissionRecapGate({
               <h3>
                 {missionLabel(report.mission)} · {coordOf(report)}
               </h3>
-              <p className="small muted">
-                Rentrée {report.returnedAt === null ? '—' : formatGameDate(report.returnedAt)} ·{' '}
-                {report.shipsReturned} vaisseau(x) · butin crédité{' '}
-                {formatResource(totalMilli(report.lootCredited))}
-              </p>
+              {report.outcome === 'destroyed' ? (
+                <p className="small muted">
+                  Détruite {formatGameDate(report.returnedAt ?? report.at)} · 0 vaisseau rentré
+                  {totalMilli(report.resources) > 0
+                    ? ` · ${formatResource(totalMilli(report.resources))} de cargaison perdus`
+                    : ''}
+                </p>
+              ) : (
+                <p className="small muted">
+                  Rentrée {report.returnedAt === null ? '—' : formatGameDate(report.returnedAt)} ·{' '}
+                  {report.shipsReturned} vaisseau(x) · butin crédité{' '}
+                  {formatResource(totalMilli(report.lootCredited))}
+                </p>
+              )}
               {lost > 0 ? (
                 <p className="small muted">
                   Pertes :{' '}

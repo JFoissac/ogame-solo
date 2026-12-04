@@ -93,6 +93,7 @@ export function hashWorld(world: World): string {
       delete rest['returnedAt'];
       delete rest['shipsReturned'];
       delete rest['lootCredited'];
+      delete rest['overflowLost'];
       return rest;
     }),
     phalanxReports: world.phalanxReports,

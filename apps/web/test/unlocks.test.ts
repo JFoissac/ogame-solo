@@ -185,6 +185,7 @@ describe('déblocage progressif', () => {
       returnedAt: null,
       shipsReturned: 0,
       lootCredited: { metal: 0, crystal: 0, deuterium: 0 },
+      overflowLost: { metal: 0, crystal: 0, deuterium: 0 },
     });
     expect(view.world.fleets).toHaveLength(0);
     expect(routeLock(view, 'diplomacy').locked).toBe(false);

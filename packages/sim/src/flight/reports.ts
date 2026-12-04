@@ -44,6 +44,7 @@ export function recordMission(
     returnedAt?: MissionReport['returnedAt'];
     shipsReturned?: MissionReport['shipsReturned'];
     lootCredited?: MissionReport['lootCredited'];
+    overflowLost?: MissionReport['overflowLost'];
   },
 ): MissionReport {
   const report: MissionReport = {
@@ -63,6 +64,7 @@ export function recordMission(
     returnedAt: input.returnedAt ?? null,
     shipsReturned: input.shipsReturned ?? 0,
     lootCredited: input.lootCredited ?? zeroResources(),
+    overflowLost: input.overflowLost ?? zeroResources(),
   };
   if (input.espionage !== undefined) report.espionage = input.espionage;
   world.missionReports.push(report);

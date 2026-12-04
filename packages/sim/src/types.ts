@@ -424,6 +424,8 @@ export interface MissionReport {
   shipsReturned: number;
   /** Butin effectivement crédité au retour, plafonné au stockage (v13). */
   lootCredited: ResourcesMilli;
+  /** Cargaison restée au sol à l'atterrissage, stockage plein (v13). */
+  overflowLost: ResourcesMilli;
   /** Présent uniquement pour une mission d'espionnage (B3, v6). */
   espionage?: EspionageDetail;
   /** Objets récupérés (expéditions, F7). */

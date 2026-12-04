@@ -3,6 +3,7 @@ import { catalog } from '@ogame/data';
 import {
   fleetInvariantViolations,
   launchFleet,
+  planetCapacity,
   recallFleet,
   zeroResources,
 } from '../src/index.ts';
@@ -58,6 +59,73 @@ describe('retour de flotte (lot A)', () => {
       ),
     ).toBe(true);
     expect(fleetInvariantViolations(world)).toEqual([]);
+  });
+
+  it('transport : aucun faux débordement, la livraison n’est pas la soute', () => {
+    const world = testWorld(2);
+    const origin = home(world, 0);
+    const target = home(world, 1);
+    clearBuildings(origin);
+    setResources(origin, 1_000_000_000, 1_000_000_000, 1_000_000_000);
+    origin.lastAccrualMs = 0;
+    origin.ships.smallCargo = 5;
+    const delivered = { metal: 3_000_000, crystal: 1_000_000, deuterium: 0 };
+    const targetBefore = target.resources.metal;
+
+    const fleet = launchFleet(
+      world,
+      catalog,
+      0,
+      origin.id,
+      { planetId: target.id, coord: target.coord },
+      'transport',
+      { smallCargo: 5 },
+      delivered,
+    );
+    sim(world).advanceTo(fleet.arriveAt);
+    sim(world).advanceTo(fleet.returnAt ?? fleet.arriveAt);
+
+    expect(target.resources.metal).toBeGreaterThan(targetBefore);
+    const report = world.missionReports.find((entry) => entry.fleetId === fleet.id);
+    expect(report?.resources).toEqual(delivered);
+    expect(report?.lootCredited).toEqual(zeroResources());
+    // Rien n'est resté au sol : le rapport ne doit pas parler de stockage plein.
+    expect(report?.overflowLost).toEqual(zeroResources());
+  });
+
+  it('attaque avec stockage plein : le débordement est mesuré sur la soute', () => {
+    const world = testWorld(2);
+    const origin = home(world, 0);
+    const target = home(world, 1);
+    clearBuildings(origin);
+    setResources(origin, 1_000_000_000, 1_000_000_000, 1_000_000_000);
+    origin.lastAccrualMs = 0;
+    origin.ships.smallCargo = 4;
+    setResources(target, 100_000_000, 100_000_000, 100_000_000);
+    target.lastAccrualMs = 0;
+    const caps = planetCapacity(catalog, origin);
+    // 100 unités de métal libres seulement : le butin ne rentrera pas.
+    setResources(origin, caps.metal - 100_000, caps.crystal - 100_000, caps.deuterium - 100_000);
+
+    const fleet = launchFleet(
+      world,
+      catalog,
+      0,
+      origin.id,
+      { planetId: target.id, coord: target.coord },
+      'attack',
+      { smallCargo: 4 },
+    );
+    sim(world).advanceTo(fleet.arriveAt);
+    sim(world).advanceTo(fleet.returnAt ?? fleet.arriveAt);
+
+    const report = world.missionReports.find((entry) => entry.fleetId === fleet.id);
+    if (report === undefined) throw new Error('rapport absent');
+    const total = (resources: { metal: number; crystal: number; deuterium: number }): number =>
+      resources.metal + resources.crystal + resources.deuterium;
+    expect(total(report.overflowLost)).toBeGreaterThan(0);
+    // La soute se partage exactement entre le crédité et le débordement.
+    expect(total(report.lootCredited) + total(report.overflowLost)).toBe(total(report.resources));
   });
 
   it('attaque perdue : rapport « détruite », jamais de suppression muette', () => {

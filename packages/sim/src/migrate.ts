@@ -326,6 +326,7 @@ export function migrateWorld(raw: unknown): MigrationResult {
       if (raw['returnedAt'] === undefined) raw['returnedAt'] = null;
       if (raw['shipsReturned'] === undefined) raw['shipsReturned'] = 0;
       if (raw['lootCredited'] === undefined) raw['lootCredited'] = zeroResources();
+      if (raw['overflowLost'] === undefined) raw['overflowLost'] = zeroResources();
     }
     world.saveVersion = 13;
     warnings.push(
@@ -561,6 +562,7 @@ export function validateWorldV9(world: World): void {
     }
     if (!isInt(report.shipsReturned)) fail(`rapport ${report.id} sans vaisseaux rentrés`);
     if (!isRecord(report.lootCredited)) fail(`rapport ${report.id} sans butin crédité`);
+    if (!isRecord(report.overflowLost)) fail(`rapport ${report.id} sans débordement de retour`);
     if (report.espionage !== undefined) {
       if (!isInt(report.espionage.planetId)) fail(`rapport ${report.id} sans planète observée`);
       if (!isInt(report.espionage.observedAt)) fail(`rapport ${report.id} sans date d’observation`);
