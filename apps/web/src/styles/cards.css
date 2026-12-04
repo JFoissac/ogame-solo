@@ -2116,3 +2116,27 @@ button.alert-badge {
 .settings-bento__clock {
   margin-bottom: var(--space-2);
 }
+
+/* ---------- lot E : résumé de combat avant la 3D ---------- */
+.combat-summary {
+  margin-bottom: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.combat-summary .stat {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .combat-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tableau de bord : une action tient sur deux lignes au maximum (lot C/E). */
+.dash-band__text span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
