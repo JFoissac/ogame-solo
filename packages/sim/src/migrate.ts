@@ -47,7 +47,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 11 &&
     version !== 12 &&
     version !== 13 &&
-    version !== 14
+    version !== 14 &&
+    version !== 15
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -364,6 +365,22 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 14;
   }
+  if (version < 15) {
+    // v15 : bâtiments multi-exemplaires. Le niveau existant reste celui de
+    // l'exemplaire 1 ; aucun exemplaire supplémentaire n'est créé.
+    for (const planet of world.planets) {
+      const raw = planet as unknown as Record<string, unknown>;
+      if (raw['buildingsExtra'] === undefined || raw['buildingsExtra'] === null) {
+        raw['buildingsExtra'] = {};
+      }
+    }
+    world.saveVersion = 15;
+    warnings.push(
+      'Sauvegarde migrée en v15 : bâtiments multi-exemplaires initialisés (exemplaire 1 conservé).',
+    );
+  } else {
+    world.saveVersion = 15;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -474,7 +491,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 14) fail(`version ${String(world.saveVersion)} ≠ 14`);
+  if (world.saveVersion !== 15) fail(`version ${String(world.saveVersion)} ≠ 15`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');

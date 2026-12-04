@@ -46,7 +46,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'buildings',
     target: '[data-tour="build-metalMine"]',
     title: 'Améliorez la mine de métal',
-    text: 'Cliquez sur « Améliorer ». Pendant le tutoriel, les constructions sont gratuites et prennent 6 s au plus.',
+    text: 'Cliquez sur « Moderniser ». Pendant le tutoriel, les constructions sont gratuites et prennent 6 s au plus.',
     done: (view) => (playerPlanet(view)?.buildings.metalMine ?? 0) > 3,
   },
   {

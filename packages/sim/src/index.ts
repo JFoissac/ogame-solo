@@ -62,6 +62,7 @@ export type {
   RelicForgeRecipe,
   ReturnReport,
 } from './retention.ts';
+export * from './exemplars.ts';
 export * from './rules.ts';
 export * from './preorders.ts';
 export * from './tokens.ts';

@@ -519,6 +519,8 @@ export function BuildCard({
   option,
   onBuild,
   onProgram,
+  onCopy,
+  onModernize,
   actionLabel = 'Améliorer',
   tour,
   queue,
@@ -531,6 +533,10 @@ export function BuildCard({
   option: BuildOption;
   onBuild: () => void | Promise<unknown>;
   onProgram?: () => void | Promise<unknown>;
+  /** Achat de `count` exemplaires supplémentaires (bâtiments multi). */
+  onCopy?: (count: number) => void | Promise<unknown>;
+  /** Modernisation de l'exemplaire au niveau le plus bas. */
+  onModernize?: () => void | Promise<unknown>;
   actionLabel?: string;
   tour?: string;
   queue?: CardQueue;
@@ -545,23 +551,38 @@ export function BuildCard({
 }): JSX.Element {
   const [pending, setPending] = useState(false);
   const [programPending, setProgramPending] = useState(false);
+  const [copyPending, setCopyPending] = useState<number | null>(null);
+  const multi = option.multi;
+  const isMulti = multi !== undefined && onCopy !== undefined;
   const locked = !option.requirementsMet || !option.fieldsOk;
   const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
   const otherBlockers = nonRequirementBlockers(option.blockers);
   const energyWarning =
     state === 'available' && energyDeficit !== undefined && energyDeficit > 0;
+  const primaryLabel = isMulti ? 'Moderniser' : actionLabel;
+  const modernizeBlocked = isMulti && multi.modernize !== null && !multi.modernize.affordable;
   const buttonLabel = pending
     ? 'Envoi…'
-    : state === 'available'
-      ? actionLabel
-      : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
-  const actionName = `${actionLabel} ${option.name}, niveau ${option.targetLevel}`;
+    : state === 'available' && !modernizeBlocked
+      ? primaryLabel
+      : modernizeBlocked
+        ? (multi.modernize?.reason ?? 'Indisponible')
+        : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
+  const actionName = isMulti
+    ? `Moderniser ${option.name}, exemplaire ${(multi.modernize?.exemplar ?? 0) + 1}, niveau ${multi.modernize?.targetLevel ?? option.targetLevel}`
+    : `${actionLabel} ${option.name}, niveau ${option.targetLevel}`;
+  const primary = isMulti && onModernize !== undefined ? onModernize : onBuild;
   const run = (): void => {
     if (pending || state !== 'available') return;
     setPending(true);
-    void Promise.resolve(onBuild()).finally(() => {
+    void Promise.resolve(primary()).finally(() => {
       setPending(false);
     });
+  };
+  const copy = (count: number): void => {
+    if (copyPending !== null || onCopy === undefined) return;
+    setCopyPending(count);
+    void Promise.resolve(onCopy(count)).finally(() => setCopyPending(null));
   };
   const program = option.preorder;
   const canProgram = program !== null && state !== 'available' && onProgram !== undefined;
@@ -582,8 +603,20 @@ export function BuildCard({
           className="card__art"
         />
         <span className="badge">
-          Niv. {option.level} → {option.targetLevel}
+          {multi === undefined
+            ? `Niv. ${option.level} → ${option.targetLevel}`
+            : multi.minLevel === multi.maxLevel
+              ? `Niv. ${multi.minLevel}`
+              : `Niv. ${multi.minLevel}–${multi.maxLevel}`}
         </span>
+        {multi === undefined ? null : (
+          <span
+            className="badge badge--copies"
+            title={`${multi.count} exemplaires sur ${multi.max}`}
+          >
+            ×{multi.count}
+          </span>
+        )}
         {queue === undefined ? null : (
           <span className="card__status">
             <span className="card__status-dot" aria-hidden="true" />
@@ -604,6 +637,33 @@ export function BuildCard({
         )}
         <InfoTip text={option.effect} label={`Formule de ${option.name}`} />
       </div>
+      {multi === undefined ? null : (
+        <div className="park">
+          <div className="park__line">
+            <span className="small">
+              Exemplaires {multi.count}/{multi.max}
+              {multi.pending > 0 ? ` · ${multi.pending} en construction` : ''}
+            </span>
+            <span className="mono small">
+              {formatResource(multi.productionPerHour * 1000)}
+              {option.id === 'solarPlant' ? ' E/h' : '/h'}
+              {' · +'}
+              {formatResource(multi.marginalPerHour * 1000)} / exemplaire
+            </span>
+          </div>
+          <ProgressBar
+            value={multi.count / multi.max}
+            tone={multi.count >= multi.max ? 'amber' : 'cyan'}
+            label={`Exemplaires de ${option.name}`}
+          />
+          {multi.stopped === null ? null : (
+            <p className="small warn" role="status">
+              Exemplaire {multi.stopped + 1} à l’arrêt (modernisation) : production et
+              consommation à 0.
+            </p>
+          )}
+        </div>
+      )}
       <CostLine cost={option.cost} available={available} />
       <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
       <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
@@ -663,6 +723,46 @@ export function BuildCard({
           </button>
         </>
       )}
+      {isMulti && multi !== undefined ? (
+        <div className="park__actions">
+          <span className="park__label">
+            Nouvel exemplaire (niv. 1) ·{' '}
+            {formatResource(
+              multi.copyCost.metal + multi.copyCost.crystal + multi.copyCost.deuterium,
+            )}
+          </span>
+          <div className="chips">
+            {[1, 5].map((count) => (
+              <button
+                key={count}
+                type="button"
+                className="btn btn--ghost small"
+                disabled={state === 'locked' || multi.copyMax < count || copyPending !== null}
+                aria-busy={copyPending === count}
+                title={
+                  multi.copyReason !== null
+                    ? multi.copyReason
+                    : `Construire ${count} exemplaire${count > 1 ? 's' : ''} de plus`
+                }
+                onClick={() => copy(count)}
+              >
+                +{count}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="btn btn--ghost small"
+              disabled={state === 'locked' || multi.copyMax < 1 || copyPending !== null}
+              aria-busy={copyPending === -1}
+              title={multi.copyReason ?? 'Construire le maximum possible'}
+              onClick={() => copy(Math.max(1, multi.copyMax))}
+            >
+              MAX
+            </button>
+          </div>
+          {multi.copyReason === null ? null : <p className="small muted">{multi.copyReason}</p>}
+        </div>
+      ) : null}
       {energyWarning && onSatellites !== undefined ? (
         <button
           type="button"

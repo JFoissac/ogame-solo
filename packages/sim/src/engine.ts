@@ -206,7 +206,27 @@ export class Simulation {
       accruePlanetWithRetention(world, this.cat, planet, empire.research, world.nowMs);
     }
     planet.buildingQueue.shift();
-    planet.buildings[order.buildingId] = order.targetLevel;
+    const mode = order.mode ?? 'upgrade';
+    if (mode === 'copy') {
+      const extra = planet.buildingsExtra ?? {};
+      planet.buildingsExtra = extra;
+      const list = extra[order.buildingId] ?? [];
+      list.push(1);
+      extra[order.buildingId] = list;
+    } else if (mode === 'modernize') {
+      const index = order.exemplar ?? 0;
+      if (index === 0) {
+        planet.buildings[order.buildingId] = order.targetLevel;
+      } else {
+        const extra = planet.buildingsExtra ?? {};
+        planet.buildingsExtra = extra;
+        const list = extra[order.buildingId] ?? [];
+        list[index - 1] = order.targetLevel;
+        extra[order.buildingId] = list;
+      }
+    } else {
+      planet.buildings[order.buildingId] = order.targetLevel;
+    }
     if (empire !== undefined) {
       const level = order.targetLevel;
       if (level === 10 || level === 15 || level === 20 || level === 25) {

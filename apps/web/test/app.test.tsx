@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { App } from '../src/App.tsx';
@@ -51,13 +51,48 @@ describe('application', () => {
     await screen.findByText('Mine de métal', {}, { timeout: 20_000 });
     const improve = await screen.findByRole(
       'button',
-      { name: /Améliorer Mine de métal/ },
+      { name: /Moderniser Mine de métal/ },
       { timeout: 20_000 },
     );
     await user.click(improve);
     expect(await screen.findByText('Amélioration en cours', {}, { timeout: 20_000 })).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Amélioration en cours' })).toBeInTheDocument();
   }, 30_000);
+
+
+  it('achète un exemplaire supplémentaire de mine', async () => {
+    const session = new LocalGameSession({
+      store: new MemorySaveStore(),
+      now: () => WALL,
+      autosave: false,
+    });
+    render(<App session={session} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Fonder mon empire' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument();
+    });
+    const gift = screen.queryByRole('dialog', { name: /Cadeau quotidien/ });
+    if (gift !== null) {
+      await user.click(within(gift).getByRole('button', { name: 'Plus tard' }));
+    }
+    await user.click(screen.getByRole('button', { name: /^Bâtiments/ }));
+    expect(
+      await screen.findByRole('heading', { name: 'Mine de métal' }, { timeout: 20_000 }),
+    ).toBeInTheDocument();
+    const card = screen.getByRole('heading', { name: 'Mine de métal' }).closest('article');
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText('×1')).toBeInTheDocument();
+    const oneMore = within(card as HTMLElement).getByRole('button', { name: '+1' });
+    expect(oneMore).toBeEnabled();
+    await user.click(oneMore);
+    await waitFor(() => {
+      const planet = session
+        .getView()
+        .world.planets.find((item) => item.id === session.getView().selectedPlanetId);
+      expect(planet?.buildingQueue.some((order) => order.mode === 'copy')).toBe(true);
+    });
+  }, 40_000);
 
   it('affiche un message clair quand la sauvegarde est corrompue', async () => {
     const store = new MemorySaveStore();

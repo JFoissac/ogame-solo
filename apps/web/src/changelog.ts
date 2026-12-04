@@ -18,6 +18,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-04.6',
+    date: '2026-12-04',
+    title: 'Nouveautés — bâtiments multi-exemplaires',
+    sections: [
+      {
+        title: 'Bâtiments',
+        items: [
+          'Mines de métal, de cristal, de deutérium et centrale solaire : jusqu’à 15 exemplaires par planète.',
+          '« Construire +1 / +5 / MAX » ajoute des exemplaires au niveau 1, un champ chacun ; le coût monte de 25 % par exemplaire.',
+          'La production et l’énergie additionnent tous les exemplaires ; la carte affiche le parc, le gain d’un exemplaire et la barre 15 slots.',
+          '« Moderniser » améliore l’exemplaire le plus bas : il s’arrête pendant les travaux, les autres continuent.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-04.5',
     date: '2026-12-04',
     title: 'Récapitulatif de la nuit',

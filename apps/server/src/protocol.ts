@@ -4,6 +4,8 @@ import type { PlayerCommand, ResourcesMilli } from '@ogame/sim';
 const COMMAND_TYPES = new Set([
   'selectPlanet',
   'enqueueBuilding',
+  'copyBuilding',
+  'modernizeBuilding',
   'cancelBuilding',
   'queueBuildingPreorder',
   'cancelBuildingPreorder',
@@ -52,6 +54,28 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
       if (!integer(value['planetId']) || typeof value['buildingId'] !== 'string') return null;
       return {
         type: 'enqueueBuilding',
+        planetId: value['planetId'],
+        buildingId: value['buildingId'] as BuildingId,
+        assist: value['assist'] === true,
+      };
+    case 'copyBuilding':
+      if (
+        !integer(value['planetId']) ||
+        typeof value['buildingId'] !== 'string' ||
+        (value['count'] !== undefined && (!integer(value['count']) || value['count'] < 1 || value['count'] > 5))
+      ) {
+        return null;
+      }
+      return {
+        type: 'copyBuilding',
+        planetId: value['planetId'],
+        buildingId: value['buildingId'] as BuildingId,
+        count: value['count'] === undefined ? 1 : value['count'],
+      };
+    case 'modernizeBuilding':
+      if (!integer(value['planetId']) || typeof value['buildingId'] !== 'string') return null;
+      return {
+        type: 'modernizeBuilding',
         planetId: value['planetId'],
         buildingId: value['buildingId'] as BuildingId,
         assist: value['assist'] === true,

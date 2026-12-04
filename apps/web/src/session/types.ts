@@ -185,6 +185,41 @@ export interface BuildOption {
   lockDepth: number;
   /** Pré-commande en Tokens, null quand elle n'a pas de sens (prérequis). */
   preorder: PreorderOption | null;
+  /** Bâtiment multi-exemplaires (D129) : parc et actions dédiées. */
+  multi?: MultiBuildView;
+}
+
+export interface MultiBuildView {
+  /** Exemplaires possédés (exemplaire 1 compris). */
+  count: number;
+  /** Plafond global. */
+  max: number;
+  /** Exemplaires en construction dans la file. */
+  pending: number;
+  /** Prochain numéro d'exemplaire (1-based). */
+  nextNumber: number;
+  copyCost: ResourcesMilli;
+  /** Nombre d'exemplaires achetables maintenant (cap, champs, ressources). */
+  copyMax: number;
+  copyReason: string | null;
+  modernize: {
+    exemplar: number;
+    level: number;
+    targetLevel: number;
+    cost: ResourcesMilli;
+    durationMs: number;
+    affordable: boolean;
+    reason: string | null;
+  } | null;
+  /** Index 0-based de l'exemplaire arrêté par une modernisation en cours. */
+  stopped: number | null;
+  /** Niveau le plus bas et le plus haut du parc. */
+  minLevel: number;
+  maxLevel: number;
+  /** Production totale du parc actif par heure (unités, énergie pour la centrale). */
+  productionPerHour: number;
+  /** Gain marginal d'un exemplaire niveau 1. */
+  marginalPerHour: number;
 }
 
 export interface TechOption {

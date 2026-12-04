@@ -19,6 +19,15 @@ import {
   unitCost,
   unitTimeMs,
 } from './formulas.ts';
+import {
+  MAX_EXEMPLARS,
+  copyCost,
+  exemplarCount,
+  extraFieldsUsed,
+  isMultiBuilding,
+  lowestExemplar,
+  queuedFieldReservation,
+} from './exemplars.ts';
 import { schedule } from './events.ts';
 import { empirePlanets, nextOrderId } from './state.ts';
 import { accruePlanetWithRetention, activeDecree, retentionOf } from './retention.ts';
@@ -108,6 +117,8 @@ function missingRequirement(
 export function usedFields(planet: Planet): number {
   let used = 0;
   for (const level of Object.values(planet.buildings)) used += level;
+  // Un champ par exemplaire supplémentaire, quel que soit son niveau (D129).
+  used += extraFieldsUsed(planet);
   return used;
 }
 
@@ -123,7 +134,12 @@ export function availableFields(planet: Planet): number {
 
 export function queuedBuildingLevels(planet: Planet, id: BuildingId): number {
   let count = 0;
-  for (const order of planet.buildingQueue) if (order.buildingId === id) count += 1;
+  for (const order of planet.buildingQueue) {
+    if (order.buildingId !== id) continue;
+    // Une copie ne change pas le niveau de l'exemplaire 1.
+    if (order.mode === 'copy') continue;
+    count += 1;
+  }
   return count;
 }
 
@@ -167,7 +183,10 @@ export function checkBuilding(
   // Empilement autorisé : le niveau visé tient compte de la file.
   const target = nextBuildingLevel(planet, id);
   const extraField = id === 'terraformer' ? 4 : 0;
-  if (usedFields(planet) + planet.buildingQueue.length + 1 > totalFields(planet) + extraField) {
+  if (
+    usedFields(planet) + queuedFieldReservation(planet) + 1 >
+    totalFields(planet) + extraField
+  ) {
     return { ok: false, reason: 'champs insuffisants' };
   }
   const cost = buildingCost(cat, id, target);
@@ -215,6 +234,201 @@ export function enqueueBuilding(
   };
   planet.buildingQueue.push(order);
   schedule(world, { kind: 'buildingDone', planetId: planet.id, orderId: order.id, finishAt: order.finishAt }, order.finishAt);
+  return order;
+}
+
+export interface CopyCheck {
+  ok: boolean;
+  reason?: string;
+  /** Coût total des exemplaires demandés. */
+  cost?: Cost;
+  count?: number;
+  durationMs?: number;
+}
+
+/**
+ * Achat de `count` exemplaires supplémentaires (D129) : niveau 1, coût
+ * `niveau 1 × 1,25^(N−1)`, un champ par exemplaire.
+ */
+export function checkCopyBuilding(
+  world: World,
+  cat: Catalog,
+  planet: Planet,
+  id: BuildingId,
+  count: number,
+  assist = false,
+): CopyCheck {
+  if (!isMultiBuilding(id)) return { ok: false, reason: 'bâtiment unique' };
+  if (!Number.isInteger(count) || count < 1) return { ok: false, reason: 'quantité invalide' };
+  const empire = world.empires[planet.ownerId];
+  if (empire === undefined) return { ok: false, reason: 'empire inconnu' };
+  const def = cat.buildings[id];
+  const missing = missingRequirement(cat, empire, planet, def.prerequisites);
+  if (missing !== null) return { ok: false, reason: missing };
+  const queued = planet.buildingQueue.filter(
+    (order) => order.buildingId === id && order.mode === 'copy',
+  ).length;
+  const current = exemplarCount(planet, id) + queued;
+  if (current + count > MAX_EXEMPLARS) {
+    return { ok: false, reason: `plafond de ${MAX_EXEMPLARS} exemplaires` };
+  }
+  if (usedFields(planet) + queuedFieldReservation(planet) + count > totalFields(planet)) {
+    return { ok: false, reason: 'champs insuffisants' };
+  }
+  let totalMetal = 0;
+  let totalCrystal = 0;
+  let totalDeuterium = 0;
+  for (let index = 1; index <= count; index += 1) {
+    const cost = copyCost(cat, id, current + index);
+    totalMetal += cost.metal;
+    totalCrystal += cost.crystal;
+    totalDeuterium += cost.deuterium;
+  }
+  const total: Cost = { metal: totalMetal, crystal: totalCrystal, deuterium: totalDeuterium };
+  accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
+  if (!assist && !resourcesAtLeast(planet.resources, toMilli(total))) {
+    return { ok: false, reason: 'ressources insuffisantes', cost: total };
+  }
+  return {
+    ok: true,
+    cost: total,
+    count,
+    durationMs: buildingTimeMs(
+      cat,
+      id,
+      1,
+      planet.buildings.roboticsFactory,
+      planet.buildings.naniteFactory,
+    ),
+  };
+}
+
+export function enqueueCopies(
+  world: World,
+  cat: Catalog,
+  planet: Planet,
+  id: BuildingId,
+  count: number,
+): BuildingOrder[] {
+  const check = checkCopyBuilding(world, cat, planet, id, count);
+  if (!check.ok || check.cost === undefined || check.durationMs === undefined) {
+    throw new Error(`enqueueCopies(${id}): ${check.reason ?? 'refusé'}`);
+  }
+  subtractResources(planet.resources, toMilli(check.cost));
+  const orders: BuildingOrder[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const last = planet.buildingQueue[planet.buildingQueue.length - 1];
+    const startAt = last === undefined ? world.nowMs : last.finishAt;
+    const order: BuildingOrder = {
+      id: nextOrderId(world),
+      buildingId: id,
+      targetLevel: 1,
+      startedAt: startAt,
+      finishAt: startAt + check.durationMs,
+      durationMs: check.durationMs,
+      costPaid: toMilli(copyCost(cat, id, exemplarCount(planet, id) + index + 1)),
+      mode: 'copy',
+    };
+    planet.buildingQueue.push(order);
+    schedule(
+      world,
+      { kind: 'buildingDone', planetId: planet.id, orderId: order.id, finishAt: order.finishAt },
+      order.finishAt,
+    );
+    orders.push(order);
+  }
+  return orders;
+}
+
+export interface ModernizeCheck {
+  ok: boolean;
+  reason?: string;
+  cost?: Cost;
+  durationMs?: number;
+  exemplar?: number;
+  /** Niveau actuel de l'exemplaire ciblé. */
+  level?: number;
+  targetLevel?: number;
+}
+
+/**
+ * Modernisation de l'exemplaire au niveau le plus bas : coût et durée du
+ * niveau suivant, aucun champ, exemplaire à l'arrêt pendant l'ordre (D130).
+ */
+export function checkModernize(
+  world: World,
+  cat: Catalog,
+  planet: Planet,
+  id: BuildingId,
+  assist = false,
+): ModernizeCheck {
+  if (!isMultiBuilding(id)) return { ok: false, reason: 'bâtiment unique' };
+  const empire = world.empires[planet.ownerId];
+  if (empire === undefined) return { ok: false, reason: 'empire inconnu' };
+  const def = cat.buildings[id];
+  const missing = missingRequirement(cat, empire, planet, def.prerequisites);
+  if (missing !== null) return { ok: false, reason: missing };
+  const lowest = lowestExemplar(planet, id);
+  const targetLevel = lowest.level + 1;
+  const cost = buildingCost(cat, id, targetLevel);
+  accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
+  if (!assist && !resourcesAtLeast(planet.resources, toMilli(cost))) {
+    return { ok: false, reason: 'ressources insuffisantes', cost };
+  }
+  return {
+    ok: true,
+    cost,
+    durationMs: buildingTimeMs(
+      cat,
+      id,
+      targetLevel,
+      planet.buildings.roboticsFactory,
+      planet.buildings.naniteFactory,
+    ),
+    exemplar: lowest.index,
+    level: lowest.level,
+    targetLevel,
+  };
+}
+
+export function enqueueModernize(
+  world: World,
+  cat: Catalog,
+  planet: Planet,
+  id: BuildingId,
+  assist = false,
+): BuildingOrder {
+  const check = checkModernize(world, cat, planet, id, assist);
+  if (
+    !check.ok ||
+    check.cost === undefined ||
+    check.durationMs === undefined ||
+    check.exemplar === undefined ||
+    check.targetLevel === undefined
+  ) {
+    throw new Error(`enqueueModernize(${id}): ${check.reason ?? 'refusé'}`);
+  }
+  if (!assist) subtractResources(planet.resources, toMilli(check.cost));
+  const last = planet.buildingQueue[planet.buildingQueue.length - 1];
+  const startAt = last === undefined ? world.nowMs : last.finishAt;
+  const durationMs = assist ? Math.min(check.durationMs, TUTORIAL_ASSIST_MS) : check.durationMs;
+  const order: BuildingOrder = {
+    id: nextOrderId(world),
+    buildingId: id,
+    targetLevel: check.targetLevel,
+    startedAt: startAt,
+    finishAt: startAt + durationMs,
+    durationMs,
+    costPaid: assist ? { metal: 0, crystal: 0, deuterium: 0 } : toMilli(check.cost),
+    mode: 'modernize',
+    exemplar: check.exemplar,
+  };
+  planet.buildingQueue.push(order);
+  schedule(
+    world,
+    { kind: 'buildingDone', planetId: planet.id, orderId: order.id, finishAt: order.finishAt },
+    order.finishAt,
+  );
   return order;
 }
 

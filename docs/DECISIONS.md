@@ -1241,3 +1241,20 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Détection** : `detectedRaids(world, empireId)` reprend le filtre des raids entrants (attaquant ≠ empire, mission `attack`, statut `outbound`, cible possédée) puis ne garde que les flottes détectées par le radar de **la planète ciblée** : même galaxie et `|système cible − système d’origine| ≤ niveau du radar`. Un radar sur une autre planète ne voit rien.
 - **Conséquence UI** : sans radar sur la planète visée, **aucune ligne d’alerte et aucun bandeau de raid** avant l’impact. Avec un radar suffisant, la ligne « Attaque de X vers Y · impact dans … » et le bandeau réapparaissent. La carte du Chantier affiche la portée du niveau construit.
 - **IA** : les empires IA ne construisent pas le Radar ; ses choix de défense restent limités à Lanceur de missiles, Laser léger et Laser lourd.
+
+### D129 — Bâtiments multi-exemplaires
+
+- **Types** : `metalMine`, `crystalMine`, `deuteriumSynthesizer`, `solarPlant`. Les autres bâtiments restent uniques.
+- **Modèle** : l'exemplaire 1 reste `planet.buildings[id]` (aucun niveau perdu à la migration) ; les exemplaires 2..N vivent dans `planet.buildingsExtra[id]` (niveaux, 14 entrées au plus). Plafond **15 exemplaires** par type.
+- **Coût d'un nouvel exemplaire N** : coût du niveau 1 × `1,25^(N−1)`, ressource par ressource, arrondi au plancher. Un exemplaire neuf arrive au **niveau 1** et produit comme tel.
+- **Production et énergie** : somme des exemplaires actifs, mêmes formules qu'aujourd'hui ; les bonus (plasma, foreuses, rationnement énergétique) s'appliquent une fois à la somme. Un monde sans exemplaire supplémentaire produit exactement comme avant.
+- **Champs** : un champ par exemplaire supplémentaire, quel que soit son niveau ; une modernisation coûte **0 champ**. La file réserve le champ dès l'enqueue d'une copie. Divergence assumée avec le barème historique (un champ par niveau) : c'est la règle du brief pour que moderniser un exemplaire ne consomme pas le champ d'un autre.
+- **Commandes** : `copyBuilding { planetId, buildingId, count }` (1 à 5, plafonnée par la cap, les champs et les ressources) et `modernizeBuilding { planetId, buildingId }`. `enqueueBuilding` reste l'amélioration de l'exemplaire 1, utilisée par l'IA, le tutoriel et les pré-commande.
+- **Persistance** : sauvegarde **v15** (`buildingsExtra` vide sur l'existant, validation serveur et client). `hashWorld` inclut `buildingsExtra` ; hashes dorés recalculés une fois (30 j `39b9365d6f058f11`, 90 j `5bc3067835e95594`, 365 j `5568016832ab8bf4`, scénario 7 j `35dd6c144dcfd0c0`). L'identité **numérique** est prouvée séparément sur 30/90/365 jours.
+
+### D130 — Modernisation d'un exemplaire à l'arrêt
+
+- **Cible** : l'exemplaire au **niveau le plus bas** (exemplaire 1 compris) ; coût et durée du niveau suivant, sans multiplicateur de copie.
+- **Arrêt** : pendant l'ordre, l'exemplaire ciblé a une production et une consommation d'énergie **nulles** ; les autres exemplaires continuent. L'arrêt commence au début réel de l'ordre (file décalée comprise) et cesse à la fin, quand son niveau augmente de 1.
+- **File** : une construction ou modernisation active à la fois par planète, plusieurs ordres peuvent attendre ; l'annulation rembourse l'ordre concerné.
+- **Compatibilité** : l'amélioration historique (`enqueueBuilding`, IA, tutoriel, pré-commande) reste une montée de niveau de l'exemplaire 1 sans arrêt de production. Cette distinction préserve l'identité numérique des simulations 100 % IA et des parties existantes ; le joueur qui choisit « Moderniser » accepte l'arrêt. L'UI des bâtiments multi propose « Moderniser » (cible le plus bas) et « Construire +1/+5/MAX ».

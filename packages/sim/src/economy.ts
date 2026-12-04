@@ -10,6 +10,12 @@ import {
   solarEnergyPerHour,
   storageCapacity,
 } from './formulas.ts';
+import {
+  MULTI_BUILDINGS,
+  activeExemplarLevels,
+  buildingExemplars,
+  stoppedExemplar,
+} from './exemplars.ts';
 import type {
   Planet,
   ResearchLevels,
@@ -88,11 +94,17 @@ interface EconomyInputs {
   energyTechnology: number;
   plasmaTechnology: number;
   hasDeuterium: boolean;
+  /** Niveaux des exemplaires et exemplaire arrêté des quatre types multi. */
+  multiKey: string;
 }
 
 const economyCache = new WeakMap<Planet, { inputs: EconomyInputs; core: EconomyCore }>();
 
-function economyInputs(cat: Catalog, planet: Planet, research: ResearchLevels): EconomyInputs {
+function economyInputs(
+  cat: Catalog,
+  planet: Planet,
+  research: ResearchLevels,
+): EconomyInputs {
   const b = planet.buildings;
   return {
     cat,
@@ -112,7 +124,17 @@ function economyInputs(cat: Catalog, planet: Planet, research: ResearchLevels): 
     energyTechnology: research.energyTechnology,
     plasmaTechnology: research.plasmaTechnology,
     hasDeuterium: planet.resources.deuterium > 0,
+    multiKey: multiKeyAt(planet, planet.lastAccrualMs),
   };
+}
+
+/** Signature compacte des exemplaires : cache invalidé au moindre changement. */
+function multiKeyAt(planet: Planet, atMs: number): string {
+  let key = '';
+  for (const id of MULTI_BUILDINGS) {
+    key += `${id}:${buildingExemplars(planet, id).join(',')}:${stoppedExemplar(planet, id, atMs) ?? '-'};`;
+  }
+  return key;
 }
 
 /**
@@ -138,7 +160,8 @@ function sameEconomyInputs(a: EconomyInputs, b: EconomyInputs): boolean {
     a.crawler === b.crawler &&
     a.energyTechnology === b.energyTechnology &&
     a.plasmaTechnology === b.plasmaTechnology &&
-    a.hasDeuterium === b.hasDeuterium
+    a.hasDeuterium === b.hasDeuterium &&
+    a.multiKey === b.multiKey
   );
 }
 
@@ -149,21 +172,35 @@ function computeEconomyCore(
   cat: Catalog,
   planet: Planet,
   research: ResearchLevels,
+  atMs: number,
 ): EconomyCore {
   const b = planet.buildings;
   const fusionLevel = b.fusionReactor;
   const fusionActive = fusionLevel > 0 && planet.resources.deuterium > 0;
 
   let energyProduced =
-    COLONIAL_REACTOR_ENERGY + solarEnergyPerHour(cat, b.solarPlant);
+    COLONIAL_REACTOR_ENERGY +
+    activeExemplarLevels(planet, 'solarPlant', atMs).reduce(
+      (total, level) => total + solarEnergyPerHour(cat, level),
+      0,
+    );
   if (fusionActive) energyProduced += fusionEnergyPerHour(cat, fusionLevel, research.energyTechnology);
   energyProduced += planet.ships.solarSatellite * satelliteEnergy(planet.maxTemp);
 
   const active = crawlerActive(planet);
   const energyConsumed =
-    mineEnergyUsePerHour(cat, 'metalMine', b.metalMine) +
-    mineEnergyUsePerHour(cat, 'crystalMine', b.crystalMine) +
-    mineEnergyUsePerHour(cat, 'deuteriumSynthesizer', b.deuteriumSynthesizer) +
+    activeExemplarLevels(planet, 'metalMine', atMs).reduce(
+      (total, level) => total + mineEnergyUsePerHour(cat, 'metalMine', level),
+      0,
+    ) +
+    activeExemplarLevels(planet, 'crystalMine', atMs).reduce(
+      (total, level) => total + mineEnergyUsePerHour(cat, 'crystalMine', level),
+      0,
+    ) +
+    activeExemplarLevels(planet, 'deuteriumSynthesizer', atMs).reduce(
+      (total, level) => total + mineEnergyUsePerHour(cat, 'deuteriumSynthesizer', level),
+      0,
+    ) +
     llmEnergyPerHour(b.llmCore) +
     active * CRAWLER_ENERGY;
 
@@ -174,7 +211,10 @@ function computeEconomyCore(
   const bonusBp = Math.min(CRAWLER_BONUS_BP_MAX, active * CRAWLER_BONUS_BP_PER_UNIT);
 
   const mine = (id: 'metalMine' | 'crystalMine' | 'deuteriumSynthesizer', plasmaBp: number): number => {
-    let value = mineRatePerHour(cat, id, b[id], planet.maxTemp);
+    let value = activeExemplarLevels(planet, id, atMs).reduce(
+      (total, level) => total + mineRatePerHour(cat, id, level, planet.maxTemp),
+      0,
+    );
     if (id === 'metalMine') {
       value = mulFloor(value, 100 + plasma, 100);
     } else {
@@ -216,6 +256,7 @@ export function computePlanetEconomy(
   cat: Catalog,
   planet: Planet,
   research: ResearchLevels,
+  atMs: number = planet.lastAccrualMs,
 ): PlanetEconomy {
   const inputs = economyInputs(cat, planet, research);
   const cached = economyCache.get(planet);
@@ -223,7 +264,7 @@ export function computePlanetEconomy(
   if (cached !== undefined && sameEconomyInputs(cached.inputs, inputs)) {
     core = cached.core;
   } else {
-    core = computeEconomyCore(cat, planet, research);
+    core = computeEconomyCore(cat, planet, research, atMs);
     economyCache.set(planet, { inputs, core });
   }
 
