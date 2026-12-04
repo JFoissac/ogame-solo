@@ -383,22 +383,22 @@ if ! verify; then
   fi
   if [ "$NEED_DB_RESTORE" = "1" ]; then
     if [ -z "${COLD_BACKUP:-}" ] || [ ! -f "$COLD_BACKUP" ]; then
-      log error "schéma ${PRE_SAVE:-?} -> ${POST_SAVE:-illisible} sans sauvegarde à froid ; aucun retour arrière tenté, base et image laissées telles quelles"
-      ROLLBACK_SUMMARY="échec : sauvegarde à froid absente, base et image laissées en l'état"
+      log error "schéma ${PRE_SAVE:-?} -> ${POST_SAVE:-illisible} sans sauvegarde à froid ; aucun retour arrière tenté, service en marche sur l'image déployée, base et image laissées en l'état"
+      ROLLBACK_SUMMARY="échec : sauvegarde à froid absente ; service en marche sur l'image déployée, base et image laissées en l'état"
       write_rollback_doc
       exit 1
     fi
     log warn "schéma ${PRE_SAVE:-?} -> ${POST_SAVE:-illisible} : restauration de $COLD_BACKUP"
     if ! "${COMPOSE[@]}" stop -t 30 game >/dev/null 2>&1; then
-      log error "arrêt du conteneur impossible ; base et image laissées telles quelles"
-      ROLLBACK_SUMMARY="échec : arrêt impossible, base et image laissées en l'état"
+      log error "arrêt du conteneur impossible ; état du service incertain, base et image laissées en l'état"
+      ROLLBACK_SUMMARY="échec : arrêt impossible, état du service incertain, base et image laissées en l'état"
       write_rollback_doc
       exit 1
     fi
     rm -f "$TARGET/data/world.sqlite-wal" "$TARGET/data/world.sqlite-shm"
     if ! cp -f "$COLD_BACKUP" "$TARGET/data/world.sqlite"; then
-      log error "restauration de la base impossible ; base et image laissées telles quelles"
-      ROLLBACK_SUMMARY="échec : copie de la sauvegarde impossible, base et image laissées en l'état"
+      log error "restauration de la base impossible ; service arrêté, base et image laissées en l'état"
+      ROLLBACK_SUMMARY="échec : copie de la sauvegarde impossible, service arrêté, base et image laissées en l'état"
       write_rollback_doc
       exit 1
     fi
@@ -406,8 +406,8 @@ if ! verify; then
     # garder le propriétaire du répertoire de données pour rester inscriptible.
     chown --reference="$TARGET/data" "$TARGET/data/world.sqlite" 2>/dev/null || true
     if ! node "$TARGET/scripts/ops/check-db.mjs" "$TARGET/data/world.sqlite" >>"$LOG" 2>&1; then
-      log error "base restaurée illisible ; base et image laissées telles quelles"
-      ROLLBACK_SUMMARY="échec : base restaurée illisible, base et image laissées en l'état"
+      log error "base restaurée illisible ; service arrêté, base et image laissées en l'état"
+      ROLLBACK_SUMMARY="échec : base restaurée illisible, service arrêté, base et image laissées en l'état"
       write_rollback_doc
       exit 1
     fi
