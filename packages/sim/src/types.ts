@@ -7,6 +7,7 @@ import type {
 } from '@ogame/data';
 import type { Coord } from './math.ts';
 import type { RngState } from './rng.ts';
+import type { GameTuning } from './tuning.ts';
 
 export type { Coord };
 
@@ -763,6 +764,8 @@ export interface World {
   catalogVersion: string;
   /** Version du format de sauvegarde. */
   saveVersion: number;
+  /** Réglages admin à chaud (D127) ; défaut = identité. */
+  tuning: GameTuning;
   /** Empire piloté par le joueur ; null = simulation 100 % IA. */
   humanEmpireId: number | null;
   nowMs: GameMs;

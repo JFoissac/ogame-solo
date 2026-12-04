@@ -34,6 +34,7 @@ export function previewFlight(
   target: { galaxy: number; system: number; position: number },
   ships: Partial<Record<ShipId, number>>,
   speedPercent = 100,
+  fleetSpeedPct = 100,
 ): FlightPreview {
   if (!Number.isInteger(speedPercent) || speedPercent < 10 || speedPercent > 100) {
     throw new Error(`previewFlight: vitesse invalide ${speedPercent}`);
@@ -57,7 +58,7 @@ export function previewFlight(
     const stats = shipEffectiveStats(cat, id, research);
     shipList.push({ count: value, fuel: stats.fuel, speed: stats.speed });
   }
-  const travelMs = flightTimeMs(dist, slowest, speedPercent);
+  const travelMs = flightTimeMs(dist, slowest, speedPercent, 1, fleetSpeedPct);
   return {
     distance: dist,
     slowestSpeed: slowest,

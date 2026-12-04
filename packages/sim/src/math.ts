@@ -5,6 +5,7 @@
  * exponentielle flottante n'entre dans l'état. Les résultats sont identiques
  * sur toute plateforme JS, ce qui rend le hash de sauvegarde fiable.
  */
+import { divPctFloor } from './tuning.ts';
 
 const MS_PER_HOUR = 3_600_000;
 
@@ -160,6 +161,7 @@ export function flightTimeMs(
   slowestSpeed: number,
   speedPercent: number,
   universeSpeed = 1,
+  speedPct = 100,
 ): number {
   if (dist <= 0) throw new Error(`flightTimeMs: distance invalide ${dist}`);
   if (slowestSpeed <= 0) throw new Error(`flightTimeMs: vitesse invalide ${slowestSpeed}`);
@@ -171,7 +173,7 @@ export function flightTimeMs(
   // T_ms = 10 000 + 3500/p × √(D×10/V) × 1000, avec p = speedPercent/100.
   const num = BigInt(10_000) * den + BigInt(350_000_000) * root;
   const totalDen = den * BigInt(universeSpeed);
-  return toSafeNumber(roundHalfUp(num, totalDen));
+  return divPctFloor(toSafeNumber(roundHalfUp(num, totalDen)), speedPct);
 }
 
 /**

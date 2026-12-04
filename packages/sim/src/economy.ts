@@ -16,6 +16,7 @@ import {
   buildingExemplars,
   stoppedExemplar,
 } from './exemplars.ts';
+import { DEFAULT_GAME_TUNING, mulPctFloor, type GameTuning } from './tuning.ts';
 import type {
   Planet,
   ResearchLevels,
@@ -96,6 +97,7 @@ interface EconomyInputs {
   hasDeuterium: boolean;
   /** Niveaux des exemplaires et exemplaire arrêté des quatre types multi. */
   multiKey: string;
+  economyPct: number;
 }
 
 const economyCache = new WeakMap<Planet, { inputs: EconomyInputs; core: EconomyCore }>();
@@ -104,6 +106,7 @@ function economyInputs(
   cat: Catalog,
   planet: Planet,
   research: ResearchLevels,
+  tuning: GameTuning,
 ): EconomyInputs {
   const b = planet.buildings;
   return {
@@ -125,6 +128,7 @@ function economyInputs(
     plasmaTechnology: research.plasmaTechnology,
     hasDeuterium: planet.resources.deuterium > 0,
     multiKey: multiKeyAt(planet, planet.lastAccrualMs),
+    economyPct: tuning.economyPct,
   };
 }
 
@@ -161,7 +165,8 @@ function sameEconomyInputs(a: EconomyInputs, b: EconomyInputs): boolean {
     a.energyTechnology === b.energyTechnology &&
     a.plasmaTechnology === b.plasmaTechnology &&
     a.hasDeuterium === b.hasDeuterium &&
-    a.multiKey === b.multiKey
+    a.multiKey === b.multiKey &&
+    a.economyPct === b.economyPct
   );
 }
 
@@ -173,6 +178,7 @@ function computeEconomyCore(
   planet: Planet,
   research: ResearchLevels,
   atMs: number,
+  tuning: GameTuning,
 ): EconomyCore {
   const b = planet.buildings;
   const fusionLevel = b.fusionReactor;
@@ -222,6 +228,7 @@ function computeEconomyCore(
     }
     value = mulFloor(value, 10_000 + bonusBp, 10_000);
     value = mulFloor(value, ratioNum, ratioDen);
+    value = mulPctFloor(value, tuning.economyPct);
     return value;
   };
 
@@ -257,14 +264,15 @@ export function computePlanetEconomy(
   planet: Planet,
   research: ResearchLevels,
   atMs: number = planet.lastAccrualMs,
+  tuning: GameTuning = DEFAULT_GAME_TUNING,
 ): PlanetEconomy {
-  const inputs = economyInputs(cat, planet, research);
+  const inputs = economyInputs(cat, planet, research, tuning);
   const cached = economyCache.get(planet);
   let core: EconomyCore;
   if (cached !== undefined && sameEconomyInputs(cached.inputs, inputs)) {
     core = cached.core;
   } else {
-    core = computeEconomyCore(cat, planet, research, atMs);
+    core = computeEconomyCore(cat, planet, research, atMs, tuning);
     economyCache.set(planet, { inputs, core });
   }
 
@@ -299,6 +307,7 @@ export function accruePlanet(
   research: ResearchLevels,
   toMs: number,
   rateBonusBp = 0,
+  tuning: GameTuning = DEFAULT_GAME_TUNING,
 ): void {
   if (toMs < planet.lastAccrualMs) {
     throw new Error(`accruePlanet: recul du temps (${toMs} < ${planet.lastAccrualMs})`);
@@ -311,7 +320,7 @@ export function accruePlanet(
   while (planet.lastAccrualMs < toMs) {
     guard += 1;
     if (guard > 64) throw new Error('accruePlanet: trop de segments (fusion instable)');
-    const economy = computePlanetEconomy(cat, planet, research);
+    const economy = computePlanetEconomy(cat, planet, research, undefined, tuning);
     // À deutérium nul, la fusion s'arrête puis redémarre dès la première
     // goutte produite. Pour garder « un saut = N petits sauts », on applique
     // le taux effectif de la fusion au lieu de laisser la production de base

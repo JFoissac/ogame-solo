@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
-import { createWorld, DEFAULT_CONFIG, hashWorld, migrateWorld } from '../src/index.ts';
+import {
+  createWorld,
+  DEFAULT_CONFIG,
+  DEFAULT_GAME_TUNING,
+  hashWorld,
+  migrateWorld,
+  validateWorldV9,
+} from '../src/index.ts';
 import type { MissionReport, World } from '../src/types.ts';
 
 function v2World(): World {
@@ -31,7 +38,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v2 = v2World();
     const planetIds = v2.planets.map((planet) => planet.id);
     const migrated = migrateWorld(v2);
-    expect(migrated.world.saveVersion).toBe(15);
+    expect(migrated.world.saveVersion).toBe(16);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.ai).toEqual({ perception: 'estimated', director: true });
     expect(migrated.world.director).toEqual({ lastRunAt: 0, lastIncidentAt: null, incidents: 0 });
@@ -80,7 +87,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v3 = JSON.parse(JSON.stringify(v2World())) as World;
     v3.saveVersion = 3;
     const migrated = migrateWorld(v3);
-    expect(migrated.world.saveVersion).toBe(15);
+    expect(migrated.world.saveVersion).toBe(16);
     expect(migrated.world.ai.director).toBe(true);
     expect(migrated.world.empires[0]?.memory).toEqual([]);
     expect(migrated.world.debrisFields).toEqual([]);
@@ -126,7 +133,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v5.planets.map((planet) => planet.id);
     const reportIds = v5.missionReports.map((report) => report.id);
     const migrated = migrateWorld(v5);
-    expect(migrated.world.saveVersion).toBe(15);
+    expect(migrated.world.saveVersion).toBe(16);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.missionReports.map((report) => report.id)).toEqual(reportIds);
     expect(
@@ -185,7 +192,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v4.planets.map((planet) => planet.id);
     const stats = { ...v4.stats };
     const migrated = migrateWorld(v4);
-    expect(migrated.world.saveVersion).toBe(15);
+    expect(migrated.world.saveVersion).toBe(16);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.stats.combats).toBe(stats.combats);
     expect(migrated.world.stats.moonsCreated).toBe(0);
@@ -201,7 +208,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const clone = JSON.parse(JSON.stringify(world)) as World;
     clone.saveVersion = 9;
     const migrated = migrateWorld(clone);
-    expect(migrated.world.saveVersion).toBe(15);
+    expect(migrated.world.saveVersion).toBe(16);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(
       clone.planets.map((planet) => planet.id),
     );
@@ -234,7 +241,7 @@ describe('migration v11 -> v14', () => {
     const resources = world.planets.map((planet) => planet.resources);
 
     const first = migrateWorld(world);
-    expect(first.world.saveVersion).toBe(15);
+    expect(first.world.saveVersion).toBe(16);
     expect(first.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(first.world.planets.map((planet) => planet.resources)).toEqual(resources);
     for (const empire of first.world.empires) {
@@ -249,8 +256,52 @@ describe('migration v11 -> v14', () => {
     expect(first.warnings.some((warning) => warning.includes('v14'))).toBe(true);
 
     const again = migrateWorld(JSON.parse(JSON.stringify(first.world)));
-    expect(again.world.saveVersion).toBe(15);
+    expect(again.world.saveVersion).toBe(16);
     expect(hashWorld(again.world)).toBe(hashWorld(first.world));
     expect(again.warnings.filter((warning) => warning.includes('v14'))).toHaveLength(0);
+  });
+});
+
+describe('migration v15 -> v16', () => {
+  it('ajoute le tuning par défaut sans toucher aux accruals ni aux files, idempotente', () => {
+    const world = JSON.parse(
+      JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 7, empireCount: 3, humanEmpireId: 0 }, catalog)),
+    ) as World;
+    world.saveVersion = 15;
+    delete (world as Partial<World>).tuning;
+    world.planets[0]!.lastAccrualMs = 1_234;
+    const accruals = world.planets.map((planet) => planet.lastAccrualMs);
+    const queues = world.planets.map((planet) => [planet.buildingQueue, planet.shipyardQueue]);
+    const resources = world.planets.map((planet) => planet.resources);
+
+    const first = migrateWorld(world);
+    expect(first.world.saveVersion).toBe(16);
+    expect(first.world.tuning).toEqual(DEFAULT_GAME_TUNING);
+    expect(first.world.planets.map((planet) => planet.lastAccrualMs)).toEqual(accruals);
+    expect(first.world.planets.map((planet) => [planet.buildingQueue, planet.shipyardQueue])).toEqual(queues);
+    expect(first.world.planets.map((planet) => planet.resources)).toEqual(resources);
+    expect(first.warnings.some((warning) => warning.includes('v16'))).toBe(true);
+
+    const again = migrateWorld(JSON.parse(JSON.stringify(first.world)));
+    expect(again.world.tuning).toEqual(DEFAULT_GAME_TUNING);
+    expect(hashWorld(again.world)).toBe(hashWorld(first.world));
+    expect(again.warnings.filter((warning) => warning.includes('v16'))).toHaveLength(0);
+  });
+
+  it('validateWorldV9 refuse un tuning absent, hors bornes ou non entier', () => {
+    const world = createWorld({ ...DEFAULT_CONFIG, seed: 7, empireCount: 3 }, catalog);
+    expect(() => validateWorldV9(world)).not.toThrow();
+
+    const missing = JSON.parse(JSON.stringify(world)) as World;
+    delete (missing as Partial<World>).tuning;
+    expect(() => validateWorldV9(missing)).toThrow('tuning absent');
+
+    const tooHigh = JSON.parse(JSON.stringify(world)) as World;
+    tooHigh.tuning.economyPct = 9_000;
+    expect(() => validateWorldV9(tooHigh)).toThrow('tuning economyPct invalide');
+
+    const notInt = JSON.parse(JSON.stringify(world)) as World;
+    notInt.tuning.fleetSpeedPct = 150.5;
+    expect(() => validateWorldV9(notInt)).toThrow('tuning fleetSpeedPct invalide');
   });
 });

@@ -1,6 +1,7 @@
 import type { Catalog } from '@ogame/data';
 import { computePlanetEconomy } from './economy.ts';
 import { llmTokenRatePerHour, tokenCapMilli } from './formulas.ts';
+import { mulPctFloor } from './tuning.ts';
 import type {
   DefenseCounts,
   Empire,
@@ -65,8 +66,8 @@ export function accrueTokens(
   empire.tokenAccrualAtMs = toMs;
   const level = planet.buildings.llmCore;
   if (elapsed === 0 || level <= 0) return;
-  const economy = computePlanetEconomy(cat, planet, research);
-  let rateMilli = llmTokenRatePerHour(level) * 1_000;
+  const economy = computePlanetEconomy(cat, planet, research, undefined, world.tuning);
+  let rateMilli = mulPctFloor(llmTokenRatePerHour(level) * 1_000, world.tuning.tokenProdPct);
   if (economy.energyConsumed > economy.energyProduced) {
     // Rendement énergétique entier : × produite / consommée.
     rateMilli = mulFloor(rateMilli, economy.energyProduced, economy.energyConsumed);

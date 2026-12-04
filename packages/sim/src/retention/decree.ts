@@ -99,7 +99,7 @@ export function accruePlanetWithRetention(
   toMs: GameMs,
 ): void {
   if (planet.ownerId !== world.humanEmpireId) {
-    accruePlanet(cat, planet, research, toMs);
+    accruePlanet(cat, planet, research, toMs, 0, world.tuning);
     return;
   }
   // Les Tokens ont leur propre ancre : on les crédite une fois pour tout
@@ -108,7 +108,7 @@ export function accruePlanetWithRetention(
   const windows = productionBonusWindows(world);
   const from = planet.lastAccrualMs;
   if (windows.length === 0 || toMs <= from) {
-    accruePlanet(cat, planet, research, toMs);
+    accruePlanet(cat, planet, research, toMs, 0, world.tuning);
     return;
   }
   const cuts = new Set<number>([from, toMs]);
@@ -121,6 +121,6 @@ export function accruePlanetWithRetention(
     const start = points[index];
     const end = points[index + 1];
     if (start === undefined || end === undefined || end <= start) continue;
-    accruePlanet(cat, planet, research, end, bonusBpAt(windows, start));
+    accruePlanet(cat, planet, research, end, bonusBpAt(windows, start), world.tuning);
   }
 }

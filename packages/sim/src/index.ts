@@ -111,3 +111,13 @@ export type { CommandErrorCode, CommandResult, PlayerCommand } from './commands.
 export * from './combat-log.ts';
 
 export * from './combatReplay.ts';
+export {
+  DEFAULT_GAME_TUNING,
+  TUNING_SPECS,
+  clampTuning,
+  divPctFloor,
+  mulPctFloor,
+} from './tuning.ts';
+export type { GameTuning, TuningSpec } from './tuning.ts';
+export { applyAdminAction } from './admin.ts';
+export type { AdminAction, AdminGrantCredited, AdminResult } from './admin.ts';

@@ -23,6 +23,7 @@ import {
   canColonize,
   capitalPlanet,
   computePlanetEconomy,
+  divPctFloor,
   empirePlanets,
   fleetSlots,
   findDebrisField,
@@ -391,12 +392,9 @@ function multiView(
       level: lowest.level,
       targetLevel,
       cost: costMilli(modernizeCost),
-      durationMs: buildingTimeMs(
-        catalog,
-        id,
-        targetLevel,
-        planet.buildings.roboticsFactory,
-        planet.buildings.naniteFactory,
+      durationMs: divPctFloor(
+        buildingTimeMs(catalog, id, targetLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
+        world.tuning.buildSpeedPct,
       ),
       affordable: modernizeAffordable,
       reason: modernizeAffordable ? null : 'Ressources insuffisantes',
@@ -434,12 +432,9 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     const requirementsMet = meetsRequirements(catalog, empire, planet, def.prerequisites);
     const extraField = id === 'terraformer' ? 4 : 0;
     const fieldsOk = availableFields(planet) + extraField >= 1;
-    const durationMs = buildingTimeMs(
-      catalog,
-      id,
-      actionLevel,
-      planet.buildings.roboticsFactory,
-      planet.buildings.naniteFactory,
+    const durationMs = divPctFloor(
+      buildingTimeMs(catalog, id, actionLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
+      world.tuning.buildSpeedPct,
     );
     const blockers: string[] = [];
     const requirements = requirementStatuses(def, planet, empire);
@@ -544,7 +539,7 @@ export function techOptions(world: World, empireId: number): TechOption[] {
       level: empire.research[id],
       targetLevel: level,
       cost: costMilliValue,
-      durationMs: researchTimeMs(catalog, id, level, labLevel),
+      durationMs: divPctFloor(researchTimeMs(catalog, id, level, labLevel), world.tuning.researchSpeedPct),
       affordable: assist || has(capital.resources, costMilliValue),
       requirementsMet,
       labOk,
@@ -679,7 +674,10 @@ export function unitPreview(
     count,
     cost,
     durationMs:
-      unitTimeMs(catalog, id, planet.buildings.shipyard, planet.buildings.naniteFactory) * count,
+      divPctFloor(
+        unitTimeMs(catalog, id, planet.buildings.shipyard, planet.buildings.naniteFactory),
+        world.tuning.shipyardSpeedPct,
+      ) * count,
     affordable: tutorialAssistActive() || affordable,
     unlocked: blockers.length === 0,
     requirementsMet,
@@ -803,6 +801,7 @@ export function fleetPreview(
       input.target.coord,
       input.ships,
       input.speedPercent,
+      world.tuning.fleetSpeedPct,
     );
     if (input.mission !== 'transport' && totalShips(input.ships) > 0) {
       const cargo = input.cargo.metal + input.cargo.crystal + input.cargo.deuterium;

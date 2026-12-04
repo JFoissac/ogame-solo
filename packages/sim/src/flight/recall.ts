@@ -40,7 +40,13 @@ export function startReturn(world: World, cat: Catalog, fleet: Fleet): void {
   }
   const origin = planetById(world, fleet.originPlanetId);
   const slowest = fleet.slowestSpeed > 0 ? fleet.slowestSpeed : fleetSlowestSpeed(cat, fleet.ships, empire.research);
-  const travelMs = flightTimeMs(distance(origin.coord, fleet.targetCoord), slowest, fleet.speedPercent);
+  const travelMs = flightTimeMs(
+    distance(origin.coord, fleet.targetCoord),
+    slowest,
+    fleet.speedPercent,
+    1,
+    world.tuning.fleetSpeedPct,
+  );
   fleet.status = 'returning';
   const returnAt = world.nowMs + travelMs;
   fleet.returnAt = returnAt;
@@ -74,6 +80,8 @@ export function recallFleet(
         ? fleet.slowestSpeed
         : fleetSlowestSpeed(cat, fleet.ships, empire.research),
       fleet.speedPercent,
+      1,
+      world.tuning.fleetSpeedPct,
     );
     fleet.status = 'returning';
     fleet.stationedAt = null;

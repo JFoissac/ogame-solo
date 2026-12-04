@@ -2,6 +2,7 @@ import { CATALOG_VERSION, catalog } from '@ogame/data';
 import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
 import { planetCapacity, zeroResources } from './economy.ts';
+import { DEFAULT_GAME_TUNING, TUNING_SPECS } from './tuning.ts';
 
 export interface MigrationResult {
   world: World;
@@ -28,6 +29,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * pré-commande bâtiment (vide sur les anciennes sauvegardes).
  * v13 → v14 ajoute `artificialDiplomacy`, `diplomaticOutpost` et `radar`
  * (tous à 0 sur les anciennes sauvegardes).
+ * v15 → v16 ajoute world.tuning (défaut identité).
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
@@ -48,7 +50,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 12 &&
     version !== 13 &&
     version !== 14 &&
-    version !== 15
+    version !== 15 &&
+    version !== 16
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -381,6 +384,13 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 15;
   }
+  if (version < 16) {
+    world.tuning ??= { ...DEFAULT_GAME_TUNING };
+    world.saveVersion = 16;
+    warnings.push('Sauvegarde migrée en v16 : tuning admin par défaut (identité à 100).');
+  } else {
+    world.saveVersion = 16;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -491,7 +501,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 15) fail(`version ${String(world.saveVersion)} ≠ 15`);
+  if (world.saveVersion !== 16) fail(`version ${String(world.saveVersion)} ≠ 16`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
@@ -515,6 +525,18 @@ export function validateWorldV9(world: World): void {
   if (!Array.isArray(world.combatJournals)) fail('journaux de combat absents');
   if (!Array.isArray(world.debrisFields)) fail('champs de débris absents');
   if (world.retention === undefined || world.retention === null) fail('rétention absente');
+  if (world.tuning === undefined || world.tuning === null || !isRecord(world.tuning)) {
+    fail('tuning absent');
+  } else {
+    // Bornes de TUNING_SPECS : un réglage hors bornes ou non entier est refusé,
+    // jamais corrigé en silence au chargement.
+    for (const [key, spec] of Object.entries(TUNING_SPECS)) {
+      const value = (world.tuning as unknown as Record<string, unknown>)[key];
+      if (!isInt(value) || value < spec.min || value > spec.max) {
+        fail(`tuning ${key} invalide (${String(value)})`);
+      }
+    }
+  }
   if (world.humanEmpireId !== null && world.retention[String(world.humanEmpireId)] === undefined) {
     fail('rétention du joueur absente');
   }

@@ -31,6 +31,7 @@ import {
 import { schedule } from './events.ts';
 import { empirePlanets, nextOrderId } from './state.ts';
 import { accruePlanetWithRetention, activeDecree, retentionOf } from './retention.ts';
+import { divPctFloor } from './tuning.ts';
 import type {
   BuildingOrder,
   Empire,
@@ -195,12 +196,15 @@ export function checkBuilding(
   if (!assist && !resourcesAtLeast(planet.resources, costMilli)) {
     return { ok: false, reason: 'ressources insuffisantes', cost, durationMs: 0 };
   }
-  const duration = buildingTimeMs(
-    cat,
-    id,
-    target,
-    planet.buildings.roboticsFactory,
-    planet.buildings.naniteFactory,
+  const duration = divPctFloor(
+    buildingTimeMs(
+      cat,
+      id,
+      target,
+      planet.buildings.roboticsFactory,
+      planet.buildings.naniteFactory,
+    ),
+    world.tuning.buildSpeedPct,
   );
   return { ok: true, cost, durationMs: duration };
 }
@@ -293,12 +297,9 @@ export function checkCopyBuilding(
     ok: true,
     cost: total,
     count,
-    durationMs: buildingTimeMs(
-      cat,
-      id,
-      1,
-      planet.buildings.roboticsFactory,
-      planet.buildings.naniteFactory,
+    durationMs: divPctFloor(
+      buildingTimeMs(cat, id, 1, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
+      world.tuning.buildSpeedPct,
     ),
   };
 }
@@ -378,12 +379,9 @@ export function checkModernize(
   return {
     ok: true,
     cost,
-    durationMs: buildingTimeMs(
-      cat,
-      id,
-      targetLevel,
-      planet.buildings.roboticsFactory,
-      planet.buildings.naniteFactory,
+    durationMs: divPctFloor(
+      buildingTimeMs(cat, id, targetLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
+      world.tuning.buildSpeedPct,
     ),
     exemplar: lowest.index,
     level: lowest.level,
@@ -490,7 +488,7 @@ export function checkResearch(
   const capital = capitalPlanet(world, empire.id);
   accruePlanetWithRetention(world, cat, capital, empire.research, world.nowMs);
   if (id === 'gravitonTechnology') {
-    const eco = computePlanetEconomy(cat, capital, empire.research);
+    const eco = computePlanetEconomy(cat, capital, empire.research, undefined, world.tuning);
     const net = eco.energyProduced - eco.energyConsumed;
     if (net < 100_000) {
       return { ok: false, reason: '100 000 énergie nette requise' };
@@ -499,7 +497,7 @@ export function checkResearch(
   if (!assist && !resourcesAtLeast(capital.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }
-  const baseDuration = researchTimeMs(cat, id, target, effectiveLab);
+  const baseDuration = divPctFloor(researchTimeMs(cat, id, target, effectiveLab), world.tuning.researchSpeedPct);
   const decree = activeDecree(retentionOf(world), world.nowMs);
   const duration =
     decree === 'research' && empire.id === world.humanEmpireId
@@ -750,7 +748,10 @@ export function checkUnit(
   if (!assist && !resourcesAtLeast(planet.resources, toMilli(cost))) {
     return { ok: false, reason: 'ressources insuffisantes', cost };
   }
-  const perUnit = unitTimeMs(cat, id, planet.buildings.shipyard, planet.buildings.naniteFactory);
+  const perUnit = divPctFloor(
+    unitTimeMs(cat, id, planet.buildings.shipyard, planet.buildings.naniteFactory),
+    world.tuning.shipyardSpeedPct,
+  );
   return { ok: true, cost, durationMs: perUnit * count };
 }
 
@@ -764,7 +765,10 @@ export function enqueueUnit(
 ): ShipyardOrder {
   const check = checkUnit(world, cat, planet, id, count, assist);
   if (!check.ok || check.cost === undefined) throw new Error(`enqueueUnit(${id}): ${check.reason ?? 'refusé'}`);
-  const perUnit = unitTimeMs(cat, id, planet.buildings.shipyard, planet.buildings.naniteFactory);
+  const perUnit = divPctFloor(
+    unitTimeMs(cat, id, planet.buildings.shipyard, planet.buildings.naniteFactory),
+    world.tuning.shipyardSpeedPct,
+  );
   if (!assist) subtractResources(planet.resources, toMilli(check.cost));
   const last = planet.shipyardQueue[planet.shipyardQueue.length - 1];
   const startAt = last === undefined ? world.nowMs : last.finishAt;

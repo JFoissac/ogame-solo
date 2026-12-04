@@ -112,7 +112,15 @@ export function launchFleet(
   if (slowest <= 0) {
     throw new Error('Flotte immobilisée : satellites solaires et crawlers ne peuvent pas partir.');
   }
-  const preview = previewFlight(cat, empire.research, origin.coord, target.coord, ships, speedPercent);
+  const preview = previewFlight(
+    cat,
+    empire.research,
+    origin.coord,
+    target.coord,
+    ships,
+    speedPercent,
+    world.tuning.fleetSpeedPct,
+  );
   const travelMs = preview.travelMs;
 
   accruePlanetWithRetention(world, cat, origin, empire.research, world.nowMs);

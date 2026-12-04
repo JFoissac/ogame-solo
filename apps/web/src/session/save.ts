@@ -121,7 +121,8 @@ export function validateEnvelope(value: unknown): ValidationResult {
     world.saveVersion !== 12 &&
     world.saveVersion !== 13 &&
     world.saveVersion !== 14 &&
-    world.saveVersion !== 15
+    world.saveVersion !== 15 &&
+    world.saveVersion !== 16
   ) {
     return { ok: false, message: `Version de monde incompatible (${String(world.saveVersion)}).` };
   }

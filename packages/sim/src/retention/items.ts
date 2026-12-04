@@ -47,7 +47,7 @@ export function useRetentionItem(
     }
     case 'fuelCell': {
       if (planet === undefined) throw new Error('Planète introuvable.');
-      accruePlanet(cat, planet, empire.research, world.nowMs);
+      accruePlanet(cat, planet, empire.research, world.nowMs, 0, world.tuning);
       const caps = planetCapacity(cat, planet);
       const gain = Math.min(50_000_000, Math.max(0, caps.deuterium - planet.resources.deuterium));
       planet.resources.deuterium += gain;
@@ -56,7 +56,7 @@ export function useRetentionItem(
     }
     case 'colonyPack': {
       if (planet === undefined) throw new Error('Planète introuvable.');
-      accruePlanet(cat, planet, empire.research, world.nowMs);
+      accruePlanet(cat, planet, empire.research, world.nowMs, 0, world.tuning);
       const caps = planetCapacity(cat, planet);
       planet.resources.metal = Math.min(caps.metal, planet.resources.metal + 25_000_000);
       planet.resources.crystal = Math.min(caps.crystal, planet.resources.crystal + 15_000_000);

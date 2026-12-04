@@ -49,7 +49,7 @@ export function buildStrategyOptions(
 ): LlmStrategyOption[] {
   const planets = empirePlanets(world, empire.id);
   const capital = capitalPlanet(world, empire.id);
-  const economy = computePlanetEconomy(cat, capital, empire.research);
+  const economy = computePlanetEconomy(cat, capital, empire.research, undefined, world.tuning);
   const energyRatio =
     economy.energyConsumed > 0 ? economy.energyProduced / economy.energyConsumed : 1;
   let deficitPlanets = 0;
@@ -57,7 +57,7 @@ export function buildStrategyOptions(
   let usedFields = 0;
   let totalFields = 0;
   for (const planet of planets) {
-    const planetEconomy = computePlanetEconomy(cat, planet, empire.research);
+    const planetEconomy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
     if (planetEconomy.energyRatioNum < planetEconomy.energyRatioDen) deficitPlanets += 1;
     resources += totalResourceValue(planet.resources);
     usedFields += planet.fields - availableFields(planet);
@@ -133,7 +133,7 @@ export function directiveGoalAllowed(
   }
   if (goal === 'energy') {
     for (const planet of empirePlanets(world, empire.id)) {
-      const economy = computePlanetEconomy(cat, planet, empire.research);
+      const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
       if (economy.energyRatioNum < economy.energyRatioDen) return true;
     }
     return false;

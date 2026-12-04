@@ -17,6 +17,7 @@ import { accruePlanetWithRetention } from './retention.ts';
 import { totalFields, usedFields } from './rules.ts';
 import { nextOrderId } from './state.ts';
 import { tokenCap } from './tokens.ts';
+import { divPctFloor } from './tuning.ts';
 import type {
   BuildingOrder,
   BuildingPreorder,
@@ -102,13 +103,16 @@ function sumPreorderCost(cat: Catalog, planet: Planet): ResourcesMilli {
   return total;
 }
 
-function preorderDuration(cat: Catalog, planet: Planet, entry: BuildingPreorder): number {
-  return buildingTimeMs(
-    cat,
-    entry.buildingId,
-    entry.targetLevel,
-    planet.buildings.roboticsFactory,
-    planet.buildings.naniteFactory,
+function preorderDuration(world: World, cat: Catalog, planet: Planet, entry: BuildingPreorder): number {
+  return divPctFloor(
+    buildingTimeMs(
+      cat,
+      entry.buildingId,
+      entry.targetLevel,
+      planet.buildings.roboticsFactory,
+      planet.buildings.naniteFactory,
+    ),
+    world.tuning.buildSpeedPct,
   );
 }
 
@@ -136,6 +140,7 @@ function missingPrerequisite(
 
 /** Écart de production restant à combler pour payer chaque ressource. */
 function waitForResources(
+  world: World,
   cat: Catalog,
   planet: Planet,
   empire: Empire,
@@ -143,7 +148,7 @@ function waitForResources(
   reserved: ResourcesMilli,
 ): { waitMs: number; blocked: boolean } {
   const costMilli = toMilli(cost);
-  const economy = computePlanetEconomy(cat, planet, empire.research);
+  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
   let waitMs = 0;
   for (const key of RESOURCE_KEYS) {
     const projected = planet.resources[key] - reserved[key];
@@ -206,14 +211,14 @@ export function preorderQuote(
   ) {
     return refuse('STORAGE_TOO_SMALL', 'Stockage insuffisant');
   }
-  const readiness = waitForResources(cat, planet, empire, cost, sumPreorderCost(cat, planet));
+  const readiness = waitForResources(world, cat, planet, empire, cost, sumPreorderCost(cat, planet));
   if (readiness.blocked) {
     return refuse('INSUFFICIENT_PRODUCTION', 'Production insuffisante');
   }
   const lastOrder = planet.buildingQueue[planet.buildingQueue.length - 1];
   let queueFreeAtMs = lastOrder === undefined ? world.nowMs : lastOrder.finishAt;
   for (const entry of planet.buildingPreorders) {
-    queueFreeAtMs += preorderDuration(cat, planet, entry);
+    queueFreeAtMs += preorderDuration(world, cat, planet, entry);
   }
   const resourcesReadyAtMs = world.nowMs + readiness.waitMs;
   const startAtMs = Math.max(world.nowMs, resourcesReadyAtMs, queueFreeAtMs);
@@ -232,12 +237,9 @@ export function preorderQuote(
     buildingId: id,
     targetLevel,
     cost,
-    durationMs: buildingTimeMs(
-      cat,
-      id,
-      targetLevel,
-      planet.buildings.roboticsFactory,
-      planet.buildings.naniteFactory,
+    durationMs: divPctFloor(
+      buildingTimeMs(cat, id, targetLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
+      world.tuning.buildSpeedPct,
     ),
     startAtMs,
     tokensCost,
@@ -277,6 +279,7 @@ export function schedulePreorderCheck(world: World, cat: Catalog, planet: Planet
   reserved.crystal -= cost.crystal;
   reserved.deuterium -= cost.deuterium;
   const readiness = waitForResources(
+    world,
     cat,
     planet,
     empire,
@@ -338,12 +341,15 @@ export function tryStartNextPreorder(world: World, cat: Catalog, planet: Planet)
   }
   planet.buildingPreorders.shift();
   subtractResources(planet.resources, costMilli);
-  const durationMs = buildingTimeMs(
-    cat,
-    head.buildingId,
-    head.targetLevel,
-    planet.buildings.roboticsFactory,
-    planet.buildings.naniteFactory,
+  const durationMs = divPctFloor(
+    buildingTimeMs(
+      cat,
+      head.buildingId,
+      head.targetLevel,
+      planet.buildings.roboticsFactory,
+      planet.buildings.naniteFactory,
+    ),
+    world.tuning.buildSpeedPct,
   );
   const order: BuildingOrder = {
     id: nextOrderId(world),
@@ -468,7 +474,7 @@ export function preorderStartEstimates(
   let cursor = lastOrder === undefined ? world.nowMs : Math.max(world.nowMs, lastOrder.finishAt);
   const reserved = sumPreorderCost(cat, planet);
   const caps = planetCapacity(cat, planet);
-  const economy = computePlanetEconomy(cat, planet, empire.research);
+  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
   let waitMs = 0;
   let blocked = false;
   for (const entry of planet.buildingPreorders) {
@@ -496,7 +502,7 @@ export function preorderStartEstimates(
   const starts: GameMs[] = [];
   for (const entry of planet.buildingPreorders) {
     starts.push(cursor);
-    cursor += preorderDuration(cat, planet, entry);
+    cursor += preorderDuration(world, cat, planet, entry);
   }
   return starts;
 }

@@ -15,6 +15,7 @@ import { mix32 } from '../rng.ts';
 import { meetsRequirements, availableFields, capitalPlanet, canColonize } from '../rules.ts';
 import * as rulesModule from '../rules.ts';
 import { empirePlanets } from '../state.ts';
+import { divPctFloor } from '../tuning.ts';
 import type { Empire, Personality, Planet, ResourcesMilli, World } from '../types.ts';
 import { COMBAT_SHIPS } from './combatShips.ts';
 import { personalityOf } from './personalities.ts';
@@ -176,7 +177,7 @@ function scoreBuilding(
   personality: Personality,
   reserve: { metal: number; crystal: number },
 ): BuildingChoice | null {
-  const economy = computePlanetEconomy(cat, planet, empire.research);
+  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
   const ratio = economy.energyConsumed > 0 ? economy.energyProduced / economy.energyConsumed : 1;
   const caps = planetCapacity(cat, planet);
   const fields = availableFields(planet);
@@ -353,7 +354,7 @@ export function maybeBuild(world: World, cat: Catalog, empire: Empire): void {
       }
     }
     if (planet.buildingQueue.length === 0) {
-      const economy = computePlanetEconomy(cat, planet, empire.research);
+      const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
       if (economy.energyRatioNum < economy.energyRatioDen) {
         world.stats.energyCrises += 1;
       }
@@ -384,7 +385,7 @@ function selectResearch(world: World, cat: Catalog, empire: Empire): ResearchSel
     0,
   );
   const deficit = empirePlanets(world, empire.id).some((planet) => {
-    const economy = computePlanetEconomy(cat, planet, empire.research);
+    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
     return economy.energyRatioNum < economy.energyRatioDen;
   });
   const ordered = deficit
@@ -683,7 +684,10 @@ export function maybeLogistics(world: World, cat: Catalog, empire: Empire): void
 }
 
 function maybeScout(world: World, cat: Catalog, empire: Empire): void {
-  const scoutIntervalMs = world.humanEmpireId !== null ? 12 * 3_600_000 : 30 * 86_400_000;
+  const scoutIntervalMs =
+    world.humanEmpireId !== null
+      ? divPctFloor(12 * 3_600_000, world.tuning.aiScoutRatePct)
+      : 30 * 86_400_000;
   if (empire.lastFleetAt !== null && world.nowMs - empire.lastFleetAt < scoutIntervalMs) {
     return;
   }
@@ -763,7 +767,7 @@ export function runOps(world: World, cat: Catalog, empire: Empire): void {
   let energyDeficit = false;
   for (const planet of planets) {
     accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
-    const economy = computePlanetEconomy(cat, planet, empire.research);
+    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
     if (economy.energyRatioNum < economy.energyRatioDen) energyDeficit = true;
   }
 

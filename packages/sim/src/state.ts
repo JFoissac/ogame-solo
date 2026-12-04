@@ -12,6 +12,7 @@ import {
 import { schedule } from './events.ts';
 import { initRetention } from './retention.ts';
 import { deriveRng, nextInt, nextRange } from './rng.ts';
+import { DEFAULT_GAME_TUNING } from './tuning.ts';
 import type {
   BuildingLevels,
   DefenseCounts,
@@ -220,7 +221,8 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 15,
+    saveVersion: 16,
+    tuning: { ...DEFAULT_GAME_TUNING },
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,

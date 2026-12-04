@@ -148,7 +148,10 @@ export function runDirector(world: World): void {
   if (tension >= 40) orientDailyEvent(world);
   if (tension < 55 && now - lastCombatAt(world) <= 3 * DAY) return;
   orientDailyEvent(world);
-  const incidentCooldown = (world.humanEmpireId !== null ? 5 : 14) * DAY;
+  const incidentCooldown =
+    world.humanEmpireId !== null
+      ? Math.max(1, Math.round(world.tuning.directorIncidentCooldownDays * DAY))
+      : 14 * DAY;
   if (
     world.director.lastIncidentAt !== null &&
     now - world.director.lastIncidentAt < incidentCooldown

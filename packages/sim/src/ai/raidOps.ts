@@ -7,6 +7,7 @@ import { distance, fuelCostMilli } from '../math.ts';
 import { accruePlanetWithRetention } from '../retention.ts';
 import { mix32 } from '../rng.ts';
 import { empirePlanets } from '../state.ts';
+import { DEFAULT_GAME_TUNING, mulPctFloor, type GameTuning } from '../tuning.ts';
 import type { Empire, Planet, World } from '../types.ts';
 import {
   estimateLoot,
@@ -58,7 +59,7 @@ function evaluateTargets(world: World, cat: Catalog, empire: Empire, origin: Pla
   const results: RaidEvaluation[] = [];
   const full = world.ai.perception === 'full';
   const range = full ? 6_000 : raidRange(empire.research.computerTechnology);
-  const cargoUnits = cargoCapacity(cat, shipsForRaid(cat, origin, personalityOf(empire.personality).raidCommitment, empire.research).ships);
+  const cargoUnits = cargoCapacity(cat, shipsForRaid(cat, origin, personalityOf(empire.personality).raidCommitment, empire.research, false, world.tuning).ships);
   for (const target of world.planets) {
     if (target.ownerId === empire.id) continue;
     if (target.isMoon) continue;
@@ -103,6 +104,7 @@ function shipsForRaid(
   commitment: number,
   research: Empire['research'],
   soloMode = false,
+  tuning: GameTuning = DEFAULT_GAME_TUNING,
 ): { ships: Partial<Record<ShipId, number>>; power: number } {
   const ships: Partial<Record<ShipId, number>> = {};
   for (const id of COMBAT_SHIPS) {
@@ -112,9 +114,11 @@ function shipsForRaid(
     if (take <= 0) continue;
     ships[id] = take;
   }
-  const cargoShips = Math.min(origin.ships.smallCargo, soloMode ? 25 : 4);
+  // Soute visée réglable en solo seulement ; le mode 100 % IA reste à 4/2.
+  const cargoTarget = (base: number): number => Math.max(1, mulPctFloor(base, tuning.aiRaidCargoPct));
+  const cargoShips = Math.min(origin.ships.smallCargo, soloMode ? cargoTarget(25) : 4);
   if (cargoShips > 0) ships.smallCargo = cargoShips;
-  const largeCargoShips = Math.min(origin.ships.largeCargo, soloMode ? 15 : 2);
+  const largeCargoShips = Math.min(origin.ships.largeCargo, soloMode ? cargoTarget(15) : 2);
   if (largeCargoShips > 0) ships.largeCargo = largeCargoShips;
   const power = fleetPowerMilli(cat, ships, research);
   return { ships, power };
@@ -144,11 +148,14 @@ export function evaluateRaid(world: World, cat: Catalog, empire: Empire): RaidDe
   // 7 jours conserve le budget CPU.
   const soloMode = world.humanEmpireId !== null;
   const raidCooldownMs = soloMode
-    ? empire.personality === 'raider'
-      ? 24 * 3_600_000
-      : empire.personality === 'opportunist'
-        ? 36 * 3_600_000
-        : 72 * 3_600_000
+    ? mulPctFloor(
+        empire.personality === 'raider'
+          ? 24 * 3_600_000
+          : empire.personality === 'opportunist'
+            ? 36 * 3_600_000
+            : 72 * 3_600_000,
+        world.tuning.aiRaidCooldownPct,
+      )
     : 7 * 86_400_000;
   if (empire.lastRaidAt !== null && world.nowMs - empire.lastRaidAt < raidCooldownMs) {
     return { reason: 'cooldown' };
@@ -179,7 +186,14 @@ export function evaluateRaid(world: World, cat: Catalog, empire: Empire): RaidDe
   if (origin === null || bestOriginScore === 0) return { reason: 'no-origin' };
 
   accruePlanetWithRetention(world, cat, origin, empire.research, world.nowMs);
-  const { ships } = shipsForRaid(cat, origin, personality.raidCommitment, empire.research, soloMode);
+  const { ships } = shipsForRaid(
+    cat,
+    origin,
+    personality.raidCommitment,
+    empire.research,
+    soloMode,
+    world.tuning,
+  );
   const raidPower = fleetPowerMilli(cat, ships, empire.research);
   if (raidPower === 0) return { reason: 'no-origin', origin };
 
