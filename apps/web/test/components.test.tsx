@@ -13,7 +13,10 @@ import { savePinnedGoal } from '../src/pinnedGoal.ts';
 import { GLOSSARY, GLOSSARY_THEMES } from '../src/glossary.ts';
 import { Buildings } from '../src/screens/Buildings.tsx';
 import { Research } from '../src/screens/Research.tsx';
+import { Shipyard } from '../src/screens/Shipyard.tsx';
 import { Fleet } from '../src/screens/Fleet.tsx';
+import { buildAlerts } from '../src/alerts.ts';
+import { routeLock } from '../src/unlocks.ts';
 import Moon from '../src/screens/Moon.tsx';
 import { LockedScreen } from '../src/components/LockedScreen.tsx';
 import { Ritual } from '../src/components/Ritual.tsx';
@@ -615,7 +618,7 @@ describe('polish des écrans verrouillés et du rituel', () => {
     for (const button of locked) expect(button).not.toHaveClass('btn--primary');
   });
 
-  it('accorde l’écran verrouillé et renvoie la Lune vers Flotte', async () => {
+  it('accorde l’écran verrouillé et renvoie la Lune vers Bâtiments sans chantier', async () => {
     const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
     await session.newGame({ seed: 42, empireId: 0 });
     const { unmount } = render(
@@ -626,7 +629,7 @@ describe('polish des écrans verrouillés et du rituel', () => {
     expect(
       screen.getByRole('heading', { name: 'L’écran Lune est verrouillé' }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/remplir dans l’écran Flotte/)).toBeInTheDocument();
+    expect(screen.getByText(/remplir dans l’écran Bâtiments/)).toBeInTheDocument();
     unmount();
     render(
       <SessionContext.Provider value={session}>
@@ -1152,5 +1155,122 @@ describe('lot C — entête, alertes et tableau de bord', () => {
     const todo = screen.getByRole('heading', { name: 'À faire maintenant' }).closest('.dash-band');
     expect(todo).not.toBeNull();
     expect(todo?.querySelectorAll('.dash-band__row').length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('lot D — diplomatie, radar et alertes', () => {
+  it('verrouille la diplomatie sans comptoir et la débloque avec diplomaticOutpost = 1', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    expect(routeLock(view, 'diplomacy').locked).toBe(true);
+
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.buildings.diplomaticOutpost = 1;
+    expect(routeLock(view, 'diplomacy').locked).toBe(false);
+  });
+
+  it('liste les trois conditions sur l’écran Diplomatie verrouillé', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <LockedScreen route="diplomacy" navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'L’écran Diplomatie est verrouillé' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/10 jours/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Diplomatie artificielle/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Comptoir/).length).toBeGreaterThan(0);
+  });
+
+  it('affiche la portée du radar selon le niveau construit', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    const empire = view.world.empires[view.playerEmpireId];
+    if (planet === undefined || empire === undefined) throw new Error('empire absent');
+    planet.defenses.radar = 3;
+    planet.buildings.shipyard = 4;
+    planet.resources = { metal: 500_000_000, crystal: 500_000_000, deuterium: 500_000_000 };
+    empire.research.espionageTechnology = 4;
+
+    render(
+      <SessionContext.Provider value={session}>
+        <Shipyard navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Défenses' }));
+    expect(screen.getByText(/Portée : détecte les raids IA à 3 systèmes/)).toBeInTheDocument();
+    expect(screen.getByText(/niveau construit/)).toBeInTheDocument();
+  });
+
+  it('ne montre aucun raid sans radar, puis la ligne avec un radar de niveau 3', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const target = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    const foreign = view.world.planets.find((item) => item.ownerId !== view.playerEmpireId);
+    if (target === undefined || foreign === undefined) throw new Error('planètes absentes');
+    target.coord = { galaxy: 1, system: 10, position: 4 };
+    foreign.coord = { galaxy: 1, system: 7, position: 5 };
+    target.defenses.radar = 0;
+    target.buildings.solarPlant = 20;
+    target.resources = { metal: 0, crystal: 0, deuterium: 0 };
+    view.world.fleets.push({
+      id: 9001,
+      ownerId: foreign.ownerId,
+      originPlanetId: foreign.id,
+      targetPlanetId: target.id,
+      mission: 'attack',
+      status: 'outbound',
+      arriveAt: view.world.nowMs + 60_000,
+    } as never);
+
+    const first = render(
+      <SessionContext.Provider value={session}>
+        <ResourceBar onOpenSettings={() => undefined} navigate={vi.fn()} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByRole('button', { name: /alerte/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Attaque de/)).not.toBeInTheDocument();
+    first.unmount();
+
+    target.defenses.radar = 3;
+    render(
+      <SessionContext.Provider value={session}>
+        <ResourceBar onOpenSettings={() => undefined} navigate={vi.fn()} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /alerte/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Alertes' });
+    expect(within(dialog).getByText(/Attaque de .* vers .* impact dans/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Flotte' })).toBeInTheDocument();
+  });
+
+  it('garde exactement une alerte de stockage et une alerte d’énergie en déficit', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.resources = { metal: 1_000_000_000_000, crystal: 1_000_000_000_000, deuterium: 1_000_000_000_000 };
+    planet.buildings.solarPlant = 0;
+    planet.buildings.fusionReactor = 0;
+    planet.buildings.metalMine = 12;
+    planet.buildings.crystalMine = 10;
+
+    const previews = session.getPreviews();
+    expect(previews.fill.metal).toBeGreaterThanOrEqual(0.999);
+    expect(previews.energy.ratio).toBeLessThan(1);
+    const alerts = buildAlerts(view, previews);
+    expect(alerts.filter((alert) => alert.id === 'storage')).toHaveLength(1);
+    expect(alerts.filter((alert) => alert.id === 'energy')).toHaveLength(1);
+    expect(alerts.filter((alert) => alert.id === 'raid')).toHaveLength(0);
+    expect(alerts).toHaveLength(2);
   });
 });

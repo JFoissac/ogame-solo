@@ -18,6 +18,34 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-04.4',
+    date: '2026-12-04',
+    title: 'Nouveautés — diplomatie et radar',
+    sections: [
+      {
+        title: 'Diplomatie',
+        items: [
+          'La recherche Diplomatie artificielle (labo 10) se termine en 48 h fixes.',
+          'Le Comptoir diplomatique (empire de 10 jours, 80 h fixes) ouvre l’écran Diplomatie.',
+          'La Diplomatie est désormais réservée aux empires dotés d’un Comptoir.',
+        ],
+      },
+      {
+        title: 'Temps IA',
+        items: [
+          'Inférence IA et Large Language Model passent de 8 h au niveau 1 à 100 h au niveau 10.',
+        ],
+      },
+      {
+        title: 'Radar de détection',
+        items: [
+          'Nouvelle défense de niveaux 1 à 5 : elle prévient des raids IA dans sa portée, même galaxie.',
+          'Sans radar sur la planète visée, aucune alerte ni bandeau avant l’impact.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-04.3',
     date: '2026-12-04',
     title: 'Nouveautés — entêtes, tableau de bord et alertes',

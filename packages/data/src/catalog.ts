@@ -9,7 +9,7 @@ import { ships } from './ships.ts';
 import type { BuildingDef, Catalog, DefenseDef, ItemDef, ResearchDef, ShipDef } from './types.ts';
 
 /** Version du ruleset : à incrémenter dès qu'une valeur du catalogue change. */
-export const CATALOG_VERSION = 'ruleset-4';
+export const CATALOG_VERSION = 'ruleset-5';
 
 /**
  * Catalogue complet et figé du jeu.

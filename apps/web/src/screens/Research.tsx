@@ -32,6 +32,10 @@ export const RESEARCH_GROUPS: { title: string; ids: ResearchId[] }[] = [
     ids: ['aiInference'],
   },
   {
+    title: 'Diplomatie',
+    ids: ['artificialDiplomacy'],
+  },
+  {
     title: 'Combat',
     ids: ['laserTechnology', 'ionTechnology', 'weaponsTechnology', 'shieldingTechnology', 'armourTechnology'],
   },

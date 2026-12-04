@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
 import {
+  ARTIFICIAL_DIPLOMACY_MS,
+  DIPLOMATIC_OUTPOST_MS,
+  aiGateTimeMs,
   buildingCost,
   buildingTimeMs,
   driveLevel,
@@ -108,5 +111,44 @@ describe('formules du catalogue', () => {
   it('refuse les niveaux invalides', () => {
     expect(() => buildingCost(catalog, 'metalMine', 0)).toThrow();
     expect(() => buildingCost(catalog, 'metalMine', 1.5)).toThrow();
+  });
+});
+
+describe('temps fixes de la Diplomatie (lot D)', () => {
+  it('porte IA : 8 h au niveau 1, 100 h au niveau 10', () => {
+    expect(aiGateTimeMs(1)).toBe(8 * 3_600_000);
+    expect(aiGateTimeMs(10)).toBe(100 * 3_600_000);
+    expect(aiGateTimeMs(0)).toBe(0);
+    expect(aiGateTimeMs(-3)).toBe(0);
+  });
+
+  it('porte IA : niveau 5 suit exactement la formule géométrique', () => {
+    const expected = Math.round(8 * Math.pow(100 / 8, (5 - 1) / 9) * 3_600_000);
+    expect(aiGateTimeMs(5)).toBe(expected);
+  });
+
+  it('porte IA : stricte monotonie de 1 à 10', () => {
+    for (let level = 2; level <= 10; level += 1) {
+      expect(aiGateTimeMs(level)).toBeGreaterThan(aiGateTimeMs(level - 1));
+    }
+  });
+
+  it('Diplomatie artificielle : 48 h quel que soit le laboratoire', () => {
+    expect(researchTimeMs(catalog, 'artificialDiplomacy', 1, 0)).toBe(ARTIFICIAL_DIPLOMACY_MS);
+    expect(researchTimeMs(catalog, 'artificialDiplomacy', 1, 12)).toBe(ARTIFICIAL_DIPLOMACY_MS);
+    expect(ARTIFICIAL_DIPLOMACY_MS).toBe(48 * 3_600_000);
+  });
+
+  it('Comptoir diplomatique : 80 h quels que soient robotique et nanites', () => {
+    expect(buildingTimeMs(catalog, 'diplomaticOutpost', 1, 0, 0)).toBe(DIPLOMATIC_OUTPOST_MS);
+    expect(buildingTimeMs(catalog, 'diplomaticOutpost', 1, 20, 8)).toBe(DIPLOMATIC_OUTPOST_MS);
+    expect(DIPLOMATIC_OUTPOST_MS).toBe(80 * 3_600_000);
+  });
+
+  it('Inférence IA et LLM utilisent la porte IA, sans diviseur', () => {
+    expect(researchTimeMs(catalog, 'aiInference', 1, 12)).toBe(aiGateTimeMs(1));
+    expect(researchTimeMs(catalog, 'aiInference', 5, 0)).toBe(aiGateTimeMs(5));
+    expect(buildingTimeMs(catalog, 'llmCore', 1, 20, 8)).toBe(aiGateTimeMs(1));
+    expect(buildingTimeMs(catalog, 'llmCore', 10, 0, 0)).toBe(aiGateTimeMs(10));
   });
 });

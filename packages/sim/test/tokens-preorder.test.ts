@@ -354,7 +354,7 @@ describe('Migration v11', () => {
       delete (planet.buildings as Partial<typeof planet.buildings>).llmCore;
     }
     const migrated = migrateWorld(raw).world;
-    expect(migrated.saveVersion).toBe(13);
+    expect(migrated.saveVersion).toBe(14);
     expect(migrated.empires[0]?.tokens).toBe(180_000);
     expect(migrated.empires[1]?.tokens).toBe(0);
     for (const planet of migrated.planets) {

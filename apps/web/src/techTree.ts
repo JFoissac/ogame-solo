@@ -14,7 +14,7 @@ import type { Planet, World } from '@ogame/sim';
  * Graphe de l'arbre technologique, dérivé exclusivement du catalogue.
  *
  * Le module est pur : il reçoit le monde, la planète de contexte et le
- * catalogue, et ne lit ni React ni localStorage. Les 63 entités, leurs liens,
+ * catalogue, et ne lit ni React ni localStorage. Les 66 entités, leurs liens,
  * leurs niveaux requis et les paliers I–VII sont calculés à partir des
  * `prerequisites` réels, complétés par les seuils implicites du jeu
  * (laboratoire des recherches, chantier des vaisseaux et défenses).

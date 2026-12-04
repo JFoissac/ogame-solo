@@ -206,6 +206,16 @@ export const buildings = {
     // voir llmEnergyPerHour / llmTokenRatePerHour (formulas.ts).
     effect: '+6·L·1,2^L Tokens/h, −35·L·1,5^L énergie',
   },
+  diplomaticOutpost: {
+    id: 'diplomaticOutpost',
+    name: 'Comptoir diplomatique',
+    cost: { metal: 8_000_000, crystal: 6_000_000, deuterium: 4_000_000 },
+    factor: [2, 1],
+    prerequisites: [{ kind: 'research', id: 'artificialDiplomacy', level: 1 }],
+    fields: 1,
+    effect:
+      'Ouvre la Diplomatie. Niveau 1 suffit ; temps de construction fixe : 80 h.',
+  },
 } satisfies Record<BuildingId, BuildingDef>;
 
 export type BuildingCatalog = typeof buildings;

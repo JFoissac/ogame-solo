@@ -88,6 +88,7 @@ export async function grantFullUnlocks(page: Page): Promise<void> {
     planet.buildings.roboticsFactory = 2;
     planet.buildings.shipyard = 2;
     planet.buildings.researchLab = 1;
+    planet.buildings.diplomaticOutpost = 1;
     planet.ships.lightFighter = 2;
     const empire = view.world.empires[view.playerEmpireId];
     if (empire !== undefined) {

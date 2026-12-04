@@ -9,4 +9,9 @@ describe('groupes de recherche', () => {
     expect(new Set(listed).size).toBe(listed.length);
     expect(RESEARCH_GROUPS.every((group) => group.ids.length > 0)).toBe(true);
   });
+
+  it('range la Diplomatie artificielle dans son propre groupe', () => {
+    const diplomacy = RESEARCH_GROUPS.find((group) => group.title === 'Diplomatie');
+    expect(diplomacy?.ids).toEqual(['artificialDiplomacy']);
+  });
 });

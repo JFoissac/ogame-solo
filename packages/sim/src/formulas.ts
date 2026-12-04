@@ -6,6 +6,24 @@ const MS_PER_HOUR = 3_600_000n;
 
 export const GRAVITON_MIN_MS = 1_000;
 
+/** Durée fixe de la Diplomatie artificielle : 48 h. */
+export const ARTIFICIAL_DIPLOMACY_MS = 48 * Number(MS_PER_HOUR);
+/** Durée fixe du Comptoir diplomatique : 80 h. */
+export const DIPLOMATIC_OUTPOST_MS = 80 * Number(MS_PER_HOUR);
+
+/**
+ * Temps de la porte IA (Inférence IA et Large Language Model) : 8 h au
+ * niveau 1, 100 h au niveau 10, interpolation géométrique sur 9 paliers.
+ * Aucun diviseur (laboratoire, usine robotique, nanites) ne s'applique.
+ */
+export function aiGateTimeMs(level: number): number {
+  if (level <= 0) return 0;
+  const l = Math.floor(level);
+  const hours = 8 * Math.pow(100 / 8, (l - 1) / 9);
+  const clamped = Math.min(100, Math.max(8, hours));
+  return Math.round(clamped * Number(MS_PER_HOUR));
+}
+
 export function emptyCost(): Cost {
   return { metal: 0, crystal: 0, deuterium: 0 };
 }
@@ -122,6 +140,8 @@ export function buildingTimeMs(
   roboticsLevel: number,
   naniteLevel: number,
 ): number {
+  if (id === 'llmCore') return aiGateTimeMs(targetLevel);
+  if (id === 'diplomaticOutpost') return DIPLOMATIC_OUTPOST_MS;
   const cost = buildingCost(cat, id, targetLevel);
   // Formule OGame 1× : diviseur unique, sans accélérateur de début de partie
   // ni palier de niveau. Le temps suit le coût (×1,5 par niveau).
@@ -136,6 +156,8 @@ export function researchTimeMs(
   laboratoryLevel: number,
 ): number {
   if (id === 'gravitonTechnology') return GRAVITON_MIN_MS; // TODO(source) Q3
+  if (id === 'aiInference') return aiGateTimeMs(targetLevel);
+  if (id === 'artificialDiplomacy') return ARTIFICIAL_DIPLOMACY_MS;
   const cost = researchCost(cat, id, targetLevel);
   const num = BigInt(cost.metal + cost.crystal) * MS_PER_HOUR;
   const den = 1_000n * BigInt(1 + laboratoryLevel);

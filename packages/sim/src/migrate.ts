@@ -26,6 +26,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * (`ordersBonusDay`, null sur les anciennes sauvegardes).
  * v10 → v11 ajoute la ressource Tokens, `aiInference`, `llmCore` et la file de
  * pré-commande bâtiment (vide sur les anciennes sauvegardes).
+ * v13 → v14 ajoute `artificialDiplomacy`, `diplomaticOutpost` et `radar`
+ * (tous à 0 sur les anciennes sauvegardes).
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
@@ -44,7 +46,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 10 &&
     version !== 11 &&
     version !== 12 &&
-    version !== 13
+    version !== 13 &&
+    version !== 14
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -335,6 +338,32 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 13;
   }
+  if (version < 14) {
+    // v14 : Diplomatie artificielle, Comptoir diplomatique et Radar. Les
+    // sauvegardes antérieures démarrent à 0, sans invention de niveau.
+    for (const empire of world.empires) {
+      const research = empire.research as unknown as Record<string, number>;
+      if (typeof research['artificialDiplomacy'] !== 'number') {
+        research['artificialDiplomacy'] = 0;
+      }
+    }
+    for (const planet of world.planets) {
+      const buildings = planet.buildings as unknown as Record<string, number>;
+      if (typeof buildings['diplomaticOutpost'] !== 'number') {
+        buildings['diplomaticOutpost'] = 0;
+      }
+      const defenses = planet.defenses as unknown as Record<string, number>;
+      if (typeof defenses['radar'] !== 'number') {
+        defenses['radar'] = 0;
+      }
+    }
+    world.saveVersion = 14;
+    warnings.push(
+      'Sauvegarde migrée en v14 : Diplomatie artificielle, Comptoir diplomatique et Radar initialisés à 0.',
+    );
+  } else {
+    world.saveVersion = 14;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -445,7 +474,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 13) fail(`version ${String(world.saveVersion)} ≠ 13`);
+  if (world.saveVersion !== 14) fail(`version ${String(world.saveVersion)} ≠ 14`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');

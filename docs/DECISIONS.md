@@ -1225,3 +1225,19 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Bouton d'accélération** : affiché uniquement si `N ≥ 1`, libellé « ⚡ −30 min » ; plus de « ⚡ 0 » cliquable ou grisé.
 - **Sources** : cadeau du jour (tirage 10 % existant) et réclamation d'un ordre du jour (`orderGrantsCell`, 10 % déterministe). `boostCell` n'est plus `droppable` (donc absent des expéditions, testé sur 10 000 tirages) et n'est plus une recette de la forge à reliques.
 - **Files** : composant unique `QueueActions` (une rangée de 36 px, `flex-wrap: nowrap`, aucun `min-width`) — ⚡ à gauche seulement avec du stock, « Annuler » ghost à droite sur la même largeur, sinon statut non cliquable (« PRÊT DANS 39 MIN »). Utilisé par construction, pré-commande, recherche active, chantier et défense.
+
+### D125 — Diplomatie derrière le Comptoir diplomatique
+
+- **Recherche `artificialDiplomacy`** : « Diplomatie artificielle », laboratoire 10, prérequis Inférence IA 4 et Large Language Model 3, coût 4 M / 4 M / 2 M (facteur ×2 / ×1), durée **fixe de 48 h** quel que soit le laboratoire. Elle débloque le Comptoir diplomatique.
+- **Bâtiment `diplomaticOutpost`** : « Comptoir diplomatique », coût 8 M / 6 M / 4 M (facteur ×2 / ×1), 1 champ, durée **fixe de 80 h**, niveau 1 unique. L’empire doit être fondé depuis **au moins 10 jours** ; une nouvelle tentative au niveau 2 est refusée.
+- **Porte IA** : `aiGateTimeMs` fixe les durées d’Inférence IA et du Large Language Model de **8 h au niveau 1 à 100 h au niveau 10** (interpolation géométrique), sans diviseur de laboratoire, d’usine robotique ou de nanites.
+- **Navigation** : `routeLock('diplomacy')` ne dépend plus d’une première rencontre. La route disparaît du menu tant qu’aucune planète de l’empire ne possède un Comptoir niveau 1, puis revient automatiquement. L’écran verrouillé énumère les trois conditions : empire de 10 jours, recherche Diplomatie artificielle (labo 10), puis Comptoir diplomatique ; le bouton mène à Recherche si la recherche manque, sinon à Bâtiments.
+- **Persistance** : sauvegarde **v14** (migration idempotente : `artificialDiplomacy`, `diplomaticOutpost` et `radar` initialisés à 0 sur les anciennes parties). `CATALOG_VERSION` passe à **`ruleset-5`**.
+- **Hashes dorés recalculés** : 30 j `8c2382245905f6e8`, 90 j `690e9d3533a7de21`, 365 j 10 empires `a372a6a8e36be2fc`, scénario joueur 7 j `21e4141d11125b89`. `verify:long` reste 18/18.
+
+### D126 — Radar de défense, seule source d’alerte des raids IA
+
+- **Défense `radar`** : « Radar de détection », niveaux **1 à 5** par planète, prérequis Chantier spatial 4 et Espionnage 4, coût 20 k / 20 k / 5 k, structure 2 000, bouclier 200, **attaque 0**. Aucun tir, aucun bonus offensif.
+- **Détection** : `detectedRaids(world, empireId)` reprend le filtre des raids entrants (attaquant ≠ empire, mission `attack`, statut `outbound`, cible possédée) puis ne garde que les flottes détectées par le radar de **la planète ciblée** : même galaxie et `|système cible − système d’origine| ≤ niveau du radar`. Un radar sur une autre planète ne voit rien.
+- **Conséquence UI** : sans radar sur la planète visée, **aucune ligne d’alerte et aucun bandeau de raid** avant l’impact. Avec un radar suffisant, la ligne « Attaque de X vers Y · impact dans … » et le bandeau réapparaissent. La carte du Chantier affiche la portée du niveau construit.
+- **IA** : les empires IA ne construisent pas le Radar ; ses choix de défense restent limités à Lanceur de missiles, Laser léger et Laser lourd.

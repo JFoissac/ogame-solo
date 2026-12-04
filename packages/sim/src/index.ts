@@ -71,6 +71,7 @@ export * from './economy.ts';
 export * from './combat.ts';
 export * from './moon.ts';
 export * from './espionage.ts';
+export * from './radar.ts';
 export * from './playerDiplomacy.ts';
 export { galacticTension } from './ai/director.ts';
 export { hashString, hashWorld } from './hash.ts';
