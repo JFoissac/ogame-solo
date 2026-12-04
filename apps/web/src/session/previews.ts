@@ -204,6 +204,7 @@ function buildingGain(
   planet: Planet,
   id: BuildingId,
   targetLevel: number,
+  exemplar = 0,
 ): BuildGain | null {
   const def: BuildingDef = catalog.buildings[id];
   const empire = world.empires[planet.ownerId];
@@ -236,8 +237,15 @@ function buildingGain(
   const before = computePlanetEconomy(catalog, planet, empire.research);
   const projected = {
     ...planet,
-    buildings: { ...planet.buildings, [id]: targetLevel },
+    buildings: exemplar === 0 ? { ...planet.buildings, [id]: targetLevel } : planet.buildings,
   };
+  if (exemplar > 0) {
+    // Exemplaire supplémentaire ciblé (modernisation du plus bas) : le
+    // niveau vit dans `buildingsExtra`, pas dans `buildings`.
+    const extra = (planet.buildingsExtra?.[id] ?? []).slice();
+    extra[exemplar - 1] = targetLevel;
+    projected.buildingsExtra = { ...planet.buildingsExtra, [id]: extra };
+  }
   const after = computePlanetEconomy(catalog, projected, empire.research);
 
   if (def.production !== undefined) {
@@ -416,7 +424,12 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       continue;
     }
     const targetLevel = nextBuildingLevel(planet, id);
-    const cost = buildingCost(catalog, id, targetLevel);
+    // Bâtiment multi : l'action principale « Moderniser » cible l'exemplaire
+    // le plus bas, pas l'exemplaire 1 ; coût, durée et gain suivent cette
+    // cible. `targetLevel` reste le niveau de l'exemplaire 1 pour la
+    // pré-commande, qui utilise encore `enqueueBuilding`.
+    const actionLevel = isMultiBuilding(id) ? lowestExemplar(planet, id).level + 1 : targetLevel;
+    const cost = buildingCost(catalog, id, actionLevel);
     const costMilliValue = costMilli(cost);
     const requirementsMet = meetsRequirements(catalog, empire, planet, def.prerequisites);
     const extraField = id === 'terraformer' ? 4 : 0;
@@ -424,7 +437,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     const durationMs = buildingTimeMs(
       catalog,
       id,
-      targetLevel,
+      actionLevel,
       planet.buildings.roboticsFactory,
       planet.buildings.naniteFactory,
     );
@@ -453,7 +466,13 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       fieldsOk,
       blockers,
       requirements,
-      gain: buildingGain(world, planet, id, targetLevel),
+      gain: buildingGain(
+        world,
+        planet,
+        id,
+        actionLevel,
+        isMultiBuilding(id) ? lowestExemplar(planet, id).index : 0,
+      ),
       readyInMs: wait.readyInMs,
       waitingFor: wait.waitingFor,
       lockDepth: requirementsMet
