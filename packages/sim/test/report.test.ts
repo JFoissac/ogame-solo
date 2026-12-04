@@ -6,10 +6,10 @@ import { testWorld } from './helpers.ts';
 describe('hash et rapport', () => {
   it('hash doré : toute régression d’équilibrage change la valeur', () => {
     expect(simulate({ seed: 42, days: 30, empires: 10, snapshots: false }).hash).toBe(
-      '0f5846bfc6443ea3',
+      '2d2a348ee2bb8c1a',
     );
     expect(simulate({ seed: 42, days: 90, empires: 10, snapshots: false }).hash).toBe(
-      'fe0a5950f3bbc494',
+      '8430de8b99d3588f',
     );
   });
 

@@ -377,7 +377,7 @@ export interface DebrisField {
   crystal: number;
 }
 
-export type MissionOutcome = 'success' | 'partial' | 'failure' | 'nothing';
+export type MissionOutcome = 'success' | 'partial' | 'failure' | 'nothing' | 'destroyed';
 
 /**
  * Détail structuré d'un rapport d'espionnage (B3). Il ne contient que ce que la
@@ -418,6 +418,12 @@ export interface MissionReport {
   resources: ResourcesMilli;
   shipsLost: Partial<Record<string, number>>;
   shipsGained: Partial<Record<string, number>>;
+  /** Instant d'atterrissage de la flotte (v13) ; null tant qu'elle n'est pas rentrée. */
+  returnedAt: GameMs | null;
+  /** Vaisseaux effectivement rentrés (v13) ; 0 pour une flotte détruite. */
+  shipsReturned: number;
+  /** Butin effectivement crédité au retour, plafonné au stockage (v13). */
+  lootCredited: ResourcesMilli;
   /** Présent uniquement pour une mission d'espionnage (B3, v6). */
   espionage?: EspionageDetail;
   /** Objets récupérés (expéditions, F7). */

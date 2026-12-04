@@ -29,6 +29,15 @@ type JournalFilter =
   | 'alliance'
   | 'milestone';
 
+/** Rapport ciblé par le récap de mission (`#/reports?tab=missions&report=<id>`). */
+function initialReportAnchor(): number | null {
+  const query = window.location.hash.split('?')[1] ?? '';
+  const raw = new URLSearchParams(query).get('report');
+  if (raw === null) return null;
+  const id = Number.parseInt(raw, 10);
+  return Number.isFinite(id) ? id : null;
+}
+
 function initialReportsTab(): Tab {
   const query = window.location.hash.split('?')[1] ?? '';
   const tab = new URLSearchParams(query).get('tab');
@@ -38,11 +47,21 @@ function initialReportsTab(): Tab {
 
 export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
-  const [tab, setTab] = useState<Tab>(initialReportsTab);
+  const [anchor] = useState<number | null>(initialReportAnchor);
+  const [tab, setTab] = useState<Tab>(() => (anchor === null ? initialReportsTab() : 'missions'));
   const [filter, setFilter] = useState<JournalFilter>('mine');
   const [page, setPage] = useState(0);
   const [combatPage, setCombatPage] = useState(0);
-  const [missionPage, setMissionPage] = useState(0);
+  // Le rapport ciblé peut être ancien : on ouvre directement sa page.
+  const [missionPage, setMissionPage] = useState(() => {
+    if (anchor === null) return 0;
+    const ordered = view.world.missionReports
+      .filter((report) => report.empireId === view.playerEmpireId)
+      .slice()
+      .reverse();
+    const index = ordered.findIndex((report) => report.id === anchor);
+    return index < 0 ? 0 : Math.floor(index / 50);
+  });
   const [openCombat, setOpenCombat] = useState<number | null>(null);
   const [combat3d, setCombat3d] = useState(false);
   const [combat3dFallback, setCombat3dFallback] = useState<string | null>(null);
@@ -98,6 +117,15 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
     currentCombatPage * pageSize,
     currentCombatPage * pageSize + pageSize,
   );
+
+  // Amène la carte du rapport ciblé à l'écran (l'onglet et la page sont déjà posés).
+  useEffect(() => {
+    if (anchor === null) return;
+    const handle = window.setTimeout(() => {
+      document.getElementById(`report-${anchor}`)?.scrollIntoView({ block: 'center' });
+    }, 80);
+    return () => window.clearTimeout(handle);
+  }, [anchor]);
 
   const open = openCombat === null ? undefined : combats.find((combat) => combat.id === openCombat);
   const openId = open?.id ?? null;
@@ -163,6 +191,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                   .map((report) => (
                     <article
                       key={report.id}
+                      id={`report-${report.id}`}
                       className={`mission-report mission-report--${report.outcome}`}
                     >
                       <div className="mission-report__head">
@@ -180,11 +209,45 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                             {report.targetCoord.system}:{report.targetCoord.position}
                           </p>
                         </div>
-                        <span className={`badge badge--${report.outcome}`}>
-                          {outcomeLabel(report.outcome)}
+                        <span className="mission-report__badges">
+                          {report.outcome === 'destroyed' ? (
+                            <span className="badge badge--destroyed">Détruite</span>
+                          ) : report.returnedAt === null ? null : (
+                            <span className="badge badge--returned">Rentrée</span>
+                          )}
+                          <span className={`badge badge--${report.outcome}`}>
+                            {outcomeLabel(report.outcome)}
+                          </span>
                         </span>
                       </div>
                       <p>{report.text}</p>
+                      {report.returnedAt === null ? null : (
+                        <p className="mission-report__return small muted">
+                          Retour {formatGameDate(report.returnedAt)} · {report.shipsReturned}{' '}
+                          vaisseau(x) rentré(s) · butin crédité{' '}
+                          {formatResource(
+                            report.lootCredited.metal +
+                              report.lootCredited.crystal +
+                              report.lootCredited.deuterium,
+                          )}
+                          {report.resources.metal +
+                            report.resources.crystal +
+                            report.resources.deuterium -
+                            (report.lootCredited.metal +
+                              report.lootCredited.crystal +
+                              report.lootCredited.deuterium) >
+                          0
+                            ? ` · stockage plein : ${formatResource(
+                                report.resources.metal +
+                                  report.resources.crystal +
+                                  report.resources.deuterium -
+                                  (report.lootCredited.metal +
+                                    report.lootCredited.crystal +
+                                    report.lootCredited.deuterium),
+                              )} perdus`
+                            : ''}
+                        </p>
+                      )}
                       {report.espionage === undefined ? null : (
                         <EspionageDetailView
                           detail={report.espionage}

@@ -18,6 +18,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-04',
+    date: '2026-12-04',
+    title: 'Nouveautés — mise à jour du 4 décembre 2026',
+    sections: [
+      {
+        title: 'Flottes',
+        items: [
+          'Chaque flotte qui rentre le signale : le rapport indique l’heure de rentrée, les vaisseaux revenus et le butin réellement crédité.',
+          'Un récap « Retour de mission » regroupe tous les retours depuis votre dernière visite, avec un lien direct vers chaque rapport.',
+          'Une flotte anéantie donne désormais un rapport « Détruite » : plus de disparition silencieuse.',
+          'Le retour reste gratuit et le butin est crédité à l’atterrissage ; ce qui dépasse le stockage est affiché, pas caché.',
+          'Rapports : badge « Rentrée » ou « Détruite » et ligne de retour sur chaque mission.',
+          'Sauvegarde v13 : la migration est automatique, aucune partie perdue.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-03',
     date: '2026-12-03',
     title: 'Nouveautés — mise à jour du 3 décembre 2026',

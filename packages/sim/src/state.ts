@@ -220,7 +220,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 12,
+    saveVersion: 13,
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,

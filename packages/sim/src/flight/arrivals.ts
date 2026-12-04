@@ -3,7 +3,7 @@ import { captureEspionage, sumDefenses, sumShips } from '../espionage.ts';
 import { planetCapacity, planetPowerMilli, totalResourceValue, zeroResources } from '../economy.ts';
 import { observePlanet } from '../ai/perception.ts';
 import { resolveExpedition } from '../expeditions.ts';
-import { astrophysicsForPosition } from '../formulas.ts';
+import { astrophysicsForPosition, totalShips } from '../formulas.ts';
 import { log, milestone } from '../journal.ts';
 import { deriveRng, nextRange } from '../rng.ts';
 import { accruePlanetWithRetention, isProtected } from '../retention.ts';
@@ -15,7 +15,7 @@ import { resolveAttack } from './attack.ts';
 import { debrisValue, findDebrisField } from './debris.ts';
 import { cargoCapacity, coordLabel, fleetCargo, isFreeCoordinate } from './navigation.ts';
 import { startReturn } from './recall.ts';
-import { recordMission } from './reports.ts';
+import { lastReportForFleet, recordMission } from './reports.ts';
 
 /**
  * Arrivées de flotte : expédition, recyclage, stationnement, colonisation,
@@ -494,17 +494,27 @@ export function handleFleetReturn(world: World, cat: Catalog, fleet: Fleet): voi
   if (amount > 0) {
     empire.stats.resourcesLooted += amount;
     world.stats.resourcesLooted += amount;
-    log(
-      world,
-      world.nowMs,
-      'raid',
-      `Retour de flotte de ${empire.name} : ${amount} ressources créditées.`,
-      { empireId: empire.id, planetId: origin.id },
-    );
   }
   if (fleet.combatId !== null) {
     const record = world.combats.find((entry) => entry.id === fleet.combatId);
     if (record !== undefined) record.lootCredited = credited;
   }
+  // Le rapport de la mission porte désormais la rentrée : sans lui, le joueur
+  // ne saurait pas que sa flotte est revenue. Le butin est celui réellement
+  // crédité (le débordement est déjà compté dans `overflowLost`).
+  const shipsReturned = totalShips(fleet.ships);
+  const report = lastReportForFleet(world, fleet.id);
+  if (report !== undefined) {
+    report.returnedAt = world.nowMs;
+    report.shipsReturned = shipsReturned;
+    report.lootCredited = { ...credited };
+  }
+  log(
+    world,
+    world.nowMs,
+    'raid',
+    `Retour de flotte de ${empire.name} : ${shipsReturned} vaisseaux, ${amount} ressources créditées.`,
+    { empireId: empire.id, planetId: origin.id },
+  );
   world.fleets = world.fleets.filter((item) => item.id !== fleet.id);
 }

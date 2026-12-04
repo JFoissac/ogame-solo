@@ -213,10 +213,11 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
     return;
   }, [mode, session]);
 
-  const navigate = (next: Route): void => {
+  const navigate = (next: Route, query?: string): void => {
     // Conserve ?target=… quand on navigue vers la route déjà demandée
     // (Galaxie -> Flotte), sinon le paramètre serait écrasé.
-    window.location.hash = routeHash(next, window.location.hash);
+    window.location.hash =
+      query === undefined ? routeHash(next, window.location.hash) : `#/${next}?${query}`;
     setRoute(next);
   };
 

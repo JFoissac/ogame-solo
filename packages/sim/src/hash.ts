@@ -86,7 +86,15 @@ export function hashWorld(world: World): string {
           ? a.system - b.system
           : a.position - b.position,
     ),
-    missionReports: world.missionReports,
+    // Les champs de rentrée (v13) sont descriptifs : ils n'influencent pas le
+    // futur et restent hors du hash, comme `overflowLost` et le journal.
+    missionReports: world.missionReports.map((report) => {
+      const rest: Record<string, unknown> = { ...report };
+      delete rest['returnedAt'];
+      delete rest['shipsReturned'];
+      delete rest['lootCredited'];
+      return rest;
+    }),
     phalanxReports: world.phalanxReports,
     // `combatJournals` est un récit détaillé, exclu du hash comme `journal` :
     // il ne influence pas le futur et peut être borné sans changer la partie.
