@@ -18,7 +18,7 @@ describe('prévisualisation des bâtiments multi-exemplaires', () => {
   it('« Moderniser » cible le plus bas et annonce un gain positif', () => {
     const option = optionFor([1]);
     expect(option.multi?.count).toBe(2);
-    expect(option.multi?.modernize.targetLevel).toBe(2);
+    expect(option.multi?.modernize?.targetLevel).toBe(2);
     const cost = buildingCost(catalog, 'metalMine', 2);
     expect(option.cost).toEqual({
       metal: cost.metal * 1000,
@@ -30,8 +30,8 @@ describe('prévisualisation des bâtiments multi-exemplaires', () => {
 
   it('l’exemplaire 1 plus bas reste la cible', () => {
     const option = optionFor([7]);
-    expect(option.multi?.modernize.exemplar).toBe(0);
-    expect(option.multi?.modernize.targetLevel).toBe(4);
+    expect(option.multi?.modernize?.exemplar).toBe(0);
+    expect(option.multi?.modernize?.targetLevel).toBe(4);
     expect(option.gain?.production?.perHour ?? 0).toBeGreaterThan(0);
   });
 });

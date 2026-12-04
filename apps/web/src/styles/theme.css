@@ -551,6 +551,18 @@
   backdrop-filter: blur(8px);
   box-shadow: 0 4px 14px -6px #000;
 }
+/* Deux pastilles (niveau et nombre d'exemplaires) : un seul ancrage, côte à côte. */
+.card__badges {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.card__badges .badge {
+  position: static;
+}
 .card__body {
   display: flex;
   flex: 1;

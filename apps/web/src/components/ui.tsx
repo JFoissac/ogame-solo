@@ -604,21 +604,23 @@ export function BuildCard({
           size="thumb"
           className="card__art"
         />
-        <span className="badge">
-          {multi === undefined
-            ? `Niv. ${option.level} → ${option.targetLevel}`
-            : multi.minLevel === multi.maxLevel
-              ? `Niv. ${multi.minLevel}`
-              : `Niv. ${multi.minLevel}–${multi.maxLevel}`}
-        </span>
-        {multi === undefined ? null : (
-          <span
-            className="badge badge--copies"
-            title={`${multi.count} exemplaires sur ${multi.max}`}
-          >
-            ×{multi.count}
+        <div className="card__badges">
+          <span className="badge">
+            {multi === undefined
+              ? `Niv. ${option.level} → ${option.targetLevel}`
+              : multi.minLevel === multi.maxLevel
+                ? `Niv. ${multi.minLevel}`
+                : `Niv. ${multi.minLevel}–${multi.maxLevel}`}
           </span>
-        )}
+          {multi === undefined ? null : (
+            <span
+              className="badge badge--copies"
+              title={`${multi.count} exemplaires sur ${multi.max}`}
+            >
+              ×{multi.count}
+            </span>
+          )}
+        </div>
         {queue === undefined ? null : (
           <span className="card__status">
             <span className="card__status-dot" aria-hidden="true" />
