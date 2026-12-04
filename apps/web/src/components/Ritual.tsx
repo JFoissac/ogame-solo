@@ -322,16 +322,6 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
               <button
                 type="button"
                 className="btn btn--ghost small"
-                disabled={disabled || retention.relics < 2}
-                onClick={() =>
-                  void send({ type: 'forgeRelic', recipe: 'boostCell' }, 'Cellule d’accélération forgée.')
-                }
-              >
-                ⚡ Cellule (2 rel.)
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost small"
                 disabled={disabled || retention.relics < 3}
                 onClick={() =>
                   void send(

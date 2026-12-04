@@ -12,7 +12,7 @@
   box-shadow: 0 14px 34px -24px #000;
 }
 .res-group {
-  gap: 6px 14px;
+  gap: 6px 12px;
 }
 .res--cell {
   display: grid;
@@ -1364,3 +1364,204 @@ html[data-density='compact'] .card__body {
   padding: var(--space-2);
 }
 
+/* Lot B — énergie lisible (D122) et actions de file alignées (D123). */
+.res--energy {
+  display: block;
+  position: relative;
+  padding: 0;
+}
+
+.res--energy:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+.energy-cell {
+  display: grid;
+  grid-template-columns: 30px minmax(108px, 150px);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.energy-cell:hover {
+  border-color: var(--border-subtle);
+  background: rgba(18, 30, 54, 0.35);
+}
+
+.energy-cell:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.energy-meter {
+  position: relative;
+}
+
+.energy-meter__mark {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  width: 2px;
+  height: 8px;
+  background: var(--border-gold);
+}
+
+.energy-cell__sub {
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.res--energy-red .energy-cell__sub {
+  color: var(--accent-danger, #ff5d6c);
+}
+
+.res--energy-amber .energy-cell__sub {
+  color: var(--accent-warning);
+}
+
+.res--boost {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+}
+
+.res--boost__count {
+  color: var(--cyan);
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.energy-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  width: min(300px, 86vw);
+  padding: 14px;
+  border: 1px solid var(--border-active);
+  border-radius: 12px;
+  background: rgba(7, 14, 26, 0.98);
+  box-shadow: 0 18px 40px -18px #000;
+}
+
+.energy-popover h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.energy-sources {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.energy-sources > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.energy-sources dt {
+  color: var(--text-secondary);
+}
+
+.energy-sources dd {
+  margin: 0;
+  font-family: var(--font-num);
+}
+
+.energy-sources__total {
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.energy-popover .btn {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.queue-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin-top: 6px;
+  flex-wrap: nowrap;
+}
+
+.queue-actions--single {
+  justify-content: flex-end;
+}
+
+.queue-actions__btn {
+  flex: 0 0 112px;
+  height: 36px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.queue-actions__status {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.banner--action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1400px) {
+  .res-group {
+    gap: 4px 8px;
+  }
+
+  .res--cell {
+    grid-template-columns: 28px minmax(92px, 132px);
+    padding: 3px 6px;
+  }
+
+  .res--cell .res__icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .energy-cell {
+    grid-template-columns: 28px minmax(104px, 146px);
+  }
+}
+
+@media (max-width: 640px) {
+  .queue-actions__btn {
+    flex: 0 0 96px;
+  }
+
+  .energy-popover {
+    left: auto;
+    right: 0;
+  }
+}

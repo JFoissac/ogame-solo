@@ -16,7 +16,7 @@ import { useGame } from '../gameContext.ts';
 import { eventLabel, buildingName, fleetStatusLabel, missionLabel, playerEvents, researchName, unitName } from '../labels.ts';
 import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { ProgressBar } from './ui.tsx';
+import { ProgressBar, QueueActions } from './ui.tsx';
 import { Tutorial } from './Tutorial.tsx';
 import { ChangelogGate } from './ChangelogGate.tsx';
 import { MissionRecapGate } from './MissionRecap.tsx';
@@ -62,43 +62,6 @@ const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string
 
 /** Écrans critiques gardés sur la barre mobile à une ligne. */
 const MOBILE_PRIMARY: readonly Route[] = ['today', 'buildings', 'fleet', 'galaxy'];
-
-/** ⚡ −30 min sur l'élément actif, visible seulement si une cellule est en stock. */
-function BoostButton({
-  target,
-  planetId,
-}: {
-  target: 'research' | 'building' | 'shipyard';
-  planetId?: number;
-}): JSX.Element {
-  const { view, session } = useGame();
-  const { notify } = useToast();
-  const state = retentionOf(view.world);
-  const cells = state?.items.boostCell ?? 0;
-  const [pending, setPending] = useState(false);
-  const disabled = cells < 1 || pending;
-  return (
-    <button
-      type="button"
-      className="btn btn--ghost small"
-      disabled={disabled}
-      title={cells < 1 ? "Aucune cellule d'accélération en stock" : 'Retirer 30 minutes'}
-      aria-busy={pending}
-      onClick={() => {
-        if (disabled) return;
-        setPending(true);
-        void session
-          .command({ type: 'accelerate', target, planetId })
-          .then((result) => {
-            if (!result.ok) notify(result.message ?? 'Accélération refusée', 'error');
-          })
-          .finally(() => setPending(false));
-      }}
-    >
-      {cells < 1 ? '⚡ 0' : '⚡ −30 min'}
-    </button>
-  );
-}
 
 export function Shell({
   route,
@@ -476,27 +439,21 @@ export function Shell({
                         value={1 - remaining / order.durationMs}
                         label={`${buildingName(order.buildingId)} ${order.targetLevel}`}
                       />
-                      <div className="queue-card__actions">
-                        <BoostButton target="building" planetId={planet?.id} />
-                        <button
-                          type="button"
-                          className="btn btn--ghost small"
-                          title="Annuler la construction"
-                          onClick={() => {
-                            void session
-                              .command({
-                                type: 'cancelBuilding',
-                                planetId: planet.id,
-                                orderId: order.id,
-                              })
-                              .then((result) => {
-                                if (!result.ok) notify(result.message ?? 'Annulation refusée', 'error');
-                              });
-                          }}
-                        >
-                          Annuler
-                        </button>
-                      </div>
+                      <QueueActions
+                        boost={{ target: 'building', planetId: planet.id }}
+                        cancelTitle="Annuler la construction"
+                        onCancel={() => {
+                          void session
+                            .command({
+                              type: 'cancelBuilding',
+                              planetId: planet.id,
+                              orderId: order.id,
+                            })
+                            .then((result) => {
+                              if (!result.ok) notify(result.message ?? 'Annulation refusée', 'error');
+                            });
+                        }}
+                      />
                     </div>
                   </div>
                 );
@@ -542,11 +499,9 @@ export function Shell({
                             : `Démarrage dans ${formatDuration(remaining)}`}{' '}
                           · {Math.floor(entry.tokensPaid / 1_000)} Tokens payés
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn--ghost small"
-                          title="Rembourse 50 % des Tokens"
-                          onClick={() => {
+                        <QueueActions
+                          cancelTitle="Rembourse 50 % des Tokens"
+                          onCancel={() => {
                             void session
                               .command({
                                 type: 'cancelBuildingPreorder',
@@ -557,9 +512,7 @@ export function Shell({
                                 if (!result.ok) notify(result.message, 'error');
                               });
                           }}
-                        >
-                          Annuler
-                        </button>
+                        />
                       </div>
                     </div>
                   );
@@ -592,7 +545,15 @@ export function Shell({
                         value={1 - remaining / research.durationMs}
                         label="recherche"
                       />
-                      <BoostButton target="research" />
+                      <QueueActions
+                        boost={{ target: 'research' }}
+                        cancelTitle="Annuler la recherche (remboursement)"
+                        onCancel={() => {
+                          void session.command({ type: 'cancelResearch' }).then((result) => {
+                            if (!result.ok) notify(result.message ?? 'Annulation refusée', 'error');
+                          });
+                        }}
+                      />
                     </div>
                   </div>
                 );
@@ -690,7 +651,21 @@ export function Shell({
                       </div>
                       <div className="queue-card__sub">Lot en cours · fin {formatGameDate(order.finishAt)}</div>
                       <ProgressBar value={1 - remaining / order.durationMs} label="chantier" />
-                      <BoostButton target="shipyard" planetId={planet?.id} />
+                      <QueueActions
+                        boost={{ target: 'shipyard', planetId: planet.id }}
+                        cancelTitle="Annuler le lot"
+                        onCancel={() => {
+                          void session
+                            .command({
+                              type: 'cancelUnit',
+                              planetId: planet.id,
+                              orderId: order.id,
+                            })
+                            .then((result) => {
+                              if (!result.ok) notify(result.message ?? 'Annulation refusée', 'error');
+                            });
+                        }}
+                      />
                     </div>
                   </div>
                 );

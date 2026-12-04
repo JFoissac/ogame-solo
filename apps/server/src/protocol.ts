@@ -226,7 +226,7 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
     }
     case 'forgeRelic': {
       const recipe = value['recipe'];
-      if (recipe !== 'boostCell' && recipe !== 'researchCatalyst' && recipe !== 'terraformSeed') {
+      if (recipe !== 'researchCatalyst' && recipe !== 'terraformSeed') {
         return null;
       }
       return { type: 'forgeRelic', recipe };

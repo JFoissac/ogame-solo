@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SessionContext } from '../src/gameContext.ts';
 import { LocalGameSession } from '../src/session/localSession.ts';
 import { MemorySaveStore } from '../src/session/save.ts';
-import { BuildCard, TechCard, UnitCard } from '../src/components/ui.tsx';
+import { BuildCard, QueueActions, TechCard, UnitCard } from '../src/components/ui.tsx';
 import { GlossaryList } from '../src/components/Glossary.tsx';
 import { ResourceBar } from '../src/components/ResourceBar.tsx';
 import { Shell, type Route } from '../src/components/Shell.tsx';
@@ -18,6 +18,7 @@ import { Ritual } from '../src/components/Ritual.tsx';
 import { ChangelogGate } from '../src/components/ChangelogGate.tsx';
 import { MissionRecapGate } from '../src/components/MissionRecap.tsx';
 import { LATEST_CHANGELOG } from '../src/changelog.ts';
+import { retentionOf } from '@ogame/sim';
 import { Reports } from '../src/screens/Reports.tsx';
 
 
@@ -149,15 +150,15 @@ describe('cartes de construction', () => {
         })}
         onBuild={() => undefined}
         energyDeficit={36}
-        solarNeeded={2}
-        onSolar={() => undefined}
+        satellitesNeeded={2}
+        onSatellites={() => undefined}
       />,
     );
     const mine = screen.getByRole('button', { name: /Améliorer Mine de métal/ });
     expect(mine).not.toHaveClass('btn--primary');
     expect(mine).not.toHaveClass('btn--amber');
     expect(
-      screen.getByRole('button', { name: 'Construire la centrale solaire' }),
+      screen.getByRole('button', { name: 'Satellites solaires · +2' }),
     ).toHaveClass('btn--primary');
     expect(screen.getByText(/Déficit d’énergie après amélioration/)).toBeInTheDocument();
   });
@@ -389,8 +390,76 @@ describe('barre de ressources', () => {
     );
     expect(screen.getByText(/5\s000/)).toBeInTheDocument();
     expect(screen.getByText(/\+299\/h/)).toBeInTheDocument();
-    expect(screen.getByText('159/63')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'énergie' })).toBeInTheDocument();
+    expect(screen.getByText('63/159')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /nergie/i })).toBeInTheDocument();
+  });
+
+  it('ouvre le détail par source et propose les satellites en déficit', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.buildings.solarPlant = 0;
+    planet.buildings.metalMine = 12;
+    planet.buildings.crystalMine = 10;
+    const navigate = vi.fn();
+    render(
+      <SessionContext.Provider value={session}>
+        <ResourceBar onOpenSettings={() => undefined} navigate={navigate} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /nergie/i }));
+    const dialog = screen.getByRole('dialog', { name: "Détail de l'énergie" });
+    expect(within(dialog).getByText('Centrale solaire')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Satellites solaires/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Consommation/)).toBeInTheDocument();
+    const cta = within(dialog).getByRole('button', { name: /Produire \d+ satellite/ });
+    fireEvent.click(cta);
+    expect(navigate).toHaveBeenCalledWith(
+      'shipyard',
+      expect.stringContaining('unit=solarSatellite&count='),
+    );
+  });
+});
+
+describe('actions de file', () => {
+  it('garde ⚡ à gauche seulement avec une cellule, Annuler à droite', async () => {
+    const withCells = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await withCells.newGame({ seed: 42, empireId: 0 });
+    const retention = retentionOf(withCells.getView().world);
+    if (retention === null) throw new Error('rétention absente');
+    retention.items.boostCell = 3;
+    const { unmount } = render(
+      <SessionContext.Provider value={withCells}>
+        <QueueActions boost={{ target: 'building' }} onCancel={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: /−30 min/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Annuler' })).toBeInTheDocument();
+    unmount();
+
+    const withoutCells = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await withoutCells.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={withoutCells}>
+        <QueueActions boost={{ target: 'building' }} onCancel={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByRole('button', { name: /−30 min/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Annuler' })).toBeInTheDocument();
+  });
+
+  it('affiche un statut non cliquable quand aucune action n’est possible', async () => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    render(
+      <SessionContext.Provider value={session}>
+        <QueueActions status="PRÊT DANS 39 MIN" />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByText('PRÊT DANS 39 MIN')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });
 

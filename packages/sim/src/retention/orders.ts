@@ -11,7 +11,7 @@ import type {
   World,
 } from '../types.ts';
 import { businessDay, capitalPlanetOf, ensureRetention } from './core.ts';
-import { grantReward, productionForMinutes } from './rewards.ts';
+import { grantItem, grantReward, productionForMinutes } from './rewards.ts';
 import { refreshAchievements } from './achievements.ts';
 import { settleRetention } from './settle.ts';
 
@@ -197,11 +197,30 @@ export function claimOrder(
     });
     state.ordersBonusDay = day;
   }
+  // Cellules d'accélération : source rare, 10 % à la réclamation d'un ordre.
+  if (orderGrantsCell(world.seed, day, state.orders.indexOf(order))) {
+    grantItem(state, 'boostCell', 1);
+  }
   state.lastActiveDay = businessDay(nowMs);
   state.lastActiveAt = nowMs;
   state.totalClaims += 1;
   refreshAchievements(world);
   return order.reward;
+}
+
+/** Tirage déterministe : 10 % de chance d'une cellule à la réclamation d'un ordre. */
+export function orderGrantsCell(seed: number, day: number, orderIndex: number): boolean {
+  const rng = deriveRng(seed, streamForOrderCells(), day * 10 + orderIndex);
+  return nextInt(rng, 100) < 10;
+}
+
+function streamForOrderCells(): number {
+  let hash = 0x811c9dc5;
+  for (const char of 'daily-order-cells') {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % 100_000;
 }
 
 /** Sel numérique stable du bonus d'ordres (FNV-1a sur le libellé). */

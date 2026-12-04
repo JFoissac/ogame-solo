@@ -9,10 +9,9 @@ import type { ItemId, World } from '../types.ts';
  * imports historiques.
  */
 
-export type RelicForgeRecipe = 'boostCell' | 'researchCatalyst' | 'terraformSeed';
+export type RelicForgeRecipe = 'researchCatalyst' | 'terraformSeed';
 
 export const RELIC_FORGE_COSTS: Readonly<Record<RelicForgeRecipe, number>> = {
-  boostCell: 2,
   researchCatalyst: 3,
   terraformSeed: 5,
 };
