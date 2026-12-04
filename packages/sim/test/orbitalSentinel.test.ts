@@ -161,7 +161,7 @@ describe('Sentinelle — migration et combat', () => {
     for (const planet of legacy.planets) delete planet.defenses['orbitalSentinel'];
 
     const migrated = migrateWorld(raw);
-    expect(migrated.world.saveVersion).toBe(12);
+    expect(migrated.world.saveVersion).toBe(13);
     expect(migrated.world.catalogVersion).toBe(catalog.version);
     for (const empire of migrated.world.empires) {
       expect(empire.research.orbitalBallistics).toBe(0);
@@ -174,7 +174,7 @@ describe('Sentinelle — migration et combat', () => {
 
     const again = migrateWorld(JSON.parse(JSON.stringify(migrated.world)));
     expect(again.warnings.filter((w) => w.includes('v12'))).toHaveLength(0);
-    expect(again.world.saveVersion).toBe(12);
+    expect(again.world.saveVersion).toBe(13);
   });
 
   it('tire en rafale sur les sondes et ne laisse aucun débris de défense', () => {

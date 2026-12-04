@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
@@ -29,6 +29,20 @@ type JournalFilter =
   | 'alliance'
   | 'milestone';
 
+/** Somme d'un lot de ressources en milli-unités. */
+function milliTotal(resources: { metal: number; crystal: number; deuterium: number }): number {
+  return resources.metal + resources.crystal + resources.deuterium;
+}
+
+/** Rapport ciblé par le récap de mission (`#/reports?tab=missions&report=<id>`). */
+function initialReportAnchor(): number | null {
+  const query = window.location.hash.split('?')[1] ?? '';
+  const raw = new URLSearchParams(query).get('report');
+  if (raw === null) return null;
+  const id = Number.parseInt(raw, 10);
+  return Number.isFinite(id) ? id : null;
+}
+
 function initialReportsTab(): Tab {
   const query = window.location.hash.split('?')[1] ?? '';
   const tab = new URLSearchParams(query).get('tab');
@@ -38,11 +52,22 @@ function initialReportsTab(): Tab {
 
 export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, session } = useGame();
-  const [tab, setTab] = useState<Tab>(initialReportsTab);
+  const [anchor, setAnchor] = useState<number | null>(initialReportAnchor);
+  const [scrollTick, setScrollTick] = useState(0);
+  const [tab, setTab] = useState<Tab>(() => (anchor === null ? initialReportsTab() : 'missions'));
   const [filter, setFilter] = useState<JournalFilter>('mine');
   const [page, setPage] = useState(0);
   const [combatPage, setCombatPage] = useState(0);
-  const [missionPage, setMissionPage] = useState(0);
+  // Le rapport ciblé peut être ancien : on ouvre directement sa page.
+  const [missionPage, setMissionPage] = useState(() => {
+    if (anchor === null) return 0;
+    const ordered = view.world.missionReports
+      .filter((report) => report.empireId === view.playerEmpireId)
+      .slice()
+      .reverse();
+    const index = ordered.findIndex((report) => report.id === anchor);
+    return index < 0 ? 0 : Math.floor(index / 50);
+  });
   const [openCombat, setOpenCombat] = useState<number | null>(null);
   const [combat3d, setCombat3d] = useState(false);
   const [combat3dFallback, setCombat3dFallback] = useState<string | null>(null);
@@ -98,6 +123,35 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
     currentCombatPage * pageSize,
     currentCombatPage * pageSize + pageSize,
   );
+
+  // Rejoue la navigation quand on clique « Voir le rapport » depuis Rapports :
+  // le hash change, la route non, donc le composant ne remonte pas.
+  const missionsRef = useRef(missions);
+  useEffect(() => {
+    missionsRef.current = missions;
+  }, [missions]);
+  useEffect(() => {
+    const onHash = (): void => {
+      const next = initialReportAnchor();
+      if (next === null) return;
+      setAnchor(next);
+      setTab('missions');
+      const index = missionsRef.current.findIndex((report) => report.id === next);
+      setMissionPage(index < 0 ? 0 : Math.floor(index / 50));
+      setScrollTick((tick) => tick + 1);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Amène la carte du rapport ciblé à l'écran (l'onglet et la page sont déjà posés).
+  useEffect(() => {
+    if (anchor === null) return;
+    const handle = window.setTimeout(() => {
+      document.getElementById(`report-${anchor}`)?.scrollIntoView({ block: 'center' });
+    }, 80);
+    return () => window.clearTimeout(handle);
+  }, [anchor, scrollTick]);
 
   const open = openCombat === null ? undefined : combats.find((combat) => combat.id === openCombat);
   const openId = open?.id ?? null;
@@ -163,6 +217,7 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                   .map((report) => (
                     <article
                       key={report.id}
+                      id={`report-${report.id}`}
                       className={`mission-report mission-report--${report.outcome}`}
                     >
                       <div className="mission-report__head">
@@ -180,11 +235,33 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                             {report.targetCoord.system}:{report.targetCoord.position}
                           </p>
                         </div>
-                        <span className={`badge badge--${report.outcome}`}>
-                          {outcomeLabel(report.outcome)}
+                        <span className="mission-report__badges">
+                          {report.returnedAt !== null && report.outcome !== 'destroyed' ? (
+                            <span className="badge badge--returned">Rentrée</span>
+                          ) : null}
+                          <span className={`badge badge--${report.outcome}`}>
+                            {outcomeLabel(report.outcome)}
+                          </span>
                         </span>
                       </div>
                       <p>{report.text}</p>
+                      {report.returnedAt === null ? null : report.outcome === 'destroyed' ? (
+                        <p className="mission-report__return small muted">
+                          Détruite {formatGameDate(report.returnedAt)} · 0 vaisseau rentré
+                          {milliTotal(report.resources) > 0
+                            ? ` · ${formatResource(milliTotal(report.resources))} de cargaison perdus`
+                            : ''}
+                        </p>
+                      ) : (
+                        <p className="mission-report__return small muted">
+                          Retour {formatGameDate(report.returnedAt)} · {report.shipsReturned}{' '}
+                          vaisseau(x) rentré(s) · butin crédité{' '}
+                          {formatResource(milliTotal(report.lootCredited))}
+                          {milliTotal(report.overflowLost) > 0
+                            ? ` · stockage plein : ${formatResource(milliTotal(report.overflowLost))} perdus`
+                            : ''}
+                        </p>
+                      )}
                       {report.espionage === undefined ? null : (
                         <EspionageDetailView
                           detail={report.espionage}

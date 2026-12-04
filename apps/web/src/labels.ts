@@ -222,6 +222,8 @@ export function outcomeLabel(outcome: string): string {
       return 'Échouée';
     case 'nothing':
       return 'Rien à signaler';
+    case 'destroyed':
+      return 'Détruite';
     default:
       return outcome;
   }

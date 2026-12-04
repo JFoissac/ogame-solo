@@ -1,5 +1,11 @@
 import { catalog } from '@ogame/data';
-import { createWorld, DEFAULT_CONFIG, Simulation, DAY_MS } from '../packages/sim/src/index.ts';
+import {
+  assertFleetInvariants,
+  createWorld,
+  DEFAULT_CONFIG,
+  Simulation,
+  DAY_MS,
+} from '../packages/sim/src/index.ts';
 
 type Mode = 'daily' | 'jump' | 'chunks';
 
@@ -21,6 +27,9 @@ function run(seed: number, empires: number, days: number, mode: Mode): string {
       if (step === 0) step = 4;
     }
   }
+  // Invariant de flotte : aucune flotte avec vaisseaux ne reste sans suite
+  // (retour planifié ou stationnement).
+  assertFleetInvariants(world);
   return sim.hash();
 }
 

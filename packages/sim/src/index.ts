@@ -12,6 +12,7 @@ export {
   LLM_DIRECTIVE_HOLD_MS,
 } from './ai/llm.ts';
 export * from './migrate.ts';
+export * from './invariants.ts';
 export {
   ACHIEVEMENTS,
   DAY_START_OFFSET_MS,

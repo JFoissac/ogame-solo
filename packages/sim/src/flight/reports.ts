@@ -41,6 +41,10 @@ export function recordMission(
     relics?: MissionReport['relics'];
     delayMultiplier?: MissionReport['delayMultiplier'];
     ambush?: MissionReport['ambush'];
+    returnedAt?: MissionReport['returnedAt'];
+    shipsReturned?: MissionReport['shipsReturned'];
+    lootCredited?: MissionReport['lootCredited'];
+    overflowLost?: MissionReport['overflowLost'];
   },
 ): MissionReport {
   const report: MissionReport = {
@@ -57,9 +61,25 @@ export function recordMission(
     resources: input.resources ?? zeroResources(),
     shipsLost: input.shipsLost ?? {},
     shipsGained: input.shipsGained ?? {},
+    returnedAt: input.returnedAt ?? null,
+    shipsReturned: input.shipsReturned ?? 0,
+    lootCredited: input.lootCredited ?? zeroResources(),
+    overflowLost: input.overflowLost ?? zeroResources(),
   };
   if (input.espionage !== undefined) report.espionage = input.espionage;
   world.missionReports.push(report);
   if (world.missionReports.length > 500) world.missionReports.splice(0, 500);
   return report;
+}
+
+/**
+ * Dernier rapport d'une flotte : c'est celui de sa mission, que le retour
+ * complète (`returnedAt`, `shipsReturned`, `lootCredited`).
+ */
+export function lastReportForFleet(world: World, fleetId: number): MissionReport | undefined {
+  for (let index = world.missionReports.length - 1; index >= 0; index -= 1) {
+    const report = world.missionReports[index];
+    if (report !== undefined && report.fleetId === fleetId) return report;
+  }
+  return undefined;
 }

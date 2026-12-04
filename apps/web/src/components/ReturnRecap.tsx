@@ -21,7 +21,7 @@ const INTERACTION_CAPTURE_MS = 10_000;
 const IDLE_CHECK_MS = 60_000;
 
 /** Le tutoriel guide encore : un récap automatique masquerait sa consigne. */
-function tutorialIsGuiding(seed: number, empireId: number): boolean {
+export function tutorialIsGuiding(seed: number, empireId: number): boolean {
   if (tutorialDisabledByQuery()) return false;
   const progress = loadTutorial(seed, empireId);
   return !progress.done && !progress.skipped && progress.replay !== true;

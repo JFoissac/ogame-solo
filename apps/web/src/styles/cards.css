@@ -1812,3 +1812,55 @@ html[data-density='compact'] .grid {
   margin: 0;
   font-size: 14px;
 }
+
+/* Lot A — retour de flotte : récap agrégé et ligne de rentrée des rapports. */
+.mission-report__badges {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.badge--returned {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.badge--destroyed {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.mission-report__return {
+  margin-top: 4px;
+}
+
+.mission-recap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.mission-recap__item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+
+.mission-recap__item h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.mission-recap__item .btn {
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .mission-report__badges {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+}

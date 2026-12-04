@@ -20,6 +20,21 @@ export function startReturn(world: World, cat: Catalog, fleet: Fleet): void {
   const empire = world.empires[fleet.ownerId];
   if (empire === undefined) throw new Error('startReturn: empire inconnu');
   if (totalShips(fleet.ships) === 0) {
+    // Aucun vaisseau ne revient : jamais de suppression muette, le joueur
+    // reçoit un rapport « détruite » avec le butin perdu.
+    recordMission(world, {
+      empireId: empire.id,
+      fleetId: fleet.id,
+      mission: fleet.mission,
+      originPlanetId: fleet.originPlanetId,
+      targetCoord: fleet.targetCoord,
+      outcome: 'destroyed',
+      resources: { ...fleet.cargo },
+      shipsLost: { ...fleet.ships },
+      text: `Flotte détruite en ${coordLabel(fleet.targetCoord)} : aucun vaisseau ne revient.`,
+      returnedAt: world.nowMs,
+      shipsReturned: 0,
+    });
     world.fleets = world.fleets.filter((item) => item.id !== fleet.id);
     return;
   }

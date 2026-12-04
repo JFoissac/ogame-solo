@@ -19,6 +19,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar } from './ui.tsx';
 import { Tutorial } from './Tutorial.tsx';
 import { ChangelogGate } from './ChangelogGate.tsx';
+import { MissionRecapGate } from './MissionRecap.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock } from '../unlocks.ts';
 import { AudioBridge } from './AudioBridge.tsx';
@@ -105,7 +106,7 @@ export function Shell({
   children,
 }: {
   route: Route;
-  navigate: (route: Route) => void;
+  navigate: (route: Route, query?: string) => void;
   children: ReactNode;
 }): JSX.Element {
   const { view, session } = useGame();
@@ -804,6 +805,7 @@ export function Shell({
       </footer>
       <Tutorial route={route} navigate={navigate} />
       <ChangelogGate />
+      <MissionRecapGate navigate={navigate} />
     </div>
   );
 }

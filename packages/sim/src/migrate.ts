@@ -1,7 +1,7 @@
 import { CATALOG_VERSION, catalog } from '@ogame/data';
 import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
-import { planetCapacity } from './economy.ts';
+import { planetCapacity, zeroResources } from './economy.ts';
 
 export interface MigrationResult {
   world: World;
@@ -43,7 +43,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 9 &&
     version !== 10 &&
     version !== 11 &&
-    version !== 12
+    version !== 12 &&
+    version !== 13
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -317,6 +318,23 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 12;
   }
+  if (version < 13) {
+    // v13 : le rapport de mission porte la rentrée de la flotte. Les rapports
+    // antérieurs restent « non rentrés » (null / 0), sans invention de valeur.
+    for (const report of world.missionReports) {
+      const raw = report as unknown as Record<string, unknown>;
+      if (raw['returnedAt'] === undefined) raw['returnedAt'] = null;
+      if (raw['shipsReturned'] === undefined) raw['shipsReturned'] = 0;
+      if (raw['lootCredited'] === undefined) raw['lootCredited'] = zeroResources();
+      if (raw['overflowLost'] === undefined) raw['overflowLost'] = zeroResources();
+    }
+    world.saveVersion = 13;
+    warnings.push(
+      'Sauvegarde migrée en v13 : champs de retour des rapports de mission initialisés.',
+    );
+  } else {
+    world.saveVersion = 13;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -427,7 +445,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 12) fail(`version ${String(world.saveVersion)} ≠ 12`);
+  if (world.saveVersion !== 13) fail(`version ${String(world.saveVersion)} ≠ 13`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
@@ -539,6 +557,12 @@ export function validateWorldV9(world: World): void {
       fail(`rapport ${report.id} avec empire inconnu`);
     }
     if (!isCoord(report.targetCoord)) fail(`rapport ${report.id} sans coordonnée`);
+    if (report.returnedAt !== null && !isInt(report.returnedAt)) {
+      fail(`rapport ${report.id} avec heure de retour invalide`);
+    }
+    if (!isInt(report.shipsReturned)) fail(`rapport ${report.id} sans vaisseaux rentrés`);
+    if (!isRecord(report.lootCredited)) fail(`rapport ${report.id} sans butin crédité`);
+    if (!isRecord(report.overflowLost)) fail(`rapport ${report.id} sans débordement de retour`);
     if (report.espionage !== undefined) {
       if (!isInt(report.espionage.planetId)) fail(`rapport ${report.id} sans planète observée`);
       if (!isInt(report.espionage.observedAt)) fail(`rapport ${report.id} sans date d’observation`);

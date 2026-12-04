@@ -16,6 +16,7 @@ import Moon from '../src/screens/Moon.tsx';
 import { LockedScreen } from '../src/components/LockedScreen.tsx';
 import { Ritual } from '../src/components/Ritual.tsx';
 import { ChangelogGate } from '../src/components/ChangelogGate.tsx';
+import { MissionRecapGate } from '../src/components/MissionRecap.tsx';
 import { LATEST_CHANGELOG } from '../src/changelog.ts';
 import { Reports } from '../src/screens/Reports.tsx';
 
@@ -746,5 +747,167 @@ describe('popup de nouveautés', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       unmount();
     }
+  });
+});
+
+describe('récap de mission', () => {
+  function report(id: number, returnedAt: number | null, overrides: Record<string, unknown> = {}) {
+    return {
+      id,
+      at: 0,
+      empireId: 0,
+      fleetId: id,
+      mission: 'attack',
+      originPlanetId: 1,
+      targetCoord: { galaxy: 1, system: 2, position: 3 },
+      outcome: returnedAt === null ? 'success' : 'success',
+      title: 'Attaque',
+      text: 'Combat terminé.',
+      resources: { metal: 4_000, crystal: 2_000, deuterium: 0 },
+      shipsLost: {},
+      shipsGained: {},
+      returnedAt,
+      shipsReturned: returnedAt === null ? 0 : 7,
+      lootCredited: returnedAt === null ? { metal: 0, crystal: 0, deuterium: 0 } : { metal: 3_000, crystal: 1_500, deuterium: 0 },
+      overflowLost: { metal: 0, crystal: 0, deuterium: 0 },
+      ...overrides,
+    };
+  }
+
+  async function sessionWithReturns(reports: ReturnType<typeof report>[]) {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    session.getView().world.missionReports.push(...(reports as never[]));
+    return session;
+  }
+
+  it('regroupe les retours postérieurs à la dernière vue et ouvre le rapport', async () => {
+    window.localStorage.setItem('hs-tutorial-skip', '1');
+    window.localStorage.setItem('hs-mission-recap-42-0', '500');
+    const session = await sessionWithReturns([report(11, 1_000), report(12, 2_000)]);
+    const navigate = vi.fn();
+    render(
+      <SessionContext.Provider value={session}>
+        <MissionRecapGate navigate={navigate as never} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('dialog', { name: /2 flottes/ })).toBeInTheDocument();
+    expect(screen.getByText('Vaisseaux rentrés')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Voir le rapport' })[0]!);
+    expect(navigate).toHaveBeenCalledWith('reports', 'tab=missions&report=11');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('hs-mission-recap-42-0')).toBe('2000');
+  });
+
+  it('première visite : ignore l’historique et pose l’ancre', async () => {
+    window.localStorage.setItem('hs-tutorial-skip', '1');
+    window.localStorage.removeItem('hs-mission-recap-42-0');
+    const session = await sessionWithReturns([report(21, 1_000)]);
+    render(
+      <SessionContext.Provider value={session}>
+        <MissionRecapGate navigate={vi.fn() as never} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('hs-mission-recap-42-0')).toBe('1000');
+  });
+
+  it('affiche la ligne de retour et le badge Rentrée dans Rapports', async () => {
+    const session = await sessionWithReturns([report(41, 1_000)]);
+    render(
+      <SessionContext.Provider value={session}>
+        <Reports navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Missions' }));
+    expect(screen.getByText('Rentrée')).toBeInTheDocument();
+    expect(screen.getByText(/butin crédité/)).toBeInTheDocument();
+    expect(screen.getByText(/7 vaisseau\(x\) rentré/)).toBeInTheDocument();
+  });
+
+  it('transport livré : aucun faux « stockage plein »', async () => {
+    window.localStorage.setItem('hs-tutorial-skip', '1');
+    window.localStorage.setItem('hs-mission-recap-42-0', '500');
+    const session = await sessionWithReturns([
+      report(51, 1_000, {
+        mission: 'transport',
+        resources: { metal: 3_000_000, crystal: 1_000_000, deuterium: 0 },
+        lootCredited: { metal: 0, crystal: 0, deuterium: 0 },
+        overflowLost: { metal: 0, crystal: 0, deuterium: 0 },
+        shipsReturned: 5,
+      }),
+    ]);
+    render(
+      <SessionContext.Provider value={session}>
+        <MissionRecapGate navigate={vi.fn() as never} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByText(/Stockage plein/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Débordement de stockage/)).not.toBeInTheDocument();
+  });
+
+  it('flotte détruite : copie dédiée et badge unique', async () => {
+    window.localStorage.setItem('hs-tutorial-skip', '1');
+    window.localStorage.setItem('hs-mission-recap-42-0', '500');
+    const session = await sessionWithReturns([
+      report(61, 1_000, {
+        outcome: 'destroyed',
+        shipsReturned: 0,
+        lootCredited: { metal: 0, crystal: 0, deuterium: 0 },
+      }),
+    ]);
+    const { unmount } = render(
+      <SessionContext.Provider value={session}>
+        <MissionRecapGate navigate={vi.fn() as never} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByText(/Votre flotte a été détruite en mission/i)).toBeInTheDocument();
+    expect(screen.queryByText(/retour est gratuit/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Détruite /)).toBeInTheDocument();
+    unmount();
+
+    render(
+      <SessionContext.Provider value={session}>
+        <Reports navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Missions' }));
+    expect(screen.getAllByText('Détruite')).toHaveLength(1);
+    expect(screen.queryByText('Rentrée')).not.toBeInTheDocument();
+  });
+
+  it('réagit au hashchange quand on est déjà sur Rapports', async () => {
+    window.history.replaceState(null, '', '#/reports');
+    const session = await sessionWithReturns([report(71, 1_000), report(72, 2_000)]);
+    render(
+      <SessionContext.Provider value={session}>
+        <Reports navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.getByRole('tab', { name: 'Combats' })).toHaveAttribute('aria-selected', 'true');
+    window.location.hash = '#/reports?tab=missions&report=72';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Missions' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+    expect(document.getElementById('report-72')).toBeInTheDocument();
+    window.history.replaceState(null, '', '#/reports');
+  });
+
+  it('jamais pendant le tutoriel, même avec une ancre ancienne', async () => {
+    window.localStorage.removeItem('hs-tutorial-skip');
+    window.localStorage.setItem('hs-mission-recap-42-0', '500');
+    const session = await sessionWithReturns([report(31, 1_000)]);
+    render(
+      <SessionContext.Provider value={session}>
+        <MissionRecapGate navigate={vi.fn() as never} />
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    window.localStorage.setItem('hs-tutorial-skip', '1');
   });
 });
