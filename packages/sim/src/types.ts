@@ -250,6 +250,15 @@ export interface BuildingOrder {
   finishAt: GameMs;
   durationMs: number;
   costPaid: ResourcesMilli;
+  /**
+   * Sens de l'ordre (D129). Absent sur les anciennes sauvegardes et pour l'IA :
+   * `upgrade` (exemplaire 1, comportement historique), `copy` (nouvel
+   * exemplaire au niveau 1) ou `modernize` (exemplaire ciblé, arrêté pendant
+   * l'ordre).
+   */
+  mode?: 'upgrade' | 'copy' | 'modernize';
+  /** Index 0-based de l'exemplaire ciblé (0 = exemplaire 1). */
+  exemplar?: number;
 }
 
 /**
@@ -310,6 +319,11 @@ export interface Planet {
   maxTemp: number;
   minTemp: number;
   buildings: BuildingLevels;
+  /**
+   * Exemplaires 2..N des bâtiments multi (D129) : niveaux, exemplaire 1 exclu.
+   * Vide sur les sauvegardes antérieures à la v15.
+   */
+  buildingsExtra?: Partial<Record<BuildingId, number[]>>;
   defenses: DefenseCounts;
   ships: ShipCounts;
   resources: ResourcesMilli;

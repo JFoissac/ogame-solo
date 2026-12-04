@@ -1,6 +1,8 @@
 import type { Catalog, UnitId, BuildingId, ResearchId, ShipId } from '@ogame/data';
 import {
   enqueueBuilding,
+  enqueueCopies,
+  enqueueModernize,
   cancelBuilding,
   enqueueResearch,
   cancelResearch,
@@ -54,6 +56,8 @@ export type CommandErrorCode =
 export type PlayerCommand =
   | { type: 'selectPlanet'; planetId: number }
   | { type: 'enqueueBuilding'; planetId: number; buildingId: BuildingId; assist?: boolean }
+  | { type: 'copyBuilding'; planetId: number; buildingId: BuildingId; count?: number }
+  | { type: 'modernizeBuilding'; planetId: number; buildingId: BuildingId; assist?: boolean }
   | { type: 'cancelBuilding'; planetId: number; orderId: number }
   | { type: 'queueBuildingPreorder'; planetId: number; buildingId: BuildingId }
   | { type: 'cancelBuildingPreorder'; planetId: number; preorderId: number }
@@ -150,6 +154,24 @@ export function applyCommand(
         return { ok: true, at: world.nowMs };
       case 'enqueueBuilding':
         enqueueBuilding(
+          world,
+          cat,
+          requirePlanet(world, playerEmpireId, command.planetId),
+          command.buildingId,
+          command.assist === true,
+        );
+        break;
+      case 'copyBuilding':
+        enqueueCopies(
+          world,
+          cat,
+          requirePlanet(world, playerEmpireId, command.planetId),
+          command.buildingId,
+          command.count ?? 1,
+        );
+        break;
+      case 'modernizeBuilding':
+        enqueueModernize(
           world,
           cat,
           requirePlanet(world, playerEmpireId, command.planetId),

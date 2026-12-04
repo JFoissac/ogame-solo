@@ -2140,3 +2140,31 @@ button.alert-badge {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ---------- multi-exemplaires (D129/D130) ---------- */
+.park {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 8px;
+}
+.park__line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.park__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+.park__label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.badge--copies {
+  color: var(--amber);
+  border-color: var(--amber);
+}

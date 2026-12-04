@@ -14,6 +14,7 @@ import { tutorialAssistActive } from '../tutorial.ts';
 import { formatResource } from '../format.ts';
 import { shortName } from '../labels.ts';
 import {
+  activeExemplarLevels,
   activeFleetCount,
   astrophysicsForPosition,
   availableFields,
@@ -39,12 +40,25 @@ import {
   unitCost,
   unitTimeMs,
   usedFields,
+  MAX_EXEMPLARS,
+  buildingExemplars,
+  copyCost,
+  exemplarCount,
+  isMultiBuilding,
+  lowestExemplar,
+  mineRatePerHour,
+  pendingCopies,
+  queuedFieldReservation,
+  solarEnergyPerHour,
+  stoppedExemplar,
+  totalFields,
 } from '@ogame/sim';
 import type { Planet, ResourcesMilli, World, Coord } from '@ogame/sim';
 import type {
   BuildGain,
   BuildOption,
   FlightInput,
+  MultiBuildView,
   FlightPreviewView,
   Previews,
   RequirementStatus,
@@ -190,6 +204,7 @@ function buildingGain(
   planet: Planet,
   id: BuildingId,
   targetLevel: number,
+  exemplar = 0,
 ): BuildGain | null {
   const def: BuildingDef = catalog.buildings[id];
   const empire = world.empires[planet.ownerId];
@@ -222,8 +237,15 @@ function buildingGain(
   const before = computePlanetEconomy(catalog, planet, empire.research);
   const projected = {
     ...planet,
-    buildings: { ...planet.buildings, [id]: targetLevel },
+    buildings: exemplar === 0 ? { ...planet.buildings, [id]: targetLevel } : planet.buildings,
   };
+  if (exemplar > 0) {
+    // Exemplaire supplémentaire ciblé (modernisation du plus bas) : le
+    // niveau vit dans `buildingsExtra`, pas dans `buildings`.
+    const extra = (planet.buildingsExtra?.[id] ?? []).slice();
+    extra[exemplar - 1] = targetLevel;
+    projected.buildingsExtra = { ...planet.buildingsExtra, [id]: extra };
+  }
   const after = computePlanetEconomy(catalog, projected, empire.research);
 
   if (def.production !== undefined) {
@@ -288,6 +310,103 @@ const INFRASTRUCTURE_BUILDINGS: readonly BuildingId[] = [
   'llmCore',
 ];
 
+
+/** Parc multi-exemplaires d'un bâtiment (D129) : achat et modernisation. */
+function multiView(
+  world: World,
+  planet: Planet,
+  id: BuildingId,
+): MultiBuildView {
+  const count = exemplarCount(planet, id);
+  const pending = pendingCopies(planet, id);
+  const nextNumber = count + pending + 1;
+  const firstCost = copyCost(catalog, id, nextNumber);
+  const freeFields = Math.max(
+    0,
+    totalFields(planet) - (usedFields(planet) + queuedFieldReservation(planet)),
+  );
+  const capLeft = Math.max(0, MAX_EXEMPLARS - (count + pending));
+  const maxByFields = Math.min(capLeft, freeFields);
+  let copyMax = 0;
+  let running = { metal: 0, crystal: 0, deuterium: 0 };
+  for (let index = 0; index < maxByFields; index += 1) {
+    const cost = copyCost(catalog, id, nextNumber + index);
+    const next = {
+      metal: running.metal + cost.metal * 1000,
+      crystal: running.crystal + cost.crystal * 1000,
+      deuterium: running.deuterium + cost.deuterium * 1000,
+    };
+    if (
+      next.metal > planet.resources.metal ||
+      next.crystal > planet.resources.crystal ||
+      next.deuterium > planet.resources.deuterium
+    ) {
+      break;
+    }
+    running = next;
+    copyMax += 1;
+  }
+  const copyReason =
+    capLeft === 0
+      ? 'Plafond de 15 exemplaires atteint'
+      : freeFields === 0
+        ? 'Aucun champ libre'
+        : copyMax === 0
+          ? 'Ressources insuffisantes'
+          : null;
+  const lowest = lowestExemplar(planet, id);
+  const targetLevel = lowest.level + 1;
+  const modernizeCost = buildingCost(catalog, id, targetLevel);
+  const modernizeAffordable =
+    planet.resources.metal >= modernizeCost.metal * 1000 &&
+    planet.resources.crystal >= modernizeCost.crystal * 1000 &&
+    planet.resources.deuterium >= modernizeCost.deuterium * 1000;
+  const levels = buildingExemplars(planet, id);
+  const minLevel = Math.min(...levels);
+  const maxLevel = Math.max(...levels);
+  const productionPerHour = activeExemplarLevels(planet, id, world.nowMs).reduce((total, level) => {
+    return (
+      total +
+      (id === 'solarPlant'
+        ? solarEnergyPerHour(catalog, level)
+        : mineRatePerHour(catalog, id, level, planet.maxTemp))
+    );
+  }, 0);
+  const marginalPerHour =
+    id === 'solarPlant'
+      ? solarEnergyPerHour(catalog, 1)
+      : mineRatePerHour(catalog, id, 1, planet.maxTemp);
+  return {
+    count,
+    max: MAX_EXEMPLARS,
+    minLevel,
+    maxLevel,
+    pending,
+    nextNumber,
+    copyCost: costMilli(firstCost),
+    copyMax,
+    copyReason,
+    modernize: {
+      exemplar: lowest.index,
+      level: lowest.level,
+      targetLevel,
+      cost: costMilli(modernizeCost),
+      durationMs: buildingTimeMs(
+        catalog,
+        id,
+        targetLevel,
+        planet.buildings.roboticsFactory,
+        planet.buildings.naniteFactory,
+      ),
+      affordable: modernizeAffordable,
+      reason: modernizeAffordable ? null : 'Ressources insuffisantes',
+    },
+    stopped: stoppedExemplar(planet, id, world.nowMs),
+    productionPerHour,
+    marginalPerHour,
+  };
+}
+
 export function buildOptions(world: World, planet: Planet): BuildOption[] {
   const assist = tutorialAssistActive();
   const empire = world.empires[planet.ownerId];
@@ -305,7 +424,12 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       continue;
     }
     const targetLevel = nextBuildingLevel(planet, id);
-    const cost = buildingCost(catalog, id, targetLevel);
+    // Bâtiment multi : l'action principale « Moderniser » cible l'exemplaire
+    // le plus bas, pas l'exemplaire 1 ; coût, durée et gain suivent cette
+    // cible. `targetLevel` reste le niveau de l'exemplaire 1 pour la
+    // pré-commande, qui utilise encore `enqueueBuilding`.
+    const actionLevel = isMultiBuilding(id) ? lowestExemplar(planet, id).level + 1 : targetLevel;
+    const cost = buildingCost(catalog, id, actionLevel);
     const costMilliValue = costMilli(cost);
     const requirementsMet = meetsRequirements(catalog, empire, planet, def.prerequisites);
     const extraField = id === 'terraformer' ? 4 : 0;
@@ -313,7 +437,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     const durationMs = buildingTimeMs(
       catalog,
       id,
-      targetLevel,
+      actionLevel,
       planet.buildings.roboticsFactory,
       planet.buildings.naniteFactory,
     );
@@ -342,7 +466,13 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       fieldsOk,
       blockers,
       requirements,
-      gain: buildingGain(world, planet, id, targetLevel),
+      gain: buildingGain(
+        world,
+        planet,
+        id,
+        actionLevel,
+        isMultiBuilding(id) ? lowestExemplar(planet, id).index : 0,
+      ),
       readyInMs: wait.readyInMs,
       waitingFor: wait.waitingFor,
       lockDepth: requirementsMet
@@ -350,6 +480,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
           ? 0
           : 1
         : Math.max(1, requirementGap(def, planet, empire)),
+      multi: isMultiBuilding(id) ? multiView(world, planet, id) : undefined,
       preorder:
         quote === null
           ? null

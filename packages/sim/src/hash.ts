@@ -74,7 +74,11 @@ export function hashWorld(world: World): string {
     // plafond). Il ne influence pas le futur et n'est donc pas hashé : son
     // découpage dépend des instants d'appel, pas de l'état.
     planets: world.planets.map((planet) => {
-      const rest: Record<string, unknown> = { ...planet };
+      const rest: Record<string, unknown> = {
+        ...planet,
+        // Toujours présent, même vide : deux mondes équivalents hashsent pareil.
+        buildingsExtra: planet.buildingsExtra ?? {},
+      };
       delete rest.overflowLost;
       return rest;
     }),

@@ -12,6 +12,7 @@ import {
   ProgressBar,
   ScreenHead,
   type CardFilter,
+  type CardQueue,
 } from '../components/ui.tsx';
 import { energyPercent, formatResource, plural } from '../format.ts';
 import { satellitesForDeficit } from '../energy.ts';
@@ -60,6 +61,31 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
     return ok;
   };
 
+  const copyExemplars = async (id: BuildOption['id'], count: number): Promise<boolean> => {
+    const ok = await runCommand(
+      session,
+      { type: 'copyBuilding', planetId: planet.id, buildingId: id, count },
+      notify,
+    );
+    if (ok) audio.play('build');
+    return ok;
+  };
+
+  const modernize = async (id: BuildOption['id']): Promise<boolean> => {
+    const ok = await runCommand(
+      session,
+      {
+        type: 'modernizeBuilding',
+        planetId: planet.id,
+        buildingId: id,
+        assist: tutorialAssistActive(),
+      },
+      notify,
+    );
+    if (ok) audio.play('build');
+    return ok;
+  };
+
   const program = async (id: BuildOption['id']): Promise<boolean> => {
     const ok = await runCommand(
       session,
@@ -72,7 +98,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
 
   const queueFor = (
     id: BuildOption['id'],
-  ): { value: number; remainingMs: number; count: number; totalRemainingMs: number } | undefined => {
+  ): CardQueue | undefined => {
     const orders = planet.buildingQueue.filter((item) => item.buildingId === id);
     const first = orders[0];
     if (first === undefined) return undefined;
@@ -83,6 +109,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
       remainingMs,
       count: orders.length,
       totalRemainingMs: Math.max(0, last.finishAt - view.world.nowMs),
+      mode: first.mode ?? 'upgrade',
     };
   };
 
@@ -109,6 +136,10 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
         queue={queueFor(option.id)}
         onBuild={() => build(option.id)}
         onProgram={() => program(option.id)}
+        onCopy={
+          option.multi === undefined ? undefined : (count) => copyExemplars(option.id, count)
+        }
+        onModernize={option.multi === undefined ? undefined : () => modernize(option.id)}
         onNavigate={navigate}
         available={planet.resources}
         energyDeficit={energyDeficit}
