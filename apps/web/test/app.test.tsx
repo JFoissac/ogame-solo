@@ -55,8 +55,10 @@ describe('application', () => {
       { timeout: 20_000 },
     );
     await user.click(improve);
-    expect(await screen.findByText('Amélioration en cours', {}, { timeout: 20_000 })).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Amélioration en cours' })).toBeInTheDocument();
+    expect(await screen.findByText('Modernisation en cours', {}, { timeout: 20_000 })).toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: 'Modernisation en cours' }),
+    ).toBeInTheDocument();
   }, 30_000);
 
 

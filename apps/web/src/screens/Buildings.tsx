@@ -12,6 +12,7 @@ import {
   ProgressBar,
   ScreenHead,
   type CardFilter,
+  type CardQueue,
 } from '../components/ui.tsx';
 import { energyPercent, formatResource, plural } from '../format.ts';
 import { satellitesForDeficit } from '../energy.ts';
@@ -97,7 +98,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
 
   const queueFor = (
     id: BuildOption['id'],
-  ): { value: number; remainingMs: number; count: number; totalRemainingMs: number } | undefined => {
+  ): CardQueue | undefined => {
     const orders = planet.buildingQueue.filter((item) => item.buildingId === id);
     const first = orders[0];
     if (first === undefined) return undefined;
@@ -108,6 +109,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
       remainingMs,
       count: orders.length,
       totalRemainingMs: Math.max(0, last.finishAt - view.world.nowMs),
+      mode: first.mode ?? 'upgrade',
     };
   };
 

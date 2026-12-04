@@ -241,6 +241,8 @@ export interface CardQueue {
   count?: number;
   /** Temps restant total de la file en millisecondes. */
   totalRemainingMs?: number;
+  /** Sens du premier ordre : libellé de progression adapté (D129). */
+  mode?: 'upgrade' | 'copy' | 'modernize';
 }
 
 function QueueProgress({ label, queue }: { label: string; queue: CardQueue }): JSX.Element {
@@ -679,7 +681,16 @@ export function BuildCard({
       ) : null}
       {queue === undefined ? null : (
         <>
-          <QueueProgress label="Amélioration en cours" queue={queue} />
+          <QueueProgress
+            label={
+              queue.mode === 'copy'
+                ? 'Construction en cours'
+                : queue.mode === 'modernize'
+                  ? 'Modernisation en cours'
+                  : 'Amélioration en cours'
+            }
+            queue={queue}
+          />
           {queue.count === undefined || queue.count < 2 ? null : (
             <p className="small muted">
               File : {queue.count} ordres · reste{' '}
