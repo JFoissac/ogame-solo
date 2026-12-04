@@ -15,6 +15,7 @@ import { formatDuration, formatDurationPrecise, formatGameDate } from '../format
 import { useGame } from '../gameContext.ts';
 import { eventLabel, buildingName, fleetStatusLabel, missionLabel, playerEvents, researchName, unitName } from '../labels.ts';
 import { PlanetSelector, ResourceBar } from './ResourceBar.tsx';
+import { incomingRaids as listIncomingRaids } from '../alerts.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar, QueueActions } from './ui.tsx';
 import { Tutorial } from './Tutorial.tsx';
@@ -156,23 +157,7 @@ export function Shell({
     return playerEvents(view.world, view.playerEmpireId, 3);
   }, [view]);
 
-  const incomingRaids = useMemo(() => {
-    const ownIds = new Set(
-      view.world.planets
-        .filter((p) => p.ownerId === view.playerEmpireId)
-        .map((p) => p.id),
-    );
-    return view.world.fleets
-      .filter(
-        (f) =>
-          f.ownerId !== view.playerEmpireId &&
-          f.mission === 'attack' &&
-          f.status === 'outbound' &&
-          f.targetPlanetId !== null &&
-          ownIds.has(f.targetPlanetId),
-      )
-      .sort((a, b) => a.arriveAt - b.arriveAt);
-  }, [view.world.fleets, view.world.planets, view.playerEmpireId]);
+  const incomingRaids = listIncomingRaids(view);
 
   const nextRaid = incomingRaids[0];
 
@@ -282,7 +267,7 @@ export function Shell({
             />
           </div>
           <div className="nav__planet">
-            <PlanetSelector />
+            <PlanetSelector navigate={navigate} />
           </div>
           <ul className="nav__list">
             {visibleNav.map((item) => (
@@ -769,7 +754,13 @@ export function Shell({
         )}
       </div>
       <footer className="ticker" aria-label="Fil d’actualité">
-        <span className="ticker__date">{formatGameDate(view.world.nowMs)}</span>
+        <time
+          className="ticker__date"
+          dateTime={new Date(view.world.nowMs).toISOString()}
+          title={`Heure de jeu · ×${view.timeScale}`}
+        >
+          {formatGameDate(view.world.nowMs)}
+        </time>
         <div className="ticker__viewport">
           <div className="ticker__items">
             {view.world.journal.slice(-3).map((entry, index) => (

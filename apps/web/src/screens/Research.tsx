@@ -10,6 +10,7 @@ import {
   Panel,
   ProgressBar,
   QueueActions,
+  ScreenHead,
   TechCard,
   type CardFilter,
   type CardQueue,
@@ -107,16 +108,17 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
 
   return (
     <div>
-      <div className="screen-head screen-hero screen-hero--research">
-        <div>
-          <h1>Recherche</h1>
-          <p>
+      <ScreenHead
+        hero="research"
+        title="Recherche"
+        subtitle={
+          <>
             Laboratoire effectif : Niv. {previews.laboratoryLevel} — Bonus vitesse ×{researchSpeed}.
             Le coût est payé sur la capitale.
-          </p>
-        </div>
-        <CardFilterToggle value={filter} onChange={setFilter} />
-      </div>
+          </>
+        }
+        actions={<CardFilterToggle value={filter} onChange={setFilter} />}
+      />
 
       {order !== null ? (
         <Panel title="File de recherche" subtitle="Une seule recherche à la fois.">

@@ -132,6 +132,62 @@ export function Panel({
   );
 }
 
+export type ScreenHero =
+  | 'common'
+  | 'empire'
+  | 'buildings'
+  | 'research'
+  | 'shipyard'
+  | 'fleet'
+  | 'galaxy'
+  | 'settings'
+  | 'help';
+
+export function ScreenHead({
+  eyebrow,
+  title,
+  subtitle,
+  actions,
+  tabs,
+  hero,
+  className,
+  headingId,
+}: {
+  eyebrow?: ReactNode;
+  title: string;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  tabs?: ReactNode;
+  hero?: ScreenHero;
+  className?: string;
+  headingId?: string;
+}): JSX.Element {
+  return (
+    <>
+      <header
+        className={[
+          'screen-head',
+          'screen-hero',
+          hero ? `screen-hero--${hero}` : '',
+          className ?? '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <div className="screen-head__text">
+          <p className="screen-head__eyebrow" aria-hidden={eyebrow === undefined}>
+            {eyebrow ?? '\u00a0'}
+          </p>
+          <h1 id={headingId}>{title}</h1>
+          {subtitle === undefined ? null : <p className="screen-head__sub">{subtitle}</p>}
+        </div>
+        {actions === undefined ? null : <div className="screen-head__actions">{actions}</div>}
+      </header>
+      {tabs === undefined ? null : <div className="screen-head__tabs">{tabs}</div>}
+    </>
+  );
+}
+
 export function Stat({
   label,
   value,

@@ -22,7 +22,30 @@ import { GlossaryTerm } from './Glossary.tsx';
 import { Illustration } from './Illustration.tsx';
 import { itemIllustration } from '../illustration.ts';
 
-export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element | null {
+export type RitualPart =
+  | 'gift'
+  | 'return'
+  | 'decree'
+  | 'orders'
+  | 'sector'
+  | 'event'
+  | 'collection';
+
+const ALL_RITUAL_PARTS: RitualPart[] = [
+  'gift',
+  'return',
+  'decree',
+  'orders',
+  'sector',
+  'event',
+  'collection',
+];
+
+export function Ritual({
+  bento = false,
+  parts = ALL_RITUAL_PARTS,
+  dense = false,
+}: { bento?: boolean; parts?: RitualPart[]; dense?: boolean } = {}): JSX.Element | null {
   const { view, session } = useGame();
   const { notify } = useToast();
   const retention = retentionOf(view.world);
@@ -33,6 +56,25 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
   const orders = orderProgress(view.world, retention);
   const report = returnReport(view.world, catalog, view.world.nowMs);
   const event = retention.event;
+  const show = (part: RitualPart): boolean => parts.includes(part);
+  const giftLabel = giftReady ? 'Cadeau disponible' : 'Cadeau réclamé';
+  const returnLabel = report.packAvailable
+    ? `${plural(report.daysAbsent, 'jour')} · pack prêt`
+    : report.daysAbsent === 0
+      ? 'Aucune absence'
+      : `${plural(report.daysAbsent, 'jour')} · aucun pack`;
+  const decreeLabel = decree === null ? 'Aucun décret actif' : DECREE_LABELS[decree];
+  const readyOrders = orders.filter((progress) => progress?.done ?? false).length;
+  const ordersLabel = `${readyOrders}/${retention.orders.length} prêts`;
+  const sectorLabel =
+    retention.sector === null
+      ? 'Secteur inconnu'
+      : `Système ${retention.sector.coord.galaxy}:${retention.sector.coord.system}:16`;
+  const eventLabel = event === null ? 'Aucun événement' : event.title;
+  const itemEntries = Object.entries(retention.items).filter(([, count]) => (count ?? 0) > 0);
+  const collectionLabel = `${plural(retention.relics, 'relique')} · ${itemEntries.length} objet${
+    itemEntries.length > 1 ? 's' : ''
+  } · ${retention.achievements.length}/${ACHIEVEMENTS.length} succès`;
   const itemName = (id: string): string =>
     ITEMS.find((item) => item.id === id)?.name ?? id;
   const decreeChoices: DecreeBuff[] = ['production', 'research', 'fuel'];
@@ -58,10 +100,72 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
       quelques clics ; l’empire continue sans vous.
     </p>
   );
+  const forgeBlock = (
+    <div style={{ marginTop: 8 }}>
+      <h4>Forge à reliques ({retention.relics} reliques)</h4>
+      <div className="chips" style={{ marginTop: 4 }}>
+        <button
+          type="button"
+          className="btn btn--ghost small"
+          disabled={disabled || retention.relics < 3}
+          onClick={() =>
+            void send(
+              { type: 'forgeRelic', recipe: 'researchCatalyst' },
+              'Catalyseur de recherche forgé.',
+            )
+          }
+        >
+          🔬 Catalyseur (3 rel.)
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost small"
+          disabled={disabled || retention.relics < 5}
+          onClick={() =>
+            void send({ type: 'forgeRelic', recipe: 'terraformSeed' }, 'Graine terraformée forgée.')
+          }
+        >
+          🌍 Graine +3 champs (5 rel.)
+        </button>
+      </div>
+    </div>
+  );
+  const chronicleBlock = (
+    <div>
+      <h4>Chronique</h4>
+      {retention.chronicle.length === 0 && (view.llm?.news.length ?? 0) === 0 ? (
+        <p className="muted">Les grands événements apparaîtront ici.</p>
+      ) : (
+        <ul className="ritual__chronicle">
+          {retention.chronicle.slice(-5).map((entry, index) => (
+            <li key={`${entry.at}-${index}`}>
+              <span className="muted">{formatGameDate(entry.at)}</span> · {entry.text}
+            </li>
+          ))}
+          {(view.llm?.news ?? []).slice(-3).map((news) => (
+            <li key={news.key}>
+              <span className="muted">{formatGameDate(news.atGameMs)}</span> · {news.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
   const cards = (
-    <div className={bento ? 'ritual ritual--bento' : 'ritual'}>
-        <section className="ritual__card" data-ritual="gift" aria-labelledby="ritual-gift">
+    <div
+      className={['ritual', bento ? 'ritual--bento' : '', dense ? 'ritual--dense' : '']
+        .filter(Boolean)
+        .join(' ')}
+    >
+        {show('gift') ? (
+        <section
+          className="ritual__card"
+          data-ritual="gift"
+          aria-labelledby="ritual-gift"
+          title={dense ? `Cadeau du jour · ${giftLabel}` : undefined}
+        >
           <h3 id="ritual-gift">Cadeau du jour</h3>
+          {dense ? <span className="ritual__progress">{giftLabel}</span> : null}
           <p className="muted">30 min de production de la capitale, 1 fragment garanti, 10 % d’objet.</p>
           {giftReady ? (
             <button
@@ -80,10 +184,17 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
             par un sceau si un jour manque.
           </p>
         </section>
+        ) : null}
 
-        {report.packAvailable ? (
-          <section className="ritual__card" data-ritual="return" aria-labelledby="ritual-return">
+        {show('return') ? report.packAvailable ? (
+          <section
+            className="ritual__card"
+            data-ritual="return"
+            aria-labelledby="ritual-return"
+            title={dense ? `Rapport de retour · ${returnLabel}` : undefined}
+          >
             <h3 id="ritual-return">Rapport de retour</h3>
+            {dense ? <span className="ritual__progress">{returnLabel}</span> : null}
             <p>
               {plural(report.daysAbsent, 'jour')} d’absence · {plural(report.combats, 'combat')} ·{' '}
               {plural(report.losses, 'vaisseau', 'vaisseaux')} perdu
@@ -106,8 +217,14 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
             </button>
           </section>
         ) : (
-          <section className="ritual__card" data-ritual="return" aria-labelledby="ritual-return">
+          <section
+            className="ritual__card"
+            data-ritual="return"
+            aria-labelledby="ritual-return"
+            title={dense ? `Pendant votre absence · ${returnLabel}` : undefined}
+          >
             <h3 id="ritual-return">Pendant votre absence</h3>
+            {dense ? <span className="ritual__progress">{returnLabel}</span> : null}
             <p className="muted">
               {report.daysAbsent === 0
                 ? 'Aucune absence longue depuis votre dernière visite.'
@@ -118,10 +235,17 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
               {formatResource(report.productionEstimate.crystal)} cristal.
             </p>
           </section>
-        )}
+        ) : null}
 
-        <section className="ritual__card" data-ritual="decree" aria-labelledby="ritual-decree">
+        {show('decree') ? (
+        <section
+          className="ritual__card"
+          data-ritual="decree"
+          aria-labelledby="ritual-decree"
+          title={dense ? `Décret du jour · ${decreeLabel}` : undefined}
+        >
           <h3 id="ritual-decree">Décret du jour</h3>
+          {dense ? <span className="ritual__progress">{decreeLabel}</span> : null}
           {decree === null ? (
             <div className="chips">
               {decreeChoices.map((buff) => (
@@ -144,17 +268,26 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
           )}
           <p className="small muted">Aucun cumul : un seul décret actif à la fois.</p>
         </section>
+        ) : null}
 
-        <section className="ritual__card ritual__card--wide" data-ritual="orders" aria-labelledby="ritual-orders">
+        {show('orders') ? (
+        <section
+          className="ritual__card ritual__card--wide"
+          data-ritual="orders"
+          aria-labelledby="ritual-orders"
+          title={dense ? `Ordres du jour · ${ordersLabel}` : undefined}
+        >
           <div className="ritual__head">
             <h3 id="ritual-orders">Ordres du jour</h3>
+            {dense ? <span className="ritual__progress">{ordersLabel}</span> : null}
             <button
               type="button"
               className="btn btn--ghost"
               disabled={disabled || retention.ordersReplacedDay === today}
+              title={dense ? 'Remplacer les ordres (1 fois/jour)' : undefined}
               onClick={() => void send({ type: 'replaceOrders' }, 'Ordres remplacés.')}
             >
-              Remplacer (1 fois/jour)
+              {dense ? 'Remplacer' : 'Remplacer (1 fois/jour)'}
             </button>
           </div>
           {retention.orders.length === 0 ? (
@@ -197,9 +330,17 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
             </ul>
           )}
         </section>
+        ) : null}
 
-        <section className="ritual__card" data-ritual="sector" aria-labelledby="ritual-sector">
+        {show('sector') ? (
+        <section
+          className="ritual__card"
+          data-ritual="sector"
+          aria-labelledby="ritual-sector"
+          title={dense ? `Secteur du jour · ${sectorLabel}` : undefined}
+        >
           <h3 id="ritual-sector">Secteur du jour</h3>
+          {dense ? <span className="ritual__progress">{sectorLabel}</span> : null}
           {retention.sector === null ? (
             <p className="muted">Secteur inconnu.</p>
           ) : (
@@ -209,9 +350,17 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
             </p>
           )}
         </section>
+        ) : null}
 
-        <section className="ritual__card" data-ritual="event" aria-labelledby="ritual-event">
+        {show('event') ? (
+        <section
+          className="ritual__card"
+          data-ritual="event"
+          aria-labelledby="ritual-event"
+          title={dense ? `Événement · ${eventLabel}` : undefined}
+        >
           <h3 id="ritual-event">Événement</h3>
+          {dense ? <span className="ritual__progress">{eventLabel}</span> : null}
           {event === null ? (
             <p className="muted">Aucun événement.</p>
           ) : (
@@ -250,9 +399,24 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
             </>
           )}
         </section>
+        ) : null}
 
-        <section className="ritual__card" data-ritual="collection" aria-labelledby="ritual-collection">
+        {show('collection') ? (
+        <section
+          className="ritual__card"
+          data-ritual="collection"
+          aria-labelledby="ritual-collection"
+          title={dense ? `Collection · ${collectionLabel}` : undefined}
+        >
           <h3 id="ritual-collection">Collection</h3>
+          {dense ? <span className="ritual__progress">{collectionLabel}</span> : null}
+          {dense ? (
+            <details className="ritual__more">
+              <summary>Forge et chronique</summary>
+              {forgeBlock}
+              {chronicleBlock}
+            </details>
+          ) : null}
           <p className="small">
             {plural(retention.relics, 'relique')} · {retention.items.blueprintFragment ?? 0}/10
             fragments · {plural(retention.blueprints.length, 'blueprint', 'blueprints')} ·{' '}
@@ -270,16 +434,11 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
           )}
           <p className="small muted">
             Objets possédés&nbsp;:{' '}
-            {Object.entries(retention.items)
-              .filter(([, count]) => (count ?? 0) > 0)
-              .map(([id, count]) => `${itemName(id)} ×${count}`)
-              .join(', ') || 'aucun'}
+            {itemEntries.map(([id, count]) => `${itemName(id)} ×${count}`).join(', ') || 'aucun'}
           </p>
-          {Object.entries(retention.items).some(([, count]) => (count ?? 0) > 0) ? (
+          {itemEntries.length > 0 ? (
             <ul className="ritual__items">
-              {Object.entries(retention.items)
-                .filter(([, count]) => (count ?? 0) > 0)
-                .map(([id, count]) => {
+              {itemEntries.map(([id, count]) => {
                   const usable =
                     id === 'terraformSeed' ||
                     id === 'fuelCell' ||
@@ -316,56 +475,17 @@ export function Ritual({ bento = false }: { bento?: boolean } = {}): JSX.Element
                 })}
             </ul>
           ) : null}
-          <div style={{ marginTop: 8 }}>
-            <h4>Forge à reliques ({retention.relics} reliques)</h4>
-            <div className="chips" style={{ marginTop: 4 }}>
-              <button
-                type="button"
-                className="btn btn--ghost small"
-                disabled={disabled || retention.relics < 3}
-                onClick={() =>
-                  void send(
-                    { type: 'forgeRelic', recipe: 'researchCatalyst' },
-                    'Catalyseur de recherche forgé.',
-                  )
-                }
-              >
-                🔬 Catalyseur (3 rel.)
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost small"
-                disabled={disabled || retention.relics < 5}
-                onClick={() =>
-                  void send({ type: 'forgeRelic', recipe: 'terraformSeed' }, 'Graine terraformée forgée.')
-                }
-              >
-                🌍 Graine +3 champs (5 rel.)
-              </button>
-            </div>
-          </div>
-          <div>
-            <h4>Chronique</h4>
-            {retention.chronicle.length === 0 && (view.llm?.news.length ?? 0) === 0 ? (
-              <p className="muted">Les grands événements apparaîtront ici.</p>
-            ) : (
-              <ul className="ritual__chronicle">
-                {retention.chronicle.slice(-5).map((entry, index) => (
-                  <li key={`${entry.at}-${index}`}>
-                    <span className="muted">{formatGameDate(entry.at)}</span> · {entry.text}
-                  </li>
-                ))}
-                {(view.llm?.news ?? []).slice(-3).map((news) => (
-                  <li key={news.key}>
-                    <span className="muted">{formatGameDate(news.atGameMs)}</span> · {news.text}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          {dense ? null : (
+            <>
+              {forgeBlock}
+              {chronicleBlock}
+            </>
+          )}
         </section>
+        ) : null}
       </div>
   );
+  if (dense) return cards;
   if (bento) {
     return (
       <>

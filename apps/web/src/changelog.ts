@@ -18,6 +18,50 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-04.3',
+    date: '2026-12-04',
+    title: 'Nouveautés — entêtes, tableau de bord et alertes',
+    sections: [
+      {
+        title: 'Entête unique',
+        items: [
+          'Tous les écrans partagent la même entête : les actions et les puces Flotte/Galaxie sont centrées verticalement avec le titre.',
+          'Les titres démarrent au même point, même quand l’eyebrow est absent.',
+        ],
+      },
+      {
+        title: 'Tableau de bord en trois bandes',
+        items: [
+          '« À faire maintenant » regroupe au maximum trois actions : prochaine étape, première alerte et cadeau du jour.',
+          '« En cours » montre la construction, la recherche et le chantier avec leur temps restant.',
+          '« En attente de toi » rassemble les rapports récents, les ordres du jour et l’événement.',
+          'Le rituel passe en lignes compactes sous les bandes, sans perdre aucun bouton.',
+        ],
+      },
+      {
+        title: 'Badge d’alerte cliquable',
+        items: [
+          'Le badge de l’entête ouvre un popover : raids, stockage plein et déficit énergétique, chacun avec son action.',
+          'Fermeture au clic extérieur, à Échap ou après une action ; le compteur suit les alertes réelles.',
+        ],
+      },
+      {
+        title: 'Horloge de jeu unique',
+        items: [
+          'L’entête affiche l’heure de jeu (J<n> · HH:MM) et non plus l’heure de Paris.',
+          'L’heure de Paris reste disponible dans Profil joueur des Réglages, rafraîchie toutes les 30 secondes.',
+        ],
+      },
+      {
+        title: 'Sélecteur de planète groupé',
+        items: [
+          'Les planètes sont rangées par système, chaque lune juste après sa planète.',
+          'Avec un vaisseau de colonisation, « Coloniser un système… » ouvre la Galaxie filtrée sur les cibles de colonisation.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-04.2',
     date: '2026-12-04',
     title: 'Nouveautés — énergie et files de production',

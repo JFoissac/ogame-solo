@@ -4,7 +4,7 @@ import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
-import { EmptyState, Panel } from '../components/ui.tsx';
+import { EmptyState, Panel, ScreenHead } from '../components/ui.tsx';
 import { formatAge, formatGameDate, formatResource } from '../format.ts';
 import { relationLabel, memoryLabel } from '../labels.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
@@ -39,16 +39,17 @@ export function Diplomacy({ navigate }: { navigate: (route: Route) => void }): J
 
   return (
     <div>
-      <div className="screen-head">
-        <div>
-          <h1>Diplomatie</h1>
-          <p>
+      <ScreenHead
+        hero="common"
+        title="Diplomatie"
+        subtitle={
+          <>
             Relations de {player.name}. Déclarez la guerre, proposez la paix ou une{' '}
             <GlossaryTerm id="alliance">alliance</GlossaryTerm> ; l’IA répond selon ses relations
             et sa mémoire, sans aléatoire.
-          </p>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <Panel
         title="Propositions en attente"

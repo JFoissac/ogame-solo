@@ -10,6 +10,7 @@ import {
   FutureCards,
   Panel,
   ProgressBar,
+  ScreenHead,
   type CardFilter,
 } from '../components/ui.tsx';
 import { energyPercent, formatResource, plural } from '../format.ts';
@@ -138,17 +139,18 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
 
   return (
     <div>
-      <div className="screen-head screen-hero screen-hero--buildings">
-        <div>
-          <h1>Bâtiments</h1>
-          <p>
+      <ScreenHead
+        hero="buildings"
+        title="Bâtiments"
+        subtitle={
+          <>
             {planet.name} · {previews.usedFields}/{totalFields(planet)}{' '}
             <GlossaryTerm id="fields">champs</GlossaryTerm> utilisés ·{' '}
             <GlossaryTerm id="laboratory">laboratoire</GlossaryTerm> {previews.laboratoryLevel}
-          </p>
-        </div>
-        <CardFilterToggle value={filter} onChange={setFilter} />
-      </div>
+          </>
+        }
+        actions={<CardFilterToggle value={filter} onChange={setFilter} />}
+      />
 
       {planet.buildings.naniteFactory === 0 && previews.availableFields <= 3 ? (
         <p className="banner" role="status">

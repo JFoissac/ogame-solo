@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
-import { EmptyState, Panel, Tabs } from '../components/ui.tsx';
+import { EmptyState, Panel, ScreenHead, Tabs } from '../components/ui.tsx';
 import { formatAge, formatGameDate, formatResource } from '../format.ts';
 import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts';
 import { espionageSourceLabel, type CombatReplayLog, type EspionageDetail } from '@ogame/sim';
@@ -169,16 +169,17 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
 
   return (
     <div>
-      <div className="screen-head">
-        <div>
-          <h1>Rapports</h1>
-          <p>
+      <ScreenHead
+        hero="common"
+        title="Rapports"
+        subtitle={
+          <>
             {missions.length} rapport{missions.length > 1 ? 's' : ''} de mission ·{' '}
             {combats.length} / 2 000 combats · {view.world.journal.length} / 30 000 entrées de
             journal
-          </p>
-        </div>
-      </div>
+          </>
+        }
+      />
       <div data-tour="reports-tabs">
         <Tabs
           tabs={[

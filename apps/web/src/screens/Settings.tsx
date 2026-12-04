@@ -1,11 +1,11 @@
-import { useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { hashWorld } from '@ogame/sim';
 import { audio } from '../audio.ts';
 import { useGame } from '../gameContext.ts';
 import { useToast } from '../components/Toast.tsx';
-import { Modal, Panel, Stat } from '../components/ui.tsx';
+import { Modal, Panel, ScreenHead, Stat } from '../components/ui.tsx';
 import type { Route } from '../components/Shell.tsx';
-import { formatBytes, formatGameDate } from '../format.ts';
+import { formatBytes, formatGameDate, formatParisClock } from '../format.ts';
 import { personalityLabel } from '../labels.ts';
 import { validateEnvelope } from '../session/save.ts';
 import type { SaveEnvelopeV1, TimeScale } from '../session/types.ts';
@@ -44,6 +44,16 @@ function saveStatusLabel(status: string): string {
     default:
       return status;
   }
+}
+
+/** Heure de Paris hors jeu, rafraîchie toutes les 30 s. */
+function ParisClock(): JSX.Element {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <p className="muted small">Heure de Paris&nbsp;: {formatParisClock(now)}</p>;
 }
 
 export function Settings({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
@@ -140,14 +150,14 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
 
   return (
     <div>
-      <div className="screen-head screen-hero screen-hero--settings">
-        <div>
-          <h1>Réglages</h1>
-          <p>{session.mode === 'local' ? 'Sauvegarde locale uniquement. Vider les données du site la supprime.' : 'Monde autoritaire : le serveur détient et sauvegarde le monde.'}</p>
-        </div>
-      </div>
+      <ScreenHead
+        hero="settings"
+        title="Réglages"
+        subtitle={session.mode === 'local' ? 'Sauvegarde locale uniquement. Vider les données du site la supprime.' : 'Monde autoritaire : le serveur détient et sauvegarde le monde.'}
+      />
 
       <div className="settings-bento">
+      <div className="settings-bento__clock"><ParisClock /></div>
       {playerPseudo === null ? null : (
         <Panel
           title="Profil joueur"

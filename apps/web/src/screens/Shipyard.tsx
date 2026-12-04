@@ -9,6 +9,7 @@ import {
   Panel,
   ProgressBar,
   QueueActions,
+  ScreenHead,
   Tabs,
   UnitCard,
   type CardFilter,
@@ -133,16 +134,17 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
 
   return (
     <div>
-      <div className="screen-head screen-hero screen-hero--shipyard">
-        <div>
-          <h1>Chantier</h1>
-          <p>
+      <ScreenHead
+        hero="shipyard"
+        title="Chantier"
+        subtitle={
+          <>
             {planet.name} · chantier niveau {planet.buildings.shipyard} ·{' '}
             {planet.shipyardQueue.length} lot{planet.shipyardQueue.length > 1 ? 's' : ''} en file
-          </p>
-        </div>
-        <CardFilterToggle value={filter} onChange={setFilter} />
-      </div>
+          </>
+        }
+        actions={<CardFilterToggle value={filter} onChange={setFilter} />}
+      />
       <Tabs
         tabs={[
           { id: 'ships', label: 'Vaisseaux' },
