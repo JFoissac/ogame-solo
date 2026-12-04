@@ -63,7 +63,7 @@ describe('déblocage progressif', () => {
     expect(routeLock(view, 'galaxy').locked).toBe(false);
   });
 
-  it('ouvre les rapports après une mission, la diplomatie après une rencontre, les réglages après une action', async () => {
+  it('ouvre les rapports après une mission et les réglages après une action, sans débloquer la diplomatie par rencontre', async () => {
     const view = await freshView();
     const capital = planet(view);
     expect(routeLock(view, 'settings').locked).toBe(true);
@@ -79,6 +79,8 @@ describe('déblocage progressif', () => {
     expect(routeLock(view, 'reports').locked).toBe(false);
     expect(routeLock(view, 'settings').locked).toBe(false);
 
+    // Une première rencontre (mission vers une planète étrangère) ne suffit
+    // plus : la Diplomatie exige le Comptoir diplomatique.
     expect(routeLock(view, 'diplomacy').locked).toBe(true);
     const foreign = view.world.planets.find((item) => item.ownerId !== view.playerEmpireId);
     if (foreign === undefined) throw new Error('planète étrangère absente');
@@ -87,7 +89,7 @@ describe('déblocage progressif', () => {
       ownerId: view.playerEmpireId,
       targetPlanetId: foreign.id,
     } as never);
-    expect(routeLock(view, 'diplomacy').locked).toBe(false);
+    expect(routeLock(view, 'diplomacy').locked).toBe(true);
   });
 
   it('lit le déblocage depuis l’état : une partie avancée retrouve tous ses menus', async () => {
@@ -95,6 +97,7 @@ describe('déblocage progressif', () => {
     const capital = planet(view);
     capital.buildings.roboticsFactory = 2;
     capital.buildings.shipyard = 1;
+    capital.buildings.diplomaticOutpost = 1;
     capital.ships.lightFighter = 1;
     view.world.fleets.push({ id: 9, ownerId: view.playerEmpireId, targetPlanetId: null } as never);
     view.world.planets.push({
@@ -164,7 +167,7 @@ describe('déblocage progressif', () => {
     expect(routeLock(view, 'settings').locked).toBe(true);
   });
 
-  it('garde la diplomatie débloquée après une mission vers une planète étrangère', async () => {
+  it('laisse la diplomatie verrouillée sans comptoir, même après une mission étrangère', async () => {
     const view = await freshView();
     const foreign = view.world.planets.find((item) => item.ownerId !== view.playerEmpireId);
     if (foreign === undefined) throw new Error('planète étrangère absente');
@@ -188,7 +191,30 @@ describe('déblocage progressif', () => {
       overflowLost: { metal: 0, crystal: 0, deuterium: 0 },
     });
     expect(view.world.fleets).toHaveLength(0);
+    expect(routeLock(view, 'diplomacy').locked).toBe(true);
+    expect(routeLock(view, 'diplomacy').path).toBe('research');
+  });
+
+  it('débloque la diplomatie avec un Comptoir diplomatique niveau 1, même sur une autre planète', async () => {
+    const view = await freshView();
+    const capital = planet(view);
+    const empire = view.world.empires[view.playerEmpireId];
+    if (empire === undefined) throw new Error('empire absent');
+    empire.research.artificialDiplomacy = 1;
+    expect(routeLock(view, 'diplomacy').locked).toBe(true);
+    expect(routeLock(view, 'diplomacy').path).toBe('buildings');
+    expect(unlockedRoutes(view)).not.toContain('diplomacy');
+
+    // Le comptoir peut être ailleurs que sur la planète sélectionnée.
+    const colonie = structuredClone(capital);
+    colonie.id = 999_003;
+    colonie.name = 'Colonie comptoir';
+    colonie.coord = { galaxy: 1, system: 3, position: 5 };
+    colonie.buildings = { ...colonie.buildings, diplomaticOutpost: 1 };
+    view.world.planets.push(colonie);
+    expect(capital.buildings.diplomaticOutpost).toBe(0);
     expect(routeLock(view, 'diplomacy').locked).toBe(false);
+    expect(unlockedRoutes(view)).toContain('diplomacy');
   });
 
   it('rend chaque seuil de Q39 lisible, avec l’écran où le remplir', async () => {

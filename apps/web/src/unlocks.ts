@@ -67,44 +67,10 @@ function hasReports(view: ViewState): boolean {
   );
 }
 
-function coordKey(coord: { galaxy: number; system: number; position: number }): string {
-  return `${coord.galaxy}:${coord.system}:${coord.position}`;
-}
-
-function hasEncounter(view: ViewState): boolean {
-  const empire = playerEmpire(view);
-  if (
-    empire !== undefined &&
-    Object.values(empire.relations).some((relation) => relation.state !== 'neutral')
-  ) {
-    return true;
-  }
-  if (
-    view.world.journal.some(
-      (entry) =>
-        (entry.kind === 'war' || entry.kind === 'peace' || entry.kind === 'alliance') &&
-        (entry.empireId === view.playerEmpireId || entry.otherId === view.playerEmpireId),
-    )
-  ) {
-    return true;
-  }
-  // Une mission vers une planète étrangère constitue la première rencontre.
-  // Le rapport reste après le retour de la flotte : l'écran ne doit pas se
-  // reverrouiller une fois la rencontre faite.
-  const ownCoords = new Set(ownedPlanets(view).map((planet) => coordKey(planet.coord)));
-  const foreignMission = view.world.missionReports.some(
-    (report) =>
-      report.empireId === view.playerEmpireId &&
-      (report.mission === 'attack' ||
-        report.mission === 'espionage' ||
-        !ownCoords.has(coordKey(report.targetCoord))),
-  );
-  if (foreignMission) return true;
-  return view.world.fleets.some((fleet) => {
-    if (fleet.ownerId !== view.playerEmpireId || fleet.targetPlanetId === null) return false;
-    const target = view.world.planets.find((planet) => planet.id === fleet.targetPlanetId);
-    return target !== undefined && target.ownerId !== view.playerEmpireId;
-  });
+function diplomaticOutpostLevel(view: ViewState): number {
+  // Le comptoir peut être construit sur n'importe quelle planète de l'empire ;
+  // la sélection courante ne doit donc pas décider seule du déblocage.
+  return Math.max(0, ...ownedPlanets(view).map((planet) => planet.buildings.diplomaticOutpost));
 }
 
 function hasBuildingProgress(view: ViewState): boolean {
@@ -212,12 +178,14 @@ export function routeLock(view: ViewState, route: Route): RouteLock {
     }
 
     case 'diplomacy': {
-      if (hasEncounter(view)) return UNLOCKED;
+      if (diplomaticOutpostLevel(view) >= 1) return UNLOCKED;
+      const researched = (playerEmpire(view)?.research.artificialDiplomacy ?? 0) >= 1;
       return {
         locked: true,
-        requirement: 'Une première rencontre : mission vers une planète étrangère ou contact diplomatique',
-        path: totalShips(view) > 0 ? 'fleet' : 'buildings',
-        pathLabel: totalShips(view) > 0 ? 'Aller à Flotte' : 'Aller à Bâtiments',
+        requirement:
+          'Diplomatie : empire de 10 jours, recherche Diplomatie artificielle (labo 10), puis Comptoir diplomatique',
+        path: researched ? 'buildings' : 'research',
+        pathLabel: researched ? 'Aller à Bâtiments' : 'Aller à Recherche',
       };
     }
 
@@ -248,8 +216,9 @@ export const UNLOCK_GUIDE: readonly UnlockGuideEntry[] = [
   { route: 'reports', requirement: 'Première mission envoyée', where: 'fleet' },
   {
     route: 'diplomacy',
-    requirement: 'Première rencontre : mission vers une planète étrangère',
-    where: 'fleet',
+    requirement:
+      'Empire de 10 jours, recherche Diplomatie artificielle (labo 10), puis Comptoir diplomatique',
+    where: 'research',
   },
   { route: 'settings', requirement: 'Première amélioration ou recherche', where: 'buildings' },
 ];

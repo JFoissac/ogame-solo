@@ -87,6 +87,7 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
 
   const renderCard = (option: UnitOption): JSX.Element => {
     const count = counts[option.unitId] ?? 1;
+    const radarLevel = planet.defenses.radar;
     const preview = session.previewUnit(planet.id, option.unitId, count);
     // Les stats affichées sont celles du catalogue, complétées par la recherche.
     const stats = option.kind === 'ship' ? shipStats(option.unitId as never, view.world, view.playerEmpireId) : undefined;
@@ -119,6 +120,11 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
         }
         onNavigate={navigate}
         available={planet.resources}
+        note={
+          option.unitId === 'radar'
+            ? `Portée : détecte les raids IA à ${radarLevel} systèmes (même galaxie). N = niveau construit, 0 = aucune alerte avant impact.`
+            : undefined
+        }
         limit={
           option.unitId === 'orbitalSentinel'
             ? {

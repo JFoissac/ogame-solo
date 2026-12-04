@@ -218,6 +218,19 @@ export const research = {
     effect:
       'Verrou technologique ultime : débloque la Sentinelle Orbitale Cinétique au niveau 3.',
   },
+  artificialDiplomacy: {
+    id: 'artificialDiplomacy',
+    name: 'Diplomatie artificielle',
+    cost: { metal: 4_000_000, crystal: 4_000_000, deuterium: 2_000_000 },
+    factor: [2, 1],
+    laboratory: 10,
+    prerequisites: [
+      { kind: 'research', id: 'aiInference', level: 4 },
+      { kind: 'building', id: 'llmCore', level: 3 },
+    ],
+    effect:
+      'Débloque le Comptoir diplomatique (après 10 jours d’empire). Temps de recherche fixe : 48 h.',
+  },
 } satisfies Record<ResearchId, ResearchDef>;
 
 export type ResearchCatalog = typeof research;

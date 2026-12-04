@@ -150,6 +150,14 @@ export function checkBuilding(
 ): BuildCheck {
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) throw new Error(`checkBuilding: empire ${planet.ownerId} inconnu`);
+  if (id === 'diplomaticOutpost') {
+    if (nextBuildingLevel(planet, id) > 1) {
+      return { ok: false, reason: 'Comptoir diplomatique déjà construit' };
+    }
+    if (world.nowMs - empire.foundedAt < 10 * 86_400_000) {
+      return { ok: false, reason: 'empire fondé depuis moins de 10 jours' };
+    }
+  }
   if (id === 'llmCore' && capitalPlanet(world, empire.id).id !== planet.id) {
     return { ok: false, reason: 'capitale uniquement' };
   }

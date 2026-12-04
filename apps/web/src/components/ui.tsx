@@ -807,11 +807,14 @@ export function UnitCard({
   onNavigate,
   available,
   limit,
+  note,
 }: {
   option: UnitOption;
   /** Plafond par planète affiché (Sentinelle orbitale). */
   limit?: { label: string; owned: number; max: number };
   energyPerUnit?: number;
+  /** Note informative propre à une unité (ex. portée du radar). */
+  note?: string;
   count: number;
   onCount: (value: number) => void;
   onBuild: () => void | Promise<unknown>;
@@ -878,6 +881,7 @@ export function UnitCard({
           Énergie : +{energyPerUnit} E par satellite
         </p>
       )}
+      {note === undefined ? null : <p className="small muted card__note">{note}</p>}
       {locked || stats === undefined ? null : (
         <dl className="stats-grid">
           <div>

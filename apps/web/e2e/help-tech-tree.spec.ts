@@ -20,7 +20,7 @@ test('arbre technologique complet, recherche, plan de déblocage et navigation d
     'aria-selected',
     'true',
   );
-  await expect(page.locator('.tech-node')).toHaveCount(63);
+  await expect(page.locator('.tech-node')).toHaveCount(66);
   // Le survol met la chaîne en avant : on sort le pointeur pour observer le repos.
   await page.mouse.move(2, 2);
   // Point 2a : liens épurés par défaut au repos, basculables sur « Tous ».
@@ -53,7 +53,7 @@ test('arbre technologique complet, recherche, plan de déblocage et navigation d
     (violation) => violation.impact === 'critical' || violation.impact === 'serious',
   );
   expect(blocking, blocking.map((violation) => `${violation.id}: ${violation.help}`).join('\n')).toEqual([]);
-  await expect(page.getByText('63', { exact: true })).toBeVisible();
+  await expect(page.getByText('66', { exact: true })).toBeVisible();
 
   for (const asset of ['building-llmCore.webp', 'research-aiInference.webp']) {
     const response = await page.request.get(`/assets/illustrations/${asset}`);
@@ -117,7 +117,7 @@ test('arbre technologique complet, recherche, plan de déblocage et navigation d
   await search.fill('');
   await page.getByRole('button', { name: 'Vaisseaux', exact: true }).click();
   await expect(page.locator('.tech-node:not(.is-ghost)')).toHaveCount(17);
-  await expect(page.locator('.tech-node.is-ghost')).toHaveCount(43);
+  await expect(page.locator('.tech-node.is-ghost')).toHaveCount(49);
   await page.getByRole('button', { name: 'Tous', exact: true }).click();
 
   // Le bouton d'action mène réellement à l'écran de recherche.
@@ -137,7 +137,7 @@ test('toolbar de l’arbre : filtres lisibles, hauteur bornée et zéro chevauch
 }) => {
   await newGame(page);
   await page.goto('/#/help');
-  await expect(page.locator('.tech-node')).toHaveCount(63);
+  await expect(page.locator('.tech-node')).toHaveCount(66);
 
   const measure = () =>
     page.evaluate(() => {

@@ -1,4 +1,4 @@
-import type { Fleet } from '@ogame/sim';
+import { detectedRaids, type Fleet } from '@ogame/sim';
 import type { Route } from './components/Shell.tsx';
 import { formatDurationPrecise } from './format.ts';
 import type { GameView, Previews } from './session/types.ts';
@@ -12,25 +12,14 @@ export interface HeaderAlert {
 }
 
 /**
- * Raids ennemis en approche vers une planète du joueur.
+ * Raids ennemis en approche détectés par le radar de la planète ciblée.
  *
- * Même filtre que le bandeau historique de `Shell` : attaque, sortante, cible
- * possédée par le joueur, triée par impact le plus proche.
+ * `detectedRaids` applique le même filtre que le bandeau historique
+ * (attaque, sortante, cible possédée) puis exige un radar dans la même
+ * galaxie, à portée du système d'origine. Sans radar : aucune alerte.
  */
 export function incomingRaids(view: GameView): Fleet[] {
-  const ownIds = new Set(
-    view.world.planets.filter((planet) => planet.ownerId === view.playerEmpireId).map((planet) => planet.id),
-  );
-  return view.world.fleets
-    .filter(
-      (fleet) =>
-        fleet.ownerId !== view.playerEmpireId &&
-        fleet.mission === 'attack' &&
-        fleet.status === 'outbound' &&
-        fleet.targetPlanetId !== null &&
-        ownIds.has(fleet.targetPlanetId),
-    )
-    .sort((a, b) => a.arriveAt - b.arriveAt);
+  return detectedRaids(view.world, view.playerEmpireId);
 }
 
 /**

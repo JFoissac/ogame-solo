@@ -177,6 +177,22 @@ export const defenses = {
     },
     maxPerPlanet: 3,
   },
+  radar: {
+    id: 'radar',
+    name: 'Radar de détection',
+    role: 'Défense',
+    cost: { metal: 20_000, crystal: 20_000, deuterium: 5_000 },
+    structure: 2_000,
+    shield: 200,
+    attack: 0,
+    shipyard: 4,
+    prerequisites: [
+      { kind: 'building', id: 'shipyard', level: 4 },
+      { kind: 'research', id: 'espionageTechnology', level: 4 },
+    ],
+    rapidFire: {},
+    maxPerPlanet: 5,
+  },
 } satisfies Record<DefenseId, DefenseDef>;
 
 export type DefenseCatalog = typeof defenses;

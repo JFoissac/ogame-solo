@@ -786,7 +786,7 @@ export function TechTree({
               glisser gardent la carte lisible.
             </p>
             <p className="tech-inspector__note">
-              Les 63 entités viennent du catalogue : aucun nœud n’est codé en dur.
+              Les 66 entités viennent du catalogue : aucun nœud n’est codé en dur.
             </p>
           </div>
         ) : (

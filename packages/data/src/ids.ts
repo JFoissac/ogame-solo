@@ -22,6 +22,7 @@ export const BUILDING_IDS = [
   'sensorPhalanx',
   'jumpGate',
   'llmCore',
+  'diplomaticOutpost',
 ] as const;
 
 export type BuildingId = (typeof BUILDING_IDS)[number];
@@ -46,6 +47,7 @@ export const RESEARCH_IDS = [
   'aiInference',
   'orbitalBallistics',
   'hypervelocityKinetics',
+  'artificialDiplomacy',
 ] as const;
 
 export type ResearchId = (typeof RESEARCH_IDS)[number];
@@ -82,6 +84,7 @@ export const DEFENSE_IDS = [
   'smallShieldDome',
   'largeShieldDome',
   'orbitalSentinel',
+  'radar',
 ] as const;
 
 export type DefenseId = (typeof DEFENSE_IDS)[number];

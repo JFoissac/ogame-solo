@@ -28,6 +28,7 @@ export function LockedScreen({
   const { view } = useGame();
   const lock = routeLock(view, route);
   const guide = UNLOCK_GUIDE.find((entry) => entry.route === route);
+  const where = lock.path ?? guide?.where;
   return (
     <div className="empty" role="status">
       <Illustration
@@ -42,8 +43,8 @@ export function LockedScreen({
       {lock.requirement === undefined || lock.requirement === guide?.requirement ? null : (
         <p className="muted small">État actuel : {lock.requirement}</p>
       )}
-      {guide === undefined ? null : (
-        <p className="muted small">À remplir dans l’écran {routeLabel(guide.where)}.</p>
+      {where === undefined ? null : (
+        <p className="muted small">À remplir dans l’écran {routeLabel(where)}.</p>
       )}
       <p className="muted">
         Cet écran apparaîtra dans le menu de gauche dès que le prérequis sera rempli.

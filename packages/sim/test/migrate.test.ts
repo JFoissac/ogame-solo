@@ -31,7 +31,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v2 = v2World();
     const planetIds = v2.planets.map((planet) => planet.id);
     const migrated = migrateWorld(v2);
-    expect(migrated.world.saveVersion).toBe(13);
+    expect(migrated.world.saveVersion).toBe(14);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.ai).toEqual({ perception: 'estimated', director: true });
     expect(migrated.world.director).toEqual({ lastRunAt: 0, lastIncidentAt: null, incidents: 0 });
@@ -80,7 +80,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v3 = JSON.parse(JSON.stringify(v2World())) as World;
     v3.saveVersion = 3;
     const migrated = migrateWorld(v3);
-    expect(migrated.world.saveVersion).toBe(13);
+    expect(migrated.world.saveVersion).toBe(14);
     expect(migrated.world.ai.director).toBe(true);
     expect(migrated.world.empires[0]?.memory).toEqual([]);
     expect(migrated.world.debrisFields).toEqual([]);
@@ -126,7 +126,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v5.planets.map((planet) => planet.id);
     const reportIds = v5.missionReports.map((report) => report.id);
     const migrated = migrateWorld(v5);
-    expect(migrated.world.saveVersion).toBe(13);
+    expect(migrated.world.saveVersion).toBe(14);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.missionReports.map((report) => report.id)).toEqual(reportIds);
     expect(
@@ -185,7 +185,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v4.planets.map((planet) => planet.id);
     const stats = { ...v4.stats };
     const migrated = migrateWorld(v4);
-    expect(migrated.world.saveVersion).toBe(13);
+    expect(migrated.world.saveVersion).toBe(14);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.stats.combats).toBe(stats.combats);
     expect(migrated.world.stats.moonsCreated).toBe(0);
@@ -201,9 +201,56 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const clone = JSON.parse(JSON.stringify(world)) as World;
     clone.saveVersion = 9;
     const migrated = migrateWorld(clone);
-    expect(migrated.world.saveVersion).toBe(13);
+    expect(migrated.world.saveVersion).toBe(14);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(
       clone.planets.map((planet) => planet.id),
     );
+  });
+});
+
+describe('migration v11 -> v14', () => {
+  it('initialise Diplomatie artificielle, Comptoir diplomatique et Radar sans perdre le reste', () => {
+    const world = JSON.parse(
+      JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 3 }, catalog)),
+    ) as World;
+    world.saveVersion = 11;
+    // Une v11 réelle précède v12, v13 et v14 : on retire les champs ajoutés.
+    for (const empire of world.empires) {
+      const research = empire.research as unknown as Record<string, number>;
+      delete research['orbitalBallistics'];
+      delete research['hypervelocityKinetics'];
+      delete research['artificialDiplomacy'];
+      empire.research.energyTechnology = 7;
+    }
+    for (const planet of world.planets) {
+      const buildings = planet.buildings as unknown as Record<string, number>;
+      delete buildings['diplomaticOutpost'];
+      const defenses = planet.defenses as unknown as Record<string, number>;
+      delete defenses['orbitalSentinel'];
+      delete defenses['radar'];
+      planet.buildings.metalMine = 9;
+    }
+    const planetIds = world.planets.map((planet) => planet.id);
+    const resources = world.planets.map((planet) => planet.resources);
+
+    const first = migrateWorld(world);
+    expect(first.world.saveVersion).toBe(14);
+    expect(first.world.planets.map((planet) => planet.id)).toEqual(planetIds);
+    expect(first.world.planets.map((planet) => planet.resources)).toEqual(resources);
+    for (const empire of first.world.empires) {
+      expect(empire.research.artificialDiplomacy).toBe(0);
+      expect(empire.research.energyTechnology).toBe(7);
+    }
+    for (const planet of first.world.planets) {
+      expect(planet.buildings.diplomaticOutpost).toBe(0);
+      expect(planet.buildings.metalMine).toBe(9);
+      expect(planet.defenses.radar).toBe(0);
+    }
+    expect(first.warnings.some((warning) => warning.includes('v14'))).toBe(true);
+
+    const again = migrateWorld(JSON.parse(JSON.stringify(first.world)));
+    expect(again.world.saveVersion).toBe(14);
+    expect(hashWorld(again.world)).toBe(hashWorld(first.world));
+    expect(again.warnings.filter((warning) => warning.includes('v14'))).toHaveLength(0);
   });
 });

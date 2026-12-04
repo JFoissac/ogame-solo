@@ -12,7 +12,7 @@ import { CHANGELOG } from '../changelog.ts';
 type HelpTab = 'tree' | 'guide' | 'glossary' | 'news';
 
 const TABS: { id: HelpTab; label: string; hint: string }[] = [
-  { id: 'tree', label: 'Arbre technologique', hint: 'Les 63 entités et leurs dépendances' },
+  { id: 'tree', label: 'Arbre technologique', hint: 'Les 66 entités et leurs dépendances' },
   { id: 'guide', label: 'Guide & Raccourcis', hint: 'Progression, tutoriel et clavier' },
   { id: 'glossary', label: 'Glossaire', hint: 'Les mots du jeu, en une phrase' },
   { id: 'news', label: 'Nouveautés', hint: 'Le journal des mises à jour' },
