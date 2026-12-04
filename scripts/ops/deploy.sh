@@ -441,6 +441,17 @@ fi
 
 docker tag "$IMAGE" "${IMAGE%%:*}:deployed-$STAMP" >/dev/null 2>&1 || true
 if [ -d "$SOURCE/.git" ]; then
-  git -C "$SOURCE" rev-parse HEAD >"$TARGET/.deploy-commit" 2>/dev/null || true
+  # `git` refuse un dépôt appartenant à un autre utilisateur (dubious ownership)
+  # quand le script tourne en root sur un clone d'un autre compte : sans
+  # safe.directory la commande échouait et, la redirection ayant déjà tronqué
+  # le fichier, la cible gardait un .deploy-commit vide. On lit le SHA dans une
+  # variable et on ne remplace le fichier qu'en cas de succès.
+  DEPLOYED_SHA="$(git -c safe.directory="$SOURCE" -C "$SOURCE" rev-parse HEAD 2>/dev/null || true)"
+  if [ -n "$DEPLOYED_SHA" ] && printf '%s\n' "$DEPLOYED_SHA" >"$TARGET/.deploy-commit.tmp"; then
+    mv -f "$TARGET/.deploy-commit.tmp" "$TARGET/.deploy-commit"
+  else
+    rm -f "$TARGET/.deploy-commit.tmp"
+    log warn "SHA de $SOURCE illisible ; .deploy-commit laissé inchangé"
+  fi
 fi
 log info "déploiement réussi stamp=$STAMP"
