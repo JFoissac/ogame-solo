@@ -18,6 +18,38 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-04.2',
+    date: '2026-12-04',
+    title: 'Nouveautés — énergie et files de production',
+    sections: [
+      {
+        title: 'Énergie',
+        items: [
+          'La cellule d’énergie lit désormais consommée / produite (63 / 159) : la barre montre la couverture réelle, avec un repère à 100 %.',
+          'Vert sous 85 %, ambre de 85 à 99 %, rouge à 100 % : un déficit ne passe plus pour une barre pleine.',
+          'Un clic ouvre le détail par source : centrale solaire, satellites, fusion, réacteur colonial, consommation et déficit.',
+          'En déficit, un bouton « Produire N satellites » ouvre le Chantier avec la quantité calculée à votre température.',
+          'Le Satellite solaire passe en tête du groupe Énergie du Chantier ; il n’occupe aucun champ.',
+        ],
+      },
+      {
+        title: 'Cellules d’accélération',
+        items: [
+          'Le compteur ⚡ passe dans l’entête, après les Tokens.',
+          'Le bouton « ⚡ −30 min » n’apparaît que s’il reste une cellule ; plus de « ⚡ 0 ».',
+          'Les cellules ne sortent plus des expéditions ni de la forge : cadeau du jour et ordres du jour seulement.',
+        ],
+      },
+      {
+        title: 'Files de production',
+        items: [
+          'Une seule rangée d’actions par carte : accélération à gauche si stock, Annuler à droite, sinon un statut lisible.',
+          'Même alignement pour la construction, les pré-commandes, la recherche, le chantier et les défenses.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-04',
     date: '2026-12-04',
     title: 'Nouveautés — mise à jour du 4 décembre 2026',

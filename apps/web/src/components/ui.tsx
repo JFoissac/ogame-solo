@@ -13,6 +13,9 @@ import {
   formatExactResource,
   formatResource,
 } from '../format.ts';
+import { retentionOf } from '@ogame/sim';
+import { useGame } from '../gameContext.ts';
+import { useToast } from './Toast.tsx';
 import { EntityInfoButton } from './EntityInfoModal.tsx';
 import type {
   BuildGain,
@@ -31,6 +34,72 @@ import {
   screenIllustration,
   unitIllustration,
 } from '../illustration.ts';
+
+/**
+ * Rangée d'actions unique des cartes de file (lot B, D123) : accélération à
+ * gauche seulement s'il reste une cellule, annulation ghost à droite sur la
+ * même largeur, sinon un statut non cliquable. Une seule rangée, jamais de
+ * retour à la ligne.
+ */
+export function QueueActions({
+  boost,
+  onCancel,
+  cancelLabel = 'Annuler',
+  cancelTitle,
+  status,
+}: {
+  boost?: { target: 'research' | 'building' | 'shipyard'; planetId?: number };
+  onCancel?: () => void;
+  cancelLabel?: string;
+  cancelTitle?: string;
+  /** Statut affiché quand aucune action n'est possible (« PRÊT DANS 39 MIN »). */
+  status?: string;
+}): JSX.Element | null {
+  const { view, session } = useGame();
+  const { notify } = useToast();
+  const [pending, setPending] = useState(false);
+  const cells = retentionOf(view.world)?.items.boostCell ?? 0;
+  const showBoost = boost !== undefined && cells >= 1;
+  if (!showBoost && onCancel === undefined && status === undefined) return null;
+  const accelerate = (): void => {
+    if (pending || boost === undefined) return;
+    setPending(true);
+    void session
+      .command({ type: 'accelerate', target: boost.target, planetId: boost.planetId })
+      .then((result) => {
+        if (!result.ok) notify(result.message ?? 'Accélération refusée', 'error');
+      })
+      .finally(() => setPending(false));
+  };
+  return (
+    <div className={`queue-actions${showBoost ? '' : ' queue-actions--single'}`}>
+      {showBoost ? (
+        <button
+          type="button"
+          className="btn btn--ghost small queue-actions__btn"
+          disabled={pending}
+          aria-busy={pending}
+          title="Retirer 30 minutes"
+          onClick={accelerate}
+        >
+          ⚡ −30 min
+        </button>
+      ) : null}
+      {onCancel !== undefined ? (
+        <button
+          type="button"
+          className="btn btn--ghost small queue-actions__btn"
+          title={cancelTitle ?? cancelLabel}
+          onClick={onCancel}
+        >
+          {cancelLabel}
+        </button>
+      ) : status !== undefined ? (
+        <span className="queue-actions__status">{status}</span>
+      ) : null}
+    </div>
+  );
+}
 
 export function Panel({
   title,
@@ -400,8 +469,8 @@ export function BuildCard({
   onNavigate,
   available,
   energyDeficit,
-  solarNeeded,
-  onSolar,
+  satellitesNeeded,
+  onSatellites,
 }: {
   option: BuildOption;
   onBuild: () => void | Promise<unknown>;
@@ -414,9 +483,9 @@ export function BuildCard({
   available?: { metal: number; crystal: number; deuterium: number };
   /** Déficit d'énergie après l'amélioration, en E/h (0 ou absent = aucun). */
   energyDeficit?: number;
-  /** Nombre de niveaux de centrale solaire nécessaires pour couvrir ce déficit. */
-  solarNeeded?: number;
-  onSolar?: () => void | Promise<unknown>;
+  /** Satellites solaires nécessaires pour couvrir ce déficit. */
+  satellitesNeeded?: number;
+  onSatellites?: () => void | Promise<unknown>;
 }): JSX.Element {
   const [pending, setPending] = useState(false);
   const [programPending, setProgramPending] = useState(false);
@@ -487,8 +556,9 @@ export function BuildCard({
       ) : null}
       {energyWarning ? (
         <p className="card__blocked" role="status">
-          ⚠ Déficit d’énergie après amélioration : −{energyDeficit} E/h · centrale solaire niv.{' '}
-          {solarNeeded ?? 1} requise.
+          ⚠ Déficit d’énergie après amélioration : −{energyDeficit} E/h ·{' '}
+          {satellitesNeeded ?? 1} satellite{(satellitesNeeded ?? 1) > 1 ? 's' : ''} solaire
+          {(satellitesNeeded ?? 1) > 1 ? 's' : ''} requis.
         </p>
       ) : null}
       {queue === undefined ? null : (
@@ -537,13 +607,13 @@ export function BuildCard({
           </button>
         </>
       )}
-      {energyWarning && onSolar !== undefined ? (
+      {energyWarning && onSatellites !== undefined ? (
         <button
           type="button"
           className="btn btn--primary"
-          onClick={() => void onSolar()}
+          onClick={() => void onSatellites()}
         >
-          Construire la centrale solaire
+          Satellites solaires · +{satellitesNeeded ?? 1}
         </button>
       ) : null}
       </div>

@@ -1,6 +1,5 @@
 import { useState, type JSX } from 'react';
-import { catalog } from '@ogame/data';
-import { solarEnergyPerHour, totalFields } from '@ogame/sim';
+import { totalFields } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
@@ -14,6 +13,7 @@ import {
   type CardFilter,
 } from '../components/ui.tsx';
 import { energyPercent, formatResource, plural } from '../format.ts';
+import { satellitesForDeficit } from '../energy.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { tutorialAssistActive } from '../tutorial.ts';
 import { audio } from '../audio.ts';
@@ -42,7 +42,7 @@ const INFRA = new Set([
 /** Une carte est disponible quand tous ses prérequis sont remplis. */
 const isAvailable = (option: BuildOption): boolean => option.requirementsMet && option.fieldsOk;
 
-export function Buildings({ navigate }: { navigate?: (route: Route) => void }): JSX.Element {
+export function Buildings({ navigate }: { navigate?: (route: Route, query?: string) => void }): JSX.Element {
   const { view, previews, session } = useGame();
   const { notify } = useToast();
   const [filter, setFilter] = useState<CardFilter>('available');
@@ -87,19 +87,10 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
 
   const visible = (option: BuildOption): boolean => filter === 'all' || isAvailable(option);
   const futureOptions = previews.buildings.filter((option) => !isAvailable(option));
-  const solarNeededFor = (energyDelta: number): number => {
-    if (energyDelta <= 0) return 0;
-    const target = previews.energy.consumed + energyDelta;
-    if (target <= previews.energy.produced) return 0;
-    let produced = previews.energy.produced;
-    let level = planet.buildings.solarPlant;
-    let needed = 0;
-    while (produced < target && needed < 50) {
-      level += 1;
-      needed += 1;
-      produced += solarEnergyPerHour(catalog, level) - solarEnergyPerHour(catalog, level - 1);
-    }
-    return needed;
+  const produceSatellites = (energyDeficit: number): void => {
+    if (navigate === undefined) return;
+    const needed = satellitesForDeficit(energyDeficit, planet.maxTemp);
+    navigate('shipyard', `unit=solarSatellite&count=${Math.max(1, needed)}`);
   };
 
   const renderCard = (option: BuildOption): JSX.Element => {
@@ -108,7 +99,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
       0,
       previews.energy.consumed + energyDelta - previews.energy.produced,
     );
-    const solarNeeded = solarNeededFor(energyDelta);
+    const satellitesNeeded = satellitesForDeficit(energyDeficit, planet.maxTemp);
     return (
       <BuildCard
         key={option.id}
@@ -120,8 +111,8 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
         onNavigate={navigate}
         available={planet.resources}
         energyDeficit={energyDeficit}
-        solarNeeded={solarNeeded}
-        onSolar={() => build('solarPlant')}
+        satellitesNeeded={satellitesNeeded}
+        onSatellites={() => produceSatellites(energyDeficit)}
       />
     );
   };
@@ -168,11 +159,28 @@ export function Buildings({ navigate }: { navigate?: (route: Route) => void }): 
       ) : null}
 
       {previews.energy.ratio < 1 ? (
-        <p className="banner" role="status">
-          Déficit d’énergie (−
-          {Math.max(0, previews.energy.consumed - previews.energy.produced)} E) · rendement mines :{' '}
-          {energyPercent(previews.energy.ratio)} %
-        </p>
+        <div className="banner banner--action" role="status">
+          <span>
+            Déficit d’énergie (−
+            {Math.max(0, previews.energy.consumed - previews.energy.produced)} E/h) · rendement
+            mines : {energyPercent(previews.energy.ratio)} %
+          </span>
+          <button
+            type="button"
+            className="btn btn--ghost small"
+            onClick={() =>
+              produceSatellites(
+                Math.max(0, previews.energy.consumed - previews.energy.produced),
+              )
+            }
+          >
+            Satellites solaires · +
+            {satellitesForDeficit(
+              Math.max(0, previews.energy.consumed - previews.energy.produced),
+              planet.maxTemp,
+            )}
+          </button>
+        </div>
       ) : null}
 
       <Panel title="Stockage" subtitle="La production s’arrête quand la soute est pleine.">

@@ -9,6 +9,7 @@ import {
   EmptyState,
   Panel,
   ProgressBar,
+  QueueActions,
   TechCard,
   type CardFilter,
   type CardQueue,
@@ -128,15 +129,14 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
               value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
               label="recherche"
             />
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => {
+            <QueueActions
+              boost={{ target: 'research' }}
+              cancelLabel="Annuler"
+              cancelTitle="Annuler la recherche (remboursement)"
+              onCancel={() => {
                 void runCommand(session, { type: 'cancelResearch' }, notify);
               }}
-            >
-              Annuler (remboursement)
-            </button>
+            />
           </div>
         </Panel>
       ) : null}

@@ -8,11 +8,13 @@ import {
   EmptyState,
   Panel,
   ProgressBar,
+  QueueActions,
   Tabs,
   UnitCard,
   type CardFilter,
   type CardQueue,
 } from '../components/ui.tsx';
+import { satelliteEnergy } from '@ogame/sim';
 import { formatDurationPrecise } from '../format.ts';
 import { unitName } from '../labels.ts';
 import { shipStats } from '../session/previews.ts';
@@ -26,20 +28,40 @@ type Kind = 'ships' | 'defenses';
 /** Une carte est disponible quand ses prérequis sont remplis. */
 const isAvailable = (option: UnitOption): boolean => option.requirementsMet;
 
+/** Quantité préremplie par le raccourci « Satellites solaires » (`#/shipyard?unit=…`). */
+function initialUnitQuery(): { unit: UnitId | null; count: number | null } {
+  const query = window.location.hash.split('?')[1] ?? '';
+  const params = new URLSearchParams(query);
+  const unit = params.get('unit');
+  const count = Number.parseInt(params.get('count') ?? '', 10);
+  return {
+    unit: unit === null ? null : (unit as UnitId),
+    count: Number.isFinite(count) && count > 0 ? count : null,
+  };
+}
+
 export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
   const { notify } = useToast();
   const [tab, setTab] = useState<Kind>('ships');
   const [filter, setFilter] = useState<CardFilter>('available');
-  const [counts, setCounts] = useState<Partial<Record<UnitId, number>>>({});
+  const [counts, setCounts] = useState<Partial<Record<UnitId, number>>>(() => {
+    const preset = initialUnitQuery();
+    if (preset.unit === null || preset.count === null) return {};
+    return { [preset.unit]: preset.count };
+  });
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   if (planet === undefined) return <EmptyState title="Planète absente" />;
   const options = tab === 'ships' ? previews.ships : previews.defenses;
   const lockedCount = options.filter((option) => !isAvailable(option)).length;
   const visibleOptions = options.filter((option) => filter === 'all' || isAvailable(option));
+  const energyOptions =
+    tab === 'ships' ? visibleOptions.filter((option) => option.unitId === 'solarSatellite') : [];
+  const otherShips = visibleOptions.filter((option) => option.unitId !== 'solarSatellite');
 
   const build = async (unitId: UnitId): Promise<void> => {
-    const count = counts[unitId] ?? 1;
+    const raw = counts[unitId] ?? 1;
+    const count = Math.max(1, Math.min(raw, session.previewUnit(planet.id, unitId, raw).maxCount));
     const ok = await runCommand(
       session,
       { type: 'enqueueUnit', planetId: planet.id, unitId, count, assist: tutorialAssistActive() },
@@ -92,9 +114,7 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
         onBuild={() => build(option.unitId)}
         stats={option.unitId === 'solarSatellite' ? undefined : stats}
         energyPerUnit={
-          option.unitId === 'solarSatellite'
-            ? Math.floor((planet.maxTemp + 140) / 5)
-            : undefined
+          option.unitId === 'solarSatellite' ? satelliteEnergy(planet.maxTemp) : undefined
         }
         onNavigate={navigate}
         available={planet.resources}
@@ -131,11 +151,26 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
         active={tab}
         onChange={setTab}
       />
-      <Panel title={tab === 'ships' ? 'Vaisseaux' : 'Défenses'} tour="shipyard-list">
-        <div className="grid grid--wide">
-          {visibleOptions.map(renderCard)}
-        </div>
-      </Panel>
+      {tab === 'ships' ? (
+        <>
+          {energyOptions.length > 0 ? (
+            <Panel
+              title="Énergie"
+              subtitle={`Satellite solaire : +${satelliteEnergy(planet.maxTemp)} E/h à ${planet.maxTemp} °C, aucun champ utilisé.`}
+              tour="shipyard-energy"
+            >
+              <div className="grid grid--wide">{energyOptions.map(renderCard)}</div>
+            </Panel>
+          ) : null}
+          <Panel title="Vaisseaux" tour="shipyard-list">
+            <div className="grid grid--wide">{otherShips.map(renderCard)}</div>
+          </Panel>
+        </>
+      ) : (
+        <Panel title="Défenses" tour="shipyard-list">
+          <div className="grid grid--wide">{visibleOptions.map(renderCard)}</div>
+        </Panel>
+      )}
       {filter === 'available' && lockedCount > 0 ? (
         <p className="small muted">
           {lockedCount}{' '}
@@ -161,19 +196,17 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
                 value={1 - Math.max(0, order.finishAt - view.world.nowMs) / order.durationMs}
                 label="chantier"
               />
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => {
+              <QueueActions
+                boost={{ target: 'shipyard', planetId: planet.id }}
+                cancelTitle="Annuler le lot"
+                onCancel={() => {
                   void runCommand(
                     session,
                     { type: 'cancelUnit', planetId: planet.id, orderId: order.id },
                     notify,
                   );
                 }}
-              >
-                Annuler
-              </button>
+              />
             </div>
           ))}
         </Panel>
