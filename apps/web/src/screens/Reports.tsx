@@ -1,10 +1,17 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
-import { EmptyState, Panel, ScreenHead, Tabs } from '../components/ui.tsx';
+import { EmptyState, Panel, ScreenHead, Stat, Tabs } from '../components/ui.tsx';
+import { catalog } from '@ogame/data';
 import { formatAge, formatGameDate, formatResource } from '../format.ts';
 import { missionLabel, outcomeLabel, unitName, winnerLabel } from '../labels.ts';
-import { espionageSourceLabel, type CombatReplayLog, type EspionageDetail } from '@ogame/sim';
+import {
+  espionageSourceLabel,
+  type CombatJournal,
+  type CombatRecord,
+  type CombatReplayLog,
+  type EspionageDetail,
+} from '@ogame/sim';
 import { Illustration } from '../components/Illustration.tsx';
 import { missionIllustration } from '../illustration.ts';
 import { replayLogFor } from '../combatReplay.ts';
@@ -155,6 +162,12 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
 
   const open = openCombat === null ? undefined : combats.find((combat) => combat.id === openCombat);
   const openId = open?.id ?? null;
+  const openJournal =
+    open === undefined
+      ? undefined
+      : view.world.combatJournals.find((entry) => entry.combatId === open.id)?.journal;
+  const openMoonCreated =
+    open === undefined ? false : resolveMoonCreated(view.world, open, openJournal);
 
   useEffect(() => {
     if (!combat3d || openId === null) return;
@@ -488,6 +501,13 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
             </button>
           }
         >
+          <CombatSummary
+            record={open}
+            journal={openJournal}
+            moonCreated={openMoonCreated}
+            playerId={view.playerEmpireId}
+          />
+          <h3>Détail du combat</h3>
           <dl className="kv">
             <dt>Vainqueur</dt>
             <dd>{winnerLabel(open.winner)}</dd>
@@ -569,12 +589,12 @@ export function Reports({ navigate }: { navigate: (route: Route) => void }): JSX
                       setCombat3dFallback(null);
                     }}
                   >
-                    {combat3d ? 'Journal 2D' : 'Rejouer en 3D'}
+                    {combat3d ? 'Résumé' : 'Revoir en 3D'}
                   </button>
                   <span className="small muted">
                     {combat3d
-                      ? 'Journal détaillé 2D (repli aussi utilisé sans WebGL).'
-                      : 'Le journal 2D reste accessible dans le panneau.'}
+                      ? 'Replay 3D — bouton « Résumé » pour revenir.'
+                      : 'Le résumé et le journal 2D restent affichés ; la 3D ne s’ouvre qu’au clic.'}
                   </span>
                 </div>
                 {combat3dFallback === null ? null : (
@@ -687,4 +707,118 @@ function EspionageDetailView({
       )}
     </div>
   );
+}
+
+/** Nombre de vaisseaux/défenses perdus, tous types confondus. */
+function lossesCount(counts: Record<string, number | undefined>): number {
+  let total = 0;
+  for (const count of Object.values(counts)) total += Math.max(0, count ?? 0);
+  return total;
+}
+
+/** Valeur estimée des pertes, en milli-unités, aux coûts du catalogue. */
+function lossesValue(
+  ships: Record<string, number | undefined>,
+  defenses: Record<string, number | undefined> = {},
+): number {
+  let total = 0;
+  for (const [id, count] of Object.entries(ships)) {
+    const def = catalog.ships[id as keyof typeof catalog.ships];
+    if (def === undefined) continue;
+    total += (def.cost.metal + def.cost.crystal + def.cost.deuterium) * Math.max(0, count ?? 0);
+  }
+  for (const [id, count] of Object.entries(defenses)) {
+    const def = catalog.defenses[id as keyof typeof catalog.defenses];
+    if (def === undefined) continue;
+    total += (def.cost.metal + def.cost.crystal + def.cost.deuterium) * Math.max(0, count ?? 0);
+  }
+  return total * 1000;
+}
+
+/**
+ * Résumé de bataille lisible, affiché avant le détail et avant toute 3D
+ * (lot E) : issue, rounds et tirs, pertes des deux camps chiffrées, butin,
+ * débris et lune éventuelle.
+ */
+function CombatSummary({
+  record,
+  journal,
+  moonCreated,
+  playerId,
+}: {
+  record: CombatRecord;
+  journal: CombatJournal | undefined;
+  moonCreated: boolean;
+  playerId: number;
+}): JSX.Element {
+  const shots = journal === undefined ? null : journal.events.length;
+  const wonByPlayer =
+    record.winner === 'attacker' ? record.attackerId === playerId : record.defenderId === playerId;
+  const tone = record.winner === 'draw' ? 'warn' : wonByPlayer ? 'good' : 'bad';
+  const attackerLosses = lossesCount(record.attackerShipLosses);
+  const defenderShipLosses = lossesCount(record.defenderShipLosses);
+  const defenderDefenseLosses = lossesCount(record.defenderDefenseLosses);
+  const lootTotal = record.loot.metal + record.loot.crystal + record.loot.deuterium;
+  const creditedTotal =
+    record.lootCredited.metal + record.lootCredited.crystal + record.lootCredited.deuterium;
+  return (
+    <section className="combat-summary stats-row" aria-label="Résumé du combat">
+      <Stat
+        label="Issue"
+        value={winnerLabel(record.winner)}
+        tone={tone}
+        sub={
+          shots === null
+            ? `${record.rounds} rounds · journal non conservé`
+            : `${record.rounds} rounds · ${shots} tirs`
+        }
+      />
+      <Stat
+        label="Pertes attaquant"
+        value={`${attackerLosses} vaisseau${attackerLosses > 1 ? 'x' : ''}`}
+        sub={`valeur ~ ${formatResource(lossesValue(record.attackerShipLosses))}`}
+      />
+      <Stat
+        label="Pertes défenseur"
+        value={`${defenderShipLosses} vaisseau${defenderShipLosses > 1 ? 'x' : ''}`}
+        sub={`${defenderDefenseLosses} défense${defenderDefenseLosses > 1 ? 's' : ''} · ~ ${formatResource(
+          lossesValue(record.defenderShipLosses, record.defenderDefenseLosses),
+        )}`}
+      />
+      <Stat
+        label="Butin"
+        value={formatResource(lootTotal)}
+        sub={`crédité : ${formatResource(creditedTotal)}`}
+      />
+      <Stat
+        label="Débris"
+        value={`${formatResource(record.debris.metal)} M / ${formatResource(record.debris.crystal)} C`}
+        sub="champ de débris laissé sur place"
+      />
+      <Stat
+        label="Lune"
+        value={moonCreated ? 'Créée' : 'Aucune'}
+        tone={moonCreated ? 'good' : 'default'}
+        sub={moonCreated ? 'une lune orbite désormais la planète' : 'aucune lune formée'}
+      />
+    </section>
+  );
+}
+
+/**
+ * Lune créée ? Le drapeau vit dans le log de rejeu ; un journal incomplet ou
+ * ancien ne doit jamais casser l'écran Rapports.
+ */
+function resolveMoonCreated(
+  world: Parameters<typeof replayLogFor>[0],
+  record: CombatRecord,
+  journal: CombatJournal | undefined,
+): boolean {
+  if (record.replayLog !== undefined) return record.replayLog.moonCreated;
+  if (journal === undefined) return false;
+  try {
+    return replayLogFor(world, record, journal)?.moonCreated ?? false;
+  } catch {
+    return false;
+  }
 }

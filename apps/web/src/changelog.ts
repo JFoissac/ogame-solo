@@ -18,6 +18,62 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-04.5',
+    date: '2026-12-04',
+    title: 'Récapitulatif de la nuit',
+    sections: [
+      {
+        title: 'Flottes',
+        items: [
+          'Chaque flotte qui rentre laisse un rapport : heure de retour, vaisseaux rentrés et butin crédité.',
+          'Une flotte anéantie produit un rapport « Détruite » au lieu de disparaître sans trace.',
+          'Un récap de mission agrégé s’affiche au chargement, avec un lien direct vers chaque rapport.',
+          'Le débordement de stockage au retour est mesuré et affiché, sans faux « stockage plein ».',
+        ],
+      },
+      {
+        title: 'Énergie et cellules',
+        items: [
+          'La cellule d’énergie lit consommée / produite, avec repère à 100 % et tons vert, ambre, rouge.',
+          'Le détail par source et le bouton « Produire N satellites » ouvrent le Chantier prérempli.',
+          'Le compteur ⚡ passe dans l’entête ; les cellules ne viennent plus que du cadeau et des ordres du jour.',
+        ],
+      },
+      {
+        title: 'Files de production',
+        items: [
+          'Une seule rangée d’actions par file : ⚡ −30 min à gauche si stock, Annuler à droite, sinon un statut lisible.',
+          'Même composant sur la construction, la pré-commande, la recherche, le chantier et la défense.',
+        ],
+      },
+      {
+        title: 'Entêtes, tableau de bord et alertes',
+        items: [
+          'Un entête d’écran unique : mêmes marges, titre à la même hauteur sur les douze écrans.',
+          'Tableau de bord en trois bandes : à faire maintenant, en cours, en attente de toi.',
+          'Le badge d’alerte s’ouvre : raids, stockage plein et déficit d’énergie, chacun avec son lien.',
+          'Une seule horloge, l’heure de jeu, dans l’entête et le pied de page ; l’heure de Paris reste dans Réglages.',
+          'Sélecteur de planète groupé par système, avec « Coloniser un système… » dès qu’un vaisseau colon est prêt.',
+        ],
+      },
+      {
+        title: 'Diplomatie et radar',
+        items: [
+          'Diplomatie artificielle (48 h fixes) puis Comptoir diplomatique (80 h, empire de 10 jours) ouvrent la Diplomatie.',
+          'Inférence IA et Large Language Model passent de 8 h à 100 h selon le niveau, sans réduction de laboratoire.',
+          'Le Radar de détection prévient des raids IA dans sa portée ; sans radar, aucune alerte avant l’impact.',
+        ],
+      },
+      {
+        title: 'Combat 3D',
+        items: [
+          'Un résumé de bataille s’affiche d’abord : issue, rounds, tirs, pertes chiffrées, butin, débris et lune.',
+          'Le replay 3D passe derrière le bouton « Revoir en 3D » ; « Résumé » ramène au texte.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-04.4',
     date: '2026-12-04',
     title: 'Nouveautés — diplomatie et radar',

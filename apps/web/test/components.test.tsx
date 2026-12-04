@@ -1274,3 +1274,90 @@ describe('lot D — diplomatie, radar et alertes', () => {
     expect(alerts).toHaveLength(2);
   });
 });
+
+describe('lot E — récap de combat', () => {
+  it('montre le résumé avant la 3D et ne charge pas la scène sans clic', async () => {
+    window.localStorage.setItem('hs-tutorial-skip', '1');
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const player = view.world.empires[view.playerEmpireId]!;
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId)!;
+    const defenderId = Object.values(view.world.empires).find(
+      (empire) => empire.id !== player.id,
+    )!.id;
+    const empty = {} as never;
+    view.world.combats.push({
+      id: 9_001,
+      at: view.world.nowMs,
+      seed: 7,
+      attackerId: player.id,
+      defenderId,
+      planetId: planet.id,
+      winner: 'attacker',
+      rounds: 3,
+      attackerShipsBefore: { lightFighter: 10 } as never,
+      defenderShipsBefore: empty,
+      defenderDefensesBefore: empty,
+      attackerResearch: player.research,
+      defenderResearch: player.research,
+      attackerShipLosses: { lightFighter: 2 } as never,
+      defenderShipLosses: empty,
+      defenderDefenseLosses: empty,
+      debris: { metal: 12_000, crystal: 4_000 },
+      loot: { metal: 3_000_000, crystal: 1_000_000, deuterium: 0 },
+      lootCredited: { metal: 2_000_000, crystal: 1_000_000, deuterium: 0 },
+    } as never);
+    view.world.combatJournals.push({
+      combatId: 9_001,
+      at: view.world.nowMs,
+      journal: {
+        version: 1,
+        events: [
+          {
+            round: 1,
+            side: 'attacker',
+            shooter: 'lightFighter',
+            target: 'lightFighter',
+            attack: 100_000,
+            shieldAbsorbed: 10_000,
+            hullDamage: 50_000,
+            killed: true,
+            exploded: true,
+            rapid: false,
+          },
+        ] as never,
+        truncated: false,
+        totalShots: 1,
+        rounds: 3,
+        winner: 'attacker',
+        attackerShipsBefore: { lightFighter: 10 } as never,
+        defenderShipsBefore: empty,
+        defenderDefensesBefore: empty,
+        defensesRebuilt: empty,
+      },
+    });
+
+    render(
+      <SessionContext.Provider value={session}>
+        <Reports navigate={() => undefined} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Combats' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Détail' }));
+
+    const summary = screen.getByRole('region', { name: 'Résumé du combat' });
+    expect(within(summary).getByText('Issue')).toBeInTheDocument();
+    expect(within(summary).getByText(/3 rounds · 1 tirs/)).toBeInTheDocument();
+    expect(within(summary).getByText('Pertes attaquant')).toBeInTheDocument();
+    expect(within(summary).getByText('2 vaisseaux')).toBeInTheDocument();
+    expect(within(summary).getByText('Butin')).toBeInTheDocument();
+    expect(within(summary).getByText('Débris')).toBeInTheDocument();
+    expect(within(summary).getByText('Lune')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Revoir en 3D' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(document.querySelector('canvas[data-viewport3d="combat"]')).toBeNull();
+  });
+});

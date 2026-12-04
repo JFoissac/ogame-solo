@@ -24,7 +24,8 @@ export default function CombatViewer({
 
   const recordedHash = useMemo(
     () =>
-      combatOutcomeHash({
+      safeHash(() =>
+        combatOutcomeHash({
         winner: record.winner,
         rounds: record.rounds,
         attackerSurvivors: subtract(record.attackerShipsBefore, record.attackerShipLosses),
@@ -33,22 +34,25 @@ export default function CombatViewer({
           record.defenderDefensesBefore,
           record.defenderDefenseLosses,
         ),
-        debris: record.debris,
-      }),
+          debris: record.debris,
+        }),
+      ),
     [record],
   );
 
   const replayHash =
     replay === null
       ? null
-      : combatOutcomeHash({
+      : safeHash(() =>
+          combatOutcomeHash({
           winner: replay.winner,
           rounds: replay.rounds,
           attackerSurvivors: replay.attackerSurvivors,
           defenderShipSurvivors: replay.defenderShipSurvivors,
           defenderDefenseSurvivors: replay.defenderDefenseSurvivors,
-          debris: replay.debris,
-        });
+            debris: replay.debris,
+          }),
+        );
 
   const rounds = useMemo(() => {
     const grouped = new Map<number, CombatJournal['events']>();
@@ -130,6 +134,18 @@ export default function CombatViewer({
       })}
     </div>
   );
+}
+
+/**
+ * Empreinte tolérante : un journal ancien ou incomplet ne doit pas faire
+ * tomber l'écran Rapports (des valeurs non finies suffisaient à planter).
+ */
+function safeHash(build: () => string): string | null {
+  try {
+    return build();
+  } catch {
+    return null;
+  }
 }
 
 function subtract<T extends Record<string, number>>(before: T, losses: T): T {
