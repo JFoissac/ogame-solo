@@ -4,7 +4,10 @@ import {
   DEFAULT_GAME_TUNING,
   applyAdminAction,
   capitalPlanet,
+  clampTuning,
+  computePlanetEconomy,
   createWorld,
+  productionForMinutes,
   DEFAULT_CONFIG,
   hashWorld,
   planetCapacity,
@@ -135,5 +138,47 @@ describe('applyAdminAction', () => {
     expect(world.ai.llm).toBe(true);
     applyAdminAction(world, catalog, { type: 'setWorldLlm', enabled: false });
     expect(world.ai.llm).toBe(false);
+  });
+
+  it.each([
+    ['inexistante', (): number => 999_999],
+    ['IA', (world: World): number => capitalPlanet(world, 1).id],
+  ])('grant refuse une planète %s sans rien créditer', (_label, pickId) => {
+    const world = humanWorld();
+    const state = retentionOf(world);
+    if (state === null) throw new Error('rétention absente');
+    const before = JSON.stringify({ planets: world.planets, empires: world.empires, state });
+    const result = applyAdminAction(world, catalog, {
+      type: 'grant',
+      planetId: pickId(world),
+      resources: { metal: 1_000 },
+      tokens: 5,
+      items: [{ itemId: 'fuelCell', count: 1 }],
+    });
+    expect(result).toEqual({ ok: false, reason: 'planète inconnue' });
+    expect(JSON.stringify({ planets: world.planets, empires: world.empires, state })).toBe(before);
+  });
+});
+
+describe('productionForMinutes et tuning', () => {
+  it('défaut identique à computePlanetEconomy, economyPct 200 double la production', () => {
+    const world = humanWorld();
+    const planet = capitalPlanet(world, 0);
+    const research = world.empires[0]!.research;
+    const rates = computePlanetEconomy(catalog, planet, research).ratesMilli;
+    const base = productionForMinutes(catalog, planet, research, 60);
+    expect(base).toEqual({
+      metal: Math.max(0, Math.floor((rates.metal * 60) / 60)),
+      crystal: Math.max(0, Math.floor((rates.crystal * 60) / 60)),
+      deuterium: Math.max(0, Math.floor((rates.deuterium * 60) / 60)),
+    });
+    expect(base.metal).toBeGreaterThan(0);
+    world.tuning = clampTuning({ economyPct: 200 }, world.tuning);
+    const doubled = productionForMinutes(catalog, planet, research, 60, world.tuning);
+    // economyPct ne s'applique qu'aux mines : la production de base reste fixe.
+    for (const key of ['metal', 'crystal', 'deuterium'] as const) {
+      const flat = catalog.baseProductionPerHour[key] * 1_000;
+      expect(Math.abs(doubled[key] - flat - (base[key] - flat) * 2)).toBeLessThanOrEqual(2);
+    }
   });
 });

@@ -72,7 +72,7 @@ export function generateEvent(
     if (base !== null) return base;
     base = planet === undefined || empire === undefined
       ? { metal: 0, crystal: 0, deuterium: 0 }
-      : productionForMinutes(cat, planet, empire.research, 60);
+      : productionForMinutes(cat, planet, empire.research, 60, world.tuning);
     return base;
   };
   let rewardClaimed = false;
@@ -175,7 +175,7 @@ export function claimEvent(
   if (human === null) throw new Error('Événement réservé au joueur');
   const empire = empireOf(world, human);
   const planet = capitalPlanetOf(world, human);
-  const base = productionForMinutes(cat, planet, empire.research, 60);
+  const base = productionForMinutes(cat, planet, empire.research, 60, world.tuning);
   let reward: RetentionReward;
   switch (event.kind) {
     case 'merchantConvoy':

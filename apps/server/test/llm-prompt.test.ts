@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
 import { buildStrategyOptions, createWorld, DEFAULT_CONFIG } from '@ogame/sim';
 import { buildPrompt, estimateTokens } from '../src/llm/prompt.ts';
+import { strategicContext } from '../src/llm/service.ts';
 import { diplomacyPayload, newsPayload, strategyPayload } from './llm-fixtures.ts';
 
 describe('prompt compact', () => {
@@ -54,5 +55,12 @@ describe('prompt compact', () => {
     };
     const prompt = buildPrompt(payload, 500);
     expect(prompt.estimatedTokens).toBeLessThanOrEqual(500);
+  });
+
+  it('expose la tolérance au bluff du tuning dans les faits stratégiques', () => {
+    const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, humanEmpireId: 0 }, catalog);
+    const empire = world.empires[1];
+    if (empire === undefined) throw new Error('empire absent');
+    expect(strategicContext(world, empire)).toContain('tolérance au bluff 35%');
   });
 });

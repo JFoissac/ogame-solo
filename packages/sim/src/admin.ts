@@ -96,6 +96,7 @@ function applyGrant(
     action.planetId === undefined
       ? undefined
       : world.planets.find((planet) => planet.id === action.planetId && planet.ownerId === human);
+  if (action.planetId !== undefined && chosen === undefined) return { ok: false, reason: 'planète inconnue' };
   const planet = chosen ?? capitalPlanet(world, human);
   // Accrual avant crédit : le plafond s'applique au stock à l'instant présent.
   accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);

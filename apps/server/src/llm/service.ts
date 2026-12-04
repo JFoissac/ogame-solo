@@ -88,7 +88,7 @@ function view(message: LlmMessageRow): LlmMessageView {
   };
 }
 
-function strategicContext(world: World, empire: Empire): string[] {
+export function strategicContext(world: World, empire: Empire): string[] {
   const planets = empirePlanets(world, empire.id);
   const capital = capitalPlanet(world, empire.id);
   const economy = computePlanetEconomy(catalog, capital, empire.research);
@@ -127,6 +127,7 @@ function strategicContext(world: World, empire: Empire): string[] {
     `mémoire ${memory.length === 0 ? 'vide' : memory.join(',')}`,
     `recherche énergie ${empire.research.energyTechnology}, ordinateur ${empire.research.computerTechnology}, astro ${empire.research.astrophysics}`,
     `champs libres ${availableFields(capital)}`,
+    `tolérance au bluff ${world.tuning.aiBluffTolerancePct}%`,
   ];
 }
 

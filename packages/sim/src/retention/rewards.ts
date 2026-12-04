@@ -1,6 +1,7 @@
 import type { Catalog } from '@ogame/data';
 import { addResources, computePlanetEconomy, planetCapacity } from '../economy.ts';
 import { nextInt, weightedIndex, type RngState } from '../rng.ts';
+import { DEFAULT_GAME_TUNING, type GameTuning } from '../tuning.ts';
 import type {
   ItemId,
   Planet,
@@ -44,8 +45,9 @@ export function productionForMinutes(
   planet: Planet,
   research: ResearchLevels,
   minutes: number,
+  tuning: GameTuning = DEFAULT_GAME_TUNING,
 ): ResourcesMilli {
-  const rates = computePlanetEconomy(cat, planet, research).ratesMilli;
+  const rates = computePlanetEconomy(cat, planet, research, planet.lastAccrualMs, tuning).ratesMilli;
   return {
     metal: Math.max(0, Math.floor((rates.metal * minutes) / 60)),
     crystal: Math.max(0, Math.floor((rates.crystal * minutes) / 60)),
