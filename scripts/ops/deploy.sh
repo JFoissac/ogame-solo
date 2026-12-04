@@ -74,23 +74,30 @@ console.log([
 ].join(" "));
 '
 
+# Une lecture partielle ou non numérique n'est pas une référence : on la jette
+# (sinon les comparaisons arithmétiques de verify échouent salement).
+valid_world_state() {
+  printf '%s' "$1" | grep -Eq '^(true|false) [0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+$'
+}
+
+# Lit l'état du monde sans jamais pouvoir bloquer : chaque tentative est bornée
+# par `timeout`, et un échec passe à la suivante puis rend un état vide.
+#   1. node hôte sur le fichier (aucun conteneur à lancer) ;
+#   2. `compose exec` dans le conteneur en marche (aucun conteneur créé) ;
+#   3. `compose run` éphémère en dernier recours (conteneur arrêté).
 read_world_state() {
   local db="$1"
   local out=""
-  # Le conteneur voit /data et possède les sidecars SQLite ; à défaut, lecture
-  # directe du fichier hôte (premier déploiement, image absente).
-  if docker image inspect "$IMAGE" >/dev/null 2>&1; then
-    out="$("${COMPOSE[@]}" run --rm --no-deps -T game node -e "$WORLD_STATE_SQL" /data/world.sqlite 2>>"$LOG" | tail -n 1 || true)"
+  if [ -f "$db" ]; then
+    out="$(timeout 10 node -e "$WORLD_STATE_SQL" "$db" 2>>"$LOG" | tail -n 1 || true)"
   fi
-  case "$out" in
-    true\ * | false\ *) ;;
-    *) out="$(node -e "$WORLD_STATE_SQL" "$db" 2>>"$LOG" | tail -n 1 || true)" ;;
-  esac
-  # Une lecture partielle ou non numérique n'est pas une référence : on la jette
-  # (sinon les comparaisons arithmétiques de verify échouent salement).
-  if ! printf '%s' "$out" | grep -Eq '^(true|false) [0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+$'; then
-    out=""
+  if ! valid_world_state "$out" && [ -n "$("${COMPOSE[@]}" ps -q game 2>/dev/null || true)" ]; then
+    out="$(timeout 10 "${COMPOSE[@]}" exec -T game node -e "$WORLD_STATE_SQL" /data/world.sqlite 2>>"$LOG" | tail -n 1 || true)"
   fi
+  if ! valid_world_state "$out" && docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    out="$(timeout 20 "${COMPOSE[@]}" run --rm --no-deps -T game node -e "$WORLD_STATE_SQL" /data/world.sqlite 2>>"$LOG" | tail -n 1 || true)"
+  fi
+  if ! valid_world_state "$out"; then out=""; fi
   printf '%s' "$out"
 }
 
