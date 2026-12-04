@@ -1242,6 +1242,27 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Conséquence UI** : sans radar sur la planète visée, **aucune ligne d’alerte et aucun bandeau de raid** avant l’impact. Avec un radar suffisant, la ligne « Attaque de X vers Y · impact dans … » et le bandeau réapparaissent. La carte du Chantier affiche la portée du niveau construit.
 - **IA** : les empires IA ne construisent pas le Radar ; ses choix de défense restent limités à Lanceur de missiles, Laser léger et Laser lourd.
 
+### D127 — Panneau d’administration & serveur MCP (spec admin-mcp)
+
+- **Portée** : un seul opérateur, pas de comptes ni de rôles ; un secret admin (`ADMIN_PASSWORD`, jamais `GAME_PASSWORD`), une session cookie `ogame_admin`, un journal d’audit avec acteur et IP hachée. La V1 est en lecture (Ops, Mondes, LLM, IA, LiveOps) ; les écritures arrivent phase par phase, chacune testée.
+- **Surface** : `ADMIN_ENABLED=0` par défaut. Désactivé, `/api/admin/*` répond 404 et `/admin` ne sert que l’écran « administration désactivée ». Activé, les routes exigent le cookie ou `X-Admin-Token` (comparaison constante, jamais loggé). `noindex`, `Cache-Control: no-store` sur toutes les réponses.
+- **Page séparée** : `apps/web/admin.html` + `src/admin/main.tsx`, second point d’entrée Vite. Aucun code admin dans le bundle joueur ; le serveur mappe `/admin` et `/admin/` vers `dist/admin.html`.
+- **Multi-mondes** : toute route métier prend `?world=<pseudo>` validé par `normalizePseudo` ; un pseudo inconnu est un 404, jamais une création. La liste lit les fichiers sans ouvrir 50 bases ; l’admin vérifie `manager.has` avant `get` (une ouverture rattrape le temps et peut évincer le cache LRU).
+- **Base admin séparée** `data/admin.sqlite` (WAL) : `admin_session`, `admin_audit`, `admin_flags`. Supprimer ou réinitialiser un monde ne déconnecte pas l’admin.
+- **Audit** : toute écriture insère une ligne *avant* de répondre (action, monde, payload expurgé des secrets, résultat, acteur, IP hachée). Une écriture sans audit est un bug.
+- **Actions admin hors du joueur** : `AdminAction` + `applyAdminAction` dans `packages/sim/src/admin.ts`, jamais acceptées par `/api/command` ni ajoutées à `PlayerCommand`.
+- **Prod** : tuning, événements et cadeaux autorisés (audités) ; `grant`, avance de temps et time scale refusés (`403`, sauf `ALLOW_TIME_WARP=true` explicite). MCP **sandbox par défaut** ; le mode live refuse de démarrer si `/api/admin/health` annonce la production.
+- **Référence** : `spec-admin-mcp-2026-12-03.md` et `plan-admin-mcp-2026-12-03.md` (8 phases, une PR par phase).
+
+### D128 — Tuning à chaud : entiers, identité à 100, pas de rétroactif
+
+- **Unité** : `GameTuning` est plat, **entier**, stocké dans `world.tuning` ; `TUNING_SPECS` porte min/max/pas/unité et sert à l’UI. `100` = comportement actuel, à l’identique. Aucun flottant dans `World`, aucun paramètre global de module : la même sauvegarde rejoue le même monde.
+- **Champs de la phase 1** : `economyPct` 50–500, `buildSpeedPct` 50–400, `researchSpeedPct` 50–400, `shipyardSpeedPct` 50–400, `fleetSpeedPct` 50–300, `tokenProdPct` 50–300, `aiRaidCooldownPct` 25–300, `aiScoutRatePct` 25–300, `aiRaidCargoPct` 25–300, `directorIncidentCooldownDays` 2–14 (défaut 5, monde solo), `aiBluffTolerancePct` 0–100 (défaut 35, injecté dans le prompt stratégique, sans effet moteur). Les champs de probabilité (calme, embuscade, rareté, récompenses) sont spécifiés pour la phase 2 et ne sont pas branchés ici.
+- **Branchement** : production M/C/D (`computePlanetEconomy`), tokens (`llmCore`), durées bâtiment/recherche/unité, temps de vol, cooldown de raid, soute de raid, intervalle d’espionnage, cooldown d’incident du Directeur. Chaque branchement est un `mulFloor` ou un `floorDiv` : à 100, la valeur est bit pour bit celle d’avant.
+- **Pas de rétroactif** : un changement s’applique depuis `world.nowMs`. Côté serveur, la mutation fait `tick(wallNow)` → application → `saveNow` → broadcast → audit ; `accruePlanet` a déjà avancé chaque planète jusqu’à cet instant. Aucun recalcul des ressources passées.
+- **Persistance** : sauvegarde **v16** (migration idempotente `world.tuning ??= DEFAULT_GAME_TUNING`, sans toucher `lastAccrualMs`, files ni ressources). `hashWorld` inclut `tuning` : les hashes dorés sont re-verrouillés **une seule fois**, et l’identité **numérique** à 100 est prouvée séparément sur 30/90/365 jours (ressources, seq, files), indépendamment des hashes.
+- **Bâtiments multi-exemplaires** : à 100, les exemplaires (`buildingsExtra`), leur production cumulée et la modernisation à l’arrêt (`modernizeBuilding`) sont inchangés ; aucun branchement de tuning ne touche une commande de bâtiment. La sauvegarde v16 vient **après** la v15 du lot multi-bâtiments, et les décisions D129/D130 restent valables telles quelles.
+
 ### D129 — Bâtiments multi-exemplaires
 
 - **Types** : `metalMine`, `crystalMine`, `deuteriumSynthesizer`, `solarPlant`. Les autres bâtiments restent uniques.
