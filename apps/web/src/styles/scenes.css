@@ -14,9 +14,10 @@
 .map3d__stage {
   position: relative;
   min-width: 0;
-  height: 62vh;
-  min-height: 480px;
-  max-height: 720px;
+  /* Plein cadre sous l'en-tête de l'écran galaxie. */
+  height: calc(100dvh - 240px);
+  min-height: 420px;
+  max-height: 900px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
@@ -212,6 +213,42 @@
 }
 
 /* --- Couche HUD 3D projetée & Table de Guerre Stellaire ------------------ */
+/* --- Viewport 3D ---------------------------------------------------------
+   Chrome ardoise, accent unique cyan joueur ; ambre/rouge réservés aux alliés
+   et aux menaces. La scène porte la lumière, le cadre reste silencieux. */
+.vp3d {
+  --vp3d-ink: #dfe7f1;
+  --vp3d-ink-muted: #9aa9bb;
+  --vp3d-surface: rgba(7, 11, 18, 0.82);
+  --vp3d-surface-hover: rgba(17, 25, 38, 0.92);
+  --vp3d-line: rgba(148, 163, 184, 0.22);
+  --vp3d-line-strong: rgba(148, 163, 184, 0.45);
+  --vp3d-player: #4fd8ff;
+  --vp3d-ally: #f0b45a;
+  --vp3d-war: #ff5a5f;
+  --vp3d-hostile: #c9736a;
+  --vp3d-pirate: #9e3a43;
+  --vp3d-neutral: #7d8ea3;
+  --vp3d-daily: #d8c9a3;
+  --vp3d-chip-h: 32px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--vp3d-line);
+  background: #020306;
+  color: var(--vp3d-ink);
+}
+
+.vp3d__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
 .vp3d-labels {
   position: absolute;
   inset: 0;
@@ -220,113 +257,249 @@
   z-index: 2;
 }
 
-.vp3d-sector-tag {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(5, 10, 20, 0.72);
-  border: 1px solid rgba(79, 216, 255, 0.25);
-  color: #9ec5e6;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.vp3d-sector-tag small {
-  font-weight: 500;
-  color: #6b88a8;
-  font-size: 9px;
-}
-
-.vp3d-sector-tag.is-locked {
-  border-color: rgba(148, 163, 184, 0.22);
-  color: #64748b;
-  background: rgba(5, 10, 20, 0.65);
-}
-
 .vp3d-tag {
   position: absolute;
   transform: translate(-50%, -100%);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: 6px;
-  background: rgba(6, 13, 25, 0.86);
-  border: 1px solid rgba(120, 220, 255, 0.28);
-  color: #e6f1ff;
-  font-size: 11px;
-  line-height: 1.2;
+  background: var(--vp3d-surface);
+  border: 1px solid var(--vp3d-line);
+  color: var(--vp3d-ink);
+  font-size: 12px;
+  line-height: 1;
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
-  backdrop-filter: blur(4px);
-  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.vp3d-tag:disabled {
+  cursor: default;
 }
 
 .vp3d-tag:hover,
 .vp3d-tag.is-hovered {
-  border-color: #4fd8ff;
-  background: rgba(12, 28, 52, 0.96);
+  border-color: var(--vp3d-line-strong);
+  background: var(--vp3d-surface-hover);
   z-index: 6;
 }
 
+.vp3d-tag:focus-visible {
+  outline: 2px solid var(--vp3d-player);
+  outline-offset: 2px;
+}
+
 .vp3d-tag.is-selected {
-  border-color: #4fd8ff;
-  box-shadow: 0 0 0 1px rgba(79, 216, 255, 0.5), 0 4px 14px rgba(0, 0, 0, 0.55);
-  background: rgba(13, 34, 62, 0.96);
+  border-color: var(--vp3d-ink);
+  background: var(--vp3d-surface-hover);
   z-index: 7;
 }
 
 .vp3d-tag__dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex: none;
-  background: #8ba3bf;
+  background: var(--vp3d-neutral);
 }
 
-.vp3d-tag--player .vp3d-tag__dot { background: #4fd8ff; box-shadow: 0 0 6px #4fd8ff; }
-.vp3d-tag--ally .vp3d-tag__dot { background: #5dffa8; }
-.vp3d-tag--neutral .vp3d-tag__dot { background: #8ba3bf; }
-.vp3d-tag--hostile .vp3d-tag__dot { background: #ffb547; }
-.vp3d-tag--war .vp3d-tag__dot { background: #ff5d6c; box-shadow: 0 0 6px #ff5d6c; }
-.vp3d-tag--daily .vp3d-tag__dot { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
-.vp3d-tag--locked .vp3d-tag__dot { background: #475569; }
-.vp3d-tag--locked { color: #8ba3bf; border-color: rgba(100, 116, 139, 0.35); }
+.vp3d-tag--player .vp3d-tag__dot { background: var(--vp3d-player); }
+.vp3d-tag--ally .vp3d-tag__dot { background: var(--vp3d-ally); }
+.vp3d-tag--hostile .vp3d-tag__dot { background: var(--vp3d-hostile); }
+.vp3d-tag--war .vp3d-tag__dot { background: var(--vp3d-war); }
+.vp3d-tag--pirate .vp3d-tag__dot { background: var(--vp3d-pirate); }
+.vp3d-tag--daily .vp3d-tag__dot { background: var(--vp3d-daily); }
+.vp3d-tag--locked .vp3d-tag__dot { background: #4a5568; }
+.vp3d-tag--locked { color: var(--vp3d-ink-muted); }
+.vp3d-tag--war .vp3d-tag__sub { color: var(--vp3d-war); }
 
 .vp3d-tag__title {
   font-weight: 600;
 }
 
 .vp3d-tag__sub {
-  font-size: 10px;
-  color: #9ec5e6;
-  padding-left: 4px;
-  border-left: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 11px;
+  color: var(--vp3d-ink-muted);
+  padding-left: 6px;
+  border-left: 1px solid var(--vp3d-line);
 }
 
 .vp3d-footer-hint {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: rgba(5, 10, 20, 0.8);
-  border: 1px solid rgba(79, 216, 255, 0.2);
-  color: #b7d2ea;
+  left: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 24px);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--vp3d-surface);
+  color: var(--vp3d-ink-muted);
   font-size: 12px;
   pointer-events: none;
-  backdrop-filter: blur(4px);
   z-index: 3;
+}
+
+.vp3d-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.vp3d-toolbar__group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.vp3d-toolbar__toggle {
+  display: none;
+  pointer-events: auto;
+}
+
+.vp3d-chip {
+  min-height: var(--vp3d-chip-h);
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--vp3d-line);
+  background: var(--vp3d-surface);
+  color: var(--vp3d-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.vp3d-chip:hover {
+  border-color: var(--vp3d-line-strong);
+  background: var(--vp3d-surface-hover);
+}
+
+.vp3d-chip:focus-visible {
+  outline: 2px solid var(--vp3d-player);
+  outline-offset: 2px;
+}
+
+.vp3d-chip[aria-pressed='true'] {
+  border-color: var(--vp3d-player);
+  color: #fff;
+  background: rgba(79, 216, 255, 0.12);
+}
+
+/* HUD combat : bande basse unique, translucide, ≤ 10 % de la hauteur. */
+.vp3d-combat-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  row-gap: 4px;
+  align-items: center;
+  padding: 8px 12px;
+  background: rgba(3, 5, 9, 0.78);
+  font-size: 12px;
+  z-index: 4;
+}
+
+.vp3d-combat-hud__score {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.vp3d-combat-hud__side {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vp3d-combat-hud__side.is-attacker b { color: var(--vp3d-player); }
+.vp3d-combat-hud__side.is-defender b { color: var(--vp3d-ally); }
+.vp3d-combat-hud__round { color: var(--vp3d-ink-muted); }
+
+.vp3d-combat-hud__bar {
+  /* Le rapport de force est le bord haut du HUD : aucune ligne en plus. */
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: 3px;
+  background: #1a2230;
+}
+
+.vp3d-combat-hud__bar .is-attacker { background: var(--vp3d-player); transition: width 0.2s; }
+.vp3d-combat-hud__bar .is-defender { background: var(--vp3d-ally); transition: width 0.2s; }
+
+.vp3d-combat-hud__controls {
+  display: flex;
+  gap: 4px;
+}
+
+@media (max-width: 640px) {
+  .vp3d-toolbar__toggle {
+    display: inline-block;
+    margin-left: auto;
+  }
+
+  /* Mobile : filtres et vue repliés derrière « Options ». */
+  .vp3d-toolbar__modes,
+  .vp3d-toolbar__view {
+    display: none;
+  }
+
+  .vp3d.is-tools-open .vp3d-toolbar__modes,
+  .vp3d.is-tools-open .vp3d-toolbar__view {
+    display: flex;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .vp3d-combat-hud {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 6px 8px;
+  }
+
+  .vp3d-combat-hud__controls {
+    justify-content: space-between;
+  }
+
+  .vp3d-combat-hud__controls .vp3d-chip {
+    flex: 1;
+    padding: 0 4px;
+  }
+}
+
+@media (pointer: coarse) {
+  .vp3d {
+    --vp3d-chip-h: 44px;
+  }
+
+  .vp3d-tag {
+    height: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp3d-tag,
+  .vp3d-chip,
+  .vp3d-combat-hud__bar span {
+    transition: none;
+  }
 }
 
 .sector-strip {
@@ -668,3 +841,39 @@
   font-size: 0.9rem;
 }
 
+
+/* --- Banc d'essai #/demo3d : viewport plein cadre sous la barre ---------- */
+.demo3d {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100dvh;
+  padding: 12px;
+  box-sizing: border-box;
+  background: #020306;
+}
+
+.demo3d__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.demo3d__tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.demo3d__selection {
+  margin: 0;
+  min-height: 1em;
+  color: #dfe7f1;
+  font-size: 13px;
+}
+
+.demo3d__stage {
+  flex: 1;
+  min-height: 0;
+}

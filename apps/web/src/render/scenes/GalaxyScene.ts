@@ -5,11 +5,11 @@ import {
   RELATION_COLORS,
   type Galaxy3DSnapshot,
   type GalaxyFilterMode,
-  type PickEvent,
   type ProjectedLabel,
-  type RenderQuality,
+  type ScreenTarget,
   type StarSystemNode,
 } from '../contracts.ts';
+import { placeLabels, type LabelCandidate } from '../labelLayout.ts';
 
 /**
  * Palette Heatmap de puissance publique alignée sur la légende :
@@ -40,6 +40,93 @@ const SECTOR_RINGS: readonly SectorRingSpec[] = [
 ];
 
 const SECTOR_BOUNDARIES = [23, 38, 53, 69] as const;
+
+/** Secteur du jour : sable pâle, pour ne pas concurrencer l'ambre allié. */
+const DAILY_HEX = 0xd8c9a3;
+/** Trait neutre des repères (frontières, tiges). */
+const GRID_HEX = 0x2b384a;
+
+/** Classes spectrales O/B → M, du blanc-bleu à l'orange (couleurs perçues). */
+const SPECTRAL_HEX = [0xaabfff, 0xcad7ff, 0xf8f7ff, 0xfff4e8, 0xffe5bf, 0xffcf96, 0xffb070] as const;
+
+function systemHash(systemIndex: number): number {
+  return (((systemIndex * 2654435761) >>> 0) % 1000) / 1000;
+}
+
+export function spectralColorHex(systemIndex: number): number {
+  // Biais vers les classes G/K/M, les plus fréquentes.
+  const t = Math.pow(systemHash(systemIndex * 7 + 3), 0.7);
+  return SPECTRAL_HEX[Math.min(SPECTRAL_HEX.length - 1, Math.floor(t * SPECTRAL_HEX.length))] ?? 0xfff4e8;
+}
+
+/** Taille monde d'une étoile selon son importance (le shader borne en pixels). */
+function starWorldSize(node: StarSystemNode): number {
+  if (node.hasPlayerPlanet) return 2.6;
+  if (node.hasActiveWar) return 2.1;
+  if (node.isDailySector) return 1.9;
+  if (node.ownerEmpireId !== null) return node.sectorLocked ? 1.0 : 1.7;
+  return node.sectorLocked ? 0.55 : 0.85;
+}
+
+/** Diamètre du cœur d'étoile en pixels CSS (même formule que le shader). */
+const STAR_MIN_PX = 3;
+const STAR_MAX_PX = 20;
+function starCorePx(worldSize: number, pxPerUnit: number, depth: number): number {
+  return Math.max(STAR_MIN_PX, Math.min(STAR_MAX_PX, (worldSize * pxPerUnit) / Math.max(0.001, depth)));
+}
+
+function pxPerUnitAtDepth1(camera: THREE.Camera, heightCss: number): number {
+  const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 50;
+  return heightCss / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
+}
+
+function createStarPointsMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexColors: true,
+    uniforms: {
+      uPxPerUnit: { value: 600 },
+      uPixelRatio: { value: 1 },
+      uMinPx: { value: STAR_MIN_PX },
+      uMaxPx: { value: STAR_MAX_PX },
+    },
+    vertexShader: /* glsl */ `
+      attribute float aSize;
+      uniform float uPxPerUnit;
+      uniform float uPixelRatio;
+      uniform float uMinPx;
+      uniform float uMaxPx;
+      varying vec3 vColor;
+      varying float vSpritePx;
+      void main() {
+        vColor = color;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        float core = clamp(aSize * uPxPerUnit / max(0.001, -mv.z), uMinPx, uMaxPx);
+        // Sprite = cœur ×3 pour laisser la place au halo.
+        vSpritePx = core * 3.0 * uPixelRatio;
+        gl_PointSize = vSpritePx;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vColor;
+      varying float vSpritePx;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        if (d > 1.0) discard;
+        float aa = 2.0 / vSpritePx;
+        float core = 1.0 - smoothstep(0.333 - aa, 0.333 + aa, d);
+        float halo = exp(-d * d * 7.0) * (1.0 - d);
+        // Cœur blanchi (étoile chaude), halo teinté et discret.
+        vec3 hot = mix(vColor, vec3(1.0), 0.45);
+        vec3 rgb = hot * core * 1.15 + vColor * halo * 0.42;
+        gl_FragColor = vec4(rgb, 1.0);
+      }
+    `,
+  });
+}
 
 interface AnimatedFleetArc {
   readonly curve: THREE.QuadraticBezierCurve3;
@@ -82,7 +169,6 @@ function createGlowSpriteTexture(): THREE.CanvasTexture {
 export class GalaxyScene {
   public readonly root = new THREE.Group();
 
-  private readonly quality: RenderQuality;
   private readonly glowTexture: THREE.CanvasTexture;
   private readonly radarGroup = new THREE.Group();
   private readonly stemsGroup = new THREE.Group();
@@ -90,7 +176,8 @@ export class GalaxyScene {
   private readonly beaconGroup = new THREE.Group();
   private readonly fleetGroup = new THREE.Group();
 
-  private systemsMesh: THREE.InstancedMesh | null = null;
+  private systemsMesh: THREE.Points | null = null;
+  private systemsSizes: Float32Array = new Float32Array(0);
   private systemsData: readonly StarSystemNode[] = [];
   private systemPositions = new Map<number, THREE.Vector3>();
   private systemBaseColors = new Map<number, number>();
@@ -102,17 +189,14 @@ export class GalaxyScene {
   private hoveredSystemIndex: number | null = null;
   private selectionRing: THREE.Mesh;
   private hoverLine: THREE.Line | null = null;
+  private selectionLine: THREE.Line | null = null;
   private animatedFleets: AnimatedFleetArc[] = [];
   private pulseMeshes: THREE.Mesh[] = [];
 
-  private readonly tempMatrix = new THREE.Matrix4();
-  private readonly tempScale = new THREE.Vector3();
-  private readonly tempQuat = new THREE.Quaternion();
   private readonly tempColor = new THREE.Color();
   private readonly tempProj = new THREE.Vector3();
 
-  public constructor(quality: RenderQuality) {
-    this.quality = quality;
+  public constructor() {
     this.glowTexture = createGlowSpriteTexture();
 
     this.root.add(this.radarGroup);
@@ -127,30 +211,24 @@ export class GalaxyScene {
         map: this.glowTexture,
         color: 0xffd699,
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.16,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
-    coreGlow.scale.set(14, 14, 1);
+    coreGlow.scale.set(18, 18, 1);
     coreGlow.position.set(0, 0.2, 0);
     this.root.add(coreGlow);
 
-    const coreSphere = new THREE.Mesh(
-      new THREE.SphereGeometry(1.1, 20, 20),
-      new THREE.MeshBasicMaterial({ color: 0xffe4b5 }),
-    );
-    coreSphere.position.set(0, 0.2, 0);
-    this.root.add(coreSphere);
-
     // Réticule de sélection
     this.selectionRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.6, 2.05, 32),
+      new THREE.RingGeometry(1.5, 1.68, 48),
       new THREE.MeshBasicMaterial({
-        color: 0x4fd8ff,
+        color: 0xdbe7f5,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.85,
+        depthWrite: false,
       }),
     );
     this.selectionRing.rotation.x = -Math.PI / 2;
@@ -171,10 +249,11 @@ export class GalaxyScene {
     this.rebuildRadarPlane(snapshot);
     this.rebuildSystemsMesh(snapshot);
     this.rebuildStemsAndBeacons(snapshot);
-    this.rebuildNeighborLinks(snapshot);
+    // Plus de toile maison → tout : seules les flottes réelles et la sélection/survol.
     this.rebuildFleets(snapshot);
     this.applyFilterVisuals();
     this.updateSelectionRing();
+    this.updateSelectionLine();
     this.updateHoverLine();
   }
 
@@ -199,6 +278,7 @@ export class GalaxyScene {
   public setSelectedSystem(systemIndex: number | null): void {
     this.selectedSystemIndex = systemIndex;
     this.updateSelectionRing();
+    this.updateSelectionLine();
   }
 
   public setHoveredSystem(systemIndex: number | null): void {
@@ -211,28 +291,39 @@ export class GalaxyScene {
     return this.systemPositions.get(systemIndex)?.clone() ?? null;
   }
 
-  public pick(raycaster: THREE.Raycaster): PickEvent {
-    if (!this.systemsMesh) return { kind: 'none' };
-    const hits = raycaster.intersectObject(this.systemsMesh, false);
-    if (hits.length === 0) return { kind: 'none' };
-    const instanceId = hits[0]?.instanceId;
-    if (instanceId === undefined) return { kind: 'none' };
-    const node = this.systemsData[instanceId];
-    if (!node) return { kind: 'none' };
-    return { kind: 'system', systemIndex: node.systemIndex, node };
+  /** Étoiles projetées à l'écran avec leur rayon apparent, pour le picking. */
+  public screenTargets(camera: THREE.Camera, width: number, height: number): ScreenTarget[] {
+    const out: ScreenTarget[] = [];
+    const pxPerUnit = pxPerUnitAtDepth1(camera, height);
+    for (let i = 0; i < this.systemsData.length; i += 1) {
+      const node = this.systemsData[i];
+      const pos = node ? this.systemPositions.get(node.systemIndex) : undefined;
+      if (!node || !pos) continue;
+      const depth = -this.tempProj.copy(pos).applyMatrix4(camera.matrixWorldInverse).z;
+      if (depth <= 0) continue;
+      this.tempProj.copy(pos).project(camera);
+      if (Math.abs(this.tempProj.x) > 1 || Math.abs(this.tempProj.y) > 1) continue;
+      out.push({
+        id: `sys:${node.systemIndex}`,
+        x: (this.tempProj.x * 0.5 + 0.5) * width,
+        y: (-this.tempProj.y * 0.5 + 0.5) * height,
+        r: starCorePx(this.systemsSizes[i] ?? 1, pxPerUnit, depth) / 2,
+        event: { kind: 'system', systemIndex: node.systemIndex, node },
+      });
+    }
+    return out;
   }
 
   public update(elapsedSec: number, simulatedNowMs: number): void {
     // Pulsation douce des balises (capitale joueur, guerres, secteur du jour)
-    const pulse = 1 + Math.sin(elapsedSec * 3.1) * 0.14;
+    const pulse = 1 + Math.sin(elapsedSec * 2.2) * 0.06;
     for (const mesh of this.pulseMeshes) {
       mesh.scale.set(pulse, pulse, 1);
     }
 
     if (this.selectionRing.visible) {
-      const selPulse = 1 + Math.sin(elapsedSec * 4.2) * 0.12;
+      const selPulse = 1 + Math.sin(elapsedSec * 2.4) * 0.04;
       this.selectionRing.scale.set(selPulse, selPulse, 1);
-      this.selectionRing.rotation.z = elapsedSec * 0.6;
     }
 
     // Progression temps réel des flottes sur leurs arcs
@@ -248,8 +339,9 @@ export class GalaxyScene {
   }
 
   /**
-   * Projette les étiquettes pertinentes (secteurs, empires habités, secteur du jour,
-   * système sélectionné ou survolé) en coordonnées écran (pixels canvas).
+   * Étiquettes des systèmes : candidates triées par priorité (maison >
+   * sélection > survol > guerre > secteur du jour > alliés > menaces > reste),
+   * placées sans chevauchement, au plus 10 (6 sur écran étroit ou vue lointaine).
    */
   public computeProjectedLabels(
     camera: THREE.Camera,
@@ -257,35 +349,29 @@ export class GalaxyScene {
     height: number,
   ): ProjectedLabel[] {
     if (!this.snapshot || width <= 0 || height <= 0) return [];
-    const labels: ProjectedLabel[] = [];
+    const candidates: LabelCandidate[] = [];
+    const pxPerUnit = pxPerUnitAtDepth1(camera, height);
+    const indexById = new Map(this.systemsData.map((n, i) => [n.systemIndex, i]));
 
-    const projectPoint = (pos: THREE.Vector3): { x: number; y: number } | null => {
-      this.tempProj.copy(pos).project(camera);
-      if (this.tempProj.z < -1 || this.tempProj.z > 1) return null;
-      const x = (this.tempProj.x * 0.5 + 0.5) * width;
-      const y = (-this.tempProj.y * 0.5 + 0.5) * height;
-      // Évite de recouvrir la barre d'outils haute (y < 52) et le bandeau bas (y > height - 42)
-      if (x < 48 || x > width - 48 || y < 52 || y > height - 42) return null;
-      return { x, y };
-    };
-
-    // Étiquettes des systèmes utiles (habités, secteur du jour, sélectionné, survolé)
     for (const node of this.systemsData) {
       const isSelected = node.systemIndex === this.selectedSystemIndex;
       const isHovered = node.systemIndex === this.hoveredSystemIndex;
       const isInhabited = node.ownerEmpireId !== null;
       const isDaily = node.isDailySector === true;
-
       if (!isInhabited && !isDaily && !isSelected && !isHovered) continue;
-      // Ne pas encombrer la carte avec des étiquettes "Signal verrouillé" tant qu'on ne les survole pas
       if (node.sectorLocked && !isSelected && !isHovered && !isDaily) continue;
 
       const worldPos = this.systemPositions.get(node.systemIndex);
       if (!worldPos) continue;
-      const anchor = worldPos.clone();
-      anchor.y += isInhabited ? 1.65 : 1.1;
-      const pt = projectPoint(anchor);
-      if (!pt) continue;
+      const depth = -this.tempProj.copy(worldPos).applyMatrix4(camera.matrixWorldInverse).z;
+      if (depth <= 0) continue;
+      this.tempProj.copy(worldPos).project(camera);
+      if (this.tempProj.z > 1) continue;
+      const x = (this.tempProj.x * 0.5 + 0.5) * width;
+      const y = (-this.tempProj.y * 0.5 + 0.5) * height;
+      if (x < 0 || x > width) continue;
+      // Ancre en pixels au-dessus du cœur : distance constante à l'étoile.
+      const coreR = starCorePx(this.systemsSizes[indexById.get(node.systemIndex) ?? 0] ?? 1, pxPerUnit, depth) / 2;
 
       const title = node.hasPlayerPlanet
         ? `1:${node.systemIndex} · ${node.ownerName ?? 'Votre empire'}`
@@ -296,38 +382,48 @@ export class GalaxyScene {
             : isDaily
               ? `1:${node.systemIndex} · Secteur du jour`
               : `1:${node.systemIndex} · Système libre`;
+      const subtitle = isDaily ? 'Bonus expédition' : node.hasActiveWar ? 'En guerre' : undefined;
 
-      const subtitle = isDaily
-        ? '★ Bonus expédition'
-        : node.hasActiveWar
-          ? 'En guerre'
-          : node.hasDebris
-            ? 'Débris'
-            : undefined;
+      const priority = node.hasPlayerPlanet
+        ? 100
+        : isSelected
+          ? 90
+          : isHovered
+            ? 85
+            : node.hasActiveWar
+              ? 70
+              : isDaily
+                ? 60
+                : node.relation === 'ally'
+                  ? 40
+                  : node.relation === 'hostile' || node.relation === 'war' || node.relation === 'pirate'
+                    ? 30
+                    : 10;
 
-      labels.push({
-        id: `sys:${node.systemIndex}`,
-        kind: 'system',
-        x: pt.x,
-        y: pt.y,
-        title,
-        subtitle,
-        tone: node.sectorLocked && !isDaily
-          ? 'locked'
-          : isDaily && !isInhabited
-            ? 'daily'
-            : node.relation,
-        systemIndex: node.systemIndex,
-        locked: node.sectorLocked === true,
-        isDailySector: isDaily,
-        hasDebris: node.hasDebris,
-        hasWar: node.hasActiveWar,
-        selected: isSelected,
-        hovered: isHovered,
+      candidates.push({
+        priority: priority - depth * 0.01,
+        label: {
+          id: `sys:${node.systemIndex}`,
+          kind: 'system',
+          x,
+          y: y - coreR - 6,
+          title,
+          subtitle,
+          tone: node.sectorLocked && !isDaily ? 'locked' : isDaily && !isInhabited ? 'daily' : node.relation,
+          systemIndex: node.systemIndex,
+          locked: node.sectorLocked === true,
+          isDailySector: isDaily,
+          hasDebris: node.hasDebris,
+          hasWar: node.hasActiveWar,
+          selected: isSelected,
+          hovered: isHovered,
+        },
       });
     }
 
-    return labels;
+    const cameraDistance = camera.position.length();
+    const cap = width < 600 || cameraDistance > 150 ? 6 : 10;
+    return placeLabels(candidates, width, height, cap);
   }
 
   public dispose(): void {
@@ -342,12 +438,8 @@ export class GalaxyScene {
       this.root.remove(this.systemsMesh);
       this.systemsMesh = null;
     }
-    if (this.hoverLine) {
-      this.hoverLine.geometry.dispose();
-      (this.hoverLine.material as THREE.Material).dispose();
-      this.root.remove(this.hoverLine);
-      this.hoverLine = null;
-    }
+    this.hoverLine = this.removeLine(this.hoverLine);
+    this.selectionLine = this.removeLine(this.selectionLine);
     this.selectionRing.geometry.dispose();
     (this.selectionRing.material as THREE.Material).dispose();
     this.glowTexture.dispose();
@@ -400,17 +492,16 @@ export class GalaxyScene {
     for (let i = 0; i < SECTOR_BOUNDARIES.length; i += 1) {
       const sectorId = (i + 1) as 1 | 2 | 3 | 4;
       const unlocked = unlockedById.get(sectorId) ?? true;
-      const accent = sectors[i]?.accentHex ?? 0x4fd8ff;
       const boundaryR = SECTOR_BOUNDARIES[i] ?? 69;
       const innerR = i === 0 ? 8 : (SECTOR_BOUNDARIES[i - 1] ?? 8);
 
       // Anneau frontière
-      const ringGeo = new THREE.RingGeometry(boundaryR - 0.14, boundaryR + 0.14, 96);
+      const ringGeo = new THREE.RingGeometry(boundaryR - 0.08, boundaryR + 0.08, 128);
       const ringMat = new THREE.MeshBasicMaterial({
-        color: unlocked ? accent : 0x334155,
+        color: GRID_HEX,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: unlocked ? 0.42 : 0.2,
+        opacity: unlocked ? 0.55 : 0.25,
         depthWrite: false,
       });
       const ringMesh = new THREE.Mesh(ringGeo, ringMat);
@@ -434,23 +525,7 @@ export class GalaxyScene {
       }
     }
 
-    // 2. Rayons cardinaux radar (8 axes discrets)
-    const spokePositions: number[] = [];
     const outerRadius = SECTOR_BOUNDARIES[SECTOR_BOUNDARIES.length - 1] ?? 69;
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i / 8) * Math.PI * 2;
-      spokePositions.push(Math.cos(a) * 8, 0, Math.sin(a) * 8);
-      spokePositions.push(Math.cos(a) * outerRadius, 0, Math.sin(a) * outerRadius);
-    }
-    const spokeGeo = new THREE.BufferGeometry();
-    spokeGeo.setAttribute('position', new THREE.Float32BufferAttribute(spokePositions, 3));
-    const spokeMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.12,
-      depthWrite: false,
-    });
-    this.radarGroup.add(new THREE.LineSegments(spokeGeo, spokeMat));
 
     // 3. Cercle de portée tactique réelle du joueur (playerRangeSystems)
     if (snapshot.playerRangeSystems > 0) {
@@ -464,16 +539,16 @@ export class GalaxyScene {
       }
       const rangeGeo = new THREE.BufferGeometry().setFromPoints(rangePts);
       const rangeMat = new THREE.LineBasicMaterial({
-        color: 0x4fd8ff,
+        color: RELATION_COLORS.player,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.22,
         depthWrite: false,
       });
       this.radarGroup.add(new THREE.Line(rangeGeo, rangeMat));
     }
   }
 
-  // ── Nœuds stellaires (InstancedMesh) ─────────────────────────────────────────
+  // ── Nœuds stellaires : un seul Points additif (cœur + halo) ────────────────
 
   private rebuildSystemsMesh(snapshot: Galaxy3DSnapshot): void {
     if (this.systemsMesh) {
@@ -484,35 +559,33 @@ export class GalaxyScene {
     }
 
     const count = snapshot.systems.length;
+    this.systemsSizes = new Float32Array(count);
     if (count === 0) return;
 
-    const geo = new THREE.SphereGeometry(0.72, this.quality === 'high' ? 16 : 10, this.quality === 'high' ? 12 : 8);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.systemsMesh = new THREE.InstancedMesh(geo, mat, count);
-    this.systemsMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
+    const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i += 1) {
       const node = snapshot.systems[i];
       if (!node) continue;
       const pos = this.systemPositions.get(node.systemIndex) ?? new THREE.Vector3();
-      const s = node.hasPlayerPlanet
-        ? 1.95
-        : node.isDailySector
-          ? 1.65
-          : node.ownerEmpireId !== null
-            ? node.sectorLocked
-              ? 0.85
-              : 1.5
-            : node.sectorLocked
-              ? 0.28
-              : 0.45;
-      this.tempScale.set(s, s, s);
-      this.tempMatrix.compose(pos, this.tempQuat, this.tempScale);
-      this.systemsMesh.setMatrixAt(i, this.tempMatrix);
+      positions.set([pos.x, pos.y, pos.z], i * 3);
+      this.systemsSizes[i] = starWorldSize(node);
     }
-
-    this.systemsMesh.instanceMatrix.needsUpdate = true;
-    this.root.add(this.systemsMesh);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(this.systemsSizes, 1));
+    const mat = createStarPointsMaterial();
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    // Échelle pixels recalculée au rendu : la taille écran suit la caméra réelle.
+    points.onBeforeRender = (renderer, _scene, camera) => {
+      const size = renderer.getSize(new THREE.Vector2());
+      const u = mat.uniforms;
+      if (u['uPxPerUnit']) u['uPxPerUnit'].value = pxPerUnitAtDepth1(camera, size.y);
+      if (u['uPixelRatio']) u['uPixelRatio'].value = renderer.getPixelRatio();
+    };
+    this.systemsMesh = points;
+    this.root.add(points);
   }
 
   // ── Tiges d'élévation 3D + balises d'empires / secteur du jour ───────────────
@@ -523,122 +596,43 @@ export class GalaxyScene {
     this.pulseMeshes = [];
 
     const stemPositions: number[] = [];
-    const stemColors: number[] = [];
-
     for (const node of snapshot.systems) {
       const pos = this.systemPositions.get(node.systemIndex);
       if (!pos) continue;
-
       const isImportant = node.ownerEmpireId !== null || node.isDailySector === true;
-      if (!isImportant && node.sectorLocked) continue;
-
-      // Tige verticale reliant l'étoile au plan radar y = 0
+      if (!isImportant || node.sectorLocked) continue;
+      // Tige verticale vers le plan : donne la hauteur, rien de plus.
       stemPositions.push(pos.x, 0, pos.z, pos.x, pos.y, pos.z);
-      const col = new THREE.Color(
-        node.sectorLocked && !node.isDailySector
-          ? 0x334155
-          : node.isDailySector && node.ownerEmpireId === null
-            ? 0xf59e0b
-            : isImportant
-              ? RELATION_COLORS[node.relation]
-              : 0x38bdf8,
-      );
-      const dim = isImportant ? 0.85 : 0.24;
-      stemColors.push(col.r * dim * 0.4, col.g * dim * 0.4, col.b * dim * 0.4);
-      stemColors.push(col.r * dim, col.g * dim, col.b * dim);
 
-      // Pied sur le plan radar + anneau de balise pour les systèmes importants
-      if (isImportant) {
-        const foot = new THREE.Mesh(
-          new THREE.RingGeometry(0.35, 0.58, 16),
+      // Anneau fin seulement pour la maison et les guerres : la couleur = l'enjeu.
+      if (node.hasPlayerPlanet || node.hasActiveWar) {
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(1.25, 1.36, 40),
           new THREE.MeshBasicMaterial({
-            color: col.getHex(),
+            color: node.hasPlayerPlanet ? RELATION_COLORS.player : RELATION_COLORS.war,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: node.sectorLocked ? 0.35 : 0.72,
+            opacity: 0.7,
             depthWrite: false,
           }),
         );
-        foot.rotation.x = -Math.PI / 2;
-        foot.position.set(pos.x, 0.03, pos.z);
-        this.beaconGroup.add(foot);
-
-        if (node.hasPlayerPlanet || node.hasActiveWar || node.isDailySector) {
-          const halo = new THREE.Mesh(
-            new THREE.RingGeometry(1.15, 1.48, 28),
-            new THREE.MeshBasicMaterial({
-              color: node.isDailySector && !node.hasPlayerPlanet ? 0xf59e0b : col.getHex(),
-              side: THREE.DoubleSide,
-              transparent: true,
-              opacity: 0.78,
-              depthWrite: false,
-            }),
-          );
-          halo.rotation.x = -Math.PI / 2;
-          halo.position.copy(pos);
-          this.beaconGroup.add(halo);
-          this.pulseMeshes.push(halo);
-        }
-
-        // Halo sprite doux autour des étoiles habitées
-        const sprite = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: this.glowTexture,
-            color: col.getHex(),
-            transparent: true,
-            opacity: node.sectorLocked ? 0.22 : 0.52,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          }),
-        );
-        const spriteScale = node.hasPlayerPlanet ? 5.6 : 4.2;
-        sprite.scale.set(spriteScale, spriteScale, 1);
-        sprite.position.copy(pos);
-        this.beaconGroup.add(sprite);
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.copy(pos);
+        this.beaconGroup.add(halo);
+        this.pulseMeshes.push(halo);
       }
     }
 
     if (stemPositions.length > 0) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(stemPositions, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(stemColors, 3));
       const mat = new THREE.LineBasicMaterial({
-        vertexColors: true,
+        color: 0x4a5b72,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.35,
         depthWrite: false,
       });
       this.stemsGroup.add(new THREE.LineSegments(geo, mat));
-    }
-  }
-
-  // ── Liaisons tactiques entre systèmes habités débloqués ──────────────────────
-
-  private rebuildNeighborLinks(snapshot: Galaxy3DSnapshot): void {
-    this.clearGroup(this.linksGroup);
-    const homePos = this.systemPositions.get(snapshot.playerHomeSystem);
-    if (!homePos) return;
-
-    const linePts: number[] = [];
-    for (const node of snapshot.systems) {
-      if (node.systemIndex === snapshot.playerHomeSystem) continue;
-      if (node.ownerEmpireId === null && !node.isDailySector) continue;
-      if (node.sectorLocked && !node.isDailySector) continue;
-      const targetPos = this.systemPositions.get(node.systemIndex);
-      if (!targetPos) continue;
-      linePts.push(homePos.x, homePos.y, homePos.z, targetPos.x, targetPos.y, targetPos.z);
-    }
-
-    if (linePts.length > 0) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(linePts, 3));
-      const mat = new THREE.LineBasicMaterial({
-        color: 0x4fd8ff,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-      });
-      this.linksGroup.add(new THREE.LineSegments(geo, mat));
     }
   }
 
@@ -660,16 +654,16 @@ export class GalaxyScene {
 
       const colorHex =
         fleet.relation === 'player'
-          ? 0x4fd8ff
-          : fleet.relation === 'war' || fleet.relation === 'hostile'
-            ? 0xff5d6c
-            : 0xffb547;
+          ? RELATION_COLORS.player
+          : fleet.relation === 'war' || fleet.relation === 'hostile' || fleet.relation === 'pirate'
+            ? RELATION_COLORS.war
+            : RELATION_COLORS.ally;
 
       const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
       const lineMat = new THREE.LineBasicMaterial({
         color: colorHex,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.55,
       });
       this.fleetGroup.add(new THREE.Line(lineGeo, lineMat));
 
@@ -702,19 +696,20 @@ export class GalaxyScene {
     }
 
     this.systemBaseColors.clear();
+    const colors = this.systemsMesh.geometry.getAttribute('color') as THREE.BufferAttribute;
     for (let i = 0; i < this.systemsData.length; i += 1) {
       const node = this.systemsData[i];
       if (!node) continue;
       let hex: number;
 
       if (node.sectorLocked && !node.isDailySector) {
-        hex = node.ownerEmpireId !== null ? 0x475569 : 0x1e293b;
+        hex = node.ownerEmpireId !== null ? 0x4a5568 : 0x2a3342;
       } else if (this.heatmap) {
         hex = heatColorHex(node.publicPower / maxPub);
       } else if (node.isDailySector && node.ownerEmpireId === null) {
-        hex = 0xf59e0b;
+        hex = DAILY_HEX;
       } else if (node.ownerEmpireId === null) {
-        hex = 0x3b5270;
+        hex = spectralColorHex(node.systemIndex);
       } else {
         switch (this.filter) {
           case 'military':
@@ -724,23 +719,31 @@ export class GalaxyScene {
             hex = heatColorHex(node.economyScore / maxEco);
             break;
           case 'activity':
-            hex = node.hasActiveWar ? 0xff5d6c : node.hasDebris ? 0xf59e0b : RELATION_COLORS[node.relation];
+            hex = node.hasActiveWar
+              ? RELATION_COLORS.war
+              : node.hasDebris
+                ? RELATION_COLORS.ally
+                : spectralColorHex(node.systemIndex);
             break;
           case 'relations':
           default:
-            hex = RELATION_COLORS[node.relation];
+            // Neutres et inconnus gardent leur couleur d'étoile : seules les
+            // possessions et les menaces portent une teinte.
+            hex =
+              node.relation === 'neutral' || node.relation === 'unknown'
+                ? spectralColorHex(node.systemIndex)
+                : RELATION_COLORS[node.relation];
             break;
         }
       }
 
       this.systemBaseColors.set(node.systemIndex, hex);
-      this.tempColor.setHex(hex);
-      this.systemsMesh.setColorAt(i, this.tempColor);
+      // Intensité par importance : les systèmes libres restent sous le seuil du bloom.
+      const gain = node.ownerEmpireId !== null || node.isDailySector ? 1 : node.sectorLocked ? 0.35 : 0.48;
+      this.tempColor.setHex(hex).multiplyScalar(gain);
+      colors.setXYZ(i, this.tempColor.r, this.tempColor.g, this.tempColor.b);
     }
-
-    if (this.systemsMesh.instanceColor) {
-      this.systemsMesh.instanceColor.needsUpdate = true;
-    }
+    colors.needsUpdate = true;
   }
 
   private updateSelectionRing(): void {
@@ -758,29 +761,45 @@ export class GalaxyScene {
   }
 
   private updateHoverLine(): void {
-    if (this.hoverLine) {
-      this.hoverLine.geometry.dispose();
-      (this.hoverLine.material as THREE.Material).dispose();
-      this.root.remove(this.hoverLine);
-      this.hoverLine = null;
-    }
-    if (!this.snapshot || this.hoveredSystemIndex === null) return;
-    if (this.hoveredSystemIndex === this.snapshot.playerHomeSystem) return;
-    const p0 = this.systemPositions.get(this.snapshot.playerHomeSystem);
-    const p2 = this.systemPositions.get(this.hoveredSystemIndex);
-    if (!p0 || !p2) return;
+    this.hoverLine = this.removeLine(this.hoverLine);
+    if (this.hoveredSystemIndex === this.selectedSystemIndex) return;
+    this.hoverLine = this.addHomeLine(this.hoveredSystemIndex, 0.4);
+  }
 
+  private updateSelectionLine(): void {
+    this.selectionLine = this.removeLine(this.selectionLine);
+    this.selectionLine = this.addHomeLine(this.selectedSystemIndex, 0.7);
+  }
+
+  /** Arc maison → système, en cyan joueur (route potentielle). */
+  private addHomeLine(systemIndex: number | null, opacity: number): THREE.Line | null {
+    if (!this.snapshot || systemIndex === null) return null;
+    if (systemIndex === this.snapshot.playerHomeSystem) return null;
+    const p0 = this.systemPositions.get(this.snapshot.playerHomeSystem);
+    const p2 = this.systemPositions.get(systemIndex);
+    if (!p0 || !p2) return null;
     const mid = p0.clone().add(p2).multiplyScalar(0.5);
     mid.y += Math.max(4, p0.distanceTo(p2) * 0.16);
     const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
     const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(24));
     const mat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
+      color: RELATION_COLORS.player,
       transparent: true,
-      opacity: 0.78,
+      opacity,
+      depthWrite: false,
     });
-    this.hoverLine = new THREE.Line(geo, mat);
-    this.root.add(this.hoverLine);
+    const line = new THREE.Line(geo, mat);
+    this.root.add(line);
+    return line;
+  }
+
+  private removeLine(line: THREE.Line | null): null {
+    if (line) {
+      line.geometry.dispose();
+      (line.material as THREE.Material).dispose();
+      this.root.remove(line);
+    }
+    return null;
   }
 
   private clearGroup(group: THREE.Group): void {

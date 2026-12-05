@@ -46,43 +46,10 @@ const CAMERA_LABELS: Record<CombatCameraMode, string> = {
   tactical: 'Tactique',
 };
 
-/**
- * Évite tout chevauchement d'étiquettes 3D → 2D en triant par priorité
- * (sélectionné > survolé > joueur > secteur du jour > guerre > autres).
- */
-function decollideLabels(raw: readonly ProjectedLabel[]): ProjectedLabel[] {
-  const priority = (l: ProjectedLabel): number =>
-    (l.selected ? 100 : 0) +
-    (l.hovered ? 80 : 0) +
-    (l.tone === 'player' ? 60 : 0) +
-    (l.isDailySector ? 50 : 0) +
-    (l.hasWar ? 40 : 0) +
-    (l.kind === 'expedition' ? 35 : 0);
-
-  const sorted = [...raw].sort((a, b) => priority(b) - priority(a));
-  const placed: { x: number; y: number; halfW: number; h: number }[] = [];
-  const out: ProjectedLabel[] = [];
-
-  for (const lbl of sorted) {
-    const estWidth = Math.min(220, Math.max(96, (lbl.title.length + (lbl.subtitle?.length ?? 0)) * 6.4 + 26));
-    const halfW = estWidth / 2;
-    const h = 24;
-    let y = lbl.y;
-    const collides = (cy: number): boolean =>
-      placed.some(
-        (box) => Math.abs(lbl.x - box.x) < halfW + box.halfW + 6 && Math.abs(cy - box.y) < h + 4,
-      );
-
-    if (collides(y)) {
-      if (!collides(y - 28)) y -= 28;
-      else if (!collides(y + 28)) y += 28;
-      else if (!lbl.selected && !lbl.hovered) continue;
-    }
-    placed.push({ x: lbl.x, y, halfW, h });
-    out.push(y === lbl.y ? lbl : { ...lbl, y });
-  }
-  return out;
-}
+const coarsePointer = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: coarse)').matches;
 
 export function Viewport3D({
   mode,
@@ -116,6 +83,8 @@ export function Viewport3D({
   const [showLabels, setShowLabels] = useState(true);
   const [labels, setLabels] = useState<readonly ProjectedLabel[]>([]);
   const [playback, setPlayback] = useState<CombatPlaybackState | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [touch] = useState(coarsePointer);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -135,6 +104,8 @@ export function Viewport3D({
     (window as unknown as { __viewport3d?: unknown }).__viewport3d = {
       // Lecture live : le mode change sans remonter le composant.
       info: () => ({ mode: engine.getMode(), ...engine.getStats(), combat: engine.getCombatState() }),
+      targets: () => engine.getPickTargets().map(({ id, x, y, r }) => ({ id, x, y, r })),
+      selected: () => engine.getSelectedTargetId(),
     };
     return () => {
       delete (window as unknown as { __viewport3d?: unknown }).__viewport3d;
@@ -179,42 +150,21 @@ export function Viewport3D({
     engineRef.current?.setGalaxyFilter(next);
   };
 
-  return (
-    <div
-      data-viewport-mode={mode}
-      style={{
-        position: 'relative',
-        width: '100%',
-        height: '100%',
-        minHeight: 480,
-        borderRadius: 12,
-        overflow: 'hidden',
-        border: '1px solid rgba(79, 216, 255, 0.22)',
-        background: '#050a14',
-      }}
-    >
-      <canvas
-        ref={canvasRef}
-        data-viewport3d={mode}
-        style={{ width: '100%', height: '100%', display: 'block' }}
-      />
+  const galaxyHint = touch
+    ? 'Glisser pour pivoter · Pincer pour zoomer · Toucher une étoile pour inspecter'
+    : 'Glisser pour pivoter · Molette pour zoomer · Cliquer une étoile ou son étiquette pour inspecter';
+  const systemHint = touch
+    ? 'Toucher une planète ou un emplacement libre pour préparer une mission'
+    : 'Cliquer une planète ou un emplacement libre pour préparer une mission';
 
-      {/* Couche HUD d'étiquettes 3D → 2D projetées (anti-collision) */}
+  return (
+    <div data-viewport-mode={mode} className={`vp3d${toolsOpen ? ' is-tools-open' : ''}`}>
+      <canvas ref={canvasRef} data-viewport3d={mode} className="vp3d__canvas" />
+
+      {/* Étiquettes projetées : priorité et anti-chevauchement faits par la scène. */}
       {showLabels && (mode === 'galaxy' || mode === 'system') && labels.length > 0 && (
-        <div className="vp3d-labels" aria-hidden={false}>
-          {decollideLabels(labels).map((lbl) => {
-            if (lbl.kind === 'sector') {
-              return (
-                <div
-                  key={lbl.id}
-                  className={`vp3d-sector-tag${lbl.locked ? ' is-locked' : ''}`}
-                  style={{ left: `${lbl.x}px`, top: `${lbl.y}px` }}
-                >
-                  <span>{lbl.title}</span>
-                  {lbl.subtitle && <small>{lbl.subtitle}</small>}
-                </div>
-              );
-            }
+        <div className="vp3d-labels">
+          {labels.map((lbl) => {
             const isClickable =
               (lbl.kind === 'system' && lbl.systemIndex !== undefined && onLabelSelectSystem !== undefined) ||
               ((lbl.kind === 'planet' || lbl.kind === 'expedition') &&
@@ -245,182 +195,119 @@ export function Viewport3D({
         </div>
       )}
 
-      {/* Bandeau logistique en bas de la carte (survol / aide) */}
       {(mode === 'galaxy' || mode === 'system') && (
-        <div className="vp3d-footer-hint">
-          {hoverHint ??
-            (mode === 'galaxy'
-              ? 'Glisser pour pivoter · Molette pour zoomer · Cliquer une étoile ou son étiquette pour inspecter'
-              : 'Cliquer une planète ou une balise orbitale (Pos. 2 / 7 / 14 / 16) pour préparer une mission')}
-        </div>
+        <div className="vp3d-footer-hint">{hoverHint ?? (mode === 'galaxy' ? galaxyHint : systemHint)}</div>
       )}
 
-      {/* Barre d'outils haute compacte sur 1 ligne */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 8,
-          left: 10,
-          right: 10,
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 5,
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          pointerEvents: 'none',
-          zIndex: 5,
-        }}
-      >
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, pointerEvents: 'auto' }}>
+      <div className="vp3d-toolbar">
+        <div className="vp3d-toolbar__group vp3d-toolbar__modes">
           {mode === 'galaxy' &&
             (Object.keys(FILTER_LABELS) as GalaxyFilterMode[]).map((f) => (
               <button
                 key={f}
                 type="button"
+                className="vp3d-chip"
+                aria-pressed={filter === f}
                 // eslint-disable-next-line react-hooks/refs -- action utilisateur, pas un rendu
                 onClick={() => handleFilterChange(f)}
-                style={{
-                  padding: '4px 9px',
-                  borderRadius: 6,
-                  border: `1px solid ${filter === f ? '#4fd8ff' : 'rgba(139,163,191,0.28)'}`,
-                  background: filter === f ? 'rgba(79, 216, 255, 0.22)' : 'rgba(8, 17, 31, 0.82)',
-                  color: '#e6f1ff',
-                  cursor: 'pointer',
-                  fontSize: 11,
-                }}
               >
                 {FILTER_LABELS[f]}
               </button>
             ))}
-
           {mode === 'combat' &&
             playback &&
             (Object.keys(CAMERA_LABELS) as CombatCameraMode[]).map((cm) => (
               <button
                 key={cm}
                 type="button"
+                className="vp3d-chip"
+                aria-pressed={playback.cameraMode === cm}
                 // eslint-disable-next-line react-hooks/refs -- action utilisateur, pas un rendu
                 onClick={() => engineRef.current?.setCombatCameraMode(cm)}
-                style={{
-                  padding: '4px 9px',
-                  borderRadius: 6,
-                  border: `1px solid ${playback.cameraMode === cm ? '#4fd8ff' : 'rgba(139,163,191,0.28)'}`,
-                  background: playback.cameraMode === cm ? 'rgba(79, 216, 255, 0.22)' : 'rgba(8, 17, 31, 0.82)',
-                  color: '#e6f1ff',
-                  cursor: 'pointer',
-                  fontSize: 11,
-                }}
               >
                 {CAMERA_LABELS[cm]}
               </button>
             ))}
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, pointerEvents: 'auto' }}>
+        <button
+          type="button"
+          className="vp3d-chip vp3d-toolbar__toggle"
+          aria-expanded={toolsOpen}
+          onClick={() => setToolsOpen((open) => !open)}
+        >
+          {toolsOpen ? 'Fermer' : 'Options'}
+        </button>
+
+        <div className="vp3d-toolbar__group vp3d-toolbar__view">
           {(mode === 'galaxy' || mode === 'system') && (
             <button
               type="button"
+              className="vp3d-chip"
+              aria-pressed={showLabels}
               onClick={() => setShowLabels((prev) => !prev)}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 6,
-                border: `1px solid ${showLabels ? '#4fd8ff' : 'rgba(139,163,191,0.3)'}`,
-                background: showLabels ? 'rgba(79, 216, 255, 0.16)' : 'rgba(8, 17, 31, 0.82)',
-                color: '#e6f1ff',
-                fontSize: 11,
-                cursor: 'pointer',
-              }}
             >
               Étiquettes
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => engineRef.current?.resetCamera()}
-            style={{ ...overlayBtnStyle, padding: '4px 8px', fontSize: 11 }}
-          >
+          <button type="button" className="vp3d-chip" onClick={() => engineRef.current?.resetCamera()}>
             Centrer
           </button>
           <button
             type="button"
+            className="vp3d-chip"
+            aria-label={quality === 'high' ? 'Qualité haute, passer en économie' : 'Qualité économie, passer en haute'}
             onClick={() => setQuality((q) => (q === 'high' ? 'low' : 'high'))}
-            style={{ ...overlayBtnStyle, padding: '4px 8px', fontSize: 11 }}
           >
             {quality === 'high' ? 'HD' : 'Éco'}
           </button>
           {onFallback2D && mode === 'combat' && (
-            <button type="button" onClick={onFallback2D} style={{ ...overlayBtnStyle, padding: '4px 8px', fontSize: 11 }}>
+            <button type="button" className="vp3d-chip" onClick={onFallback2D}>
               Vue 2D
             </button>
           )}
         </div>
       </div>
 
-      {/* HUD Combat : Barres de force + Timeline */}
+      {/* HUD combat : une bande basse compacte (≤ 10 % de la hauteur). */}
       {mode === 'combat' && playback && combatLog && (
-        <div
-          style={{
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: 14,
-            padding: '10px 14px',
-            borderRadius: 10,
-            background: 'rgba(8, 17, 31, 0.86)',
-            border: '1px solid rgba(79, 216, 255, 0.25)',
-            backdropFilter: 'blur(8px)',
-            color: '#e6f1ff',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-            <span style={{ color: '#4fd8ff', fontWeight: 600 }}>
-              {combatLog.attackerName} ({Math.round(playback.attackerPowerRatio * 100)} %)
+        <div className="vp3d-combat-hud">
+          <div className="vp3d-combat-hud__score">
+            <span className="vp3d-combat-hud__side is-attacker">
+              {combatLog.attackerName} <b>{Math.round(playback.attackerPowerRatio * 100)} %</b>
             </span>
-            <span>
+            <span className="vp3d-combat-hud__round">
               Round {playback.currentRound} / {playback.totalRounds}
             </span>
-            <span style={{ color: '#ffb547', fontWeight: 600 }}>
-              {combatLog.defenderName} ({Math.round(playback.defenderPowerRatio * 100)} %)
+            <span className="vp3d-combat-hud__side is-defender">
+              <b>{Math.round(playback.defenderPowerRatio * 100)} %</b> {combatLog.defenderName}
             </span>
           </div>
-
-          {/* Barre de rapport de force */}
-          <div
-            style={{
-              height: 8,
-              borderRadius: 4,
-              overflow: 'hidden',
-              display: 'flex',
-              background: '#1e293b',
-            }}
-          >
-            <div style={{ width: `${playback.attackerPowerRatio * 100}%`, background: '#4fd8ff', transition: 'width 200ms' }} />
-            <div style={{ width: `${playback.defenderPowerRatio * 100}%`, background: '#ffb547', transition: 'width 200ms' }} />
+          <div className="vp3d-combat-hud__bar" aria-hidden="true">
+            <span className="is-attacker" style={{ width: `${playback.attackerPowerRatio * 100}%` }} />
+            <span className="is-defender" style={{ width: `${playback.defenderPowerRatio * 100}%` }} />
           </div>
-
-          {/* Contrôles de lecture */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="vp3d-combat-hud__controls">
             <button
               type="button"
+              className="vp3d-chip"
               onClick={() => engineRef.current?.setCombatPlaying(!playback.playing)}
-              style={overlayBtnStyle}
             >
               {playback.playing ? 'Pause' : 'Lecture'}
             </button>
             <button
               type="button"
+              className="vp3d-chip"
+              aria-label="Round précédent"
               onClick={() => engineRef.current?.seekCombatRound(playback.currentRound - 1)}
-              style={overlayBtnStyle}
             >
               Round −
             </button>
             <button
               type="button"
+              className="vp3d-chip"
+              aria-label="Round suivant"
               onClick={() => engineRef.current?.seekCombatRound(playback.currentRound + 1)}
-              style={overlayBtnStyle}
             >
               Round +
             </button>
@@ -428,11 +315,9 @@ export function Viewport3D({
               <button
                 key={sp}
                 type="button"
+                className="vp3d-chip"
+                aria-pressed={playback.speed === sp}
                 onClick={() => engineRef.current?.setCombatSpeed(sp)}
-                style={{
-                  ...overlayBtnStyle,
-                  borderColor: playback.speed === sp ? '#4fd8ff' : 'rgba(139,163,191,0.3)',
-                }}
               >
                 {sp}×
               </button>
@@ -443,13 +328,3 @@ export function Viewport3D({
     </div>
   );
 }
-
-const overlayBtnStyle: React.CSSProperties = {
-  padding: '6px 10px',
-  borderRadius: 6,
-  border: '1px solid rgba(139, 163, 191, 0.32)',
-  background: 'rgba(8, 17, 31, 0.82)',
-  color: '#e6f1ff',
-  cursor: 'pointer',
-  fontSize: 12,
-};

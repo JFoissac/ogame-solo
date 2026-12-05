@@ -176,18 +176,24 @@ export class CombatScene {
     const planetGeo = new THREE.SphereGeometry(20, segs, segs);
     const planetMat = createPlanetMaterial(log.location.planetArchetype, true, log.seed % 10);
     const planet = new THREE.Mesh(planetGeo, planetMat);
-    planet.position.set(0, -25, -10);
+    // Plus bas et plus loin : décor du combat, pas son sujet.
+    planet.position.set(0, -36, -38);
     this.battleGroup.add(planet);
 
-    // Éclairage cinématique 3 points
-    const dirLight = new THREE.DirectionalLight(0xf2f7ff, 2.2);
-    dirLight.position.set(28, 34, 22);
+    // Une seule étoile (clé chaude) partagée par la planète et les coques,
+    // contre-jour froid faible ; l'environnement PBR fait le remplissage.
+    const sunDir = new THREE.Vector3(28, 30, 18).normalize();
+    const lightDir = planetMat.uniforms['uLightDir'];
+    if (lightDir) lightDir.value = sunDir.clone();
+    const polar = planetMat.uniforms['uPolar'];
+    if (polar) polar.value = 0.22;
+    const dirLight = new THREE.DirectionalLight(0xfff0dc, 2.6);
+    dirLight.position.copy(sunDir).multiplyScalar(40);
     this.battleGroup.add(dirLight);
-    const rimLight = new THREE.DirectionalLight(0xff9c4a, 0.95);
-    rimLight.position.set(-24, -10, -26);
+    const rimLight = new THREE.DirectionalLight(0x7f9cc4, 0.7);
+    rimLight.position.set(-24, -6, -30);
     this.battleGroup.add(rimLight);
-    const ambLight = new THREE.AmbientLight(0x324c70, 0.9);
-    this.battleGroup.add(ambLight);
+    this.battleGroup.add(new THREE.AmbientLight(0x1a2433, 0.5));
 
     let atkRow = 0;
     let defRow = 0;
@@ -200,15 +206,17 @@ export class CombatScene {
   private spawnGroupFormation(g: CombatUnitGroup, rowIndex: number): void {
     const slotCount = Math.max(1, Math.min(80, Math.ceil(g.initialCount / Math.max(1, g.squadronScale))));
     const geo = createShipGeometry(g.visualClass);
-    const sideColor = g.side === 'attacker' ? RELATION_COLORS.player : RELATION_COLORS.hostile;
+    // Mêmes teintes que le HUD : attaquant cyan, défenseur ambre.
+    const sideColor = g.side === 'attacker' ? RELATION_COLORS.player : RELATION_COLORS.ally;
     const hullPack = getHullTexturePack();
 
+    // Coque gris acier commune ; le camp se lit au liseré (rim), pas à la teinte.
     const mat = new THREE.MeshStandardMaterial({
-      color: sideColor,
-      emissive: sideColor,
-      emissiveIntensity: hullPack ? 0.45 : 0.24,
-      metalness: 0.72,
-      roughness: 0.34,
+      color: 0x9aa3ad,
+      emissive: 0xffe2b8,
+      emissiveIntensity: hullPack ? 0.6 : 0,
+      metalness: 0.4,
+      roughness: 0.5,
       ...(hullPack
         ? {
             map: hullPack.map,
@@ -220,6 +228,21 @@ export class CombatScene {
         : {}),
     });
 
+    const rimColor = new THREE.Color(sideColor);
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms['uRimColor'] = { value: rimColor };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform vec3 uRimColor;\nvoid main() {')
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+          totalEmissiveRadiance += uRimColor * rimF * 1.4;`,
+        );
+    };
+    // Même source pour les deux camps : un seul programme compilé, uniforme par matériau.
+    mat.customProgramCacheKey = () => 'hull-rim';
+
     const mesh = new THREE.InstancedMesh(geo, mat, slotCount);
     mesh.userData = { groupId: g.groupId, unitId: g.unitId, visualClass: g.visualClass };
     const slots: SlotVisual[] = [];
@@ -230,7 +253,8 @@ export class CombatScene {
       g.side === 'attacker' ? 0 : Math.PI,
     );
     const cols = Math.ceil(Math.sqrt(slotCount * 2));
-    const spacing = g.visualClass === 'deathstar' ? 6.5 : g.visualClass === 'battleship' ? 3.6 : 2.3;
+    // Formation aérée : chaque silhouette doit se détacher de ses voisines.
+    const spacing = (g.visualClass === 'deathstar' ? 6.5 : g.visualClass === 'battleship' ? 3.6 : 2.3) * 1.5;
     const thrusterOffset =
       g.visualClass === 'battleship' ? 2.2 : g.visualClass === 'cruiser' ? 1.6 : g.visualClass === 'fighter' ? 1.05 : 0;
 
@@ -480,7 +504,7 @@ export class CombatScene {
         this.activeLasers.push({
           from: fromPos.clone(),
           to: toPos.clone(),
-          colorHex: isDeathstar ? 0x4dff9b : ev.rapidFire ? 0x5dffa8 : isAtk ? 0x4fd8ff : 0xff5d6c,
+          colorHex: isDeathstar ? 0xf4f1ea : ev.rapidFire ? (isAtk ? 0xa8ecff : 0xffd79a) : isAtk ? 0x4fd8ff : 0xf0b45a,
           thickness: isDeathstar ? 4.2 : ev.rapidFire ? 1.35 : 1.0,
           age: 0,
           duration: isDeathstar ? 0.55 : 0.28,

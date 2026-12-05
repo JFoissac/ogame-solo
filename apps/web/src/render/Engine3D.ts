@@ -12,6 +12,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CombatReplayLog } from '@ogame/sim';
 import type {
   CombatCameraMode,
@@ -21,12 +24,14 @@ import type {
   GalaxyFilterMode,
   PickEvent,
   ProjectedLabel,
+  ScreenTarget,
   RenderQuality,
   SceneMode,
   System3DSnapshot,
 } from './contracts';
 import { disposeObject3D } from './disposal';
-import { createNebulaBackdropMaterial } from './shaders';
+import { sceneMounted, sceneUnmounted } from './activeScenes';
+import { createNebulaBackdropMaterial, createStarfield } from './shaders';
 import { CombatScene } from './scenes/CombatScene';
 import { GalaxyScene } from './scenes/GalaxyScene';
 import { SystemScene } from './scenes/SystemScene';
@@ -55,6 +60,50 @@ interface CameraTween {
 
 const BASE_FOV = 50;
 
+/** Bloom par mode : seuls les cœurs d'étoiles et les tirs dépassent le seuil. */
+const BLOOM_BY_MODE: Record<SceneMode, { strength: number; radius: number; threshold: number }> = {
+  galaxy: { strength: 0.5, radius: 0.42, threshold: 0.8 },
+  system: { strength: 0.35, radius: 0.5, threshold: 0.82 },
+  combat: { strength: 0.3, radius: 0.35, threshold: 0.86 },
+};
+
+/** Vignette légère + grain fin, appliqués en linéaire avant l'OutputPass. */
+const FINISH_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uVignette: { value: 0.32 },
+    uGrain: { value: 0.012 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uVignette;
+    uniform float uGrain;
+    varying vec2 vUv;
+    float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec2 q = vUv - 0.5;
+      float vig = 1.0 - uVignette * smoothstep(0.25, 0.85, dot(q, q) * 2.2);
+      float g = (rand(vUv * 913.0 + fract(uTime) * 37.0) - 0.5) * uGrain;
+      // Grain proportionnel : les noirs restent noirs.
+      c.rgb = c.rgb * vig + g * (0.25 + c.rgb);
+      gl_FragColor = c;
+    }
+  `,
+};
+
+/** Rayon minimal d'une cible de clic, en pixels CSS. */
+const PICK_RADIUS_PX = 22;
+
 export class Engine3D {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
@@ -64,6 +113,9 @@ export class Engine3D {
   private readonly pointer = new THREE.Vector2();
   private readonly backdropMesh: THREE.Mesh;
   private readonly backdropMat: THREE.ShaderMaterial;
+  private readonly starfield: THREE.Points;
+  private envTexture: THREE.Texture | null = null;
+  private finishPass: ShaderPass | null = null;
   private readonly resizeObserver: ResizeObserver;
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
@@ -83,6 +135,7 @@ export class Engine3D {
   private snapshotReceivedWallMs = 0;
   private cameraTween: CameraTween | null = null;
   private pointerDownPos = { x: 0, y: 0 };
+  private selectedTargetId: string | null = null;
 
   private fpsAccum = 0;
   private fpsFrames = 0;
@@ -137,8 +190,11 @@ export class Engine3D {
     this.backdropMat = createNebulaBackdropMaterial();
     this.backdropMesh = new THREE.Mesh(skyGeo, this.backdropMat);
     this.scene.add(this.backdropMesh);
+    this.starfield = createStarfield(this.quality === 'high' ? 2600 : 1400, 300, this.renderer.getPixelRatio());
+    this.scene.add(this.starfield);
 
     this.initPostProcessing();
+    sceneMounted();
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     if (opts.canvas.parentElement) {
@@ -159,13 +215,17 @@ export class Engine3D {
     try {
       const composer = new EffectComposer(this.renderer);
       const renderPass = new RenderPass(this.scene, this.camera);
-      // Seuil élevé (0.88) : seuls les cœurs d'étoiles, halos et lasers déclenchent le bloom,
-      // jamais le fond spatial ni la poussière de Voie Lactée.
-      const bloom = new UnrealBloomPass(new THREE.Vector2(800, 600), 0.32, 0.35, 0.88);
+      const b = BLOOM_BY_MODE[this.mode];
+      const bloom = new UnrealBloomPass(new THREE.Vector2(800, 600), b.strength, b.radius, b.threshold);
+      const finish = new ShaderPass(FINISH_SHADER);
       composer.addPass(renderPass);
       composer.addPass(bloom);
+      composer.addPass(finish);
+      // Tone mapping ACES + sRGB explicites en fin de chaîne.
+      composer.addPass(new OutputPass());
       this.composer = composer;
       this.bloomPass = bloom;
+      this.finishPass = finish;
     } catch {
       this.composer = null;
       this.bloomPass = null;
@@ -175,6 +235,10 @@ export class Engine3D {
   private applyDpr(): void {
     const maxDpr = this.quality === 'high' ? 2 : 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    // Appelé avant la création du champ d'étoiles au constructeur.
+    const u = (this.starfield as THREE.Points | undefined)?.material as THREE.ShaderMaterial | undefined;
+    const ratio = u?.uniforms['uPixelRatio'];
+    if (ratio) ratio.value = this.renderer.getPixelRatio();
   }
 
   private handleResize(): void {
@@ -213,16 +277,10 @@ export class Engine3D {
 
     const rect = this.opts.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-
-    let event: PickEvent = { kind: 'none' };
+    const hit = this.pickScreen(e.clientX - rect.left, e.clientY - rect.top);
+    const event: PickEvent = hit?.event ?? { kind: 'none' };
     if (this.mode === 'galaxy' && this.galaxyScene) {
-      event = this.galaxyScene.pick(this.raycaster);
       this.galaxyScene.setHoveredSystem(event.kind === 'system' ? event.systemIndex : null);
-    } else if (this.mode === 'system' && this.systemScene) {
-      event = this.systemScene.pick(this.raycaster);
     }
     this.opts.canvas.style.cursor = event.kind === 'none' ? 'grab' : 'pointer';
     this.onHover?.(event);
@@ -239,36 +297,70 @@ export class Engine3D {
     if (dist > 6) return;
 
     const rect = this.opts.canvas.getBoundingClientRect();
-    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-
     let event: PickEvent = { kind: 'none' };
+    if (this.mode === 'galaxy' || this.mode === 'system') {
+      const hit = this.pickScreen(e.clientX - rect.left, e.clientY - rect.top);
+      event = hit?.event ?? { kind: 'none' };
+      if (hit) this.selectedTargetId = hit.id;
+    }
     if (this.mode === 'galaxy' && this.galaxyScene) {
-      event = this.galaxyScene.pick(this.raycaster);
       if (event.kind === 'system') {
         this.galaxyScene.setSelectedSystem(event.systemIndex);
         const target = this.galaxyScene.getSystemWorldPosition(event.systemIndex);
         if (target) this.flyTo(target, new THREE.Vector3(0, 18, 24), true);
       }
     } else if (this.mode === 'system' && this.systemScene) {
-      event = this.systemScene.pick(this.raycaster);
       if (event.kind === 'planet' || event.kind === 'slot') {
+        this.systemScene.setSelectedPosition(event.position);
         const target = this.systemScene.getPlanetWorldPosition(event.position);
-        if (target) this.flyTo(target, new THREE.Vector3(0, 4.5, 7.5), false);
+        if (target) this.flyTo(target, new THREE.Vector3(0, 4.5, 9), false);
       }
     } else if (this.mode === 'combat' && this.combatScene) {
+      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera);
       event = this.combatScene.pick(this.raycaster);
     }
 
     this.onPick?.(event);
   };
 
+  /** Cibles cliquables projetées (pixels CSS du canvas). */
+  public getPickTargets(): ScreenTarget[] {
+    const w = this.opts.canvas.clientWidth;
+    const h = this.opts.canvas.clientHeight;
+    if (this.mode === 'galaxy' && this.galaxyScene) return this.galaxyScene.screenTargets(this.camera, w, h);
+    if (this.mode === 'system' && this.systemScene) return this.systemScene.screenTargets(this.camera, w, h);
+    return [];
+  }
+
+  /** Identifiant de la dernière cible sélectionnée au clic (harnais de test). */
+  public getSelectedTargetId(): string | null {
+    return this.selectedTargetId;
+  }
+
+  /**
+   * Picking à distance écran : la cible la plus proche du pointeur dont le
+   * rayon de clic (rayon projeté, au moins PICK_RADIUS_PX) contient le point.
+   */
+  private pickScreen(x: number, y: number): ScreenTarget | null {
+    let best: ScreenTarget | null = null;
+    let bestD = Infinity;
+    for (const t of this.getPickTargets()) {
+      const d = Math.hypot(t.x - x, t.y - y);
+      if (d <= Math.max(PICK_RADIUS_PX, t.r) && d < bestD) {
+        best = t;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
   public showGalaxy(snapshot: Galaxy3DSnapshot, filter: GalaxyFilterMode = 'relations'): void {
     const changed = this.mode !== 'galaxy';
     this.switchMode('galaxy');
     if (!this.galaxyScene) {
-      this.galaxyScene = new GalaxyScene(this.quality);
+      this.galaxyScene = new GalaxyScene();
       this.scene.add(this.galaxyScene.root);
     }
     this.snapshotBaseNowMs = snapshot.nowMs;
@@ -309,12 +401,30 @@ export class Engine3D {
       this.scene.add(this.systemScene.root);
     }
     this.systemScene.setSnapshot(snapshot);
-    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 46, 70), false);
+    this.frameSystem();
     this.precompile();
+  }
+
+  /** Environnement PBR neutre pour les coques, créé au premier combat seulement. */
+  private ensureEnvironment(): void {
+    if (this.envTexture) return;
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 128 }).texture;
+      pmrem.dispose();
+      this.scene.environment = this.envTexture;
+      this.scene.environmentIntensity = 0.35;
+    } catch {
+      this.envTexture = null;
+    }
   }
 
   public showCombat(log: CombatReplayLog): void {
     this.switchMode('combat');
+    // Différé : la scène s'affiche d'abord, les reflets arrivent ensuite.
+    window.setTimeout(() => {
+      if (!this.disposed && this.mode === 'combat') this.ensureEnvironment();
+    }, 600);
     if (!this.combatScene) {
       this.combatScene = new CombatScene(this.quality);
       this.scene.add(this.combatScene.root);
@@ -355,10 +465,42 @@ export class Engine3D {
     if (this.mode === 'galaxy') {
       this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 68, 86), false);
     } else if (this.mode === 'system') {
-      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 46, 70), false);
+      this.systemScene?.setSelectedPosition(null);
+      this.selectedTargetId = null;
+      this.frameSystem();
     } else {
       this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 15, 28), false);
     }
+  }
+
+  /**
+   * Cadrage système : élévation 22°, distance telle que l'orbite occupée la
+   * plus large tienne dans le champ horizontal (portrait compris), centre
+   * légèrement remonté pour dégager la barre d'aide.
+   */
+  private frameSystem(): void {
+    const radius = this.systemScene?.getFramingRadius() ?? 30;
+    const elev = THREE.MathUtils.degToRad(22);
+    const target = new THREE.Vector3(0, 0, radius * 0.08);
+    const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
+    // Recule jusqu'à ce que tout l'anneau occupé tienne dans le cadre, avec
+    // une marge basse pour la barre d'aide (NDC y > -0.78).
+    const probe = this.camera.clone();
+    const pt = new THREE.Vector3();
+    let dist = radius * 1.1;
+    for (; dist < this.controls.maxDistance; dist *= 1.06) {
+      probe.position.copy(target).addScaledVector(dir, dist);
+      probe.lookAt(target);
+      probe.updateMatrixWorld();
+      let fits = true;
+      for (let i = 0; i < 24 && fits; i += 1) {
+        const a = (i / 24) * Math.PI * 2;
+        pt.set(Math.cos(a) * radius, 0, Math.sin(a) * radius).project(probe);
+        fits = Math.abs(pt.x) < 0.94 && pt.y > -0.78 && pt.y < 0.86;
+      }
+      if (fits) break;
+    }
+    this.flyTo(target, dir.multiplyScalar(dist), false);
   }
 
   private flyTo(target: THREE.Vector3, offset: THREE.Vector3, warpPulse: boolean): void {
@@ -383,6 +525,7 @@ export class Engine3D {
 
   private switchMode(next: SceneMode): void {
     if (this.mode === next) return;
+    this.selectedTargetId = null;
     if (this.galaxyScene) {
       this.scene.remove(this.galaxyScene.root);
       this.galaxyScene.dispose();
@@ -399,6 +542,12 @@ export class Engine3D {
       this.combatScene = null;
     }
     this.mode = next;
+    const b = BLOOM_BY_MODE[next];
+    if (this.bloomPass) {
+      this.bloomPass.strength = b.strength;
+      this.bloomPass.radius = b.radius;
+      this.bloomPass.threshold = b.threshold;
+    }
   }
 
   private startLoop(): void {
@@ -446,6 +595,11 @@ export class Engine3D {
 
       const ub = this.backdropMat.uniforms['uTime'];
       if (ub) ub.value = (ub.value as number) + dtSec;
+      // Ciel à l'infini : il suit la caméra, aucune parallaxe ni étoile « proche ».
+      this.backdropMesh.position.copy(this.camera.position);
+      this.starfield.position.copy(this.camera.position);
+      const uf = this.finishPass?.uniforms['uTime'];
+      if (uf) uf.value = (uf.value as number) + dtSec;
 
       this.elapsedSec += dtSec;
       if (this.mode === 'galaxy' && this.galaxyScene) {
@@ -525,6 +679,9 @@ export class Engine3D {
     this.systemScene?.dispose();
     this.combatScene?.dispose();
     disposeObject3D(this.backdropMesh);
+    disposeObject3D(this.starfield);
+    this.envTexture?.dispose();
+    sceneUnmounted();
     this.composer?.dispose();
     this.controls.dispose();
     this.renderer.dispose();

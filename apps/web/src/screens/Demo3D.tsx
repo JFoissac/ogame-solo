@@ -4,8 +4,22 @@ import {
   createDemoCombatLog,
   createDemoGalaxySnapshot,
   createDemoSystemSnapshot,
+  type PickEvent,
   type SceneMode,
 } from '../render/contracts.ts';
+
+function describePick(event: PickEvent): string | null {
+  switch (event.kind) {
+    case 'system':
+      return `Système 1:${event.systemIndex}${event.node.ownerName ? ` · ${event.node.ownerName}` : ''}`;
+    case 'planet':
+      return `Pos. ${event.position} · ${event.node.name}`;
+    case 'slot':
+      return event.isExpedition ? `Pos. ${event.position} · Expédition` : `Pos. ${event.position} · Libre`;
+    default:
+      return null;
+  }
+}
 
 /**
  * Banc d'essai des scènes 3D (Phases 7/8), accessible par `#/demo3d`.
@@ -15,36 +29,50 @@ import {
 export function Demo3D(): JSX.Element {
   const [mode, setMode] = useState<SceneMode>('galaxy');
   const [fallback, setFallback] = useState(false);
+  const [selection, setSelection] = useState<string | null>(null);
   const galaxy = useMemo(() => createDemoGalaxySnapshot(), []);
   const system = useMemo(() => createDemoSystemSnapshot(1), []);
   const combat = useMemo(() => createDemoCombatLog(), []);
 
   return (
-    <div style={{ padding: 16 }}>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        {(['galaxy', 'system', 'combat'] as SceneMode[]).map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={`btn ${mode === value ? 'btn--primary' : ''}`}
-            onClick={() => setMode(value)}
-          >
-            {value === 'galaxy' ? 'Galaxie' : value === 'system' ? 'Système' : 'Combat'}
-          </button>
-        ))}
+    <div className="demo3d">
+      <div className="demo3d__bar">
+        <div className="demo3d__tabs" role="group" aria-label="Scène">
+          {(['galaxy', 'system', 'combat'] as SceneMode[]).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={`btn ${mode === value ? 'btn--primary' : ''}`}
+              aria-pressed={mode === value}
+              onClick={() => {
+                setMode(value);
+                setSelection(null);
+              }}
+            >
+              {value === 'galaxy' ? 'Galaxie' : value === 'system' ? 'Système' : 'Combat'}
+            </button>
+          ))}
+        </div>
+        <p className="demo3d__selection" aria-live="polite">
+          {selection ? `Sélection : ${selection}` : ''}
+        </p>
       </div>
       {fallback ? (
         <p className="banner" role="status">
           WebGL indisponible : repli 2D. Les scènes 3D restent inactives sur ce poste.
         </p>
       ) : null}
-      <div style={{ height: '70vh', minHeight: 360 }}>
+      <div className="demo3d__stage">
         <Viewport3D
           key={mode}
           mode={mode}
           galaxySnapshot={galaxy}
           systemSnapshot={system}
           combatLog={combat}
+          onPick={(event) => {
+            const text = describePick(event);
+            if (text !== null) setSelection(text);
+          }}
           onFallback2D={() => setFallback(true)}
         />
       </div>
