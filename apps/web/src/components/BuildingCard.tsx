@@ -235,13 +235,16 @@ export function BuildingCard({
   const energyWarning = state === 'available' && energyDeficit !== undefined && energyDeficit > 0;
   const primaryLabel = isMulti ? 'Moderniser' : actionLabel;
   const modernizeBlocked = isMulti && multi.modernize !== null && !multi.modernize.affordable;
+  const modernizing = queue?.mode === 'modernize';
   const buttonLabel = pending
     ? 'Envoi…'
-    : state === 'available' && !modernizeBlocked
-      ? primaryLabel
-      : modernizeBlocked
-        ? (multi.modernize?.reason ?? 'Indisponible')
-        : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
+    : modernizing
+      ? 'En modernisation'
+      : state === 'available' && !modernizeBlocked
+        ? primaryLabel
+        : modernizeBlocked
+          ? (multi.modernize?.reason ?? 'Indisponible')
+          : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
   const actionName = isMulti
     ? `Moderniser ${option.name}, exemplaire ${(multi.modernize?.exemplar ?? 0) + 1}, niveau ${multi.modernize?.targetLevel ?? option.targetLevel}`
     : `${actionLabel} ${option.name}, niveau ${option.targetLevel}`;
@@ -520,9 +523,9 @@ export function BuildingCard({
             ) : null}
             <button
               type="button"
-              className={`btn ${state === 'available' && !energyWarning ? 'btn--primary' : ''}`}
+              className={`btn ${state === 'available' && !energyWarning && !modernizing ? 'btn--primary' : ''}`}
               onClick={run}
-              disabled={state !== 'available' || pending}
+              disabled={state !== 'available' || pending || modernizing}
               aria-busy={pending}
               data-tour={tour === undefined ? undefined : `${tour}-btn`}
               aria-label={

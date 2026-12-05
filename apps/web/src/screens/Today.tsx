@@ -291,7 +291,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           ))}
         </section>
 
-        <section className="dash-band" aria-label="En cours">
+        <section className="dash-band dash-band--queues" aria-label="En cours">
           <h2>En cours</h2>
           {queueRows.length === 0 ? (
             <p className="dash-band__empty">Aucun chantier en cours</p>
