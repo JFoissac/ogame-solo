@@ -435,7 +435,8 @@ html[data-motion='reduced'] .hs-gift-card {
 }
 
 @media (max-width: 1100px) and (min-width: 761px) {
-  .layout {
+  .layout,
+  .layout.layout--wide {
     grid-template-columns: 168px minmax(0, 1fr);
     padding: var(--space-2);
   }
@@ -459,11 +460,32 @@ html[data-motion='reduced'] .hs-gift-card {
     padding: 3px 5px;
   }
   .energy-cell {
-    grid-template-columns: 24px minmax(88px, 120px);
+    grid-template-columns: 24px minmax(112px, max-content);
   }
 }
 
 @media (max-width: 760px) {
+  .app {
+    padding-bottom: 72px;
+  }
+  .layout,
+  .layout.layout--wide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+  }
+  .nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    max-height: none;
+    overflow: visible;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+    z-index: 35;
+  }
   .decree-badge {
     align-self: stretch;
     justify-content: center;
@@ -484,6 +506,19 @@ html[data-motion='reduced'] .hs-gift-card {
   }
   .res--cell {
     padding: 2px 5px;
+  }
+  .energy-cell {
+    grid-template-columns: 24px minmax(0, 1fr);
+    padding: 3px 5px;
+  }
+  .res--energy .res__line small {
+    display: none;
+  }
+  .energy-cell__sub {
+    white-space: nowrap;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .res__line b {
     font-size: 12px;
@@ -954,12 +989,14 @@ html[data-motion='reduced'] .hs-gift-card {
 }
 
 .hs-modules-bar__list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 8px;
 }
 
 .hs-module-chip {
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1042,5 +1079,139 @@ html[data-motion='reduced'] .hs-gift-card {
   }
   .dash-bands {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   Cadrage 2K (2560×1440), topbar anti-retour ligne et densité des blocs
+   ========================================================================== */
+.layout {
+  width: 100%;
+  max-width: 1720px;
+  margin-inline: auto;
+}
+
+.layout.layout--wide {
+  max-width: 1840px;
+}
+
+.topbar {
+  padding-inline: max(20px, calc((100vw - 1720px) / 2));
+}
+
+.ticker {
+  padding-inline: max(16px, calc((100vw - 1720px) / 2));
+}
+
+/* Énergie sur 1 ligne nette (desktop & 2K) */
+@media (min-width: 761px) {
+  .energy-cell {
+    grid-template-columns: 30px minmax(144px, max-content);
+  }
+  .res--energy .res__line,
+  .energy-cell__sub {
+    white-space: nowrap;
+  }
+}
+
+/* Grilles de cartes équilibrées (3 colonnes dans le cadre 1720px) */
+@media (min-width: 1051px) {
+  .grid,
+  .grid--wide,
+  .grid--four {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Today : Cœur Planétaire côte à côte avec télémétrie + À faire maintenant */
+.hs-today-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.hs-today-hero .hs-core {
+  margin-bottom: 0;
+}
+
+.hs-today-hero__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.hs-today-hero__side .dash-recap {
+  margin-bottom: 0;
+}
+
+.hs-today-hero__side .dash-band--todo {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.hs-today-secondary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.hs-today-secondary .dash-bands,
+.hs-today-secondary .dash-compact {
+  margin-bottom: 0;
+}
+
+@media (min-width: 980px) {
+  .hs-today-hero {
+    grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .hs-today-hero .dash-recap {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1101px) {
+  .hs-today-secondary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .hs-today-secondary .dash-bands {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Écrans verrouillés centrés et lisibles (2K et Mobile) */
+.empty--locked {
+  max-width: 560px;
+  margin: clamp(16px, 5vh, 56px) auto;
+  padding: clamp(18px, 3vw, 28px);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.empty--locked h1 {
+  font-size: clamp(18px, 2.2vw, 24px);
+  line-height: 1.25;
+}
+
+/* Réglages : en local, debug + danger partagent la rangée 6+6 sans trou à droite */
+@media (min-width: 1101px) {
+  .settings-bento__debug,
+  .settings-bento__debug + .settings-bento__danger {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    padding-inline: 8px;
+  }
+  .ticker {
+    padding-inline: 10px;
   }
 }

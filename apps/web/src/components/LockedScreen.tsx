@@ -30,7 +30,7 @@ export function LockedScreen({
   const guide = UNLOCK_GUIDE.find((entry) => entry.route === route);
   const where = lock.path ?? guide?.where;
   return (
-    <div className="empty" role="status">
+    <div className="empty empty--locked" role="status">
       <Illustration
         src={screenIllustration(SCREEN_ART[route] ?? 'emptyQueue')}
         alt=""
