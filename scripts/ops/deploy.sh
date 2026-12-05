@@ -46,6 +46,9 @@ if [ ! -f "$TARGET/docker-compose.yml" ]; then
   fail "cible invalide : $TARGET (docker-compose.yml absent)"
 fi
 
+# docker compose résout « . » au lancement : se placer dans la cible évite un permission denied.
+cd "$TARGET"
+
 COMPOSE=(docker compose --project-directory "$TARGET" -f "$TARGET/docker-compose.yml")
 
 log info "début stamp=$STAMP source=$SOURCE cible=$TARGET"
