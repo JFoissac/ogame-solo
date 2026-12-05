@@ -28,14 +28,15 @@ export function Empire(): JSX.Element {
         }
       />
       <Panel title="Planètes" subtitle="Cliquez une ligne pour la sélectionner. La capitale est le laboratoire de recherche.">
-        <table className="data-table">
+        <div className="table-scroll">
+        <table className="data-table empire-table">
           <thead>
             <tr>
               <th scope="col">Planète</th>
               <th scope="col">Coordonnée</th>
               <th scope="col" className="num">Champs</th>
               <th scope="col" className="num">Temp.</th>
-              <th scope="col" className="num">Énergie</th>
+              <th scope="col" className="num">Énergie (cons./prod.)</th>
               <th scope="col" className="num">Métal</th>
               <th scope="col" className="num">Cristal</th>
               <th scope="col" className="num">Deut.</th>
@@ -75,7 +76,7 @@ export function Empire(): JSX.Element {
                   </td>
                   <td className="num">{planet.maxTemp} °C</td>
                   <td className={`num ${economy.energyProduced < economy.energyConsumed ? 'warn' : ''}`}>
-                    {economy.energyProduced}/{economy.energyConsumed}
+                    {economy.energyConsumed}/{economy.energyProduced}
                   </td>
                   <td className="num">{formatResource(storage.metal)}</td>
                   <td className="num">{formatResource(storage.crystal)}</td>
@@ -87,6 +88,7 @@ export function Empire(): JSX.Element {
             })}
           </tbody>
         </table>
+        </div>
       </Panel>
     </div>
   );

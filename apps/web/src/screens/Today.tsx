@@ -5,7 +5,7 @@ import { useToast } from '../components/Toast.tsx';
 import { tutorialIsGuiding } from '../components/ReturnRecap.tsx';
 import { WorldEventCard } from '../components/WorldEventCard.tsx';
 import { useAdviceCompletion } from '../components/useAdviceCompletion.ts';
-import { formatDurationPrecise, formatGameDate, formatResource } from '../format.ts';
+import { formatAge, formatDurationPrecise, formatGameDate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { ScreenHead, Stat } from '../components/ui.tsx';
@@ -15,7 +15,6 @@ import { LlmFeed } from '../components/LlmFeed.tsx';
 import { Ritual } from '../components/Ritual.tsx';
 import { buildAlerts } from '../alerts.ts';
 import { buildingName, researchName, unitName } from '../labels.ts';
-import { energySubtitleCompact, energyTone } from '../energy.ts';
 
 interface BandRow {
   key: string;
@@ -153,23 +152,32 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         key: `mission-${report.id}`,
         at: report.at,
         label: report.title,
-        detail: formatGameDate(report.at),
+        detail: formatAge(view.world.nowMs - report.at),
       }));
     const combats = view.world.combats
       .filter((combat) => combat.attackerId === player || combat.defenderId === player)
-      .map((combat) => ({
-        key: `combat-${combat.id}`,
-        at: combat.at,
-        label: combat.attackerId === player ? 'Attaque' : 'Défense',
-        detail: `#${combat.id} · ${formatGameDate(combat.at)}`,
-      }));
+      .map((combat) => {
+        const attacking = combat.attackerId === player;
+        const other =
+          view.world.empires[attacking ? combat.defenderId : combat.attackerId]?.name ??
+          'inconnu';
+        const outcome =
+          combat.winner === 'draw'
+            ? 'match nul'
+            : (combat.winner === 'attacker') === attacking
+              ? 'victoire'
+              : 'défaite';
+        return {
+          key: `combat-${combat.id}`,
+          at: combat.at,
+          label: `${attacking ? 'Attaque contre' : 'Défense contre'} ${other}`,
+          detail: `${outcome} · ${formatAge(view.world.nowMs - combat.at)}`,
+        };
+      });
     return [...missions, ...combats].sort((left, right) => right.at - left.at).slice(0, 3);
   }, [view, player]);
 
   const pendingEvent = view.world.worldEvents.find((e) => e.resolvedAtMs === null);
-
-  const tone = energyTone(previews.energy.consumed, previews.energy.produced);
-  const statTone = tone === 'red' ? 'bad' : tone === 'amber' ? 'warn' : 'good';
 
   return (
     <div>
@@ -190,23 +198,17 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
               session.markSeen();
             }}
           >
-            Marquer comme lu
+            Tout marquer comme lu
           </button>
         }
       />
 
       <div className="stats-row dash-recap" aria-label="Recapitulatif de l’empire">
-        <Stat label="Planètes" value={planets.length} sub={`${previews.availableFields} champs libres`} />
+        <Stat label="Planètes" value={planets.length} />
         <Stat
           label="Emplacements de flotte"
           value={`${previews.activeFleets}/${previews.fleetSlots}`}
           sub={<GlossaryTerm id="slot">en vol ou stationnées</GlossaryTerm>}
-        />
-        <Stat
-          label="Énergie"
-          value={`${previews.energy.consumed}/${previews.energy.produced}`}
-          tone={statTone}
-          sub={energySubtitleCompact(previews.energy.consumed, previews.energy.produced)}
         />
         <Stat
           label="Puissance"
@@ -217,7 +219,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
       <div className="dash-bands">
         <section
-          className="dash-band"
+          className="dash-band dash-band--todo"
           aria-label="À faire maintenant"
           data-tour="today-objective"
         >
@@ -233,46 +235,6 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
               </button>
             </div>
           ))}
-        </section>
-
-        <section className="dash-band" aria-label="En cours">
-          <h2>En cours</h2>
-          {queueRows.length === 0 ? (
-            <p className="dash-band__empty">Aucun chantier en cours</p>
-          ) : (
-            queueRows.map((row) => (
-              <div className="dash-band__row" key={row.key}>
-                <div className="dash-band__text">
-                  <strong>{row.title}</strong>
-                  <span>{row.text}</span>
-                </div>
-                <button type="button" className="btn btn--ghost small" onClick={row.onClick}>
-                  {row.action}
-                </button>
-              </div>
-            ))
-          )}
-        </section>
-
-        <section className="dash-band" aria-label="En attente de toi">
-          <h2>En attente de toi</h2>
-          {recentReports.length === 0 ? (
-            <p className="dash-band__empty">Aucun rapport récent.</p>
-          ) : (
-            recentReports.map((report) => (
-              <div className="dash-band__row" key={report.key}>
-                <div className="dash-band__text">
-                  <strong>{report.label}</strong>
-                  <span>{report.detail}</span>
-                </div>
-              </div>
-            ))
-          )}
-          <div className="dash-band__footer">
-            <button type="button" className="btn btn--ghost small" onClick={() => navigate('reports')}>
-              Tous les rapports
-            </button>
-          </div>
           <Ritual parts={['orders']} dense />
           <Ritual parts={['event']} dense />
           {pendingEvent !== undefined && !tutorialGuiding ? (
@@ -303,6 +265,48 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           {/* Colis envoyés par l'administration (phase 5) : rien sans cadeau non réclamé. */}
           <Ritual parts={['adminGift']} dense />
         </section>
+
+        {/* Sur grand écran, le Centre de contrôle affiche déjà ces files en
+            détail : cette bande ne sert qu'aux petits écrans (DASH-06). */}
+        <section className="dash-band dash-band--queues" aria-label="En cours">
+          <h2>En cours</h2>
+          {queueRows.length === 0 ? (
+            <p className="dash-band__empty">Aucun chantier en cours</p>
+          ) : (
+            queueRows.map((row) => (
+              <div className="dash-band__row" key={row.key}>
+                <div className="dash-band__text">
+                  <strong>{row.title}</strong>
+                  <span>{row.text}</span>
+                </div>
+                <button type="button" className="btn btn--ghost small" onClick={row.onClick}>
+                  {row.action}
+                </button>
+              </div>
+            ))
+          )}
+        </section>
+
+        <section className="dash-band dash-band--reports" aria-label="Derniers rapports">
+          <h2>Derniers rapports</h2>
+          {recentReports.length === 0 ? (
+            <p className="dash-band__empty">Aucun rapport récent.</p>
+          ) : (
+            recentReports.map((report) => (
+              <div className="dash-band__row" key={report.key}>
+                <div className="dash-band__text">
+                  <strong>{report.label}</strong>
+                  <span title={formatGameDate(report.at)}>{report.detail}</span>
+                </div>
+              </div>
+            ))
+          )}
+          <div className="dash-band__footer">
+            <button type="button" className="btn btn--ghost small" onClick={() => navigate('reports')}>
+              Tous les rapports
+            </button>
+          </div>
+        </section>
       </div>
 
       <div className="dash-compact">
@@ -312,7 +316,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
       <LlmFeed
         kind="news"
         title="Actualités du monde"
-        subtitle="Un appel groupé par jour ; sans LLM, aucun panneau n’est affiché."
+        subtitle="Le récit du monde, renouvelé à chaque jour de jeu."
         emptyTitle="Pas encore d’actualités générées"
         emptyText="Les titres apparaissent au fil des jours de jeu."
         className="dash-bento__news"

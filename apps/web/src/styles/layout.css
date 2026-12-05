@@ -35,7 +35,7 @@
 }
 .res small {
   color: var(--green);
-  font-size: 11px;
+  font-size: 12px;
 }
 .res--energy {
   gap: var(--space-2);
@@ -104,7 +104,7 @@
 }
 .nav__brand small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 .nav__planet {
   margin-bottom: var(--space-3);
@@ -135,7 +135,7 @@
 .nav__item kbd,
 .nav__shortcut {
   font-family: var(--font-num);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 400;
   letter-spacing: 0.08em;
   color: var(--muted);
@@ -191,11 +191,11 @@
   color: var(--muted);
   padding: 2px 4px;
   font-family: var(--font-num);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 .system-cell small {
-  font-size: 9px;
+  font-size: 12px;
   color: var(--muted);
 }
 .system-cell--inhabited {
@@ -224,7 +224,7 @@
   align-content: start;
 }
 .context h2 {
-  font-size: 11px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--muted);

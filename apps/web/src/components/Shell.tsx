@@ -224,11 +224,6 @@ export function Shell({
       >
         Aller au contenu
       </a>
-      {decree === null ? null : (
-        <div className="decree-badge" role="status" aria-live="polite">
-          <span aria-hidden="true">✦</span> Décret actif : {DECREE_LABELS[decree]}
-        </div>
-      )}
       <ResourceBar
         navigate={navigate}
         onOpenSettings={() => {
@@ -240,6 +235,11 @@ export function Shell({
           navigate('settings');
         }}
       />
+      {decree === null ? null : (
+        <div className="decree-badge" role="status" aria-live="polite">
+          <span aria-hidden="true">✦</span> Décret actif : {DECREE_LABELS[decree]}
+        </div>
+      )}
       <div
         className={
           route === 'galaxy'
@@ -277,14 +277,17 @@ export function Shell({
               >
                 <button
                   type="button"
-                  className={`nav__item ${route === item.id ? 'nav__item--active' : ''}`}
+                  className={`nav__item ${item.id === 'today' ? 'nav__item--today' : ''} ${route === item.id ? 'nav__item--active' : ''}`}
                   onClick={() => navigate(item.id)}
                   aria-current={route === item.id ? 'page' : undefined}
                   data-tour={item.tour}
                   title={item.label}
                 >
                   <Icon name={item.icon} />
-                  <span>{item.label}</span>
+                  <span className="nav__label-full">{item.label}</span>
+                  {item.id === 'today' ? (
+                    <span className="nav__label-short">Accueil</span>
+                  ) : null}
                   {item.id === 'today' && rewardReady ? (
                     <span
                       className="nav__dot"
@@ -362,7 +365,7 @@ export function Shell({
                   <li key={item.id}>
                     <button
                       type="button"
-                      className={`nav__item ${route === item.id ? 'nav__item--active' : ''}`}
+                      className={`nav__item ${item.id === 'today' ? 'nav__item--today' : ''} ${route === item.id ? 'nav__item--active' : ''}`}
                       onClick={() => {
                         setMobileMenuOpen(false);
                         navigate(item.id);

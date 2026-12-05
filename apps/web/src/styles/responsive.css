@@ -13,7 +13,7 @@
   pointer-events: none;
   color: var(--accent-warning);
   font-family: var(--font-num);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-shadow: 0 0 10px rgba(251, 146, 60, 0.5);
   animation: resource-spend 850ms ease-out forwards;
@@ -60,7 +60,7 @@
   background: rgba(4, 10, 19, 0.82);
   color: var(--cyan);
   font-family: var(--font-num);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -181,7 +181,7 @@
 .milestone-banner__eyebrow {
   color: var(--accent-gold);
   font-family: var(--font-num);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -225,7 +225,7 @@
   border: 1px solid currentColor;
   border-radius: 50%;
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
 }
 .toast--success::before {
@@ -602,7 +602,7 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    font-size: 9px;
+    font-size: 12px;
   }
   .nav__more svg {
     width: 18px;
@@ -770,7 +770,7 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
   }
 
   .screen-hero .filter-toggle__btn {
-    font-size: 10px;
+    font-size: 12px;
     padding: 3px 7px;
   }
 
@@ -809,7 +809,7 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
   min-height: 13px;
   line-height: 13px;
   font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 12px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--accent-primary);
@@ -912,5 +912,131 @@ html[data-motion='reduced'] .ritual__card .btn--primary::after {
   .alert-popover {
     max-height: 70vh;
     overflow: auto;
+  }
+}
+
+/* ---------- lot UI/UX 05/12 : barre mobile compacte et décret dans le flux ---------- */
+.decree-badge {
+  position: static;
+  width: fit-content;
+  margin: 8px 16px 0 auto;
+}
+@media (max-width: 520px) {
+  .decree-badge {
+    top: auto;
+    bottom: auto;
+    right: auto;
+    margin: 6px 10px 0 auto;
+  }
+}
+
+@media (max-width: 760px) {
+  /* Une seule rangée de ressources qui défile, sélecteur de planète sur la
+     première ligne : le tiers d'écran occupé disparaît (MOB-02). */
+  .topbar {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .topbar__planet {
+    order: 0;
+    flex: 1 1 52%;
+    width: auto;
+    min-width: 0;
+    margin-top: 0;
+  }
+  .topbar__planet .planet-selector,
+  .topbar__planet select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .topbar__right {
+    order: 1;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .topbar__right .game-clock {
+    display: none;
+  }
+  .topbar__right .pinned-goal {
+    max-width: 150px;
+  }
+  .res-group {
+    order: 2;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .res-group::-webkit-scrollbar {
+    display: none;
+  }
+  .res--cell {
+    flex: 0 0 auto;
+    grid-template-columns: 22px minmax(74px, auto);
+    gap: 6px;
+    padding: 2px 6px;
+  }
+  .res--cell .progress {
+    display: none;
+  }
+  .res__icon {
+    width: 22px;
+    height: 22px;
+  }
+  .res__icon svg {
+    width: 13px;
+    height: 13px;
+  }
+  /* La production par heure reste visible (MOB-03). */
+  .res__line small {
+    display: inline;
+    font-size: 12px;
+  }
+  .res__line b {
+    font-size: 12px;
+  }
+  .energy-cell {
+    grid-template-columns: 22px minmax(74px, auto);
+    gap: 6px;
+    padding: 2px 6px;
+  }
+  .energy-cell__sub {
+    display: none;
+  }
+}
+
+/* Navigation mobile : libellés entiers et hauteur qui suit le texte (MOB-05). */
+.nav__label-short {
+  display: none;
+}
+@media (max-width: 760px) {
+  .nav {
+    min-height: 64px;
+    max-height: none;
+  }
+  .nav__item {
+    min-height: 56px;
+  }
+  .nav__item--today .nav__label-full {
+    display: none;
+  }
+  .nav__label-short {
+    display: inline;
+  }
+  .layout {
+    padding-bottom: 96px;
+  }
+  .stats-row--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

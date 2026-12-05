@@ -125,8 +125,10 @@ export function DailyGiftModal({ blocked = false }: { blocked?: boolean } = {}):
     >
       <div style={{ display: 'grid', gap: 14 }}>
         <p>
-          Bon retour, Commandant ! Votre ravitaillement quotidien du <strong>Jour {today}</strong> est
-          prêt à être livré sur votre capitale.
+          {retention.lastClaimedDay === null
+            ? 'Bienvenue, Commandant ! Votre premier ravitaillement'
+            : 'Bon retour, Commandant ! Votre ravitaillement quotidien'}{' '}
+          du <strong>Jour {today}</strong> est prêt à être livré sur votre capitale.
         </p>
 
         <div

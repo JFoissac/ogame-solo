@@ -25,7 +25,7 @@ export function Tutorial({
   navigate,
 }: {
   route: Route;
-  navigate: (route: Route) => void;
+  navigate: (route: Route, query?: string) => void;
 }): JSX.Element | null {
   const { view } = useGame();
   const seed = view.world.seed;
@@ -35,6 +35,7 @@ export function Tutorial({
   const [restartTick, setRestartTick] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [confirmSkip, setConfirmSkip] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const scrolledFor = useRef<string | null>(null);
 
   useEffect(() => {
@@ -90,6 +91,10 @@ export function Tutorial({
   const step = hidden ? undefined : TUTORIAL_STEPS[stepIndex];
 
   useEffect(() => {
+    setCollapsed(false);
+  }, [stepIndex]);
+
+  useEffect(() => {
     if (step === undefined) return;
     const update = (): void => {
       const element = document.querySelector(step.target);
@@ -124,6 +129,15 @@ export function Tutorial({
 
   const onRoute = step.route === route;
   const last = stepIndex >= TUTORIAL_STEPS.length - 1;
+  // La bulle ne doit jamais rester devant l'élément à cliquer : si la cible
+  // touche le bas de l'écran (bouton d'envoi, formulaire long), elle passe en haut.
+  const placement =
+    rect !== null &&
+    (rect.height > window.innerHeight * 0.5 ||
+      rect.top + rect.height > window.innerHeight - 220 ||
+      rect.top + rect.height / 2 > window.innerHeight / 2)
+      ? 'top'
+      : 'bottom';
 
   const goNext = (): void => {
     const target = Math.min(progress.step + 1, TUTORIAL_STEPS.length);
@@ -161,11 +175,28 @@ export function Tutorial({
           aria-hidden="true"
         />
       )}
-      <div className="tour__card" role="region" aria-label="Tutoriel" data-placement={rect !== null && rect.top + rect.height / 2 > window.innerHeight / 2 ? 'top' : 'bottom'}>
-        <div className="tour__step">
-          Étape {Math.min(stepIndex + 1, TUTORIAL_STEPS.length)} / {TUTORIAL_STEPS.length}
+      <div
+        className={`tour__card ${collapsed ? 'tour__card--collapsed' : ''}`}
+        role="region"
+        aria-label="Tutoriel"
+        data-placement={placement}
+      >
+        <div className="tour__head">
+          <div className="tour__step">
+            Étape {Math.min(stepIndex + 1, TUTORIAL_STEPS.length)} / {TUTORIAL_STEPS.length}
+          </div>
+          <button
+            type="button"
+            className="tour__collapse"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((value) => !value)}
+          >
+            {collapsed ? 'Déplier la bulle' : 'Réduire la bulle'}
+          </button>
         </div>
         <h2>{step.title}</h2>
+        {collapsed ? null : (
+        <>
         <p>{step.text}</p>
         <p className="tour__hint muted small">
           {replay
@@ -175,7 +206,9 @@ export function Tutorial({
               : rect === null
                 ? 'Recherche de l’élément à utiliser sur cet écran…'
                 : step.manual
-                  ? 'Lisez cette étape, puis cliquez sur « Suivant » ci-dessous.'
+                  ? last
+                    ? 'Lisez cette étape, puis cliquez sur « J’ai compris, terminer » ci-dessous.'
+                    : 'Lisez cette étape, puis cliquez sur « Suivant » ci-dessous.'
                   : 'L’élément entouré en bleu est à utiliser. Le tutoriel avance tout seul quand l’action est faite.'}
         </p>
         {confirmSkip ? (
@@ -193,7 +226,11 @@ export function Tutorial({
         ) : (
           <div className="tour__actions">
             {onRoute ? null : (
-              <button type="button" className="btn btn--primary" onClick={() => navigate(step.route as Route)}>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => navigate(step.route as Route, step.query)}
+              >
                 Aller à l’écran
               </button>
             )}
@@ -213,6 +250,8 @@ export function Tutorial({
               Passer le tutoriel
             </button>
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

@@ -54,6 +54,7 @@ import {
   solarEnergyPerHour,
   stoppedExemplar,
   totalFields,
+  TUTORIAL_ASSIST_MS,
 } from '@ogame/sim';
 import type { Planet, ResourcesMilli, World, Coord } from '@ogame/sim';
 import type {
@@ -455,8 +456,10 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
       effect: def.effect,
       level: planet.buildings[id],
       targetLevel,
-      cost: costMilliValue,
-      durationMs,
+      // Pendant le tutoriel la commande est gratuite et accélérée : la carte
+      // doit annoncer ce qui sera réellement payé et attendu (TUTO-07).
+      cost: assist ? { metal: 0, crystal: 0, deuterium: 0 } : costMilliValue,
+      durationMs: assist ? Math.min(durationMs, TUTORIAL_ASSIST_MS) : durationMs,
       affordable: assist || has(planet.resources, costMilliValue),
       requirementsMet,
       fieldsOk,
@@ -539,8 +542,13 @@ export function techOptions(world: World, empireId: number): TechOption[] {
       effect: def.effect,
       level: empire.research[id],
       targetLevel: level,
-      cost: costMilliValue,
-      durationMs: divPctFloor(researchTimeMs(catalog, id, level, labLevel), world.tuning.researchSpeedPct),
+      cost: assist ? { metal: 0, crystal: 0, deuterium: 0 } : costMilliValue,
+      durationMs: assist
+        ? Math.min(
+            divPctFloor(researchTimeMs(catalog, id, level, labLevel), world.tuning.researchSpeedPct),
+            TUTORIAL_ASSIST_MS,
+          )
+        : divPctFloor(researchTimeMs(catalog, id, level, labLevel), world.tuning.researchSpeedPct),
       affordable: assist || has(capital.resources, costMilliValue),
       requirementsMet,
       labOk,
@@ -670,16 +678,24 @@ export function unitPreview(
     : economy === null
       ? { readyInMs: null, waitingFor: null }
       : timeUntilAffordable(planet.resources, economy.ratesMilli, cost);
+  const assist = tutorialAssistActive();
   return {
     unitId: id,
     count,
-    cost,
-    durationMs:
-      divPctFloor(
-        unitTimeMs(catalog, id, planet.buildings.shipyard, planet.buildings.naniteFactory),
-        world.tuning.shipyardSpeedPct,
-      ) * count,
-    affordable: tutorialAssistActive() || affordable,
+    cost: assist ? { metal: 0, crystal: 0, deuterium: 0 } : cost,
+    durationMs: assist
+      ? Math.min(
+          divPctFloor(
+            unitTimeMs(catalog, id, planet.buildings.shipyard, planet.buildings.naniteFactory),
+            world.tuning.shipyardSpeedPct,
+          ) * count,
+          TUTORIAL_ASSIST_MS,
+        )
+      : divPctFloor(
+          unitTimeMs(catalog, id, planet.buildings.shipyard, planet.buildings.naniteFactory),
+          world.tuning.shipyardSpeedPct,
+        ) * count,
+    affordable: assist || affordable,
     unlocked: blockers.length === 0,
     requirementsMet,
     blockers,

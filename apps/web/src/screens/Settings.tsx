@@ -157,7 +157,6 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
       />
 
       <div className="settings-bento">
-      <div className="settings-bento__clock"><ParisClock /></div>
       {playerPseudo === null ? null : (
         <Panel
           title="Profil joueur"
@@ -265,7 +264,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
       </Panel>
 
       <Panel title="Partie" className="settings-bento__game">
-        <div className="stats-row">
+        <div className="stats-row stats-row--pair">
           <Stat label="Graine" value={view.world.seed} />
           <Stat label="Jour" value={Math.floor(view.world.nowMs / 86_400_000)} sub={formatGameDate(view.world.nowMs)} />
           <Stat label="Empire" value={player?.name ?? '—'} sub={personalityLabel(player?.personality ?? '')} />
@@ -283,6 +282,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
           <dt>Commandes journalisées</dt>
           <dd>{session.getCommandLog().length}</dd>
         </dl>
+        <ParisClock />
       </Panel>
 
       {session.mode === 'local' ? (

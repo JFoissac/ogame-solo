@@ -3,6 +3,8 @@ import type { GameView } from './session/types.ts';
 export interface TutorialStep {
   id: string;
   route: string;
+  /** Paramètres d'URL de l'écran (ex. `tab=missions` pour les rapports). */
+  query?: string;
   target: string;
   title: string;
   /** Deux phrases maximum. */
@@ -116,9 +118,10 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   {
     id: 'reports',
     route: 'reports',
+    query: 'tab=missions',
     target: '[data-tour="reports-tabs"]',
     title: 'Lisez le rapport de mission',
-    text: 'Le rapport de votre flotte arrive dans l’onglet Missions dès qu’elle termine son trajet (quelques minutes). Vous pouvez terminer le tutoriel maintenant.',
+    text: 'Le rapport de votre flotte arrive dans l’onglet Missions dès qu’elle termine son trajet ; la durée réelle du vol est indiquée dans le formulaire. Vous pouvez terminer le tutoriel maintenant.',
     done: () => false,
     manual: true,
   },
