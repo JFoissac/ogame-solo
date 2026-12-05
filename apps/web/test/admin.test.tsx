@@ -5,13 +5,14 @@ import { AdminApp } from '../src/admin/AdminApp.tsx';
 type Handler = (init?: RequestInit) => { status: number; body: unknown };
 type Routes = Record<string, Handler>;
 
-const ME = { ok: true, actor: 'cookie', adminEnabled: true, production: false, expiresAtMs: 1 };
+const ME = { ok: true, actor: 'cookie', adminEnabled: true, production: false, appEnv: 'development', expiresAtMs: 1 };
 const HEALTH = {
   ok: true,
   version: '0.1.0',
   uptimeMs: 3_725_000,
   env: 'development',
   production: false,
+  appEnv: 'development',
   worlds: { open: 1, maxOpen: 8, defaultPseudo: 'jeff', openSlugs: ['jeff'] },
   memory: { rssBytes: 50 * 1024 * 1024, heapUsedBytes: 20 * 1024 * 1024 },
   admin: { sessions: 2, auditRows: 17 },
@@ -19,7 +20,7 @@ const HEALTH = {
   allowTimeWarp: false,
   allowWorldDelete: false,
 };
-const PROD_LOCKED = { ...HEALTH, production: true, env: 'production' };
+const PROD_LOCKED = { ...HEALTH, production: true, env: 'production', appEnv: 'production' as const };
 const SUMMARY = {
   ok: true,
   day: 1,
@@ -209,6 +210,18 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('bandeau d’environnement', () => {
+  it('affiche STAGING quand APP_ENV=staging même si NODE_ENV=production', async () => {
+    routes['GET /api/admin/health'] = () => ({
+      status: 200,
+      body: { ...PROD_LOCKED, appEnv: 'staging' as const },
+    });
+    render(<AdminApp />);
+    expect(await screen.findByText('STAGING')).toBeInTheDocument();
+    expect(screen.queryByText('PROD')).toBeNull();
+  });
 });
 
 describe('AdminApp', () => {

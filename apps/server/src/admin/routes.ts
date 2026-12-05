@@ -573,6 +573,21 @@ async function route(
         return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: 'Objet `event` attendu.' });
       }
       service.tick();
+      // L'horloge de jeu avance pendant que l'opérateur remplit le formulaire :
+      // un début « maintenant » arrive donc déjà passé. On tolère une minute de
+      // retard, recollée à l'instant présent en conservant la durée voulue ;
+      // au-delà, le moteur refuse (aucun rétroactif).
+      const tolerated = 60_000;
+      const rawStart = event['startsAtMs'];
+      const rawEnd = event['endsAtMs'];
+      if (typeof rawStart === 'number' && typeof rawEnd === 'number') {
+        const lateBy = world.nowMs - rawStart;
+        if (lateBy > 0 && lateBy <= tolerated) {
+          event['startsAtMs'] = world.nowMs;
+          event['endsAtMs'] = rawEnd + lateBy;
+          setPayload({ event, recaleMs: lateBy });
+        }
+      }
       // Le moteur valide chaque champ (dates, titre, type, coordonnées).
       const result = applyAdminAction(world, catalog, {
         type: 'createEvent',

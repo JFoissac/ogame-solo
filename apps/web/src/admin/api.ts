@@ -29,6 +29,8 @@ export interface AdminMe {
   actor: 'cookie' | 'token';
   adminEnabled: boolean;
   production: boolean;
+  /** Étiquette d'environnement déclarée (`APP_ENV`), indépendante de la garde production. */
+  appEnv: 'production' | 'staging' | 'development';
   expiresAtMs: number | null;
 }
 
@@ -38,6 +40,7 @@ export interface AdminHealth {
   uptimeMs: number;
   env: string;
   production: boolean;
+  appEnv: 'production' | 'staging' | 'development';
   worlds: { open: number; maxOpen: number; defaultPseudo: string; openSlugs: string[] };
   memory: { rssBytes: number; heapUsedBytes: number };
   admin: { sessions: number; auditRows: number };

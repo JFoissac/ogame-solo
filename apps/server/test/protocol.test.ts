@@ -99,4 +99,13 @@ describe('validation réseau des commandes diplomatiques (B4)', () => {
     ).toBeNull();
     expect(validatePlayerCommand({ type: 'respondProposal', targetEmpireId: 1 })).toBeNull();
   });
+
+  it('accepte claimAdminGift (seule commande ajoutée par le lot admin) et refuse un id vide', () => {
+    expect(validatePlayerCommand({ type: 'claimAdminGift', giftId: 'gift-1' })).toEqual({
+      type: 'claimAdminGift',
+      giftId: 'gift-1',
+    });
+    expect(validatePlayerCommand({ type: 'claimAdminGift', giftId: '' })).toBeNull();
+    expect(validatePlayerCommand({ type: 'claimAdminGift' })).toBeNull();
+  });
 });

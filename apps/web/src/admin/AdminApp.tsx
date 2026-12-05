@@ -150,8 +150,11 @@ function Shell() {
     tabRefs.current[next]?.focus();
   };
 
-  const env = health?.env ?? null;
-  const envLabel = health === null ? null : health.production ? 'PROD' : env === 'staging' ? 'STAGING' : 'DEV';
+  // Le bandeau suit l'étiquette déclarée (`APP_ENV`), pas NODE_ENV : un staging
+  // tourne en `NODE_ENV=production` et doit s'afficher STAGING. La garde des
+  // routes dev, elle, reste basée sur `production` (NODE_ENV).
+  const appEnv = health?.appEnv ?? null;
+  const envLabel = appEnv === null ? null : appEnv === 'production' ? 'PROD' : appEnv === 'staging' ? 'STAGING' : 'DEV';
 
   return (
     <div className="adm-app">

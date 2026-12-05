@@ -31,6 +31,7 @@ const COMMAND_TYPES = new Set([
   'claimReturnPack',
   'claimEvent',
   'raidPirateNest',
+  'claimAdminGift',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -237,6 +238,12 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
     case 'raidPirateNest':
       if (!integer(value['planetId'])) return null;
       return { type: 'raidPirateNest', planetId: value['planetId'] };
+    case 'claimAdminGift':
+      // Seule commande ajoutée par le lot admin (D131) : un identifiant de cadeau.
+      if (typeof value['giftId'] !== 'string' || value['giftId'].length === 0 || value['giftId'].length > 40) {
+        return null;
+      }
+      return { type: 'claimAdminGift', giftId: value['giftId'] };
     case 'useItem': {
       const itemId = value['itemId'];
       if (typeof itemId !== 'string' || itemId.length > 64) return null;

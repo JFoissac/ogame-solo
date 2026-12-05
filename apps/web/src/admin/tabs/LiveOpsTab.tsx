@@ -386,7 +386,16 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
     setSending(true);
     setServerError(null);
     try {
-      await adminMutate<AdminCreateEventResponse>(`${base}/events`, 'POST', { event });
+      // L'horloge de jeu avance depuis le chargement : on relit `gameMs` juste
+      // avant l'envoi et on décale les bornes du même écart, pour que « dans N
+      // minutes » reste relatif au présent.
+      const fresh = await adminFetch<{ world: { gameMs: number } }>(base);
+      const shift = fresh.world.gameMs - gameMs;
+      const payload =
+        shift > 0
+          ? { ...event, startsAtMs: event.startsAtMs + shift, endsAtMs: event.endsAtMs + shift }
+          : event;
+      await adminMutate<AdminCreateEventResponse>(`${base}/events`, 'POST', { event: payload });
       notify('Événement créé');
       setDraft(EMPTY_EVENT);
       setOpen(false);

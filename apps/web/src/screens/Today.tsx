@@ -251,6 +251,8 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           </div>
           <Ritual parts={['orders']} dense />
           <Ritual parts={['event']} dense />
+          {/* Colis envoyés par l'administration (phase 5) : rien sans cadeau non réclamé. */}
+          <Ritual parts={['adminGift']} dense />
         </section>
       </div>
 
