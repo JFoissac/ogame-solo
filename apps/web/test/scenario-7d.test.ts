@@ -112,7 +112,8 @@ describe('scénario 7 jours', () => {
     expect(world.journal.some((entry) => entry.kind === 'combat')).toBe(true);
 
     // Hash épinglé après passage de la galaxie à 80 systèmes / 4 secteurs.
-    expect(continuous.hash).toBe('c5522881f0d355e5');
+    // Réépinglé : tuning branché (journée calme 12 %, embuscade 13 %).
+    expect(continuous.hash).toBe('231bc90066a32d7c');
   });
 
   it('refuse la même attaque sans vaisseaux, sans mutation de file', async () => {

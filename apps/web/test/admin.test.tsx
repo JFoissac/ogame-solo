@@ -155,7 +155,15 @@ function baseRoutes(): Routes {
       body: {
         ok: true,
         commands: [
-          { id: 'c1', seq: 12, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'build', payload: {}, result: { ok: true } },
+          { id: 'c1', seq: 12, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'enqueueBuilding', payload: { type: 'enqueueBuilding', planetId: 3, buildingId: 'metalMine', assist: true }, result: { ok: true } },
+          { id: 'c2', seq: 11, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'enqueueResearch', payload: { type: 'enqueueResearch', researchId: 'energyTechnology' }, result: { ok: true } },
+          { id: 'c3', seq: 10, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'enqueueUnit', payload: { type: 'enqueueUnit', planetId: 3, unitId: 'smallCargo', count: 5 }, result: { ok: true } },
+          { id: 'c4', seq: 9, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'launchFleet', payload: { type: 'launchFleet', mission: 'attack', target: { planetId: null, coord: { galaxy: 1, system: 42, position: 7 } } }, result: { ok: false, code: 'FLEET', message: 'x' } },
+          { id: 'c5', seq: 8, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'declareWar', payload: { type: 'declareWar', targetEmpireId: 4 }, result: { ok: true } },
+          { id: 'c6', seq: 7, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'chooseDecree', payload: { type: 'chooseDecree', buff: 'fuel' }, result: { ok: true } },
+          { id: 'c7', seq: 6, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'useItem', payload: { type: 'useItem', itemId: 'fuelCell' }, result: { ok: true } },
+          { id: 'c8', seq: 5, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'claimAdminGift', payload: { type: 'claimAdminGift', giftId: 'gift-9' }, result: { ok: true } },
+          { id: 'c9', seq: 4, appliedAtMs: 1_700_000_000_000, gameMs: 1, type: 'build', payload: 'garbage', result: { ok: true } },
         ],
       },
     }),
@@ -298,6 +306,33 @@ describe('AdminApp', () => {
     expect(within(table).queryByText('alice')).toBeNull();
   });
 
+  it('onglet Mondes : colonne Action lisible, type brut en title, type inconnu générique', async () => {
+    window.history.replaceState(null, '', '/admin?tab=worlds&world=jeff');
+    render(<AdminApp />);
+    const table = await screen.findByRole('table', { name: /Dernières commandes/ });
+    expect(within(table).getByRole('columnheader', { name: 'Action' })).toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: 'Type' })).toBeNull();
+    const cases: [string, string, string | null][] = [
+      ['enqueueBuilding', 'Construction', 'Mine de métal · planète #3 · assisté'],
+      ['enqueueResearch', 'Recherche', 'Technologie Énergie'],
+      ['enqueueUnit', 'Chantier naval', '5 × Petit transporteur'],
+      ['launchFleet', 'Lancement de flotte', 'Attaque · 1:42:7'],
+      ['declareWar', 'Déclaration de guerre', 'empire #4'],
+      ['chooseDecree', 'Choix de décret', 'carburant'],
+      ['useItem', 'Utilisation d’objet', 'Cellule de carburant'],
+      ['claimAdminGift', 'Réclamation de cadeau admin', 'gift-9'],
+      ['build', 'Commande', null],
+    ];
+    for (const [type, title, detail] of cases) {
+      const cell = within(table).getByTitle(type);
+      expect(cell).toHaveTextContent(title);
+      const row = cell.closest('tr');
+      if (row === null) throw new Error('ligne absente');
+      if (detail !== null) expect(within(row).getByText(detail)).toHaveClass('adm-meta');
+      else expect(row.querySelector('.adm-meta')).toBeNull();
+    }
+  });
+
   it('500 sur /worlds ⇒ ErrorBox', async () => {
     routes['GET /api/admin/worlds'] = () => ({
       status: 500,
@@ -352,19 +387,15 @@ describe('AdminApp', () => {
     expect(within(aside).getByText(/Dernière erreur IA : boom/)).toBeInTheDocument();
   });
 
-  it('onglet LiveOps : curseurs phase 1 actifs, phase 2 désactivés avec badge, vides', async () => {
+  it('onglet LiveOps : tous les curseurs actifs, sans badge, vides', async () => {
     window.history.replaceState(null, '', '/admin?tab=liveops&world=jeff');
     render(<AdminApp />);
     expect(await screen.findByRole('heading', { name: 'Tuning' })).toBeInTheDocument();
     expect(screen.getAllByRole('slider')).toHaveLength(Object.keys(SPECS).length);
     expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('150');
     expect(screen.getByRole('slider', { name: 'Production des mines' })).toBeEnabled();
-    expect(screen.getAllByText('non branché')).toHaveLength(4);
-    for (const key of ['calmDayProbPct', 'expeditionAmbushPct', 'rareDropChancePct', 'dailyRewardMultPct']) {
-      const box = screen.getByTestId(`tuning-${key}`);
-      expect(within(box).getByText('non branché')).toBeInTheDocument();
-      expect(within(box).getByRole('slider')).toBeDisabled();
-    }
+    expect(screen.queryByText('non branché')).toBeNull();
+    for (const slider of screen.getAllByRole('slider')) expect(slider).toBeEnabled();
     expect(screen.getByText('Aucun événement.')).toBeInTheDocument();
     expect(screen.getByText('Aucun cadeau.')).toBeInTheDocument();
   });

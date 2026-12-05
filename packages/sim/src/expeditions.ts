@@ -1,9 +1,11 @@
 /**
  * Expéditions en position 16 (F7) — résolution déterministe.
  *
- * Table du plan pré-playtest : ressources 34 %, vaisseaux 22 %, objet 14 %,
- * embuscade 12 %, retard/avance 10 %, vide 7 %, trou noir 1 %.
- * Aucun tirage hors `deriveRng` ; aucun butin d'embuscade inventé.
+ * Table du plan pré-playtest (poids de base) : ressources 34 %, vaisseaux 22 %,
+ * objet 14 %, retard/avance 10 %, vide 7 %, trou noir 1 % ; l'embuscade reçoit
+ * `tuning.expeditionAmbushPct` (13 % par défaut) et le reste est réparti au
+ * prorata de ces poids, en entiers. Aucun tirage hors `deriveRng` ; aucun butin
+ * d'embuscade inventé.
  */
 import { SHIP_IDS, type Catalog, type ShipId } from '@ogame/data';
 import type { Empire, Fleet, ItemId, ResearchLevels } from './types.ts';
@@ -86,15 +88,58 @@ export function maxExpeditionPoints(score: number): number {
   return Math.max(2_500, Math.min(25_000, Math.floor(score * 20)));
 }
 
+const BASE_KINDS = ['resources', 'ships', 'item', 'delay', 'empty', 'blackhole'] as const;
+const BASE_WEIGHTS = [34, 22, 14, 10, 7, 1];
+const BASE_TOTAL = 88;
+
+/** Largeur des bandes (somme 100) : `pct` réservé à l'embuscade, le reste au prorata (plus grands restes). */
+export function expeditionBands(pct: number): Record<ExpeditionKind, number> {
+  const ambush = Math.min(40, Math.max(0, Math.round(Number.isFinite(pct) ? pct : 13)));
+  const rest = 100 - ambush;
+  const widths = BASE_WEIGHTS.map((w) => Math.floor((w * rest) / BASE_TOTAL));
+  let missing = rest - widths.reduce((a, b) => a + b, 0);
+  // Restes exacts en entiers ((w*rest) mod 88), égalité départagée par l'ordre.
+  const order = BASE_WEIGHTS.map((w, i) => ({ i, r: (w * rest) % BASE_TOTAL })).sort((a, b) => b.r - a.r || a.i - b.i);
+  for (const { i } of order) {
+    if (missing <= 0) break;
+    widths[i] = (widths[i] ?? 0) + 1;
+    missing -= 1;
+  }
+  const out = { ambush } as Record<ExpeditionKind, number>;
+  BASE_KINDS.forEach((kind, i) => (out[kind] = widths[i] ?? 0));
+  return out;
+}
+
+const BAND_ORDER: readonly ExpeditionKind[] = ['resources', 'ships', 'item', 'ambush', 'delay', 'empty', 'blackhole'];
+
 /** Classification pure, testable (protection early-game incluse). */
-export function expeditionKind(roll: number, fleetStructure: number): ExpeditionKind {
-  if (roll <= 33) return 'resources';
-  if (roll <= 55) return 'ships';
-  if (roll <= 69) return 'item';
-  if (roll <= 81) return 'ambush';
-  if (roll <= 91) return 'delay';
-  if (roll <= 98) return 'empty';
-  return fleetStructure < 50_000 ? 'empty' : 'blackhole';
+export function expeditionKind(roll: number, fleetStructure: number, pct: number = 13): ExpeditionKind {
+  const bands = expeditionBands(pct);
+  let upper = 0;
+  let kind: ExpeditionKind = 'blackhole';
+  for (const candidate of BAND_ORDER) {
+    upper += bands[candidate];
+    if (roll < upper) {
+      kind = candidate;
+      break;
+    }
+  }
+  return kind === 'blackhole' && fleetStructure < 50_000 ? 'empty' : kind;
+}
+
+export type ExpeditionRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+/** Rareté d'un butin : `pct` = chance épique + légendaire (9:1), common ≤ 60, rare = le reste. */
+export function rarityForRoll(roll: number, pct: number): ExpeditionRarity {
+  const p = Math.min(50, Math.max(0, Math.round(Number.isFinite(pct) ? pct : 10)));
+  const legendary = Math.max(1, Math.round(p / 10));
+  const epic = Math.max(0, p - legendary);
+  const common = Math.min(60, 100 - p);
+  const rare = Math.max(0, 100 - p - common);
+  if (roll < common) return 'common';
+  if (roll < common + rare) return 'rare';
+  if (roll < common + rare + epic) return 'epic';
+  return 'legendary';
 }
 
 function zeroResearch(): ResearchLevels {
@@ -137,7 +182,7 @@ export function resolveExpedition(
   const rng = deriveRng(world.seed, 611 + empire.id, fleet.id);
   const roll = nextInt(rng, 100);
   const structure = structureOf(cat, fleet.ships);
-  const kind = expeditionKind(roll, structure);
+  const kind = expeditionKind(roll, structure, world.tuning.expeditionAmbushPct);
   const points = expeditionPoints(cat, fleet, maxExpeditionPoints(playerProgressScore(cat, world, empire)));
 
   switch (kind) {
@@ -182,8 +227,7 @@ export function resolveExpedition(
       const isHuman = world.humanEmpireId !== null && empire.id === world.humanEmpireId;
       const state = isHuman ? retentionOf(world) : null;
       const rarityRoll = nextInt(rng, 100);
-      const rarity =
-        rarityRoll < 60 ? 'common' : rarityRoll < 90 ? 'rare' : rarityRoll < 99 ? 'epic' : 'legendary';
+      const rarity = rarityForRoll(rarityRoll, world.tuning.rareDropChancePct);
       const pool = ITEMS.filter((item) => item.rarity === rarity && item.droppable);
       const chosen = pool[nextInt(rng, Math.max(1, pool.length))];
       if (chosen === undefined || state === null) {

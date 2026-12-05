@@ -18,7 +18,7 @@ import {
   type AdminSendGiftResponse,
   type AdminTuningResponse,
 } from '../api.ts';
-import { Badge, ConfirmDialog, DataTable, ErrorBox, Spinner, Toast, type ToastData } from '../components/ui.tsx';
+import { ConfirmDialog, DataTable, ErrorBox, Spinner, Toast, type ToastData } from '../components/ui.tsx';
 import { useWorldGet } from '../useWorldGet.ts';
 
 /** Forme de `TuningSpec` (packages/sim). */
@@ -39,8 +39,6 @@ interface LiveOpsData {
 }
 
 const DEFAULTS: Record<string, number> = { ...DEFAULT_GAME_TUNING };
-/** Champs présents dans `GameTuning` mais lus par aucun code (TODO phase 2, D131) : jamais envoyés. */
-const NOT_WIRED = new Set(['calmDayProbPct', 'expeditionAmbushPct', 'rareDropChancePct', 'dailyRewardMultPct']);
 const ITEM_NAMES = new Map(ITEMS.map((item) => [item.id as string, item.name]));
 const MAX_ITEM_LINES = 20;
 
@@ -154,7 +152,7 @@ function TuningSection({ data, base, notify, reload }: { data: LiveOpsData; base
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const dirtyKeys = Object.entries(data.specs)
-    .filter(([key, spec]) => !NOT_WIRED.has(key) && draft[key] !== undefined && draft[key] !== current(key, spec))
+    .filter(([key, spec]) => draft[key] !== undefined && draft[key] !== current(key, spec))
     .map(([key]) => key);
 
   const apply = async () => {
@@ -180,14 +178,12 @@ function TuningSection({ data, base, notify, reload }: { data: LiveOpsData; base
       </h2>
       <div className="adm-stats">
         {Object.entries(data.specs).map(([key, spec]) => {
-          const wired = !NOT_WIRED.has(key);
-          const value = wired ? (draft[key] ?? current(key, spec)) : current(key, spec);
+          const value = draft[key] ?? current(key, spec);
           const id = `tuning-range-${key}`;
           return (
             <div key={key} className="adm-stat" data-testid={`tuning-${key}`}>
               <label htmlFor={id} className="adm-stat__label">
                 {spec.label}
-                {!wired && <Badge tone="warn">non branché</Badge>}
               </label>
               <p className="adm-stat__value">
                 {value} {unit(spec)}
@@ -200,7 +196,7 @@ function TuningSection({ data, base, notify, reload }: { data: LiveOpsData; base
                 max={spec.max}
                 step={spec.step}
                 value={value}
-                disabled={!wired || sending}
+                disabled={sending}
                 onChange={(event) => setDraft((prev) => ({ ...prev, [key]: Number(event.target.value) }))}
                 aria-describedby={`${id}-hint`}
               />

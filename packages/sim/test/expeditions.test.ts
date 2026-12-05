@@ -44,12 +44,18 @@ function run(world: World, fleetId: number) {
 describe('expéditions position 16 (F7)', () => {
   it('classifie les plages de la table', () => {
     expect(expeditionKind(0, 100_000)).toBe('resources');
-    expect(expeditionKind(33, 100_000)).toBe('resources');
-    expect(expeditionKind(34, 100_000)).toBe('ships');
-    expect(expeditionKind(56, 100_000)).toBe('item');
-    expect(expeditionKind(70, 100_000)).toBe('ambush');
+    expect(expeditionKind(32, 100_000)).toBe('resources');
+    expect(expeditionKind(33, 100_000)).toBe('ships');
+    expect(expeditionKind(54, 100_000)).toBe('ships');
+    expect(expeditionKind(55, 100_000)).toBe('item');
+    expect(expeditionKind(68, 100_000)).toBe('item');
+    expect(expeditionKind(69, 100_000)).toBe('ambush');
+    expect(expeditionKind(81, 100_000)).toBe('ambush');
     expect(expeditionKind(82, 100_000)).toBe('delay');
+    expect(expeditionKind(91, 100_000)).toBe('delay');
     expect(expeditionKind(92, 100_000)).toBe('empty');
+    expect(expeditionKind(98, 100_000)).toBe('empty');
+    expect(expeditionKind(99, 100_000)).toBe('blackhole');
   });
 
   it('protection early-game : jamais de trou noir sous 50 000 de structure', () => {

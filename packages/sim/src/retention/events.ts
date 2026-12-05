@@ -2,7 +2,7 @@ import { catalog as defaultCatalog, SHIP_IDS, type Catalog, type ShipId } from '
 import { resolveCombat } from '../combat.ts';
 import { addDebris } from '../flight/debris.ts';
 import { eventActiveAt } from '../liveops.ts';
-import { deriveRng, mix32, nextInt } from '../rng.ts';
+import { deriveRng, mix32, nextInt, weightedIndex } from '../rng.ts';
 import { combatTokens, grantTokens, structureDestroyed } from '../tokens.ts';
 import type {
   Coord,
@@ -42,16 +42,9 @@ import { settleRetention } from './settle.ts';
  */
 export const STORM_DEBRIS_POSITION = 8;
 
-const EVENT_KINDS: readonly DailyEventKind[] = [
-  'quiet',
-  'merchantConvoy',
-  'merchantConvoy',
-  'refugees',
-  'debrisStorm',
-  'researchBreakthrough',
-  'pirateNest',
-  'pirateNest',
-];
+// Types non calmes et leurs poids ; la journée calme est tirée à part (tuning.calmDayProbPct).
+const ACTIVE_KINDS: readonly DailyEventKind[] = ['merchantConvoy', 'refugees', 'debrisStorm', 'researchBreakthrough', 'pirateNest'];
+const ACTIVE_WEIGHTS: readonly number[] = [2, 1, 1, 1, 2];
 
 export function generateEvent(
   world: World,
@@ -61,7 +54,10 @@ export function generateEvent(
   forceKind?: DailyEventKind,
 ): DailyEventState {
   const rng = deriveRng(world.seed, 720, day);
-  const kind = forceKind ?? EVENT_KINDS[nextInt(rng, EVENT_KINDS.length)] ?? 'quiet';
+  let kind: DailyEventKind;
+  if (forceKind !== undefined) kind = forceKind;
+  else if (nextInt(rng, 100) < world.tuning.calmDayProbPct) kind = 'quiet';
+  else kind = ACTIVE_KINDS[weightedIndex(rng, ACTIVE_WEIGHTS)] ?? 'quiet';
   const human = world.humanEmpireId ?? 0;
   const system = 1 + (mix32(world.seed, 721, day) % Math.max(1, 80));
   const sectorCoord: Coord = { galaxy: 1, system, position: 16 };

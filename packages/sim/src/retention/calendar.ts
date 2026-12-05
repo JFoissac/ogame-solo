@@ -1,5 +1,6 @@
 import type { Catalog } from '@ogame/data';
 import { deriveRng, nextInt } from '../rng.ts';
+import { mulPctFloor } from '../tuning.ts';
 import type { GameMs, ItemId, RetentionReward, RetentionState, World } from '../types.ts';
 import { businessDay, capitalPlanetOf, empireOf, ensureRetention } from './core.ts';
 import { grantItem, grantReward, productionForMinutes, rollItem } from './rewards.ts';
@@ -70,9 +71,9 @@ export function claimDailyGift(
   // Plancher d'amorçage (unités de jeu converties en milli-unités) : le
   // cadeau reste utile même sur une capitale encore peu productive.
   const reward: RetentionReward = {
-    metal: Math.max(gift.metal, 1_500_000),
-    crystal: Math.max(gift.crystal, 1_000_000),
-    deuterium: Math.max(gift.deuterium, 500_000),
+    metal: mulPctFloor(Math.max(gift.metal, 1_500_000), world.tuning.dailyRewardMultPct),
+    crystal: mulPctFloor(Math.max(gift.crystal, 1_000_000), world.tuning.dailyRewardMultPct),
+    deuterium: mulPctFloor(Math.max(gift.deuterium, 500_000), world.tuning.dailyRewardMultPct),
     fragments: 1,
   };
   const rng = deriveRng(world.seed, 701, day);

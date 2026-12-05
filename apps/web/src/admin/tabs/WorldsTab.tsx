@@ -16,6 +16,7 @@ import {
   type AdminWorldRow,
 } from '../api.ts';
 import { useAdminAuth } from '../auth.tsx';
+import { commandLabel } from '../commandLabels.ts';
 import { Badge, ConfirmDialog, DataTable, Empty, ErrorBox, Spinner, Stat, Toast, type ToastData } from '../components/ui.tsx';
 import { useWorldSelection } from '../worldContext.tsx';
 
@@ -222,7 +223,19 @@ function WorldDetail({ slug, notify }: { slug: string; notify: Notify }) {
               rowKey={(row) => row.id}
               columns={[
                 { key: 'seq', header: 'Seq', align: 'right', mono: true, render: (row) => formatInt(row.seq) },
-                { key: 'type', header: 'Type', mono: true, render: (row) => row.type ?? '—' },
+                {
+                  key: 'action',
+                  header: 'Action',
+                  render: (row) => {
+                    const label = commandLabel(row.type, row.payload);
+                    return (
+                      <div>
+                        <span title={row.type ?? '—'}>{label.title}</span>
+                        {label.detail !== null && <div className="adm-meta adm-wrap">{label.detail}</div>}
+                      </div>
+                    );
+                  },
+                },
                 { key: 'date', header: 'Date', render: (row) => formatDateMs(row.appliedAtMs) },
                 {
                   key: 'status',
