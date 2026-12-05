@@ -43,7 +43,9 @@
     "verify:soak:realtime": "tsx scripts/verify-soak-realtime.ts",
     "verify:restore:wal": "node scripts/ops/verify-restore-wal.mjs",
     "verify:prod-save": "tsx scripts/ops/verify-prod-save.ts",
-    "verify:staging:mobile": "node scripts/ops/verify-staging-mobile.mjs"
+    "verify:staging:mobile": "node scripts/ops/verify-staging-mobile.mjs",
+    "verify:admin:load": "tsx scripts/ops/verify-admin-load.ts",
+    "verify:admin:restore": "tsx scripts/ops/verify-admin-restore.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

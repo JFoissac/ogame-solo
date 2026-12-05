@@ -160,7 +160,7 @@ function Shell() {
     <div className="adm-app">
       <header className="adm-header">
         <div className="adm-header__brand">
-          <span className="adm-title">Administration — Héritage Stellaire</span>
+          <h1 className="adm-title">Administration — Héritage Stellaire</h1>
           {envLabel !== null && <Badge tone={envLabel === 'PROD' ? 'danger' : 'warn'}>{envLabel}</Badge>}
         </div>
         <div className="adm-header__tools">
@@ -185,6 +185,7 @@ function Shell() {
           </button>
         </div>
       </header>
+      <main className="adm-main-wrap">
       <div className="adm-tabs" role="tablist" aria-label="Sections d'administration">
         {TABS.map((item, index) => (
           <button
@@ -206,7 +207,7 @@ function Shell() {
           </button>
         ))}
       </div>
-      <main className="adm-main" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+      <section className="adm-main" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {healthError !== null && isAdminApiError(healthError) && healthError.status !== 401 && (
           <ErrorBox error={healthError} />
         )}
@@ -218,6 +219,7 @@ function Shell() {
         {tab === 'llm' && selected !== null && <LlmTab key={selected} slug={selected} />}
         {tab === 'ai' && selected !== null && <AiTab key={selected} slug={selected} />}
         {tab === 'liveops' && selected !== null && <LiveOpsTab key={selected} slug={selected} />}
+      </section>
       </main>
     </div>
   );

@@ -10,6 +10,7 @@
   --admin-text: var(--text-primary);
   --admin-text-2: var(--text-secondary);
   --admin-amber: var(--accent-warning);
+  --admin-danger-bg: #a81033;
   --admin-sp-1: 4px;
   --admin-sp-2: 8px;
   --admin-sp-3: 12px;
@@ -192,8 +193,10 @@ code,
 }
 
 .adm-btn--danger {
-  background: var(--accent-danger);
-  border-color: var(--accent-danger);
+  /* Fond assombri : le rose vif du jeu donne 3,67:1 avec du texte blanc, sous le
+     seuil AA. Le jeton `--accent-danger` reste utilisé pour les bordures et le texte. */
+  background: var(--admin-danger-bg);
+  border-color: var(--admin-danger-bg);
   color: #fff;
 }
 
@@ -247,7 +250,10 @@ code,
 }
 
 .adm-title {
+  margin: 0;
+  font: inherit;
   font-weight: 600;
+  font-size: 15px;
 }
 
 .adm-tabs {
@@ -283,6 +289,12 @@ code,
 .adm-tab[aria-selected='true'] {
   color: var(--accent-primary);
   border-bottom-color: var(--accent-primary);
+}
+
+.adm-main-wrap {
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
 }
 
 .adm-main {

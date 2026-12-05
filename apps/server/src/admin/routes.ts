@@ -306,8 +306,15 @@ async function route(
     if (method === 'GET') {
       return send(200, {
         ok: true,
-        adminSessions: admin.store.sessionList(now()),
-        playerSessions: manager.getDefault().store.sessionList(now()),
+        // Les clés de session (hash du cookie) restent côté serveur.
+        adminSessions: admin.store.sessionList(now()).map((session) => ({
+          createdAtMs: session.createdAtMs,
+          expiresAtMs: session.expiresAtMs,
+          lastSeenAtMs: session.lastSeenAtMs,
+          userAgent: session.userAgent,
+          ipHash: session.ipHash,
+        })),
+        playerSessions: manager.getDefault().store.sessionList(now()).map(({ expiresAt }) => ({ expiresAt })),
       });
     }
     if (method !== 'DELETE') return methodNotAllowed();

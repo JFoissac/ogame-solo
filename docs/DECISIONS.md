@@ -1253,6 +1253,11 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Actions admin hors du joueur** : `AdminAction` + `applyAdminAction` dans `packages/sim/src/admin.ts`, jamais acceptées par `/api/command` ni ajoutées à `PlayerCommand`.
 - **Prod** : tuning, événements et cadeaux autorisés (audités) ; `grant`, avance de temps et time scale refusés (`403`, sauf `ALLOW_TIME_WARP=true` explicite). MCP **sandbox par défaut** ; le mode live refuse de démarrer si `/api/admin/health` annonce la production.
 - **Référence** : `spec-admin-mcp-2026-12-03.md` et `plan-admin-mcp-2026-12-03.md` (8 phases, une PR par phase).
+- **Correctifs (2026-12-05, code livré)** :
+  - le monde est un segment de chemin `/api/admin/worlds/:slug/…`, pas un paramètre `?world=` (qui ne sert qu’au filtre de `GET audit`) ;
+  - la V1 n’est plus en lecture seule : les écritures (tuning, LiveOps, grant, commandes, reset, suppression, sauvegarde) sont livrées et auditées ;
+  - les drapeaux valent `1`, pas `true` (`ALLOW_TIME_WARP=1`), et chaque famille a le sien (D133) ;
+  - les gardes serveur lisent `NODE_ENV=production` ; seul le MCP live lit `appEnv` (D132).
 
 ### D128 — Tuning à chaud : entiers, identité à 100, pas de rétroactif
 
@@ -1262,6 +1267,7 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Pas de rétroactif** : un changement s’applique depuis `world.nowMs`. Côté serveur, la mutation fait `tick(wallNow)` → application → `saveNow` → broadcast → audit ; `accruePlanet` a déjà avancé chaque planète jusqu’à cet instant. Aucun recalcul des ressources passées.
 - **Persistance** : sauvegarde **v16** (migration idempotente `world.tuning ??= DEFAULT_GAME_TUNING`, sans toucher `lastAccrualMs`, files ni ressources). `hashWorld` inclut `tuning` : les hashes dorés sont re-verrouillés **une seule fois**, et l’identité **numérique** à 100 est prouvée séparément sur 30/90/365 jours (ressources, seq, files), indépendamment des hashes.
 - **Hashes dorés re-verrouillés** (valeurs provisoires de la phase 1 ; le verrou définitif est en D131) : 30 j `ec928551641b23dd`, 90 j `29207c7805505ddc`, 365 j 10 empires `1052472a79a68a6e`, scénario joueur 7 j `6ec826da17f5e63e`. `verify:long` reste 18/18. L'identité numérique est prouvée autrement : un même run de 30, 90 et 365 jours, en mode 100 % IA et avec un empire joueur, produit un état complet identique champ pour champ à la v15, à la seule exception de `saveVersion` (15 → 16).
+- **Correctif (2026-12-05)** : l’ordre livré côté serveur est `tick` → `applyAdminAction` → `saveNow` → ligne d’audit → réponse HTTP ; la route admin n’émet pas de broadcast WebSocket elle-même.
 - **Bâtiments multi-exemplaires** : à 100, les exemplaires (`buildingsExtra`), leur production cumulée et la modernisation à l’arrêt (`modernizeBuilding`) sont inchangés ; aucun branchement de tuning ne touche une commande de bâtiment. La sauvegarde v16 vient **après** la v15 du lot multi-bâtiments, et les décisions D129/D130 restent valables telles quelles.
 
 ### D129 — Bâtiments multi-exemplaires
@@ -1296,3 +1302,21 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Persistance** : sauvegarde **v17**. Migration idempotente : `world.tuning = clampTuning(world.tuning ?? {}, DEFAULT_GAME_TUNING)` (les 4 champs de phase 2 prennent leur défaut, les clés inconnues sont ignorées), `world.adminEvents ??= []`, `retention.adminGifts ??= []` ; ni `lastAccrualMs`, ni files, ni ressources ne changent. `validateWorldV9` exige `adminEvents` et `adminGifts`. Migration testée sur une copie de la sauvegarde de staging v16 (10 planètes, seq 31) : v17, un seul avertissement, rechargement identique sans re-migration, hash stable `44cf4c74602646b8`.
 - **Hashes dorés — verrou définitif** (à cause de `saveVersion`, de `tuning`, de `adminEvents` et de `adminGifts` dans le hash) : 30 j `7a5eea094c311a75`, 90 j `5eba4458aad0a9ec`, 365 j 10 empires `ceb9552056182c64`, scénario joueur 7 j `79c96428e474125c`. `verify:long` reste 18/18, `verify:combat` 10 000 batailles OK. Les valeurs de D128 (phase 1) restent comme historique : ce sont les valeurs provisoires.
 - **Identité numérique à défauts** : sans événement ni cadeau, un run de 30, 90 et 365 jours, en mode 100 % IA et avec empire joueur, en avance quotidienne et en saut unique, produit un état **identique champ pour champ** à la v16 (seuls `saveVersion`, `tuning` complété et les deux tableaux vides diffèrent). Douze cas comparés, tous identiques.
+
+### D132 — Serveur MCP (sandbox et live)
+
+- **Transport** : `apps/mcp`, stdio uniquement ; stdout réservé au protocole, journaux sur stderr. `MCP_MODE=sandbox` par défaut.
+- **Sandbox** : monde en RAM (`createWorld` + `Simulation`), aucun fichier, port ni réseau ; checkpoints en mémoire (10 au plus) ; 12 outils (`sim_*`, `game_*`, `admin_*`), validés par zod.
+- **Live** : les mêmes outils appellent l’API admin HTTP avec `X-Admin-Token` (acteur `token` dans l’audit), sans cookie ; `sim_checkpoint` et `sim_auto_play` y sont refusés. Exige `MCP_SERVER_URL`, `MCP_ADMIN_TOKEN`, `MCP_WORLD` et `MCP_LIVE_CONFIRM=1`.
+- **Garde de démarrage** : `GET /api/admin/health` d’abord ; `appEnv=production` ou `appEnv` absent → refus et sortie 1, avant même de lister les mondes ; puis `MCP_WORLD` doit exister. La garde lit `appEnv`, pas `NODE_ENV` : un staging Docker a `NODE_ENV=production` et `APP_ENV=staging`.
+- **Erreurs** : JSON court `{ ok: false, error }`, sans pile ; le jeton est masqué de tout message relayé. Les refus serveur (403) sont relayés tels quels.
+
+### D133 — Durcissement admin
+
+- **Deux axes distincts** : les gardes serveur lisent `NODE_ENV=production` (production et staging Docker) ; `appEnv` (`APP_ENV`) n’est qu’une étiquette côté serveur, mais il est la garde du MCP live (refus de `appEnv=production`).
+- **Drapeaux par famille**, tous à `0` par défaut et lus comme `=== '1'` : `ALLOW_TIME_WARP` (avance, time scale, `ai/trigger`), `ALLOW_DEV_GRANT` (`grant`), `ALLOW_WORLD_DELETE` (reset, suppression), `ALLOW_ADMIN_COMMANDS` (`command`, `command/batch`). Recommandé en staging : `ALLOW_TIME_WARP=1` seul.
+- **Refusé en production** sans drapeau : tout ce qui précède (`403 FORBIDDEN_IN_PRODUCTION`). Toujours refusé : supprimer le monde par défaut (`403 FORBIDDEN`). Toujours permis : lectures, sauvegarde, tuning, événements, cadeaux, interrupteur LLM.
+- **Audit systématique** : toute écriture, y compris login, refus, erreur et téléchargement de sauvegarde, écrit sa ligne avant la réponse ; payload expurgé (`redact`), IP hachée. Sessions et audit vivent dans `data/admin.sqlite` et survivent à un redémarrage (testé).
+- **Aucun secret exposé** : ni mot de passe, ni jeton, ni cookie, ni hash de session dans l’audit ou les réponses. Défaut corrigé à cette étape : `GET /api/admin/sessions` renvoyait `tokenHash` (clé de session admin) et `key` (clé de session joueur) ; ils sont retirés de la réponse, l’UI ne les lisait pas.
+- **Surface** : cookie `HttpOnly; SameSite=Strict; Path=/` (+ `Secure` si `secureCookie`) ; `no-store` et `noindex` sur toute réponse `/api/admin/*`, 401 et 404 comprises ; écritures limitées à `application/json` (415) et aux origines autorisées (403), le jeton sans cookie restant accepté ; téléchargement de sauvegarde par liste blanche des fichiers listés ; rate limit de login (5 échecs / 15 min par IP) appliqué avant toute vérification du mot de passe ; `ADMIN_ENABLED` absent = 404 partout et aucun `admin.sqlite` créé.
+- **Preuves** : `apps/server/test/admin-security.test.ts`, `pnpm verify:admin:load` (50 req/s, p95, RSS, `-wal` ouverts), `pnpm verify:admin:restore` (sauvegarde API → `integrity_check` → réouverture, `seq`/`hash` identiques).

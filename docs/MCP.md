@@ -70,9 +70,11 @@ Garde de démarrage (code de sortie 1, raison sur stderr) :
    Un serveur qui ne renvoie pas `appEnv` (version ancienne) est refusé aussi, par prudence ;
 3. `GET /api/admin/worlds` : `MCP_WORLD` absent → refus, avec les slugs disponibles (10 au plus).
 
-Même hors de cette garde, le serveur refuse lui-même en production (403 relayé tel quel) l'avance du temps,
-l'échelle de temps et le déclenchement IA (sauf `allowTimeWarp`), les crédits (`devGrant`), les commandes
-joueur admin (`allowAdminCommands`).
+Même hors de cette garde, le serveur refuse lui-même quand `NODE_ENV=production` — donc aussi sur un staging
+Docker — (403 `FORBIDDEN_IN_PRODUCTION` relayé tel quel) l'avance du temps, l'échelle de temps et le
+déclenchement IA (sauf `ALLOW_TIME_WARP=1`), les crédits (sauf `ALLOW_DEV_GRANT=1`), les commandes joueur
+admin (sauf `ALLOW_ADMIN_COMMANDS=1`). Côté serveur, `ADMIN_API_TOKEN` doit valoir le `MCP_ADMIN_TOKEN` du
+client. Matrice complète : `docs/EXPLOITATION.md` §12.
 
 Erreurs HTTP converties en `{ "ok": false, "error": "<message court>" }` : 401 → « jeton admin refusé »,
 403 → message du serveur, 429 → délai `Retry-After`, 404 → monde inconnu. Ni pile ni jeton.
@@ -107,7 +109,7 @@ Erreurs HTTP converties en `{ "ok": false, "error": "<message court>" }` : 401 �
 | `game_get_summary`     | —                                                                         | oui     | `GET /worlds/<slug>/summary` + `hash`/`seq`, ≤ 600 tokens |
 | `game_inspect`         | `scope: planet\|galaxy\|ai_empires\|reports\|llm_usage\|tuning`, `planetId?` | oui  | `GET /worlds/<slug>/inspect?what=…`      |
 | `game_command`         | `command` (`PlayerCommand`)                                               | oui     | `POST /worlds/<slug>/command`            |
-| `game_batch_commands`  | `commands[]` (100 max), `stopOnError?`                                    | oui     | `POST /worlds/<slug>/command/batch`      |
+| `game_batch_commands`  | `commands[]` (100 max ; 50 max en live), `stopOnError?`                   | oui     | `POST /worlds/<slug>/command/batch` (le serveur refuse au-delà de 50) |
 | `admin_update_tuning`  | `patch?` \| `preset?` (bornés par `TUNING_SPECS`)                         | oui     | `POST /worlds/<slug>/tuning`             |
 | `admin_liveops`        | `action: createEvent\|cancelEvent\|sendGift\|aiTrigger`, `event?`, `eventId?`, `gift?`, `empireId?`, `cycle?` | oui | `POST …/events`, `DELETE …/events/<id>`, `POST …/gifts`, `POST …/ai/trigger` |
 | `admin_grant`          | `planetId?`, `resources?`, `tokens?`, `items?`, `relics?`, `fragments?`   | oui     | `POST /worlds/<slug>/grant` (403 en prod) |
