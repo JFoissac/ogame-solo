@@ -158,6 +158,27 @@ describe('Tokens : accumulation passive', () => {
 });
 
 describe('Pré-commande : devis, démarrage et Tokens', () => {
+  it('le devis applique le boost buildSpeedBoost actif', () => {
+    const world = humanWorld();
+    const planet = home(world);
+    const base = preorderQuote(world, catalog, planet, 'metalMine');
+    world.adminEvents.push({
+      id: 'evt-1',
+      kind: 'globalModifier',
+      title: 'Boost',
+      description: '',
+      startsAtMs: world.nowMs,
+      endsAtMs: world.nowMs + HOUR,
+      modifierKind: 'buildSpeedBoost',
+      modifierPct: 25,
+      journal: false,
+    });
+    const boosted = preorderQuote(world, catalog, planet, 'metalMine');
+    expect(base.ok && boosted.ok).toBe(true);
+    if (!base.ok || !boosted.ok) return;
+    expect(boosted.durationMs).toBe(Math.floor((base.durationMs * 100) / 125));
+  });
+
   it('ressources manquantes : rien n’est débité à la mise en file, démarrage exact', () => {
     const world = humanWorld();
     const planet = home(world);

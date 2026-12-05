@@ -91,13 +91,13 @@ function view(message: LlmMessageRow): LlmMessageView {
 export function strategicContext(world: World, empire: Empire): string[] {
   const planets = empirePlanets(world, empire.id);
   const capital = capitalPlanet(world, empire.id);
-  const economy = computePlanetEconomy(catalog, capital, empire.research);
+  const economy = computePlanetEconomy(catalog, capital, empire.research, undefined, world.tuning, world.adminEvents);
   let resources = 0;
   let deficit = 0;
   let storage = 0;
   let storageFull = 0;
   for (const planet of planets) {
-    const planetEconomy = computePlanetEconomy(catalog, planet, empire.research);
+    const planetEconomy = computePlanetEconomy(catalog, planet, empire.research, undefined, world.tuning, world.adminEvents);
     if (planetEconomy.energyRatioNum < planetEconomy.energyRatioDen) deficit += 1;
     resources += totalResourceValue(planet.resources);
     const caps = planetCapacity(catalog, planet);
@@ -151,7 +151,7 @@ function isDecisionPoint(world: World, empire: Empire): boolean {
     if (relation.state === 'peace' && world.nowMs - relation.lastChangeAt < 24 * HOUR) return true;
   }
   for (const planet of empirePlanets(world, empire.id)) {
-    const economy = computePlanetEconomy(catalog, planet, empire.research);
+    const economy = computePlanetEconomy(catalog, planet, empire.research, undefined, world.tuning, world.adminEvents);
     if (economy.energyRatioNum < economy.energyRatioDen) return true;
     const caps = planetCapacity(catalog, planet);
     if (

@@ -6,6 +6,7 @@ import {
   computePlanetEconomy,
   fusionEnergyPerHour,
   llmTokenRatePerHour,
+  mulPctFloor,
   retentionOf,
   satelliteEnergy,
   solarEnergyPerHour,
@@ -324,7 +325,8 @@ function EnergyCell({
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const economy = computePlanetEconomy(catalog, planet, research);
+  const { world } = useGame().view;
+  const economy = computePlanetEconomy(catalog, planet, research, undefined, world.tuning, world.adminEvents);
   const consumed = economy.energyConsumed;
   const produced = economy.energyProduced;
   const solar = solarEnergyPerHour(catalog, planet.buildings.solarPlant);
@@ -451,15 +453,17 @@ export function ResourceBar({
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const empire = view.world.empires[view.playerEmpireId];
   if (planet === undefined || empire === undefined) return <header className="topbar" />;
-  const economy = computePlanetEconomy(catalog, planet, empire.research);
+  const { world } = view;
+  const economy = computePlanetEconomy(catalog, planet, empire.research, undefined, world.tuning, world.adminEvents);
   const capital = view.world.planets
     .filter((item) => item.ownerId === view.playerEmpireId && !item.isMoon)
     .sort((a, b) => a.id - b.id)[0];
   const tokensCap = tokenCapMilli(empire.research.aiInference);
   let tokensRate = 0;
   if (capital !== undefined && capital.buildings.llmCore > 0) {
-    const capitalEconomy = computePlanetEconomy(catalog, capital, empire.research);
-    tokensRate = llmTokenRatePerHour(capital.buildings.llmCore) * 1_000;
+    const capitalEconomy = computePlanetEconomy(catalog, capital, empire.research, undefined, world.tuning, world.adminEvents);
+    // Même ordre que `accrueTokens` : tuning puis rationnement énergétique.
+    tokensRate = mulPctFloor(llmTokenRatePerHour(capital.buildings.llmCore) * 1_000, world.tuning.tokenProdPct);
     if (capitalEconomy.energyConsumed > capitalEconomy.energyProduced) {
       tokensRate = Math.floor(
         (tokensRate * capitalEconomy.energyProduced) / capitalEconomy.energyConsumed,

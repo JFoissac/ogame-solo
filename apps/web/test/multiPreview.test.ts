@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
-import { DEFAULT_CONFIG, buildingCost, createWorld } from '@ogame/sim';
-import { buildOptions } from '../src/session/previews.ts';
+import { DEFAULT_CONFIG, buildingCost, clampTuning, computePlanetEconomy, createWorld } from '@ogame/sim';
+import { buildOptions, buildPreviews } from '../src/session/previews.ts';
 
 function optionFor(extra: number[]) {
   const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, humanEmpireId: 0 }, catalog);
@@ -26,6 +26,47 @@ describe('prévisualisation des bâtiments multi-exemplaires', () => {
       deuterium: cost.deuterium * 1000,
     });
     expect(option.gain?.production?.perHour ?? 0).toBeGreaterThan(0);
+  });
+
+  it('l’aperçu suit le tuning économie, le boost métal et le boost construction', () => {
+    const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, humanEmpireId: 0 }, catalog);
+    const planet = world.planets.find((p) => p.ownerId === 0)!;
+    planet.buildings.metalMine = 5;
+    planet.buildings.solarPlant = 10;
+    const research = world.empires[0]!.research;
+    const rate = () => buildPreviews(world, 0, planet.id).production;
+    const engine = () =>
+      computePlanetEconomy(catalog, planet, research, undefined, world.tuning, world.adminEvents).ratesMilli;
+    const base = rate();
+    const baseDuration = buildOptions(world, planet).find((o) => o.id === 'metalMine')!.durationMs;
+
+    world.tuning = clampTuning({ economyPct: 200 }, world.tuning);
+    const tuned = rate();
+    expect(tuned).toEqual(engine());
+    // Seule la part « mines » double : la production de base du catalogue reste fixe.
+    expect(tuned.metal).toBeGreaterThan(base.metal);
+    expect(tuned.metal).toBeLessThan(base.metal * 2);
+
+    const event = (modifierKind: 'metalBoost' | 'buildSpeedBoost', modifierPct: number) => ({
+      id: `evt-${modifierKind}`,
+      kind: 'globalModifier' as const,
+      title: modifierKind,
+      description: '',
+      startsAtMs: world.nowMs,
+      endsAtMs: world.nowMs + 3_600_000,
+      modifierKind,
+      modifierPct,
+      journal: false,
+    });
+    world.adminEvents.push(event('metalBoost', 100));
+    const boosted = rate();
+    expect(boosted).toEqual(engine());
+    expect(boosted.metal).toBeGreaterThan(tuned.metal);
+
+    world.tuning = clampTuning({ economyPct: 100 }, world.tuning);
+    world.adminEvents = [event('buildSpeedBoost', 25)];
+    const duration = buildOptions(world, planet).find((o) => o.id === 'metalMine')!.durationMs;
+    expect(duration).toBe(Math.floor((baseDuration * 100) / 125));
   });
 
   it('l’exemplaire 1 plus bas reste la cible', () => {

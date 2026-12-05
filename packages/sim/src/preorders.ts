@@ -14,10 +14,9 @@ import {
 import { schedule } from './events.ts';
 import { msForDeltaCeil } from './math.ts';
 import { accruePlanetWithRetention } from './retention.ts';
-import { totalFields, usedFields } from './rules.ts';
+import { buildingDurationMs, totalFields, usedFields } from './rules.ts';
 import { nextOrderId } from './state.ts';
 import { tokenCap } from './tokens.ts';
-import { divPctFloor } from './tuning.ts';
 import type {
   BuildingOrder,
   BuildingPreorder,
@@ -104,7 +103,8 @@ function sumPreorderCost(cat: Catalog, planet: Planet): ResourcesMilli {
 }
 
 function preorderDuration(world: World, cat: Catalog, planet: Planet, entry: BuildingPreorder): number {
-  return divPctFloor(
+  return buildingDurationMs(
+    world,
     buildingTimeMs(
       cat,
       entry.buildingId,
@@ -112,7 +112,6 @@ function preorderDuration(world: World, cat: Catalog, planet: Planet, entry: Bui
       planet.buildings.roboticsFactory,
       planet.buildings.naniteFactory,
     ),
-    world.tuning.buildSpeedPct,
   );
 }
 
@@ -237,9 +236,9 @@ export function preorderQuote(
     buildingId: id,
     targetLevel,
     cost,
-    durationMs: divPctFloor(
+    durationMs: buildingDurationMs(
+      world,
       buildingTimeMs(cat, id, targetLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
-      world.tuning.buildSpeedPct,
     ),
     startAtMs,
     tokensCost,
@@ -341,7 +340,8 @@ export function tryStartNextPreorder(world: World, cat: Catalog, planet: Planet)
   }
   planet.buildingPreorders.shift();
   subtractResources(planet.resources, costMilli);
-  const durationMs = divPctFloor(
+  const durationMs = buildingDurationMs(
+    world,
     buildingTimeMs(
       cat,
       head.buildingId,
@@ -349,7 +349,6 @@ export function tryStartNextPreorder(world: World, cat: Catalog, planet: Planet)
       planet.buildings.roboticsFactory,
       planet.buildings.naniteFactory,
     ),
-    world.tuning.buildSpeedPct,
   );
   const order: BuildingOrder = {
     id: nextOrderId(world),

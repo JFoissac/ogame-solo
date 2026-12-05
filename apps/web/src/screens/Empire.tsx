@@ -45,7 +45,7 @@ export function Empire(): JSX.Element {
           </thead>
           <tbody>
             {planets.map((planet) => {
-              const economy = computePlanetEconomy(catalog, planet, research);
+              const economy = computePlanetEconomy(catalog, planet, research, undefined, view.world.tuning, view.world.adminEvents);
               const storage = planet.resources;
               const used = Object.values(planet.buildings).reduce((a, b) => a + b, 0);
               const ships = Object.values(planet.ships).reduce((a, b) => a + b, 0);

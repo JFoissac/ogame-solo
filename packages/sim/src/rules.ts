@@ -44,7 +44,7 @@ import type {
 } from './types.ts';
 
 /** Durée de construction après tuning admin puis boost `buildSpeedBoost` actif. */
-function buildingDurationMs(world: World, base: number): number {
+export function buildingDurationMs(world: World, base: number): number {
   const duration = divPctFloor(base, world.tuning.buildSpeedPct);
   const pct = modifierPctAt(world.adminEvents, 'buildSpeedBoost', world.nowMs);
   return pct === 0 ? duration : divPctFloor(duration, 100 + pct);

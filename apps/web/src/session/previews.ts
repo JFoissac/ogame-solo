@@ -23,6 +23,7 @@ import {
   canColonize,
   capitalPlanet,
   computePlanetEconomy,
+  buildingDurationMs,
   divPctFloor,
   empirePlanets,
   fleetSlots,
@@ -235,7 +236,7 @@ function buildingGain(
     return { headline: '+5 champs', detail: `Occupe 1 champ`, tone: 'good' };
   }
 
-  const before = computePlanetEconomy(catalog, planet, empire.research);
+  const before = computePlanetEconomy(catalog, planet, empire.research, undefined, world.tuning, world.adminEvents);
   const projected = {
     ...planet,
     buildings: exemplar === 0 ? { ...planet.buildings, [id]: targetLevel } : planet.buildings,
@@ -247,7 +248,7 @@ function buildingGain(
     extra[exemplar - 1] = targetLevel;
     projected.buildingsExtra = { ...planet.buildingsExtra, [id]: extra };
   }
-  const after = computePlanetEconomy(catalog, projected, empire.research);
+  const after = computePlanetEconomy(catalog, projected, empire.research, undefined, world.tuning, world.adminEvents);
 
   if (def.production !== undefined) {
     const resource = def.production.resource;
@@ -392,9 +393,9 @@ function multiView(
       level: lowest.level,
       targetLevel,
       cost: costMilli(modernizeCost),
-      durationMs: divPctFloor(
+      durationMs: buildingDurationMs(
+        world,
         buildingTimeMs(catalog, id, targetLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
-        world.tuning.buildSpeedPct,
       ),
       affordable: modernizeAffordable,
       reason: modernizeAffordable ? null : 'Ressources insuffisantes',
@@ -409,7 +410,7 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
   const assist = tutorialAssistActive();
   const empire = world.empires[planet.ownerId];
   if (empire === undefined) return [];
-  const economy = computePlanetEconomy(catalog, planet, empire.research);
+  const economy = computePlanetEconomy(catalog, planet, empire.research, undefined, world.tuning, world.adminEvents);
   const options: BuildOption[] = [];
   for (const id of [...RESOURCE_BUILDINGS, ...INFRASTRUCTURE_BUILDINGS]) {
     const def = catalog.buildings[id];
@@ -432,9 +433,9 @@ export function buildOptions(world: World, planet: Planet): BuildOption[] {
     const requirementsMet = meetsRequirements(catalog, empire, planet, def.prerequisites);
     const extraField = id === 'terraformer' ? 4 : 0;
     const fieldsOk = availableFields(planet) + extraField >= 1;
-    const durationMs = divPctFloor(
+    const durationMs = buildingDurationMs(
+      world,
       buildingTimeMs(catalog, id, actionLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
-      world.tuning.buildSpeedPct,
     );
     const blockers: string[] = [];
     const requirements = requirementStatuses(def, planet, empire);
@@ -528,7 +529,7 @@ export function techOptions(world: World, empireId: number): TechOption[] {
     if (empire.researchOrder !== null) blockers.push('Recherche déjà en cours');
     if (!assist && !has(capital.resources, costMilliValue))
       blockers.push('Ressources insuffisantes (capitale)');
-    const economy = computePlanetEconomy(catalog, capital, empire.research);
+    const economy = computePlanetEconomy(catalog, capital, empire.research, undefined, world.tuning, world.adminEvents);
     const wait = has(capital.resources, costMilliValue)
       ? { readyInMs: 0, waitingFor: null }
       : timeUntilAffordable(capital.resources, economy.ratesMilli, costMilliValue);
@@ -647,7 +648,7 @@ export function unitPreview(
     ...(empire === undefined ? [] : requirementStatuses(def, planet, empire)),
   ]);
   const economy =
-    empire === undefined ? null : computePlanetEconomy(catalog, planet, empire.research);
+    empire === undefined ? null : computePlanetEconomy(catalog, planet, empire.research, undefined, world.tuning, world.adminEvents);
   const limits: number[] = [];
   for (const key of RESOURCE_KEYS) {
     const unitCostMilli = def.cost[key] * 1000;
@@ -828,7 +829,7 @@ export function buildPreviews(world: World, playerEmpireId: number, planetId: nu
   if (planet === undefined) throw new Error('buildPreviews: planète inconnue');
   const empire = world.empires[playerEmpireId];
   if (empire === undefined) throw new Error('buildPreviews: empire inconnu');
-  const economy = computePlanetEconomy(catalog, planet, empire.research);
+  const economy = computePlanetEconomy(catalog, planet, empire.research, undefined, world.tuning, world.adminEvents);
   const caps = planetCapacity(catalog, planet);
   return {
     version: world.nowMs,
