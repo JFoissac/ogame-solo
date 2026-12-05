@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { catalog } from '@ogame/data';
 import {
   ACHIEVEMENTS,
@@ -10,6 +10,7 @@ import {
   orderProgress,
   retentionOf,
   returnReport,
+  type AdminGift,
   type DecreeBuff,
 } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
@@ -21,9 +22,11 @@ import { Panel } from './ui.tsx';
 import { GlossaryTerm } from './Glossary.tsx';
 import { Illustration } from './Illustration.tsx';
 import { itemIllustration } from '../illustration.ts';
+import { tutorialIsGuiding } from './ReturnRecap.tsx';
 
 export type RitualPart =
   | 'gift'
+  | 'adminGift'
   | 'return'
   | 'decree'
   | 'orders'
@@ -33,6 +36,7 @@ export type RitualPart =
 
 const ALL_RITUAL_PARTS: RitualPart[] = [
   'gift',
+  'adminGift',
   'return',
   'decree',
   'orders',
@@ -48,6 +52,21 @@ export function Ritual({
 }: { bento?: boolean; parts?: RitualPart[]; dense?: boolean } = {}): JSX.Element | null {
   const { view, session } = useGame();
   const { notify } = useToast();
+  const seed = view.world.seed;
+  const empireId = view.playerEmpireId;
+  const [tutorialGuiding, setTutorialGuiding] = useState(() => tutorialIsGuiding(seed, empireId));
+  const [claimingGift, setClaimingGift] = useState<string | null>(null);
+  // Le tutoriel peut se terminer sans rechargement : même signal que DailyGiftModal.
+  useEffect(() => {
+    const refresh = (): void => setTutorialGuiding(tutorialIsGuiding(seed, empireId));
+    refresh();
+    window.addEventListener('hs:tutorial-progress', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('hs:tutorial-progress', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [seed, empireId]);
   const retention = retentionOf(view.world);
   if (retention === null) return null;
   const today = businessDay(view.world.nowMs);
@@ -77,6 +96,31 @@ export function Ritual({
   } · ${retention.achievements.length}/${ACHIEVEMENTS.length} succès`;
   const itemName = (id: string): string =>
     ITEMS.find((item) => item.id === id)?.name ?? id;
+  const pendingGifts = tutorialGuiding
+    ? []
+    : retention.adminGifts.filter((gift) => gift.claimedAtMs === null);
+  // Le serveur stocke les ressources du cadeau en unités, formatResource attend des milli.
+  const giftSummary = (payload: AdminGift['payload']): string[] => {
+    const res = payload.resources;
+    return [
+      res?.metal ? `${formatResource(res.metal * 1000)} métal` : '',
+      res?.crystal ? `${formatResource(res.crystal * 1000)} cristal` : '',
+      res?.deuterium ? `${formatResource(res.deuterium * 1000)} deutérium` : '',
+      payload.hoursOfProduction ? `${plural(payload.hoursOfProduction, 'heure')} de production` : '',
+      payload.tokens ? `${payload.tokens} Tokens` : '',
+      ...(payload.items ?? []).map((entry) => `${entry.count} × ${itemName(entry.itemId)}`),
+      payload.relics ? plural(payload.relics, 'relique') : '',
+      payload.fragments ? plural(payload.fragments, 'fragment') : '',
+    ].filter(Boolean);
+  };
+  const openGift = async (gift: AdminGift): Promise<void> => {
+    setClaimingGift(gift.id);
+    try {
+      await send({ type: 'claimAdminGift', giftId: gift.id }, `Colis ouvert : ${gift.title}`);
+    } finally {
+      setClaimingGift(null);
+    }
+  };
   const decreeChoices: DecreeBuff[] = ['production', 'research', 'fuel'];
   const send = async (
     command: Parameters<typeof runCommand>[1],
@@ -85,7 +129,7 @@ export function Ritual({
     const ok = await runCommand(session, command, notify);
     if (ok) {
       if (command.type === 'chooseDecree') soundEngine().play('decreeActivate');
-      else if (command.type === 'claimDailyGift' || command.type === 'claimOrder' || command.type === 'claimReturnPack') {
+      else if (command.type === 'claimDailyGift' || command.type === 'claimAdminGift' || command.type === 'claimOrder' || command.type === 'claimReturnPack') {
         soundEngine().play('dailyReward');
       }
       notify(success, 'success');
@@ -184,6 +228,34 @@ export function Ritual({
             par un sceau si un jour manque.
           </p>
         </section>
+        ) : null}
+
+        {show('adminGift') && pendingGifts.length > 0 ? (
+          <section className="ritual__card" data-ritual="admin-gift" aria-labelledby="ritual-admin-gift">
+            <h3 id="ritual-admin-gift">Colis spécial reçu</h3>
+            {pendingGifts.length > 1 ? (
+              <span className="ritual__progress">{pendingGifts.length} colis</span>
+            ) : null}
+            {pendingGifts.map((gift) => (
+              <div key={gift.id} style={{ marginTop: 8 }}>
+                <h4>{gift.title}</h4>
+                {gift.message ? <p>{gift.message}</p> : null}
+                <div className="chips small muted">
+                  {giftSummary(gift.payload).map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={disabled || claimingGift !== null}
+                  onClick={() => void openGift(gift)}
+                >
+                  Ouvrir
+                </button>
+              </div>
+            ))}
+          </section>
         ) : null}
 
         {show('return') ? report.packAvailable ? (
