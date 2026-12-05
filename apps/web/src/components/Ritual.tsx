@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react';
 import { catalog } from '@ogame/data';
 import {
   ACHIEVEMENTS,
@@ -23,6 +23,29 @@ import { GlossaryTerm } from './Glossary.tsx';
 import { Illustration } from './Illustration.tsx';
 import { itemIllustration } from '../illustration.ts';
 import { tutorialIsGuiding } from './ReturnRecap.tsx';
+import { captureEventPoint, emitFloatingPop } from './FloatingNumbers.tsx';
+
+const GIFT_BURST_RAYS = Array.from({ length: 12 }, (_, i) => {
+  const angle = (i / 12) * Math.PI * 2;
+  const dist = 42 + (i % 2) * 14;
+  return {
+    tx: `${Math.round(Math.cos(angle) * dist)}px`,
+    ty: `${Math.round(Math.sin(angle) * dist)}px`,
+    rot: `${Math.round((angle * 180) / Math.PI)}deg`,
+    delay: `${(i % 4) * 15}ms`,
+  };
+});
+
+function isReducedMotion(): boolean {
+  if (typeof document !== 'undefined' && document.documentElement.dataset['motion'] === 'reduced') {
+    return true;
+  }
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 export type RitualPart =
   | 'gift'
@@ -56,6 +79,16 @@ export function Ritual({
   const empireId = view.playerEmpireId;
   const [tutorialGuiding, setTutorialGuiding] = useState(() => tutorialIsGuiding(seed, empireId));
   const [claimingGift, setClaimingGift] = useState<string | null>(null);
+  const [ejectingGiftId, setEjectingGiftId] = useState<string | null>(null);
+  const openingGiftRef = useRef<string | null>(null);
+  const giftTimersRef = useRef<number[]>([]);
+  useEffect(() => {
+    const timers = giftTimersRef.current;
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+      timers.length = 0;
+    };
+  }, []);
   // Le tutoriel peut se terminer sans rechargement : même signal que DailyGiftModal.
   useEffect(() => {
     const refresh = (): void => setTutorialGuiding(tutorialIsGuiding(seed, empireId));
@@ -113,11 +146,36 @@ export function Ritual({
       payload.fragments ? plural(payload.fragments, 'fragment') : '',
     ].filter(Boolean);
   };
-  const openGift = async (gift: AdminGift): Promise<void> => {
+  const openGift = async (gift: AdminGift, event: MouseEvent<HTMLButtonElement>): Promise<void> => {
+    if (openingGiftRef.current !== null || claimingGift !== null) return;
+    openingGiftRef.current = gift.id;
     setClaimingGift(gift.id);
+    const point = captureEventPoint(event);
+    const lines = giftSummary(gift.payload).slice(0, 3);
+    const pops = lines.length > 0 ? lines : [gift.title];
     try {
+      if (!isReducedMotion()) {
+        setEjectingGiftId(gift.id);
+        pops.forEach((line, idx) => {
+          const timerId = window.setTimeout(() => {
+            emitFloatingPop({
+              x: point.x + (idx - 1) * 18,
+              y: point.y - idx * 8,
+              text: `+${line}`,
+              tone: idx === 0 ? 'amber' : 'cyan',
+            });
+          }, idx * 90);
+          giftTimersRef.current.push(timerId);
+        });
+        await new Promise<void>((resolve) => {
+          const id = window.setTimeout(resolve, 340);
+          giftTimersRef.current.push(id);
+        });
+      }
       await send({ type: 'claimAdminGift', giftId: gift.id }, `Colis ouvert : ${gift.title}`);
     } finally {
+      openingGiftRef.current = null;
+      setEjectingGiftId(null);
       setClaimingGift(null);
     }
   };
@@ -231,7 +289,35 @@ export function Ritual({
         ) : null}
 
         {show('adminGift') && pendingGifts.length > 0 ? (
-          <section className="ritual__card" data-ritual="admin-gift" aria-labelledby="ritual-admin-gift">
+          <section
+            className={`ritual__card hs-gift-card${ejectingGiftId !== null ? ' hs-gift--ejecting' : ''}`}
+            data-ritual="admin-gift"
+            aria-labelledby="ritual-admin-gift"
+          >
+            {ejectingGiftId !== null ? (
+              <svg className="hs-gift-burst" viewBox="-60 -60 120 120" aria-hidden="true">
+                {GIFT_BURST_RAYS.map((ray, idx) => (
+                  <rect
+                    key={idx}
+                    x={-3}
+                    y={-3}
+                    width={6}
+                    height={6}
+                    rx={1.5}
+                    fill={idx % 2 === 0 ? '#f5b942' : '#fde68a'}
+                    className="hs-gift-burst__particle"
+                    style={
+                      {
+                        '--tx': ray.tx,
+                        '--ty': ray.ty,
+                        '--rot': ray.rot,
+                        '--delay': ray.delay,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+              </svg>
+            ) : null}
             <h3 id="ritual-admin-gift">Colis spécial reçu</h3>
             {pendingGifts.length > 1 ? (
               <span className="ritual__progress">{pendingGifts.length} colis</span>
@@ -249,7 +335,7 @@ export function Ritual({
                   type="button"
                   className="btn btn--primary"
                   disabled={disabled || claimingGift !== null}
-                  onClick={() => void openGift(gift)}
+                  onClick={(event) => void openGift(gift, event)}
                 >
                   Ouvrir
                 </button>

@@ -47,6 +47,46 @@ function rarityForStreak(nextStreak: number): SignalRarity {
 
 const SCAN_TICK_DELAYS_MS = [90, 210, 380, 600, 880, 1_200] as const;
 
+interface BurstParticle {
+  readonly tx: string;
+  readonly ty: string;
+  readonly rot: string;
+  readonly delay: string;
+  readonly size: number;
+  readonly colorIdx: number;
+}
+
+const RARITY_PARTICLE_COLORS: Record<SignalRarity, readonly [string, string, string]> = {
+  standard: ['#38bdf8', '#7dd3fc', '#bae6fd'],
+  rare: ['#22d3ee', '#67e8f9', '#a5f3fc'],
+  epic: ['#a855f7', '#c084fc', '#e9d5ff'],
+  jackpot: ['#f59e0b', '#ffb547', '#fde68a'],
+};
+
+const BURST_PARTICLES: readonly BurstParticle[] = Array.from({ length: 18 }, (_, i) => {
+  const angle = (i / 18) * Math.PI * 2 + (i % 2 === 0 ? 0.12 : -0.08);
+  const dist = 54 + (i % 4) * 18;
+  return {
+    tx: `${Math.round(Math.cos(angle) * dist)}px`,
+    ty: `${Math.round(Math.sin(angle) * dist * 0.72)}px`,
+    rot: `${(i % 2 === 0 ? 1 : -1) * (90 + (i % 5) * 45)}deg`,
+    delay: `${(i % 6) * 10}ms`,
+    size: 5 + (i % 3) * 2,
+    colorIdx: i % 3,
+  };
+});
+
+function isReducedMotion(): boolean {
+  if (typeof document !== 'undefined' && document.documentElement.dataset['motion'] === 'reduced') {
+    return true;
+  }
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 /**
  * Popup automatique du Cadeau Quotidien :
  * - S'ouvre automatiquement à la première arrivée sur le jeu du jour si le cadeau n'est pas réclamé.
@@ -70,6 +110,7 @@ export function DailyGiftModal({ blocked = false }: { blocked?: boolean } = {}):
   const [dismissedForKey, setDismissedForKey] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [scanPhase, setScanPhase] = useState<'idle' | 'scanning' | 'revealed'>('idle');
+  const [capsuleFlipped, setCapsuleFlipped] = useState(false);
   const scanTimersRef = useRef<number[]>([]);
 
   // Le tutoriel peut se terminer sans rechargement : on écoute ses sauvegardes.
@@ -141,15 +182,13 @@ export function DailyGiftModal({ blocked = false }: { blocked?: boolean } = {}):
   const startDecrypt = (): void => {
     if (scanPhase !== 'idle') return;
     clearScanTimers();
-    const reduced =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
+    if (isReducedMotion()) {
+      setCapsuleFlipped(true);
       setScanPhase('revealed');
       soundEngine().playCoinCascade(rarity === 'jackpot' ? 8 : 5);
       return;
     }
+    setCapsuleFlipped(false);
     setScanPhase('scanning');
     for (const delay of SCAN_TICK_DELAYS_MS) {
       const id = window.setTimeout(() => {
@@ -157,6 +196,10 @@ export function DailyGiftModal({ blocked = false }: { blocked?: boolean } = {}):
       }, delay);
       scanTimersRef.current.push(id);
     }
+    const flipId = window.setTimeout(() => {
+      setCapsuleFlipped(true);
+    }, 1_200);
+    scanTimersRef.current.push(flipId);
     const finishId = window.setTimeout(() => {
       setScanPhase('revealed');
       soundEngine().playCoinCascade(rarity === 'jackpot' ? 8 : 5);
@@ -235,7 +278,7 @@ export function DailyGiftModal({ blocked = false }: { blocked?: boolean } = {}):
           })}
         </div>
 
-        <div className="hs-reveal-box">
+        <div className={`hs-reveal-box hs-reveal-box--${rarity}`}>
           {scanPhase === 'idle' ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <span className="small muted">Signal chiffré détecté en orbite haute.</span>
@@ -248,7 +291,24 @@ export function DailyGiftModal({ blocked = false }: { blocked?: boolean } = {}):
               </button>
             </div>
           ) : scanPhase === 'scanning' ? (
-            <div style={{ display: 'grid', gap: 8 }}>
+            <div className="hs-capsule-stage">
+              <div className="hs-capsule-scene" aria-hidden="true">
+                <div className="hs-capsule__halo" />
+                {capsuleFlipped ? (
+                  <>
+                    <span className="hs-capsule__ring hs-capsule__ring--1" />
+                    <span className="hs-capsule__ring hs-capsule__ring--2" />
+                  </>
+                ) : null}
+                <div
+                  className={`hs-capsule ${capsuleFlipped ? 'hs-capsule--flipped' : 'hs-capsule--charging'}`}
+                >
+                  <div className="hs-capsule__face hs-capsule__face--front">✦</div>
+                  <div className={`hs-capsule__face hs-capsule__face--back hs-capsule__face--${rarity}`}>
+                    ★
+                  </div>
+                </div>
+              </div>
               <span className="small" aria-live="polite">
                 Analyse télémétrique du signal en cours…
               </span>
@@ -258,30 +318,32 @@ export function DailyGiftModal({ blocked = false }: { blocked?: boolean } = {}):
             </div>
           ) : (
             <>
-              {rarity === 'jackpot' ? (
-                <svg className="hs-reveal__confetti" viewBox="0 0 320 120" aria-hidden="true">
-                  {[
-                    { x: 24, c: '#ffb547' },
-                    { x: 68, c: '#4fd8ff' },
-                    { x: 112, c: '#fde68a' },
-                    { x: 164, c: '#7dd3fc' },
-                    { x: 214, c: '#ffb547' },
-                    { x: 268, c: '#4fd8ff' },
-                    { x: 298, c: '#fde68a' },
-                  ].map((piece, idx) => (
+              <div className="hs-reveal__burst-layer" aria-hidden="true">
+                <span className="hs-capsule__ring hs-capsule__ring--1" />
+                <span className="hs-capsule__ring hs-capsule__ring--2" />
+                <svg className="hs-reveal__burst-svg" viewBox="-100 -80 200 160">
+                  {BURST_PARTICLES.map((p, idx) => (
                     <rect
                       key={idx}
-                      x={piece.x}
-                      y={8 + (idx % 3) * 10}
-                      width={6}
-                      height={10}
-                      rx={2}
-                      fill={piece.c}
-                      className="hs-reveal__confetti-piece"
+                      x={-p.size / 2}
+                      y={-p.size / 2}
+                      width={p.size}
+                      height={p.size * 1.4}
+                      rx={1.5}
+                      fill={RARITY_PARTICLE_COLORS[rarity][p.colorIdx]}
+                      className="hs-reveal__burst-particle"
+                      style={
+                        {
+                          '--tx': p.tx,
+                          '--ty': p.ty,
+                          '--rot': p.rot,
+                          '--delay': p.delay,
+                        } as React.CSSProperties
+                      }
                     />
                   ))}
                 </svg>
-              ) : null}
+              </div>
               <span className={`hs-reveal__rarity hs-reveal__rarity--${rarity}`}>
                 {RARITY_LABEL[rarity]}
               </span>

@@ -191,16 +191,19 @@ export function Tutorial({
           </div>
           <button
             type="button"
-            className="btn btn--ghost small"
+            className="btn btn--ghost small tour__toggle"
             onClick={() => setCollapsed((value) => !value)}
             aria-expanded={!collapsed}
           >
-            {collapsed ? 'Afficher' : 'Réduire'}
+            <span>{collapsed ? 'Afficher' : 'Réduire'}</span>
+            <span className="tour__chevron" aria-hidden="true">
+              ▾
+            </span>
           </button>
         </div>
         <h2>{step.title}</h2>
         {collapsed ? null : (
-          <>
+          <div className="tour__body">
             <p>{step.text}</p>
             <p className="tour__hint muted small">
               {replay
@@ -262,7 +265,7 @@ export function Tutorial({
                 </button>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>

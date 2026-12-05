@@ -467,7 +467,12 @@ export function FutureCards({
   return (
     <details className="future-cards">
       <summary>
-        {label} ({count} {agreement})
+        <span>
+          {label} ({count} {agreement})
+        </span>
+        <span className="future-cards__chevron" aria-hidden="true">
+          ▾
+        </span>
       </summary>
       <div className="grid future-cards__grid">{children}</div>
     </details>
