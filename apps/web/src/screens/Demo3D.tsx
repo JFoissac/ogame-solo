@@ -16,6 +16,8 @@ function describePick(event: PickEvent): string | null {
       return `Pos. ${event.position} · ${event.node.name}`;
     case 'slot':
       return event.isExpedition ? `Pos. ${event.position} · Expédition` : `Pos. ${event.position} · Libre`;
+    case 'fleet':
+      return `Flotte ${event.node.mission} · ${event.node.shipCount} vaisseaux`;
     default:
       return null;
   }
@@ -59,23 +61,24 @@ export function Demo3D(): JSX.Element {
       </div>
       {fallback ? (
         <p className="banner" role="status">
-          WebGL indisponible : repli 2D. Les scènes 3D restent inactives sur ce poste.
+          WebGL2 indisponible : repli 2D. Les scènes 3D restent inactives sur ce poste.
         </p>
-      ) : null}
-      <div className="demo3d__stage">
-        <Viewport3D
-          key={mode}
-          mode={mode}
-          galaxySnapshot={galaxy}
-          systemSnapshot={system}
-          combatLog={combat}
-          onPick={(event) => {
-            const text = describePick(event);
-            if (text !== null) setSelection(text);
-          }}
-          onFallback2D={() => setFallback(true)}
-        />
-      </div>
+      ) : (
+        <div className="demo3d__stage">
+          <Viewport3D
+            key={mode}
+            mode={mode}
+            galaxySnapshot={galaxy}
+            systemSnapshot={system}
+            combatLog={combat}
+            onPick={(event) => {
+              const text = describePick(event);
+              if (text !== null) setSelection(text);
+            }}
+            onFallback2D={() => setFallback(true)}
+          />
+        </div>
+      )}
     </div>
   );
 }

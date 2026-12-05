@@ -21,7 +21,7 @@ import {
   type SectorId,
 } from '../galaxy/sectors.ts';
 import { useGame } from '../gameContext.ts';
-import { relationLabel } from '../labels.ts';
+import { missionLabel, relationLabel } from '../labels.ts';
 import type { PickEvent } from '../render/contracts.ts';
 import { worldViewToGalaxySnapshot, worldViewToSystemSnapshot } from '../render/simTo3DAdapter.ts';
 
@@ -88,13 +88,23 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
   const homeSystem = activePlanet?.coord.system ?? 1;
   const [selectedSystem, setSelectedSystem] = useState<number>(() => hashSystem() ?? homeSystem);
   const [focusSystem, setFocusSystem] = useState<number | null>(null);
+  const [selectedPlanetPos, setSelectedPlanetPos] = useState<number | null>(null);
+  const [focusPos, setFocusPos] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<{ position: number; isExpedition: boolean } | null>(null);
+  const [selectedFleetId, setSelectedFleetId] = useState<string | null>(null);
   const [hoveredSystem, setHoveredSystem] = useState<number | null>(null);
   const [activeSectorFilter, setActiveSectorFilter] = useState<SectorId | 'all'>('all');
   const [dirFilter, setDirFilter] = useState<DirectoryFilter>(() =>
     colonizeFromHash ? 'colonize' : 'rivals',
   );
   const [search, setSearch] = useState('');
+  const [coordQuery, setCoordQuery] = useState('');
+  const [panelOpen, setPanelOpen] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 900,
+  );
+  const [empiresOpen, setEmpiresOpen] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 900,
+  );
   const [spyingPlanetId, setSpyingPlanetId] = useState<number | null>(null);
 
   const playerEmpire = view.world.empires[view.playerEmpireId];
@@ -240,17 +250,96 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
   const handleSelectSystem = (systemIndex: number): void => {
     setSelectedSystem(systemIndex);
     setFocusSystem(systemIndex);
+    setSelectedPlanetPos(null);
+    setFocusPos(null);
     setSelectedSlot(null);
+    setSelectedFleetId(null);
+  };
+
+  const enterSystem3D = (systemIndex: number): void => {
+    const sec = sectorForSystem(systemIndex, totalSystems);
+    if (!isSectorUnlocked(sec, research) && systemIndex !== dailySectorSystem) {
+      notify(`Secteur ${sec.code} verrouillé (${sectorUnlockHint(sec)}).`, 'error');
+      return;
+    }
+    setSelectedSystem(systemIndex);
+    setSelectedPlanetPos(null);
+    setFocusPos(null);
+    setSelectedSlot(null);
+    setSceneMode('system');
+  };
+
+  const handleCoordJump = (): void => {
+    const raw = coordQuery.trim();
+    if (raw.length === 0) return;
+    const coordMatch = /^(?:(\d+)\s*:\s*)?(\d+)(?:\s*:\s*(\d+))?$/.exec(raw);
+    if (coordMatch) {
+      const sys = Number(coordMatch[2]);
+      const pos = coordMatch[3] ? Number(coordMatch[3]) : null;
+      if (Number.isInteger(sys) && sys >= 1 && sys <= totalSystems) {
+        handleSelectSystem(sys);
+        if (pos !== null && Number.isInteger(pos) && pos >= 1 && pos <= 16) {
+          const sec = sectorForSystem(sys, totalSystems);
+          if (isSectorUnlocked(sec, research) || sys === dailySectorSystem) {
+            setSceneMode('system');
+            const planetAtPos = view.world.planets.find(
+              (p) => !p.isMoon && p.coord.system === sys && p.coord.position === pos,
+            );
+            if (planetAtPos) {
+              setSelectedPlanetPos(pos);
+              setSelectedSlot(null);
+            } else {
+              setSelectedPlanetPos(null);
+              setSelectedSlot({ position: pos, isExpedition: pos === 16 });
+            }
+            setFocusPos(pos);
+          }
+        }
+        return;
+      }
+      notify(`Coordonnée hors galaxie (1:${1} à 1:${totalSystems}).`, 'error');
+      return;
+    }
+    const needle = raw.toLowerCase();
+    const matchTarget = quickJumpTargets.find((t) => t.ownerName.toLowerCase().includes(needle));
+    if (matchTarget) {
+      handleSelectSystem(matchTarget.system);
+      setSceneMode('galaxy');
+      return;
+    }
+    const planetMatch = view.world.planets.find(
+      (p) => !p.isMoon && p.name.toLowerCase().includes(needle),
+    );
+    if (planetMatch) {
+      handleSelectSystem(planetMatch.coord.system);
+      return;
+    }
+    notify(`Aucune coordonnée ou empire trouvé pour « ${raw} ».`, 'error');
   };
 
   const handle3DPick = (event: PickEvent): void => {
     if (event.kind === 'system') {
-      setSelectedSystem(event.systemIndex);
-      setSelectedSlot(null);
+      setSelectedFleetId(null);
+      if (event.systemIndex === selectedSystem && sceneMode === 'galaxy') {
+        enterSystem3D(event.systemIndex);
+      } else {
+        setSelectedSystem(event.systemIndex);
+        setSelectedPlanetPos(null);
+        setFocusPos(null);
+        setSelectedSlot(null);
+      }
     } else if (event.kind === 'planet') {
+      setSelectedFleetId(null);
+      setSelectedPlanetPos(event.position);
+      setFocusPos(event.position);
       setSelectedSlot(null);
     } else if (event.kind === 'slot') {
+      setSelectedFleetId(null);
+      setSelectedPlanetPos(null);
+      setFocusPos(event.position);
       setSelectedSlot({ position: event.position, isExpedition: event.isExpedition });
+    } else if (event.kind === 'fleet') {
+      setSelectedFleetId(event.fleetId);
     }
   };
 
@@ -261,6 +350,26 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
       setHoveredSystem(null);
     }
   };
+
+  const systemFleets = useMemo(
+    () =>
+      view.world.fleets.filter((fleet) => {
+        if (fleet.status !== 'outbound' && fleet.status !== 'returning') return false;
+        const origin = view.world.planets.find((p) => p.id === fleet.originPlanetId);
+        return origin?.coord.system === selectedSystem || fleet.targetCoord.system === selectedSystem;
+      }),
+    [view.world.fleets, view.world.planets, selectedSystem],
+  );
+
+  const selectedFleetNode = useMemo(() => {
+    if (!selectedFleetId) return null;
+    return galaxySnapshot?.fleets.find((f) => f.fleetId === selectedFleetId) ?? null;
+  }, [selectedFleetId, galaxySnapshot]);
+
+  const selectedPlanetInSystem = useMemo(() => {
+    if (selectedPlanetPos === null) return null;
+    return systemPlanets.find((p) => p.coord.position === selectedPlanetPos) ?? null;
+  }, [selectedPlanetPos, systemPlanets]);
 
   const handleSectorClick = (sectorId: SectorId): void => {
     setActiveSectorFilter((prev) => (prev === sectorId ? 'all' : sectorId));
@@ -444,276 +553,619 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
               systemSnapshot={systemSnapshot}
               heatmap={heatmap}
               focusSystemIndex={focusSystem}
+              focusPosition={focusPos}
               selectedSystemIndex={selectedSystem}
               hoverHint={hoverHint}
               onPick={handle3DPick}
               onHover={handle3DHover}
               onLabelSelectSystem={handleSelectSystem}
-              onLabelSelectSlot={(position, isExpedition) =>
-                setSelectedSlot({ position, isExpedition })
-              }
+              onEnterSystem={enterSystem3D}
+              onBackToGalaxy={() => {
+                setSelectedPlanetPos(null);
+                setSelectedSlot(null);
+                setSceneMode('galaxy');
+              }}
+              onLabelSelectPlanet={(position) => {
+                setSelectedPlanetPos(position);
+                setFocusPos(position);
+                setSelectedSlot(null);
+              }}
+              onLabelSelectSlot={(position, isExpedition) => {
+                setSelectedPlanetPos(null);
+                setFocusPos(position);
+                setSelectedSlot({ position, isExpedition });
+              }}
               onFallback2D={() => setViewMode('2d')}
-            />
-          </div>
-
-          <aside className="map3d__panel" aria-label="Ordre de mission">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <h3 style={{ margin: 0 }}>
-                Système 1:{selectedSystem}
-              </h3>
-              <span className="badge">Secteur {selectedSector.code}</span>
-            </div>
-            <p className="muted" style={{ margin: '4px 0 8px', fontSize: '0.8rem' }}>
-              {selectedSector.name}
-              {dailySectorSystem === selectedSystem ? ' · ★ Secteur du jour (+20 % expédition)' : ''}
-            </p>
-
-            {!selectedSectorUnlocked && selectedSystem !== dailySectorSystem ? (
-              <div className="map3d__detail">
-                <p style={{ margin: '0 0 8px', fontSize: '0.85rem' }}>
-                  <strong>Secteur verrouillé.</strong> {sectorUnlockHint(selectedSector)}.
-                </p>
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  onClick={() => navigate('research')}
-                >
-                  Ouvrir Recherche
-                </button>
-              </div>
-            ) : (
-              <>
-                {selectedEtas && (
-                  <div className="eta-grid" aria-label="Temps de vol estimés">
-                    <div className="eta-box">
-                      <small>Sonde</small>
-                      <strong>{formatDurationPrecise(selectedEtas.probeTravelMs)}</strong>
-                    </div>
-                    <div className="eta-box">
-                      <small>Chasseur</small>
-                      <strong>{formatDurationPrecise(selectedEtas.fighterTravelMs)}</strong>
-                    </div>
-                    <div className="eta-box">
-                      <small>Cargo</small>
-                      <strong>{formatDurationPrecise(selectedEtas.cargoTravelMs)}</strong>
-                    </div>
-                  </div>
-                )}
-
-                <div className="chips" style={{ marginBottom: 10 }}>
-                  {sceneMode === 'galaxy' ? (
-                    <button
-                      type="button"
-                      className="btn btn--primary"
-                      onClick={() => setSceneMode('system')}
-                    >
-                      Explorer le système 3D →
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn--ghost"
-                      onClick={() => setSceneMode('galaxy')}
-                    >
-                      ← Retour Galaxie
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn--ghost"
-                    onClick={() => openFleetCoord('expedition', selectedSystem, 16, navigate)}
-                  >
-                    Expédition pos. 16
-                  </button>
-                </div>
-
-                {/* Slot orbital libre ou expédition cliqué dans la vue Système 3D */}
-                {selectedSlot && (
-                  <div className="map3d__detail">
-                    {selectedSlot.isExpedition ? (
-                      <>
-                        <p style={{ margin: '0 0 6px', fontSize: '0.85rem' }}>
-                          <strong>Position 16 · Zone d’expédition</strong>
-                          {dailySectorSystem === selectedSystem
-                            ? ' — Bonus Secteur du jour actif !'
-                            : ' — Espace profond (ressources, vaisseaux, reliques).'}
-                        </p>
+              quickActionOverlay={
+                <div className="vp3d-quickbar" role="region" aria-label="Actions rapides">
+                  {selectedFleetNode ? (
+                    <>
+                      <div className="vp3d-quickbar__info">
+                        <strong>
+                          Flotte · {missionLabel(selectedFleetNode.mission)} ({selectedFleetNode.shipCount} vaisseaux)
+                        </strong>
+                        <span>
+                          1:{selectedFleetNode.originSystem} → 1:{selectedFleetNode.targetSystem}
+                          {selectedFleetNode.returning ? ' (retour)' : ''} ·{' '}
+                          {formatDurationPrecise(Math.max(0, selectedFleetNode.arrivesAtMs - view.world.nowMs))}
+                        </span>
+                      </div>
+                      <div className="vp3d-quickbar__actions">
                         <button
                           type="button"
-                          className="btn btn--primary"
-                          onClick={() => openFleetCoord('expedition', selectedSystem, 16, navigate)}
+                          className="vp3d-chip"
+                          onClick={() => handleSelectSystem(selectedFleetNode.targetSystem)}
                         >
-                          Lancer une expédition
+                          Voir cible 1:{selectedFleetNode.targetSystem}
                         </button>
-                      </>
-                    ) : (
-                      <>
-                        <p style={{ margin: '0 0 6px', fontSize: '0.85rem' }}>
-                          <strong>
-                            1:{selectedSystem}:{selectedSlot.position} ·{' '}
-                            {colonizeSlotProfile(selectedSlot.position).label}
-                          </strong>
-                          <br />
-                          <span className="muted">
-                            {colonizeSlotProfile(selectedSlot.position).bonus}
-                          </span>
-                        </p>
                         <button
                           type="button"
-                          className="btn btn--primary"
-                          onClick={() =>
-                            openFleetCoord('colonize', selectedSystem, selectedSlot.position, navigate)
-                          }
+                          className="vp3d-chip"
+                          onClick={() => setSelectedFleetId(null)}
                         >
-                          Coloniser cette position
+                          Fermer
                         </button>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {/* Planètes habitées dans ce système */}
-                <div className="map3d__detail">
-                  <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
-                    Planètes du système ({systemPlanets.length})
-                  </h4>
-                  {systemPlanets.length === 0 ? (
-                    <div>
-                      <p className="muted" style={{ margin: '0 0 8px', fontSize: '0.82rem' }}>
-                        Système inoccupé — idéal pour fonder une colonie ou lancer une expédition.
-                      </p>
-                      <button
-                        type="button"
-                        className="btn btn--ghost"
-                        onClick={() => openFleetCoord('colonize', selectedSystem, 7, navigate)}
-                      >
-                        Coloniser 1:{selectedSystem}:7
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'grid', gap: 8 }}>
-                      {systemPlanets.map((p) => {
-                        const isMine = p.ownerId === view.playerEmpireId;
-                        const owner = view.world.empires[p.ownerId];
-                        const rel = playerEmpire.relations[String(p.ownerId)]?.state ?? 'neutral';
-                        const intel = playerEmpire.intel[String(p.ownerId)]?.planetsIntel[String(p.id)];
-                        const intelText = isMine
-                          ? 'Vision directe'
-                          : intel
-                            ? `Scannée ${formatAge(view.world.nowMs - intel.observedAt)}`
-                            : 'Jamais sondée';
-                        return (
-                          <div
-                            key={p.id}
-                            style={{
-                              padding: '8px 10px',
-                              borderRadius: 8,
-                              background: 'rgba(5, 10, 20, 0.55)',
-                              border: '1px solid var(--line)',
-                            }}
+                      </div>
+                    </>
+                  ) : sceneMode === 'galaxy' ? (
+                    <>
+                      <div className="vp3d-quickbar__info">
+                        <strong>
+                          1:{selectedSystem} · Secteur {selectedSector.code}
+                          {systemPlanets[0] ? ` · ${view.world.empires[systemPlanets[0].ownerId]?.name ?? 'Occupé'}` : ' · Libre'}
+                        </strong>
+                        <span>
+                          {selectedSectorUnlocked || selectedSystem === dailySectorSystem
+                            ? `${systemPlanets.length} planète${systemPlanets.length > 1 ? 's' : ''}${systemDebris.length > 0 ? ' · Débris' : ''}${systemFleets.length > 0 ? ` · ${systemFleets.length} flotte${systemFleets.length > 1 ? 's' : ''}` : ''}`
+                            : sectorUnlockHint(selectedSector)}
+                        </span>
+                      </div>
+                      <div className="vp3d-quickbar__actions">
+                        {selectedSectorUnlocked || selectedSystem === dailySectorSystem ? (
+                          <>
+                            <button
+                              type="button"
+                              className="vp3d-chip vp3d-chip--primary"
+                              onClick={() => enterSystem3D(selectedSystem)}
+                            >
+                              Explorer 1:{selectedSystem} →
+                            </button>
+                            {systemPlanets[0] && systemPlanets[0].ownerId !== view.playerEmpireId && (
+                              <button
+                                type="button"
+                                className="vp3d-chip"
+                                disabled={spyingPlanetId === systemPlanets[0].id || probesAvailable < 1 || slotsAvailable < 1}
+                                onClick={() => {
+                                  const target = systemPlanets[0];
+                                  if (target) void launchQuickSpy(target);
+                                }}
+                              >
+                                Espionner
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="vp3d-chip vp3d-chip--primary"
+                            onClick={() => navigate('research')}
                           >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
-                              <strong style={{ fontSize: '0.84rem' }}>
-                                1:{p.coord.system}:{p.coord.position} · {p.name}
-                              </strong>
-                              <span className="badge" style={{ flex: 'none', whiteSpace: 'nowrap' }}>
-                                {isMine ? 'Vous' : relationLabel(rel)}
-                              </span>
-                            </div>
-                            <p className="muted" style={{ margin: '3px 0 6px', fontSize: '0.78rem' }}>
-                              {owner?.name ?? 'Inconnu'} · {intelText}
-                            </p>
-                            {!isMine && (
-                              <div className="chips">
+                            Recherche
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : selectedPlanetInSystem ? (
+                    (() => {
+                      const p = selectedPlanetInSystem;
+                      const isMine = p.ownerId === view.playerEmpireId;
+                      const owner = view.world.empires[p.ownerId];
+                      const rel = playerEmpire.relations[String(p.ownerId)]?.state ?? 'neutral';
+                      const debrisAtPos = systemDebris.find((d) => d.position === p.coord.position);
+                      return (
+                        <>
+                          <div className="vp3d-quickbar__info">
+                            <strong>
+                              1:{p.coord.system}:{p.coord.position} · {p.name} ({isMine ? 'Vous' : owner?.name ?? 'Inconnu'})
+                            </strong>
+                            <span>
+                              {p.minTemp}°C à {p.maxTemp}°C · {isMine ? `Chantier niv. ${p.buildings.shipyard ?? 0}` : relationLabel(rel)}
+                              {debrisAtPos ? ` · Débris ${formatResource((debrisAtPos.metal + debrisAtPos.crystal) * 1000)}` : ''}
+                            </span>
+                          </div>
+                          <div className="vp3d-quickbar__actions">
+                            {isMine ? (
+                              <>
                                 <button
                                   type="button"
-                                  className="btn btn--primary"
-                                  disabled={spyingPlanetId === p.id || probesAvailable < 1 || slotsAvailable < 1}
-                                  title={
-                                    probesAvailable < 1
-                                      ? 'Construisez au moins 1 sonde d’espionnage au Chantier'
-                                      : slotsAvailable < 1
-                                        ? 'Aucun slot de flotte libre'
-                                        : 'Envoyer immédiatement 1 sonde sans quitter la carte'
-                                  }
-                                  onClick={() => {
-                                    void launchQuickSpy(p);
-                                  }}
+                                  className="vp3d-chip vp3d-chip--primary"
+                                  onClick={() => openFleetPlanet(p.id, 'transport', navigate)}
                                 >
-                                  {spyingPlanetId === p.id ? 'Envoi…' : 'Espionner (1 sonde)'}
+                                  Transporter
                                 </button>
                                 <button
                                   type="button"
-                                  className="btn btn--ghost"
+                                  className="vp3d-chip"
+                                  onClick={() => openFleetPlanet(p.id, 'station', navigate)}
+                                >
+                                  Stationner
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="vp3d-chip vp3d-chip--primary"
+                                  disabled={spyingPlanetId === p.id || probesAvailable < 1 || slotsAvailable < 1}
+                                  onClick={() => void launchQuickSpy(p)}
+                                >
+                                  Espionner
+                                </button>
+                                <button
+                                  type="button"
+                                  className="vp3d-chip"
                                   onClick={() => openFleetPlanet(p.id, 'attack', navigate)}
                                 >
                                   Attaquer
                                 </button>
-                                <button
-                                  type="button"
-                                  className="btn btn--ghost"
-                                  onClick={() => openCombatSim(navigate)}
-                                >
-                                  Simuler
-                                </button>
-                              </div>
+                                {rel === 'alliance' && (
+                                  <button
+                                    type="button"
+                                    className="vp3d-chip"
+                                    onClick={() => openFleetPlanet(p.id, 'transport', navigate)}
+                                  >
+                                    Transporter
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            {debrisAtPos && (
+                              <button
+                                type="button"
+                                className="vp3d-chip"
+                                onClick={() => openRecycle(p.coord, navigate)}
+                              >
+                                Recycler
+                              </button>
                             )}
                           </div>
-                        );
-                      })}
-                    </div>
+                        </>
+                      );
+                    })()
+                  ) : selectedSlot ? (
+                    <>
+                      <div className="vp3d-quickbar__info">
+                        <strong>
+                          1:{selectedSystem}:{selectedSlot.position} ·{' '}
+                          {selectedSlot.isExpedition
+                            ? 'Zone d’expédition'
+                            : colonizeSlotProfile(selectedSlot.position).label}
+                        </strong>
+                        <span>
+                          {selectedSlot.isExpedition
+                            ? 'Espace profond'
+                            : colonizeSlotProfile(selectedSlot.position).bonus}
+                        </span>
+                      </div>
+                      <div className="vp3d-quickbar__actions">
+                        <button
+                          type="button"
+                          className="vp3d-chip vp3d-chip--primary"
+                          onClick={() =>
+                            openFleetCoord(
+                              selectedSlot.isExpedition ? 'expedition' : 'colonize',
+                              selectedSystem,
+                              selectedSlot.position,
+                              navigate,
+                            )
+                          }
+                        >
+                          {selectedSlot.isExpedition ? 'Expédition' : 'Coloniser'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="vp3d-quickbar__info">
+                        <strong>Système 1:{selectedSystem} · {systemPlanets.length} planète{systemPlanets.length > 1 ? 's' : ''}</strong>
+                        <span>Touchez une planète ou un emplacement libre pour agir</span>
+                      </div>
+                      <div className="vp3d-quickbar__actions">
+                        <button
+                          type="button"
+                          className="vp3d-chip vp3d-chip--primary"
+                          onClick={() => openFleetCoord('expedition', selectedSystem, 16, navigate)}
+                        >
+                          Expédition 16
+                        </button>
+                      </div>
+                    </>
                   )}
                 </div>
+              }
+            />
+          </div>
 
-                {systemDebris.length > 0 && (
+          <aside className={`map3d__panel${panelOpen ? ' is-open' : ' is-collapsed'}`} aria-label="Ordre de mission">
+            <div className="map3d__panel-head">
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  Système 1:{selectedSystem}
+                </h3>
+                <p className="muted" style={{ margin: '2px 0 0', fontSize: '0.8rem' }}>
+                  Secteur {selectedSector.code} · {selectedSector.name}
+                  {dailySectorSystem === selectedSystem ? ' · ★ Secteur du jour (+20 %)' : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn--ghost map3d__panel-toggle"
+                aria-expanded={panelOpen}
+                onClick={() => setPanelOpen((open) => !open)}
+              >
+                {panelOpen ? 'Replier' : 'Détails'}
+              </button>
+            </div>
+
+            {panelOpen && (
+              <>
+                <form
+                  className="map3d__search"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleCoordJump();
+                  }}
+                >
+                  <input
+                    type="search"
+                    aria-label="Aller à une coordonnée ou un empire"
+                    placeholder="Coord. (1:42, 42:7) ou empire…"
+                    value={coordQuery}
+                    onChange={(e) => setCoordQuery(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn--ghost">
+                    Aller
+                  </button>
+                </form>
+
+                {!selectedSectorUnlocked && selectedSystem !== dailySectorSystem ? (
                   <div className="map3d__detail">
-                    <p style={{ margin: '0 0 6px', fontSize: '0.82rem' }}>
-                      <strong>Champs de débris :</strong>{' '}
-                      {systemDebris
-                        .map(
-                          (d) =>
-                            `Pos. ${d.position} (${formatResource(d.metal)} M / ${formatResource(d.crystal)} C)`,
-                        )
-                        .join(' · ')}
+                    <p style={{ margin: '0 0 8px', fontSize: '0.85rem' }}>
+                      <strong>Secteur verrouillé.</strong> {sectorUnlockHint(selectedSector)}.
                     </p>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Accès rapide aux systèmes habités débloqués */}
-            <div className="map3d__detail">
-              <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
-                Empires détectés ({quickJumpTargets.length})
-              </h4>
-              <ul className="map3d__list" style={{ maxHeight: 160, overflowY: 'auto' }}>
-                {quickJumpTargets.map((item) => (
-                  <li key={item.system}>
                     <button
                       type="button"
-                      className={`btn btn--ghost${selectedSystem === item.system ? ' is-active' : ''}`}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        width: '100%',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                        fontSize: '0.78rem',
-                      }}
-                      onClick={() => {
-                        handleSelectSystem(item.system);
-                        setSceneMode('galaxy');
-                      }}
+                      className="btn btn--primary"
+                      onClick={() => navigate('research')}
                     >
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        1:{item.system} · {item.ownerName}
-                      </span>
-                      <span className="muted" style={{ flex: 'none' }}>{item.rel}</span>
+                      Ouvrir Recherche
                     </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                  </div>
+                ) : (
+                  <>
+                    {selectedEtas && (
+                      <div className="eta-grid" aria-label="Temps de vol estimés">
+                        <div className="eta-box">
+                          <small>Sonde</small>
+                          <strong>{formatDurationPrecise(selectedEtas.probeTravelMs)}</strong>
+                        </div>
+                        <div className="eta-box">
+                          <small>Chasseur</small>
+                          <strong>{formatDurationPrecise(selectedEtas.fighterTravelMs)}</strong>
+                        </div>
+                        <div className="eta-box">
+                          <small>Cargo</small>
+                          <strong>{formatDurationPrecise(selectedEtas.cargoTravelMs)}</strong>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="chips" style={{ marginBottom: 10 }}>
+                      {sceneMode === 'galaxy' ? (
+                        <button
+                          type="button"
+                          className="btn btn--primary"
+                          onClick={() => enterSystem3D(selectedSystem)}
+                        >
+                          Explorer le système 3D →
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          onClick={() => setSceneMode('galaxy')}
+                        >
+                          ← Retour Galaxie
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={() => openFleetCoord('expedition', selectedSystem, 16, navigate)}
+                      >
+                        Expédition pos. 16
+                      </button>
+                    </div>
+
+                    {/* Slot orbital libre ou expédition cliqué dans la vue Système 3D */}
+                    {selectedSlot && (
+                      <div className="map3d__detail">
+                        {selectedSlot.isExpedition ? (
+                          <>
+                            <p style={{ margin: '0 0 6px', fontSize: '0.85rem' }}>
+                              <strong>Position 16 · Zone d’expédition</strong>
+                              {dailySectorSystem === selectedSystem
+                                ? ' — Bonus Secteur du jour actif !'
+                                : ' — Espace profond (ressources, vaisseaux, reliques).'}
+                            </p>
+                            <button
+                              type="button"
+                              className="btn btn--primary"
+                              onClick={() => openFleetCoord('expedition', selectedSystem, 16, navigate)}
+                            >
+                              Lancer une expédition
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <p style={{ margin: '0 0 6px', fontSize: '0.85rem' }}>
+                              <strong>
+                                1:{selectedSystem}:{selectedSlot.position} ·{' '}
+                                {colonizeSlotProfile(selectedSlot.position).label}
+                              </strong>
+                              <br />
+                              <span className="muted">
+                                {colonizeSlotProfile(selectedSlot.position).bonus}
+                              </span>
+                            </p>
+                            <button
+                              type="button"
+                              className="btn btn--primary"
+                              onClick={() =>
+                                openFleetCoord('colonize', selectedSystem, selectedSlot.position, navigate)
+                              }
+                            >
+                              Coloniser cette position
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Planètes habitées dans ce système */}
+                    <div className="map3d__detail">
+                      <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+                        Planètes du système ({systemPlanets.length})
+                      </h4>
+                      {systemPlanets.length === 0 ? (
+                        <div>
+                          <p className="muted" style={{ margin: '0 0 8px', fontSize: '0.82rem' }}>
+                            Système inoccupé — idéal pour fonder une colonie ou lancer une expédition.
+                          </p>
+                          <button
+                            type="button"
+                            className="btn btn--ghost"
+                            onClick={() => openFleetCoord('colonize', selectedSystem, 7, navigate)}
+                          >
+                            Coloniser 1:{selectedSystem}:7
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'grid', gap: 8 }}>
+                          {systemPlanets.map((p) => {
+                            const isMine = p.ownerId === view.playerEmpireId;
+                            const owner = view.world.empires[p.ownerId];
+                            const rel = playerEmpire.relations[String(p.ownerId)]?.state ?? 'neutral';
+                            const intel = playerEmpire.intel[String(p.ownerId)]?.planetsIntel[String(p.id)];
+                            const isSelected = selectedPlanetPos === p.coord.position;
+                            const debrisAtPos = systemDebris.find((d) => d.position === p.coord.position);
+                            const intelText = isMine
+                              ? `Chantier niv. ${p.buildings.shipyard ?? 0} · ${Object.values(p.defenses).reduce<number>((s, n) => s + (n ?? 0), 0)} déf.`
+                              : intel
+                                ? `Scannée ${formatAge(view.world.nowMs - intel.observedAt)} · Puissance ~${formatResource(intel.militaryPower)}`
+                                : 'Jamais sondée';
+                            return (
+                              <div
+                                key={p.id}
+                                className={`map3d__planet-card${isSelected ? ' is-selected' : ''}`}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                                  <button
+                                    type="button"
+                                    className="map3d__planet-title"
+                                    onClick={() => {
+                                      setSelectedPlanetPos(p.coord.position);
+                                      setFocusPos(p.coord.position);
+                                      setSelectedSlot(null);
+                                      if (sceneMode !== 'system') setSceneMode('system');
+                                    }}
+                                  >
+                                    1:{p.coord.system}:{p.coord.position} · {p.name}
+                                  </button>
+                                  <span className="badge" style={{ flex: 'none', whiteSpace: 'nowrap' }}>
+                                    {isMine ? 'Vous' : relationLabel(rel)}
+                                  </span>
+                                </div>
+                                <p className="muted" style={{ margin: '3px 0 6px', fontSize: '0.78rem' }}>
+                                  {owner?.name ?? 'Inconnu'} · {p.minTemp}°C / {p.maxTemp}°C · {intelText}
+                                </p>
+                                <div className="chips">
+                                  {isMine ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="btn btn--primary"
+                                        onClick={() => openFleetPlanet(p.id, 'transport', navigate)}
+                                      >
+                                        Transporter
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn--ghost"
+                                        onClick={() => openFleetPlanet(p.id, 'station', navigate)}
+                                      >
+                                        Stationner
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="btn btn--primary"
+                                        disabled={spyingPlanetId === p.id || probesAvailable < 1 || slotsAvailable < 1}
+                                        title={
+                                          probesAvailable < 1
+                                            ? 'Construisez au moins 1 sonde d’espionnage au Chantier'
+                                            : slotsAvailable < 1
+                                              ? 'Aucun slot de flotte libre'
+                                              : 'Envoyer immédiatement 1 sonde sans quitter la carte'
+                                        }
+                                        onClick={() => {
+                                          void launchQuickSpy(p);
+                                        }}
+                                      >
+                                        {spyingPlanetId === p.id ? 'Envoi…' : 'Espionner'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn--ghost"
+                                        onClick={() => openFleetPlanet(p.id, 'attack', navigate)}
+                                      >
+                                        Attaquer
+                                      </button>
+                                      {rel === 'alliance' && (
+                                        <button
+                                          type="button"
+                                          className="btn btn--ghost"
+                                          onClick={() => openFleetPlanet(p.id, 'transport', navigate)}
+                                        >
+                                          Transporter
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        className="btn btn--ghost"
+                                        onClick={() => openCombatSim(navigate)}
+                                      >
+                                        Simuler
+                                      </button>
+                                    </>
+                                  )}
+                                  {debrisAtPos && (
+                                    <button
+                                      type="button"
+                                      className="btn btn--ghost"
+                                      onClick={() => openRecycle(p.coord, navigate)}
+                                    >
+                                      Recycler
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {systemDebris.length > 0 && (
+                      <div className="map3d__detail">
+                        <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+                          Champs de débris ({systemDebris.length})
+                        </h4>
+                        <div style={{ display: 'grid', gap: 6 }}>
+                          {systemDebris.map((d) => (
+                            <div key={`${d.galaxy}:${d.system}:${d.position}`} className="chips" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span style={{ fontSize: '0.8rem' }}>
+                                Pos. {d.position} · {formatResource(d.metal * 1000)} M / {formatResource(d.crystal * 1000)} C
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn--primary"
+                                onClick={() => openRecycle({ galaxy: d.galaxy, system: d.system, position: d.position }, navigate)}
+                              >
+                                Recycler
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {systemFleets.length > 0 && (
+                      <div className="map3d__detail">
+                        <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+                          Flottes en vol ({systemFleets.length})
+                        </h4>
+                        <ul className="map3d__fleets">
+                          {systemFleets.map((f) => {
+                            const etaMs =
+                              f.status === 'returning' && f.returnAt !== null
+                                ? Math.max(0, f.returnAt - view.world.nowMs)
+                                : Math.max(0, f.arriveAt - view.world.nowMs);
+                            const count = Object.values(f.ships).reduce<number>((s, n) => s + (n ?? 0), 0);
+                            return (
+                              <li key={f.id}>
+                                <span>
+                                  {missionLabel(f.mission)} ({count}) → 1:{f.targetCoord.system}:{f.targetCoord.position}
+                                  {f.status === 'returning' ? ' (retour)' : ''} · {formatDurationPrecise(etaMs)}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* Accès rapide aux systèmes habités débloqués */}
+                <div className="map3d__detail">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <h4 style={{ margin: 0, fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+                      Empires détectés ({quickJumpTargets.length})
+                    </h4>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      style={{ minHeight: 32, padding: '2px 8px', fontSize: '0.75rem' }}
+                      onClick={() => setEmpiresOpen((o) => !o)}
+                    >
+                      {empiresOpen ? 'Masquer' : 'Afficher'}
+                    </button>
+                  </div>
+                  {empiresOpen && (
+                    <ul className="map3d__list" style={{ maxHeight: 160, overflowY: 'auto' }}>
+                      {quickJumpTargets.map((item) => (
+                        <li key={item.system}>
+                          <button
+                            type="button"
+                            className={`btn btn--ghost${selectedSystem === item.system ? ' is-active' : ''}`}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              width: '100%',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              fontSize: '0.78rem',
+                            }}
+                            onClick={() => {
+                              handleSelectSystem(item.system);
+                              setSceneMode('galaxy');
+                            }}
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              1:{item.system} · {item.ownerName}
+                            </span>
+                            <span className="muted" style={{ flex: 'none' }}>{item.rel}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </>
+            )}
           </aside>
         </div>
       )}

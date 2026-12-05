@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import type {
+  Fleet3DNode,
   PickEvent,
   Planet3DNode,
   ProjectedLabel,
@@ -55,17 +56,41 @@ interface SlotBeaconRuntime {
   readonly size: number;
 }
 
+interface SystemFleetRuntime {
+  readonly fleet: Fleet3DNode;
+  readonly curve: THREE.QuadraticBezierCurve3;
+  readonly mesh: THREE.Mesh;
+}
+
+function systemSignature(snapshot: System3DSnapshot): string {
+  const planetsKey = snapshot.planets
+    .map((p) => `${p.planetId}:${p.position}:${p.ownerName ?? ''}:${p.relation}:${p.hasMoon ? 1 : 0}:${Math.round(p.debrisTotal)}`)
+    .join('|');
+  const debrisKey = (snapshot.debrisFields ?? [])
+    .map((d) => `${d.position}:${Math.round(d.metal + d.crystal)}`)
+    .join('|');
+  const fleetsKey = snapshot.fleets
+    .map((f) => `${f.fleetId}:${f.returning ? 1 : 0}:${f.targetPosition ?? 0}`)
+    .join('|');
+  return `${snapshot.galaxyIndex}:${snapshot.systemIndex}#${planetsKey}#${debrisKey}#${fleetsKey}`;
+}
+
 export class SystemScene {
   public readonly root = new THREE.Group();
   private sunMaterial: THREE.ShaderMaterial | null = null;
   private coronaMaterial: THREE.ShaderMaterial | null = null;
   private planets: PlanetRuntime[] = [];
   private slotBeacons: SlotBeaconRuntime[] = [];
+  private fleets: SystemFleetRuntime[] = [];
   private readonly debrisGroup = new THREE.Group();
+  private readonly fleetGroup = new THREE.Group();
   private readonly tempProj = new THREE.Vector3();
   private selectedPosition: number | null = null;
   private selectionRing: THREE.Mesh | null = null;
   private framingRadius = 30;
+  private lastSignature: string | null = null;
+  private snapshotBaseNowMs = 0;
+  private snapshotReceivedWallMs = 0;
 
   constructor(private readonly quality: RenderQuality) {}
 
@@ -74,7 +99,15 @@ export class SystemScene {
   }
 
   public setSnapshot(snapshot: System3DSnapshot): void {
+    this.snapshotBaseNowMs = snapshot.nowMs;
+    this.snapshotReceivedWallMs = performance.now();
+    const sig = systemSignature(snapshot);
+    if (sig === this.lastSignature) {
+      return;
+    }
+    const prevSelected = this.selectedPosition;
     this.dispose();
+    this.lastSignature = sig;
     this.framingRadius = 18;
 
     const segs = this.quality === 'high' ? 48 : 24;
@@ -201,15 +234,50 @@ export class SystemScene {
       });
     }
 
-    // Balises cliquables pour positions colonisables clés (2 = Chaud, 7 = Tempéré, 14 = Froid) + Pos. 16 Expédition
+    // Balises cliquables pour positions colonisables clés + débris isolés + Pos. 16 Expédition
     const occupiedPositions = new Set(snapshot.planets.map((p) => p.position));
-    const slotSpecs: { pos: number; angle: number; color: number; label: string; subtitle: string; isExpedition: boolean }[] = [
-      { pos: 2, angle: 0.35, color: SLOT_HEX, label: 'Pos. 2 · Libre', subtitle: 'Chaud (Cristal)', isExpedition: false },
-      { pos: 7, angle: 1.45, color: SLOT_HEX, label: 'Pos. 7 · Libre', subtitle: 'Tempéré (Champs)', isExpedition: false },
-      { pos: 14, angle: 2.35, color: SLOT_HEX, label: 'Pos. 14 · Libre', subtitle: 'Froid (Deut.)', isExpedition: false },
-      // Derrière l'étoile : visible en haut du cadre sans élargir le cadrage.
-      { pos: 16, angle: -1.9, color: EXPEDITION_HEX, label: 'Pos. 16 · Expédition', subtitle: 'Espace profond', isExpedition: true },
+    const debrisOnlyPositions = new Set(
+      (snapshot.debrisFields ?? [])
+        .filter((d) => !occupiedPositions.has(d.position) && d.metal + d.crystal > 0)
+        .map((d) => d.position),
+    );
+    const baseColonizeSpecs: readonly { pos: number; angle: number; subtitle: string }[] = [
+      { pos: 2, angle: 0.35, subtitle: 'Chaud (Cristal)' },
+      { pos: 4, angle: 0.9, subtitle: 'Tempéré (Champs)' },
+      { pos: 7, angle: 1.45, subtitle: 'Tempéré (Équilibré)' },
+      { pos: 10, angle: 1.95, subtitle: 'Tempéré (Grands champs)' },
+      { pos: 14, angle: 2.35, subtitle: 'Froid (Deut.)' },
     ];
+    const slotSpecs: { pos: number; angle: number; color: number; label: string; subtitle: string; isExpedition: boolean }[] =
+      baseColonizeSpecs.map((s) => ({
+        pos: s.pos,
+        angle: s.angle,
+        color: debrisOnlyPositions.has(s.pos) ? 0xffb547 : SLOT_HEX,
+        label: `Pos. ${s.pos} · Libre`,
+        subtitle: debrisOnlyPositions.has(s.pos) ? 'Débris · Libre' : s.subtitle,
+        isExpedition: false,
+      }));
+    for (const pos of debrisOnlyPositions) {
+      if (!slotSpecs.some((s) => s.pos === pos)) {
+        slotSpecs.push({
+          pos,
+          angle: 0.65 + ((pos * 0.43 + snapshot.systemIndex * 0.17) % 1.8),
+          color: 0xffb547,
+          label: `Pos. ${pos} · Débris`,
+          subtitle: 'Champ de débris',
+          isExpedition: false,
+        });
+      }
+    }
+    // Derrière l'étoile : visible en haut du cadre sans élargir le cadrage.
+    slotSpecs.push({
+      pos: 16,
+      angle: -1.9,
+      color: EXPEDITION_HEX,
+      label: 'Pos. 16 · Expédition',
+      subtitle: 'Espace profond',
+      isExpedition: true,
+    });
 
     for (const spec of slotSpecs) {
       if (!spec.isExpedition && occupiedPositions.has(spec.pos)) continue;
@@ -255,6 +323,53 @@ export class SystemScene {
     }
 
     this.root.add(this.debrisGroup);
+    this.rebuildSystemFleets(snapshot);
+    this.root.add(this.fleetGroup);
+    if (prevSelected !== null) {
+      this.setSelectedPosition(prevSelected);
+    }
+  }
+
+  private rebuildSystemFleets(snapshot: System3DSnapshot): void {
+    disposeObject3D(this.fleetGroup);
+    this.fleets = [];
+    for (const fleet of snapshot.fleets) {
+      const targetPos = fleet.targetPosition ?? 7;
+      const targetVec = this.getPlanetWorldPosition(targetPos) ?? new THREE.Vector3(
+        Math.cos(1.1) * SystemScene.orbitRadiusForPosition(targetPos),
+        0,
+        Math.sin(1.1) * SystemScene.orbitRadiusForPosition(targetPos),
+      );
+      const originVec =
+        fleet.originSystem === snapshot.systemIndex && fleet.originPosition !== undefined
+          ? (this.getPlanetWorldPosition(fleet.originPosition) ?? new THREE.Vector3(0, 6, -18))
+          : new THREE.Vector3(targetVec.x * 1.35, 8.5, -Math.max(22, this.framingRadius * 0.9));
+      const mid = originVec.clone().add(targetVec).multiplyScalar(0.5);
+      mid.y += 4.5;
+      const curve = new THREE.QuadraticBezierCurve3(originVec, mid, targetVec);
+      const colorHex =
+        fleet.relation === 'player'
+          ? RELATION_COLORS.player
+          : fleet.relation === 'war' || fleet.relation === 'hostile' || fleet.relation === 'pirate'
+            ? RELATION_COLORS.war
+            : RELATION_COLORS.ally;
+
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(24));
+      const lineMat = new THREE.LineBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+      });
+      this.fleetGroup.add(new THREE.Line(lineGeo, lineMat));
+
+      const shipGeo = new THREE.ConeGeometry(0.42, 1.3, 6);
+      shipGeo.rotateX(Math.PI / 2);
+      const shipMat = new THREE.MeshBasicMaterial({ color: colorHex });
+      const shipMesh = new THREE.Mesh(shipGeo, shipMat);
+      this.fleetGroup.add(shipMesh);
+      this.fleets.push({ fleet, curve, mesh: shipMesh });
+    }
   }
 
   public update(dtSec: number): void {
@@ -290,6 +405,17 @@ export class SystemScene {
       if (p.debrisMesh) {
         p.debrisMesh.rotation.y += dtSec * 0.35;
       }
+    }
+
+    const simNowMs = this.snapshotBaseNowMs + (performance.now() - this.snapshotReceivedWallMs);
+    for (const f of this.fleets) {
+      const span = Math.max(1, f.fleet.arrivesAtMs - f.fleet.departedAtMs);
+      let t = (simNowMs - f.fleet.departedAtMs) / span;
+      t = Math.max(0.05, Math.min(0.95, t));
+      if (f.fleet.returning) t = 1 - t;
+      f.curve.getPoint(t, f.mesh.position);
+      const ahead = f.curve.getPoint(Math.min(1, Math.max(0, t + (f.fleet.returning ? -0.03 : 0.03))));
+      f.mesh.lookAt(ahead);
     }
   }
 
@@ -339,6 +465,10 @@ export class SystemScene {
     }
     for (const s of this.slotBeacons) {
       push(`slot:${s.position}`, s.mesh, s.size, { kind: 'slot', position: s.position, isExpedition: s.isExpedition });
+    }
+    for (const f of this.fleets) {
+      const p = this.project(camera, f.mesh.position, 0.8, width, height);
+      if (p) out.push({ id: f.fleet.fleetId, x: p.x, y: p.y, r: Math.max(14, p.r), event: { kind: 'fleet', fleetId: f.fleet.fleetId, node: f.fleet } });
     }
     return out;
   }
@@ -401,7 +531,7 @@ export class SystemScene {
         priority: selected ? 100 : slot.isExpedition ? 45 : 20,
         label: {
           id: `slot:${slot.position}`,
-          kind: slot.isExpedition ? 'expedition' : 'planet',
+          kind: slot.isExpedition ? 'expedition' : 'slot',
           x: pt.x,
           y: pt.y - pt.r - 6,
           title: slot.label,
@@ -429,7 +559,9 @@ export class SystemScene {
     this.coronaMaterial = null;
     this.planets = [];
     this.slotBeacons = [];
+    this.fleets = [];
     this.selectionRing = null;
     this.selectedPosition = null;
+    this.lastSignature = null;
   }
 }

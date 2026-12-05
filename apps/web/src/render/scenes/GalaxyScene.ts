@@ -3,6 +3,7 @@ import { disposeObject3D } from '../disposal.ts';
 import {
   maxPublicPower,
   RELATION_COLORS,
+  type Fleet3DNode,
   type Galaxy3DSnapshot,
   type GalaxyFilterMode,
   type ProjectedLabel,
@@ -129,6 +130,7 @@ function createStarPointsMaterial(): THREE.ShaderMaterial {
 }
 
 interface AnimatedFleetArc {
+  readonly fleet: Fleet3DNode;
   readonly curve: THREE.QuadraticBezierCurve3;
   readonly mesh: THREE.Mesh;
   readonly departedAtMs: number;
@@ -195,6 +197,7 @@ export class GalaxyScene {
 
   private readonly tempColor = new THREE.Color();
   private readonly tempProj = new THREE.Vector3();
+  private readonly tempSize = new THREE.Vector2();
 
   public constructor() {
     this.glowTexture = createGlowSpriteTexture();
@@ -311,6 +314,19 @@ export class GalaxyScene {
         event: { kind: 'system', systemIndex: node.systemIndex, node },
       });
     }
+    for (const f of this.animatedFleets) {
+      const depth = -this.tempProj.copy(f.mesh.position).applyMatrix4(camera.matrixWorldInverse).z;
+      if (depth <= 0) continue;
+      this.tempProj.copy(f.mesh.position).project(camera);
+      if (Math.abs(this.tempProj.x) > 1 || Math.abs(this.tempProj.y) > 1) continue;
+      out.push({
+        id: f.fleet.fleetId,
+        x: (this.tempProj.x * 0.5 + 0.5) * width,
+        y: (-this.tempProj.y * 0.5 + 0.5) * height,
+        r: 14,
+        event: { kind: 'fleet', fleetId: f.fleet.fleetId, node: f.fleet },
+      });
+    }
     return out;
   }
 
@@ -353,12 +369,25 @@ export class GalaxyScene {
     const pxPerUnit = pxPerUnitAtDepth1(camera, height);
     const indexById = new Map(this.systemsData.map((n, i) => [n.systemIndex, i]));
 
+    const cameraDistance = camera.position.length();
+    const compactMode = width < 600 || cameraDistance > 135;
+    const fleetCountBySystem = new Map<number, number>();
+    for (const fleet of this.snapshot.fleets) {
+      fleetCountBySystem.set(
+        fleet.targetSystem,
+        (fleetCountBySystem.get(fleet.targetSystem) ?? 0) + 1,
+      );
+    }
+
     for (const node of this.systemsData) {
       const isSelected = node.systemIndex === this.selectedSystemIndex;
       const isHovered = node.systemIndex === this.hoveredSystemIndex;
       const isInhabited = node.ownerEmpireId !== null;
       const isDaily = node.isDailySector === true;
-      if (!isInhabited && !isDaily && !isSelected && !isHovered) continue;
+      const fleetInbound = fleetCountBySystem.get(node.systemIndex) ?? 0;
+      if (!isInhabited && !isDaily && !node.hasDebris && fleetInbound === 0 && !isSelected && !isHovered) {
+        continue;
+      }
       if (node.sectorLocked && !isSelected && !isHovered && !isDaily) continue;
 
       const worldPos = this.systemPositions.get(node.systemIndex);
@@ -373,16 +402,35 @@ export class GalaxyScene {
       // Ancre en pixels au-dessus du cœur : distance constante à l'étoile.
       const coreR = starCorePx(this.systemsSizes[indexById.get(node.systemIndex) ?? 0] ?? 1, pxPerUnit, depth) / 2;
 
+      const rawOwner = node.hasPlayerPlanet
+        ? (node.ownerName ?? 'Votre empire')
+        : node.ownerName;
+      const ownerLabel =
+        rawOwner && compactMode && rawOwner.length > 13
+          ? `${rawOwner.slice(0, 12)}…`
+          : rawOwner;
+
       const title = node.hasPlayerPlanet
-        ? `1:${node.systemIndex} · ${node.ownerName ?? 'Votre empire'}`
+        ? `1:${node.systemIndex} · ${ownerLabel ?? 'Votre empire'}`
         : node.sectorLocked && !isDaily
-          ? `1:${node.systemIndex} · Signal verrouillé`
-          : node.ownerName
-            ? `1:${node.systemIndex} · ${node.ownerName}`
+          ? `1:${node.systemIndex} · Verrouillé`
+          : ownerLabel
+            ? `1:${node.systemIndex} · ${ownerLabel}`
             : isDaily
               ? `1:${node.systemIndex} · Secteur du jour`
-              : `1:${node.systemIndex} · Système libre`;
-      const subtitle = isDaily ? 'Bonus expédition' : node.hasActiveWar ? 'En guerre' : undefined;
+              : `1:${node.systemIndex} · Libre`;
+      const subtitle =
+        node.hasActiveWar && node.hasDebris
+          ? 'Guerre · Débris'
+          : isDaily
+            ? 'Bonus expédition'
+            : node.hasActiveWar
+              ? 'En guerre'
+              : node.hasDebris
+                ? 'Débris'
+                : fleetInbound > 0
+                  ? `${fleetInbound} flotte${fleetInbound > 1 ? 's' : ''}`
+                  : undefined;
 
       const priority = node.hasPlayerPlanet
         ? 100
@@ -391,14 +439,18 @@ export class GalaxyScene {
           : isHovered
             ? 85
             : node.hasActiveWar
-              ? 70
+              ? 72
               : isDaily
-                ? 60
-                : node.relation === 'ally'
-                  ? 40
-                  : node.relation === 'hostile' || node.relation === 'war' || node.relation === 'pirate'
-                    ? 30
-                    : 10;
+                ? 62
+                : fleetInbound > 0
+                  ? 55
+                  : node.hasDebris
+                    ? 48
+                    : node.relation === 'ally'
+                      ? 40
+                      : node.relation === 'hostile' || node.relation === 'pirate'
+                        ? 30
+                        : 10;
 
       candidates.push({
         priority: priority - depth * 0.01,
@@ -421,7 +473,6 @@ export class GalaxyScene {
       });
     }
 
-    const cameraDistance = camera.position.length();
     const cap = width < 600 || cameraDistance > 150 ? 6 : 10;
     return placeLabels(candidates, width, height, cap);
   }
@@ -579,7 +630,7 @@ export class GalaxyScene {
     points.frustumCulled = false;
     // Échelle pixels recalculée au rendu : la taille écran suit la caméra réelle.
     points.onBeforeRender = (renderer, _scene, camera) => {
-      const size = renderer.getSize(new THREE.Vector2());
+      const size = renderer.getSize(this.tempSize);
       const u = mat.uniforms;
       if (u['uPxPerUnit']) u['uPxPerUnit'].value = pxPerUnitAtDepth1(camera, size.y);
       if (u['uPixelRatio']) u['uPixelRatio'].value = renderer.getPixelRatio();
@@ -674,6 +725,7 @@ export class GalaxyScene {
       this.fleetGroup.add(shipMesh);
 
       this.animatedFleets.push({
+        fleet,
         curve,
         mesh: shipMesh,
         departedAtMs: fleet.departedAtMs,

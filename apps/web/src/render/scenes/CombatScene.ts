@@ -18,7 +18,7 @@ import type {
 } from '@ogame/sim';
 import { computePowerCurve } from '@ogame/sim';
 import { soundEngine } from '../../audio/SoundEngine.ts';
-import type { CombatCameraMode, CombatPlaybackState, PickEvent, RenderQuality } from '../contracts';
+import type { CombatCameraMode, CombatGroupSummary, CombatPlaybackState, PickEvent, RenderQuality } from '../contracts';
 import { RELATION_COLORS } from '../contracts';
 import { disposeObject3D } from '../disposal';
 import { getHullTexturePack } from '../hullTextures';
@@ -95,9 +95,11 @@ export class CombatScene {
   private readonly tmpScale = new THREE.Vector3();
   private readonly tmpColor = new THREE.Color();
   private readonly tmpDir = new THREE.Vector3();
+  private readonly zeroVec = new THREE.Vector3(0, 0, 0);
   private readonly yAxis = new THREE.Vector3(0, 1, 0);
   private readonly zAxis = new THREE.Vector3(0, 0, 1);
-  private readonly tacticalCamPos = new THREE.Vector3(0, 50, 4);
+  private readonly tacticalOverlay = new THREE.Group();
+  private readonly selectionRing: THREE.Mesh;
 
   constructor(private readonly quality: RenderQuality) {
     this.root.add(this.battleGroup);
@@ -155,6 +157,34 @@ export class CombatScene {
     this.thrusterMesh = new THREE.InstancedMesh(thrusterGeo, thrusterMat, MAX_THRUSTERS);
     this.thrusterMesh.count = 0;
     this.root.add(this.thrusterMesh);
+
+    // Superposition tactique (visible uniquement en mode Tactique)
+    const grid = new THREE.GridHelper(90, 18, 0x3b5575, 0x162233);
+    grid.position.y = -3.2;
+    this.tacticalOverlay.add(grid);
+    const frontlineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-42, -3.1, 0),
+      new THREE.Vector3(42, -3.1, 0),
+    ]);
+    const frontlineMat = new THREE.LineBasicMaterial({ color: 0xff5a5f, transparent: true, opacity: 0.65 });
+    this.tacticalOverlay.add(new THREE.Line(frontlineGeo, frontlineMat));
+    this.tacticalOverlay.visible = false;
+    this.root.add(this.tacticalOverlay);
+
+    // Anneau de sélection d'escadron (visible en mode Analyse / sélection)
+    this.selectionRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.4, 2.75, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0x4fd8ff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      }),
+    );
+    this.selectionRing.rotation.x = -Math.PI / 2;
+    this.selectionRing.visible = false;
+    this.root.add(this.selectionRing);
   }
 
   public loadLog(log: CombatReplayLog): void {
@@ -168,6 +198,8 @@ export class CombatScene {
     this.playing = true;
     this.activeLasers = [];
     this.activeExplosions = [];
+    this.selectedGroupId = null;
+    this.selectionRing.visible = false;
     this.focusTarget.set(0, 0, 0);
     this.desiredFocus.set(0, 0, 0);
 
@@ -314,6 +346,46 @@ export class CombatScene {
 
   public setCameraMode(mode: CombatCameraMode): void {
     this.cameraMode = mode;
+    this.tacticalOverlay.visible = mode === 'tactical';
+  }
+
+  public getLoadedCombatId(): string | null {
+    return this.log?.combatId ?? null;
+  }
+
+  public setSelectedGroup(groupId: string | null): void {
+    this.selectedGroupId = groupId;
+    this.updateSelectionRing();
+  }
+
+  public getGroupCentroid(groupId: string): THREE.Vector3 | null {
+    const slots = this.groupSlots.get(groupId);
+    if (!slots || slots.length === 0) return null;
+    const sum = new THREE.Vector3();
+    let count = 0;
+    for (const s of slots) {
+      if (!s.alive) continue;
+      sum.add(s.currentPos);
+      count += 1;
+    }
+    if (count === 0) {
+      return slots[0]?.basePos.clone() ?? null;
+    }
+    return sum.divideScalar(count);
+  }
+
+  private updateSelectionRing(): void {
+    if (!this.selectedGroupId) {
+      this.selectionRing.visible = false;
+      return;
+    }
+    const center = this.getGroupCentroid(this.selectedGroupId);
+    if (!center) {
+      this.selectionRing.visible = false;
+      return;
+    }
+    this.selectionRing.position.set(center.x, center.y - 0.8, center.z);
+    this.selectionRing.visible = true;
   }
 
   public seekRound(targetRound: number): void {
@@ -392,31 +464,32 @@ export class CombatScene {
     }
     this.updateLasers(dtSec);
     this.updateExplosions(dtSec);
+    if (this.selectionRing.visible) {
+      this.updateSelectionRing();
+    }
 
     // Caméra cinématique dynamique avec suivi d'action amorti
     this.focusTarget.lerp(this.desiredFocus, Math.min(1, dtSec * 2.4));
-    this.desiredFocus.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dtSec * 0.45));
+    this.desiredFocus.lerp(this.zeroVec, Math.min(1, dtSec * 0.45));
 
     if (!reducedMotion && this.cameraMode === 'cinematic') {
       const t = performance.now() * 0.00022;
-      camera.position.x = this.focusTarget.x + Math.cos(t) * 32;
-      camera.position.y = this.focusTarget.y + 13 + Math.sin(t * 1.45) * 3.5;
-      camera.position.z = this.focusTarget.z + Math.sin(t) * 32;
+      camera.position.x = this.focusTarget.x + Math.cos(t) * 34;
+      camera.position.y = this.focusTarget.y + 14 + Math.sin(t * 1.45) * 3.5;
+      camera.position.z = this.focusTarget.z + Math.sin(t) * 34;
       if (this.shakeIntensity > 0.01) {
         camera.position.x += Math.sin(t * 110) * this.shakeIntensity;
         camera.position.y += Math.cos(t * 130) * this.shakeIntensity;
         this.shakeIntensity = Math.max(0, this.shakeIntensity - dtSec * 2.8);
       }
-      camera.lookAt(this.focusTarget);
-    } else if (this.cameraMode === 'tactical') {
-      camera.position.lerp(this.tacticalCamPos, Math.min(1, dtSec * 4));
-      camera.lookAt(0, 0, 0);
+      camera.lookAt(this.focusTarget.x, this.focusTarget.y - 2, this.focusTarget.z);
     }
   }
 
   /** Mouvement dogfight Elite Dangerous + réacteurs lumineux. */
   private updateShipMotion(): void {
     const t = this.simTimeSec;
+    const amp = this.cameraMode === 'cinematic' ? 1.0 : this.cameraMode === 'analysis' ? 0.35 : 0.15;
     let thrusterIdx = 0;
 
     for (const [groupId, slots] of this.groupSlots.entries()) {
@@ -437,16 +510,16 @@ export class CombatScene {
         if (s.visualClass === 'fighter' || s.visualClass === 'bomber') {
           // Dogfight courbe : passes dynamiques et inclinaison des ailes (banking)
           const w = 1.15;
-          dx = Math.sin(t * w + s.phase) * 3.2;
-          dy = Math.cos(t * w * 1.4 + s.phase) * 1.45;
-          dz = Math.sin(t * 0.65 + s.phase) * 4.5 * dirSign;
-          bank = Math.cos(t * w + s.phase) * 0.48;
+          dx = Math.sin(t * w + s.phase) * 3.2 * amp;
+          dy = Math.cos(t * w * 1.4 + s.phase) * 1.45 * amp;
+          dz = Math.sin(t * 0.65 + s.phase) * 4.5 * dirSign * amp;
+          bank = Math.cos(t * w + s.phase) * 0.48 * amp;
         } else {
           // Vaisseaux capitaux : dérive lente et tangage majestueux
-          dx = Math.sin(t * 0.35 + s.phase) * 0.7;
-          dy = Math.sin(t * 0.5 + s.phase) * 0.45;
-          dz = Math.sin(t * 0.25 + s.phase) * 1.1 * dirSign;
-          bank = Math.cos(t * 0.35 + s.phase) * 0.08;
+          dx = Math.sin(t * 0.35 + s.phase) * 0.7 * amp;
+          dy = Math.sin(t * 0.5 + s.phase) * 0.45 * amp;
+          dz = Math.sin(t * 0.25 + s.phase) * 1.1 * dirSign * amp;
+          bank = Math.cos(t * 0.35 + s.phase) * 0.08 * amp;
         }
 
         s.currentPos.set(s.basePos.x + dx, s.basePos.y + dy, s.basePos.z + dz);
@@ -626,27 +699,70 @@ export class CombatScene {
     }
   }
 
+  private sumLossesThroughRound(roundNum: number): { atkLost: number; defLost: number } {
+    if (!this.log) return { atkLost: 0, defLost: 0 };
+    let atkLost = 0;
+    let defLost = 0;
+    for (const r of this.log.rounds) {
+      if (r.round > roundNum) break;
+      for (const n of Object.values(r.attackerLost)) atkLost += n ?? 0;
+      for (const n of Object.values(r.defenderLost)) defLost += n ?? 0;
+    }
+    return { atkLost, defLost };
+  }
+
+  private buildSelectedGroupSummary(): CombatGroupSummary | null {
+    if (!this.log || !this.selectedGroupId) return null;
+    const group = this.log.groups.find((g) => g.groupId === this.selectedGroupId);
+    if (!group) return null;
+    let lostCount = 0;
+    for (const r of this.log.rounds) {
+      if (r.round > this.currentRound) break;
+      const map = group.side === 'attacker' ? r.attackerLost : r.defenderLost;
+      lostCount += map[group.unitId] ?? 0;
+    }
+    const clampedLost = Math.min(group.initialCount, lostCount);
+    return {
+      groupId: group.groupId,
+      unitId: group.unitId,
+      side: group.side,
+      initialCount: group.initialCount,
+      aliveCount: Math.max(0, group.initialCount - clampedLost),
+      lostCount: clampedLost,
+    };
+  }
+
   public getPlaybackState(): CombatPlaybackState {
     const totalRounds = this.log ? Math.max(1, this.log.rounds.length) : 1;
+    const progress = Math.min(1, this.roundTimeSec / ROUND_DURATION_SEC);
     let atkRatio = 0.5;
     let defRatio = 0.5;
     if (this.cachedPowerCurve.length > 0) {
-      const pt = this.cachedPowerCurve[Math.min(this.currentRound, this.cachedPowerCurve.length - 1)];
-      if (pt) {
-        atkRatio = pt.attackerRatio;
-        defRatio = pt.defenderRatio;
+      const startPt = this.cachedPowerCurve[Math.max(0, Math.min(this.currentRound - 1, this.cachedPowerCurve.length - 1))];
+      const endPt = this.cachedPowerCurve[Math.min(this.currentRound, this.cachedPowerCurve.length - 1)];
+      if (startPt && endPt) {
+        atkRatio = startPt.attackerRatio + (endPt.attackerRatio - startPt.attackerRatio) * progress;
+        defRatio = startPt.defenderRatio + (endPt.defenderRatio - startPt.defenderRatio) * progress;
       }
     }
+    const completedRound = !this.playing && this.roundTimeSec >= ROUND_DURATION_SEC ? this.currentRound : Math.max(0, this.currentRound - (progress > 0.85 ? 0 : 1));
+    const { atkLost, defLost } = this.sumLossesThroughRound(
+      progress > 0.9 ? this.currentRound : completedRound,
+    );
     return {
       playing: this.playing,
       speed: this.speed,
       currentRound: this.currentRound,
       totalRounds,
-      roundProgress: Math.min(1, this.roundTimeSec / ROUND_DURATION_SEC),
+      roundProgress: progress,
       attackerPowerRatio: atkRatio,
       defenderPowerRatio: defRatio,
       cameraMode: this.cameraMode,
       selectedGroupId: this.selectedGroupId,
+      winner: this.log?.winner ?? 'draw',
+      attackerLostUnits: atkLost,
+      defenderLostUnits: defLost,
+      selectedGroupSummary: this.buildSelectedGroupSummary(),
     };
   }
 
@@ -659,11 +775,11 @@ export class CombatScene {
       const unitId = first.object.userData['unitId'] as string | undefined;
       const visualClass = first.object.userData['visualClass'] as ShipVisualClass | undefined;
       if (groupId && unitId && visualClass) {
-        this.selectedGroupId = groupId;
+        this.setSelectedGroup(groupId);
         return { kind: 'combatGroup', groupId, unitId, visualClass };
       }
     }
-    this.selectedGroupId = null;
+    this.setSelectedGroup(null);
     return { kind: 'none' };
   }
 

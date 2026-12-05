@@ -62,7 +62,7 @@ export interface ScreenTarget {
 
 export interface ProjectedLabel {
   readonly id: string;
-  readonly kind: 'system' | 'sector' | 'planet' | 'expedition';
+  readonly kind: 'system' | 'sector' | 'planet' | 'slot' | 'expedition';
   readonly x: number;
   readonly y: number;
   readonly title: string;
@@ -117,6 +117,16 @@ export interface Planet3DNode {
   readonly fleetPower: number;
   readonly fogged: boolean;
   readonly isPirateNest?: boolean;
+  readonly minTemp?: number;
+  readonly maxTemp?: number;
+  readonly shipyardLevel?: number;
+  readonly fields?: number;
+}
+
+export interface SystemDebris3DNode {
+  readonly position: number;
+  readonly metal: number;
+  readonly crystal: number;
 }
 
 export interface System3DSnapshot {
@@ -126,6 +136,16 @@ export interface System3DSnapshot {
   readonly starColorHex: number;
   readonly planets: readonly Planet3DNode[];
   readonly fleets: readonly Fleet3DNode[];
+  readonly debrisFields?: readonly SystemDebris3DNode[];
+}
+
+export interface CombatGroupSummary {
+  readonly groupId: string;
+  readonly unitId: string;
+  readonly side: 'attacker' | 'defender';
+  readonly initialCount: number;
+  readonly aliveCount: number;
+  readonly lostCount: number;
 }
 
 export interface CombatPlaybackState {
@@ -138,6 +158,10 @@ export interface CombatPlaybackState {
   readonly defenderPowerRatio: number; // [0..1]
   readonly cameraMode: CombatCameraMode;
   readonly selectedGroupId: string | null;
+  readonly winner: CombatReplayLog['winner'];
+  readonly attackerLostUnits: number;
+  readonly defenderLostUnits: number;
+  readonly selectedGroupSummary: CombatGroupSummary | null;
 }
 
 export type PickEvent =

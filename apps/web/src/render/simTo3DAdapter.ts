@@ -20,6 +20,7 @@ import type {
   Sector3DInfo,
   StarSystemNode,
   System3DSnapshot,
+  SystemDebris3DNode,
 } from './contracts.ts';
 
 interface AdapterView {
@@ -71,12 +72,69 @@ function shipCount(fleet: Fleet): number {
   return Object.values(fleet.ships).reduce<number>((total, count) => total + (count ?? 0), 0);
 }
 
+const RELATION_PRIORITY: Record<EmpireRelationTone, number> = {
+  player: 6,
+  war: 5,
+  hostile: 4,
+  pirate: 3,
+  ally: 2,
+  neutral: 1,
+  unknown: 0,
+};
+
+function dominantSystemRelation(
+  world: World,
+  playerId: EmpireId,
+  planets: readonly Planet[],
+): { ownerEmpireId: EmpireId | null; relation: EmpireRelationTone } {
+  let bestOwner: EmpireId | null = null;
+  let bestRel: EmpireRelationTone = 'unknown';
+  let bestScore = -1;
+  for (const planet of planets) {
+    const rel = relationOf(world, playerId, planet.ownerId);
+    const score = RELATION_PRIORITY[rel];
+    if (score > bestScore) {
+      bestScore = score;
+      bestOwner = planet.ownerId;
+      bestRel = rel;
+    }
+  }
+  return { ownerEmpireId: bestOwner, relation: bestRel };
+}
+
+function toFleet3DNode(
+  world: World,
+  playerId: EmpireId,
+  fleet: Fleet,
+  fallbackSystem: number,
+): Fleet3DNode {
+  const origin = world.planets.find((planet) => planet.id === fleet.originPlanetId);
+  const returning = fleet.status === 'returning';
+  const departedAtMs = returning ? fleet.arriveAt : fleet.departAt;
+  const arrivesAtMs = returning && fleet.returnAt !== null ? fleet.returnAt : fleet.arriveAt;
+  return {
+    fleetId: `fleet:${fleet.id}`,
+    relation: relationOf(world, playerId, fleet.ownerId),
+    mission: fleet.mission === 'station' ? 'transport' : fleet.mission,
+    originSystem: origin?.coord.system ?? fallbackSystem,
+    targetSystem: fleet.targetCoord.system,
+    originPosition: origin?.coord.position,
+    targetPosition: fleet.targetCoord.position,
+    departedAtMs,
+    arrivesAtMs,
+    shipCount: shipCount(fleet),
+    returning,
+  };
+}
+
 /** Galaxie complète : un nœud par système (80 par défaut, 4 secteurs), flottes en vol et portée. */
 export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
   const world = view.world;
   const playerId = view.playerEmpireId;
   const playerEmpire = world.empires[playerId];
   const research = playerEmpire?.research ?? zeroResearch();
+  const home = world.planets.find((planet) => planet.ownerId === playerId && !planet.isMoon);
+  const galaxyIndex = home?.coord.galaxy ?? 1;
   const total = getGalaxySystemCount(world);
   const sectorDefs = getSectors(total);
   const sectors: Sector3DInfo[] = sectorDefs.map((sector) => ({
@@ -106,17 +164,16 @@ export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
   for (let system = 1; system <= total; system += 1) {
     const planets = bySystem.get(system) ?? [];
     const owned = planets.filter((planet) => !planet.isMoon);
-    const firstOwner = owned[0]?.ownerId ?? null;
+    const { ownerEmpireId: primaryOwner, relation } = dominantSystemRelation(world, playerId, owned);
     const playerPlanet = owned.some((planet) => planet.ownerId === playerId);
-    const relation = relationOf(world, playerId, firstOwner);
     const sectorDef = sectorForSystem(system, total);
     const sectorUnlocked = unlockedBySectorId.get(sectorDef.id) ?? true;
     const isDailySector = dailySectorSystem === system;
     const sectorLocked = !sectorUnlocked && !playerPlanet;
     systems.push({
       systemIndex: system,
-      ownerEmpireId: firstOwner,
-      ownerName: firstOwner === null ? null : ownerNameOf(world, firstOwner),
+      ownerEmpireId: primaryOwner,
+      ownerName: primaryOwner === null ? null : ownerNameOf(world, primaryOwner),
       relation,
       planetCount: owned.length,
       militaryPower: owned.reduce(
@@ -143,7 +200,10 @@ export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
       hasPlayerPlanet: playerPlanet,
       hasActiveWar: owned.some((planet) => relationOf(world, playerId, planet.ownerId) === 'war'),
       hasDebris: world.debrisFields.some(
-        (field) => field.galaxy === (owned[0]?.coord.galaxy ?? 1) && field.system === system,
+        (field) =>
+          field.galaxy === galaxyIndex &&
+          field.system === system &&
+          field.metal + field.crystal > 0,
       ),
       hasPirateNest: false,
       sectorId: sectorDef.id,
@@ -154,27 +214,11 @@ export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
 
   const fleets: Fleet3DNode[] = world.fleets
     .filter((fleet) => fleet.status === 'outbound' || fleet.status === 'returning')
-    .map((fleet) => {
-      const origin = world.planets.find((planet) => planet.id === fleet.originPlanetId);
-      return {
-        fleetId: `fleet:${fleet.id}`,
-        relation: relationOf(world, playerId, fleet.ownerId),
-        mission: fleet.mission === 'station' ? 'transport' : fleet.mission,
-        originSystem: origin?.coord.system ?? fleet.targetCoord.system,
-        targetSystem: fleet.targetCoord.system,
-        originPosition: origin?.coord.position,
-        targetPosition: fleet.targetCoord.position,
-        departedAtMs: fleet.departAt,
-        arrivesAtMs: fleet.arriveAt,
-        shipCount: shipCount(fleet),
-        returning: fleet.status === 'returning',
-      };
-    });
+    .map((fleet) => toFleet3DNode(world, playerId, fleet, fleet.targetCoord.system));
 
-  const home = world.planets.find((planet) => planet.ownerId === playerId && !planet.isMoon);
   return {
     nowMs: world.nowMs,
-    galaxyIndex: home?.coord.galaxy ?? 1,
+    galaxyIndex,
     playerHomeSystem: home?.coord.system ?? 1,
     playerRangeSystems: computePlayerRangeSystems(research, total),
     systems,
@@ -191,18 +235,29 @@ export function worldViewToSystemSnapshot(
 ): System3DSnapshot {
   const world = view.world;
   const playerId = view.playerEmpireId;
+  const playerEmpire = world.empires[playerId];
   const planets = world.planets.filter(
     (planet) => planet.coord.system === systemIndex && !planet.isMoon,
   );
-  const galaxyIndex = planets[0]?.coord.galaxy ?? 1;
+  const home = world.planets.find((planet) => planet.ownerId === playerId && !planet.isMoon);
+  const galaxyIndex = planets[0]?.coord.galaxy ?? home?.coord.galaxy ?? 1;
   const nodes: Planet3DNode[] = planets.map((planet) => {
+    const isMine = planet.ownerId === playerId;
     const relation = relationOf(world, playerId, planet.ownerId);
+    const intel = isMine ? undefined : playerEmpire?.intel?.[String(planet.ownerId)]?.planetsIntel?.[String(planet.id)];
+    const fogged = !isMine && intel === undefined;
     const debris = world.debrisFields.find(
       (field) =>
         field.galaxy === planet.coord.galaxy &&
         field.system === planet.coord.system &&
         field.position === planet.coord.position,
     );
+    const defensePower = isMine
+      ? Object.values(planet.defenses).reduce<number>((sum, count) => sum + (count ?? 0), 0)
+      : 0;
+    const fleetPower = isMine
+      ? Object.values(planet.ships).reduce<number>((sum, count) => sum + (count ?? 0), 0)
+      : (intel?.militaryPower ?? 0);
     return {
       planetId: `planet:${planet.id}`,
       position: planet.coord.position,
@@ -218,34 +273,36 @@ export function worldViewToSystemSnapshot(
           moon.coord.position === planet.coord.position,
       ),
       debrisTotal: (debris?.metal ?? 0) + (debris?.crystal ?? 0),
-      defensePower: Object.values(planet.defenses).reduce<number>((sum, count) => sum + (count ?? 0), 0),
-      fleetPower: Object.values(planet.ships).reduce<number>((sum, count) => sum + (count ?? 0), 0),
-      fogged: false,
+      defensePower,
+      fleetPower,
+      fogged,
+      minTemp: planet.minTemp,
+      maxTemp: planet.maxTemp,
+      shipyardLevel: isMine ? (planet.buildings.shipyard ?? 0) : undefined,
+      fields: planet.fields,
     };
   });
 
-  const fleets: Fleet3DNode[] = world.fleets
+  const debrisFields: SystemDebris3DNode[] = world.debrisFields
     .filter(
-      (fleet) =>
-        fleet.status === 'outbound' || fleet.status === 'returning' ||
-        fleet.targetCoord.system === systemIndex,
+      (field) =>
+        field.galaxy === galaxyIndex &&
+        field.system === systemIndex &&
+        field.metal + field.crystal > 0,
     )
-    .map((fleet) => {
+    .map((field) => ({
+      position: field.position,
+      metal: field.metal,
+      crystal: field.crystal,
+    }));
+
+  const fleets: Fleet3DNode[] = world.fleets
+    .filter((fleet) => {
+      if (fleet.status !== 'outbound' && fleet.status !== 'returning') return false;
       const origin = world.planets.find((planet) => planet.id === fleet.originPlanetId);
-      return {
-        fleetId: `fleet:${fleet.id}`,
-        relation: relationOf(world, playerId, fleet.ownerId),
-        mission: fleet.mission === 'station' ? 'transport' : fleet.mission,
-        originSystem: origin?.coord.system ?? systemIndex,
-        targetSystem: fleet.targetCoord.system,
-        originPosition: origin?.coord.position,
-        targetPosition: fleet.targetCoord.position,
-        departedAtMs: fleet.departAt,
-        arrivesAtMs: fleet.arriveAt,
-        shipCount: shipCount(fleet),
-        returning: fleet.status === 'returning',
-      };
-    });
+      return origin?.coord.system === systemIndex || fleet.targetCoord.system === systemIndex;
+    })
+    .map((fleet) => toFleet3DNode(world, playerId, fleet, systemIndex));
 
   return {
     nowMs: world.nowMs,
@@ -254,5 +311,6 @@ export function worldViewToSystemSnapshot(
     starColorHex: STAR_SPECTRAL_COLORS[systemIndex % STAR_SPECTRAL_COLORS.length] ?? 0xffd27f,
     planets: nodes,
     fleets,
+    debrisFields,
   };
 }

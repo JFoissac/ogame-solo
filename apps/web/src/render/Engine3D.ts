@@ -103,6 +103,21 @@ const FINISH_SHADER = {
 
 /** Rayon minimal d'une cible de clic, en pixels CSS. */
 const PICK_RADIUS_PX = 22;
+const TOUCH_PICK_RADIUS_PX = 34;
+
+/** Vérifie sans lever d'exception que WebGL2 est disponible sur le navigateur. */
+export function isWebGL2Available(canvas?: HTMLCanvasElement): boolean {
+  if (typeof window === 'undefined' || typeof WebGL2RenderingContext === 'undefined') {
+    return false;
+  }
+  try {
+    const target = canvas ?? document.createElement('canvas');
+    const ctx = target.getContext('webgl2', { failIfMajorPerformanceCaveat: false });
+    return ctx !== null;
+  } catch {
+    return false;
+  }
+}
 
 export class Engine3D {
   private readonly renderer: THREE.WebGLRenderer;
@@ -131,10 +146,14 @@ export class Engine3D {
   private lastFrameMs = 0;
   private disposed = false;
   private pausedByVisibility = false;
+  private pausedByContextLoss = false;
   private snapshotBaseNowMs = 0;
   private snapshotReceivedWallMs = 0;
+  private lastSystemIndex: number | null = null;
   private cameraTween: CameraTween | null = null;
   private pointerDownPos = { x: 0, y: 0 };
+  private readonly activePointers = new Set<number>();
+  private multiTouchGesture = false;
   private selectedTargetId: string | null = null;
 
   private fpsAccum = 0;
@@ -161,7 +180,12 @@ export class Engine3D {
     this.onPlaybackUpdate = opts.onPlaybackUpdate;
     opts.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
+      this.pausedByContextLoss = true;
       opts.onFallback2D?.('Contexte WebGL perdu');
+    });
+    opts.canvas.addEventListener('webglcontextrestored', () => {
+      this.pausedByContextLoss = false;
+      this.lastFrameMs = performance.now();
     });
 
     this.renderer = new THREE.WebGLRenderer({
@@ -204,6 +228,7 @@ export class Engine3D {
 
     opts.canvas.addEventListener('pointerdown', this.handlePointerDown);
     opts.canvas.addEventListener('pointerup', this.handlePointerUp);
+    opts.canvas.addEventListener('pointercancel', this.handlePointerCancel);
     opts.canvas.addEventListener('pointermove', this.handlePointerMove);
     opts.canvas.addEventListener('pointerleave', this.handlePointerLeave);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
@@ -266,7 +291,20 @@ export class Engine3D {
   };
 
   private readonly handlePointerDown = (e: PointerEvent): void => {
-    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    this.activePointers.add(e.pointerId);
+    if (this.activePointers.size > 1) {
+      this.multiTouchGesture = true;
+    }
+    if (e.isPrimary) {
+      this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    }
+  };
+
+  private readonly handlePointerCancel = (e: PointerEvent): void => {
+    this.activePointers.delete(e.pointerId);
+    if (this.activePointers.size === 0) {
+      this.multiTouchGesture = false;
+    }
   };
 
   private readonly handlePointerMove = (e: PointerEvent): void => {
@@ -274,10 +312,11 @@ export class Engine3D {
     if (now - this.lastHoverCheckMs < 55) return;
     this.lastHoverCheckMs = now;
     if (this.mode !== 'galaxy' && this.mode !== 'system') return;
+    if (e.pointerType === 'touch') return;
 
     const rect = this.opts.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const hit = this.pickScreen(e.clientX - rect.left, e.clientY - rect.top);
+    const hit = this.pickScreen(e.clientX - rect.left, e.clientY - rect.top, PICK_RADIUS_PX);
     const event: PickEvent = hit?.event ?? { kind: 'none' };
     if (this.mode === 'galaxy' && this.galaxyScene) {
       this.galaxyScene.setHoveredSystem(event.kind === 'system' ? event.systemIndex : null);
@@ -293,13 +332,26 @@ export class Engine3D {
   };
 
   private readonly handlePointerUp = (e: PointerEvent): void => {
+    this.activePointers.delete(e.pointerId);
+    const wasMultiTouch = this.multiTouchGesture;
+    if (this.activePointers.size === 0) {
+      this.multiTouchGesture = false;
+    }
+    if (!e.isPrimary || wasMultiTouch) return;
+
+    const isTouch = e.pointerType === 'touch';
+    const maxDrag = isTouch ? 14 : 6;
     const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-    if (dist > 6) return;
+    if (dist > maxDrag) return;
 
     const rect = this.opts.canvas.getBoundingClientRect();
     let event: PickEvent = { kind: 'none' };
     if (this.mode === 'galaxy' || this.mode === 'system') {
-      const hit = this.pickScreen(e.clientX - rect.left, e.clientY - rect.top);
+      const hit = this.pickScreen(
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+        isTouch ? TOUCH_PICK_RADIUS_PX : PICK_RADIUS_PX,
+      );
       event = hit?.event ?? { kind: 'none' };
       if (hit) this.selectedTargetId = hit.id;
     }
@@ -320,6 +372,13 @@ export class Engine3D {
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointer, this.camera);
       event = this.combatScene.pick(this.raycaster);
+      if (event.kind === 'combatGroup') {
+        const centroid = this.combatScene.getGroupCentroid(event.groupId);
+        if (centroid && this.combatScene.getPlaybackState().cameraMode !== 'cinematic') {
+          this.flyTo(centroid, new THREE.Vector3(14, 8, 16), false);
+        }
+      }
+      this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
     }
 
     this.onPick?.(event);
@@ -340,20 +399,28 @@ export class Engine3D {
   }
 
   /**
-   * Picking à distance écran : la cible la plus proche du pointeur dont le
-   * rayon de clic (rayon projeté, au moins PICK_RADIUS_PX) contient le point.
+   * Picking à distance écran : les astres (système, planète, emplacement)
+   * restent prioritaires sur les flottes si les zones se superposent.
    */
-  private pickScreen(x: number, y: number): ScreenTarget | null {
-    let best: ScreenTarget | null = null;
-    let bestD = Infinity;
+  private pickScreen(x: number, y: number, minRadiusPx: number): ScreenTarget | null {
+    let bestBody: ScreenTarget | null = null;
+    let bestBodyD = Infinity;
+    let bestFleet: ScreenTarget | null = null;
+    let bestFleetD = Infinity;
     for (const t of this.getPickTargets()) {
       const d = Math.hypot(t.x - x, t.y - y);
-      if (d <= Math.max(PICK_RADIUS_PX, t.r) && d < bestD) {
-        best = t;
-        bestD = d;
+      if (d > Math.max(minRadiusPx, t.r)) continue;
+      if (t.event.kind === 'fleet') {
+        if (d < bestFleetD) {
+          bestFleet = t;
+          bestFleetD = d;
+        }
+      } else if (d < bestBodyD) {
+        bestBody = t;
+        bestBodyD = d;
       }
     }
-    return best;
+    return bestBody ?? bestFleet;
   }
 
   public showGalaxy(snapshot: Galaxy3DSnapshot, filter: GalaxyFilterMode = 'relations'): void {
@@ -395,14 +462,27 @@ export class Engine3D {
   }
 
   public showSystem(snapshot: System3DSnapshot): void {
+    const changed = this.mode !== 'system' || this.lastSystemIndex !== snapshot.systemIndex;
     this.switchMode('system');
+    this.lastSystemIndex = snapshot.systemIndex;
     if (!this.systemScene) {
       this.systemScene = new SystemScene(this.quality);
       this.scene.add(this.systemScene.root);
     }
     this.systemScene.setSnapshot(snapshot);
-    this.frameSystem();
-    this.precompile();
+    if (changed) {
+      this.frameSystem();
+      this.precompile();
+    }
+  }
+
+  public focusSystemPosition(position: number): void {
+    if (this.mode !== 'system' || !this.systemScene) return;
+    this.systemScene.setSelectedPosition(position);
+    const target = this.systemScene.getPlanetWorldPosition(position);
+    if (target) {
+      this.flyTo(target, new THREE.Vector3(0, 4.5, 9), false);
+    }
   }
 
   /** Environnement PBR neutre pour les coques, créé au premier combat seulement. */
@@ -420,6 +500,7 @@ export class Engine3D {
   }
 
   public showCombat(log: CombatReplayLog): void {
+    const changed = this.mode !== 'combat';
     this.switchMode('combat');
     // Différé : la scène s'affiche d'abord, les reflets arrivent ensuite.
     window.setTimeout(() => {
@@ -429,8 +510,11 @@ export class Engine3D {
       this.combatScene = new CombatScene(this.quality);
       this.scene.add(this.combatScene.root);
     }
+    if (!changed && this.combatScene.getLoadedCombatId() === log.combatId) {
+      return;
+    }
     this.combatScene.loadLog(log);
-    this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 15, 28), false);
+    this.flyTo(new THREE.Vector3(0, -2, 0), new THREE.Vector3(30, 15, 30), false);
     this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
     this.precompile();
   }
@@ -451,8 +535,30 @@ export class Engine3D {
   }
 
   public setCombatCameraMode(mode: CombatCameraMode): void {
-    this.combatScene?.setCameraMode(mode);
-    if (this.combatScene) this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+    if (!this.combatScene) return;
+    this.combatScene.setCameraMode(mode);
+    if (mode === 'analysis') {
+      const selectedId = this.combatScene.getPlaybackState().selectedGroupId;
+      const focus = (selectedId ? this.combatScene.getGroupCentroid(selectedId) : null) ?? new THREE.Vector3(0, -2, 0);
+      this.flyTo(focus, new THREE.Vector3(36, 17, 4), false);
+    } else if (mode === 'tactical') {
+      this.flyTo(new THREE.Vector3(0, 0, 5), new THREE.Vector3(0, 58, 12), false);
+    } else {
+      this.flyTo(new THREE.Vector3(0, -2, 0), new THREE.Vector3(30, 15, 30), false);
+    }
+    this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
+  }
+
+  public selectCombatGroup(groupId: string | null): void {
+    if (!this.combatScene) return;
+    this.combatScene.setSelectedGroup(groupId);
+    if (groupId && this.combatScene.getPlaybackState().cameraMode !== 'cinematic') {
+      const centroid = this.combatScene.getGroupCentroid(groupId);
+      if (centroid) {
+        this.flyTo(centroid, new THREE.Vector3(14, 8, 16), false);
+      }
+    }
+    this.onPlaybackUpdate?.(this.combatScene.getPlaybackState());
   }
 
   public setQuality(quality: RenderQuality): void {
@@ -469,7 +575,14 @@ export class Engine3D {
       this.selectedTargetId = null;
       this.frameSystem();
     } else {
-      this.flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(28, 15, 28), false);
+      const cm = this.combatScene?.getPlaybackState().cameraMode ?? 'cinematic';
+      if (cm === 'tactical') {
+        this.flyTo(new THREE.Vector3(0, 0, 5), new THREE.Vector3(0, 58, 12), false);
+      } else if (cm === 'analysis') {
+        this.flyTo(new THREE.Vector3(0, -2, 0), new THREE.Vector3(36, 17, 4), false);
+      } else {
+        this.flyTo(new THREE.Vector3(0, -2, 0), new THREE.Vector3(30, 15, 30), false);
+      }
     }
   }
 
@@ -555,7 +668,7 @@ export class Engine3D {
     const tick = (now: number): void => {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(tick);
-      if (this.pausedByVisibility) return;
+      if (this.pausedByVisibility || this.pausedByContextLoss) return;
 
       const dtSec = Math.min(0.1, Math.max(0.001, (now - this.lastFrameMs) / 1000));
       this.lastFrameMs = now;
@@ -671,6 +784,7 @@ export class Engine3D {
     this.resizeObserver.disconnect();
     this.opts.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.opts.canvas.removeEventListener('pointerup', this.handlePointerUp);
+    this.opts.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
     this.opts.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.opts.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
