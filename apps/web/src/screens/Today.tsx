@@ -238,12 +238,12 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           shipsCount={shipsCount}
           activeFleetsCount={activeFleetsCount}
           launchTrigger={launchTrigger}
-          onPlanetClick={() => {
+          onPlanetClick={(point) => {
             setLaunchTrigger((v) => v + 1);
             soundEngine().play('uiClick');
             emitFloatingPop({
-              x: typeof window !== 'undefined' ? window.innerWidth / 2 : 300,
-              y: 220,
+              x: point?.x ?? (typeof window !== 'undefined' ? window.innerWidth / 2 : 300),
+              y: point?.y ?? 220,
               text: 'Scan orbital',
               tone: 'cyan',
             });

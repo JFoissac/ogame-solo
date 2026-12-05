@@ -415,12 +415,23 @@ html[data-motion='reduced'] .hs-gift-card {
   }
 }
 
-/* Libellé court mobile vs complet desktop */
-.nav__label-full {
+/* Libellé court mobile vs complet desktop (spécificité > .nav__item span) */
+.nav__item .nav__label-full {
   display: inline;
 }
-.nav__label-short {
+.nav__item .nav__label-short {
   display: none;
+}
+
+@media (max-width: 1460px) and (min-width: 761px) {
+  .topbar {
+    z-index: 30;
+  }
+  .nav,
+  .context {
+    top: 132px;
+    max-height: calc(100vh - 148px);
+  }
 }
 
 @media (max-width: 1100px) and (min-width: 761px) {
@@ -458,10 +469,10 @@ html[data-motion='reduced'] .hs-gift-card {
     justify-content: center;
     margin: 4px 8px 0;
   }
-  .nav__label-full {
+  .nav__item .nav__label-full {
     display: none;
   }
-  .nav__label-short {
+  .nav__item .nav__label-short {
     display: inline;
   }
   .topbar {

@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import { createPortal } from 'react-dom';
 import {
   useEffect,
   useRef,
@@ -986,7 +987,7 @@ export function Modal({
   }, [open]);
 
   if (!open) return null;
-  return (
+  const content = (
     <div className="modal-backdrop" role="presentation">
       <div
         ref={containerRef}
@@ -1011,4 +1012,5 @@ export function Modal({
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }

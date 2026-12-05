@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FC, type MouseEvent, type ReactNode } from 'react';
+import { captureEventPoint, type ScreenPoint } from './FloatingNumbers.tsx';
 
 export interface PlanetaryCoreProps {
   readonly planetName: string;
@@ -10,7 +11,7 @@ export interface PlanetaryCoreProps {
   readonly shipsCount: number;
   readonly activeFleetsCount: number;
   readonly launchTrigger?: number;
-  readonly onPlanetClick?: () => void;
+  readonly onPlanetClick?: (point?: ScreenPoint) => void;
 }
 
 interface OrbitEntity {
@@ -242,7 +243,7 @@ export const PlanetaryCore: FC<PlanetaryCoreProps> = ({
   const totalOrbit = shipsCount + satellitesCount + defensesCount;
   const radarKey = launchTrigger + clickRadarKey;
 
-  const triggerPing = (): void => {
+  const triggerPing = (ev: MouseEvent<SVGSVGElement>): void => {
     setPulseScale(1.04);
     setClickRadarKey((k) => k + 1);
     if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
@@ -250,7 +251,7 @@ export const PlanetaryCore: FC<PlanetaryCoreProps> = ({
       pulseTimerRef.current = null;
       setPulseScale(1);
     }, 160);
-    onPlanetClick?.();
+    onPlanetClick?.(captureEventPoint({ currentTarget: null, clientX: ev.clientX, clientY: ev.clientY }));
   };
 
   return (
@@ -281,6 +282,7 @@ export const PlanetaryCore: FC<PlanetaryCoreProps> = ({
         viewBox="0 0 420 340"
         className="hs-core__svg"
         role="img"
+        data-pings={radarKey}
         aria-label={`Orbite de ${planetName} [${coords}]`}
         onPointerDown={(ev) => {
           draggingRef.current = true;
