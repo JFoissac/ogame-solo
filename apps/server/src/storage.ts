@@ -278,6 +278,58 @@ export class WorldStore {
     return target;
   }
 
+  /** Dernières commandes, plus récentes d'abord (lecture admin, jamais d'exception de parse). */
+  commandList(limit = 50): {
+    id: string;
+    seq: number;
+    appliedAtMs: number;
+    gameMs: number;
+    type: string | null;
+    payload: unknown;
+    result: unknown;
+  }[] {
+    const bounded = Math.min(200, Math.max(1, Math.floor(Number.isFinite(limit) ? limit : 50)));
+    const rows = this.db
+      .prepare(
+        'SELECT id, seq, applied_at, game_ms, payload_json, result_json FROM command ORDER BY seq DESC LIMIT ?',
+      )
+      .all(bounded) as {
+      id: string;
+      seq: number;
+      applied_at: number;
+      game_ms: number;
+      payload_json: string;
+      result_json: string;
+    }[];
+    const parse = (raw: string): unknown => {
+      try {
+        return JSON.parse(raw) as unknown;
+      } catch {
+        return null;
+      }
+    };
+    return rows.map((row) => {
+      const payload = parse(row.payload_json);
+      let type: string | null = null;
+      if (typeof payload === 'object' && payload !== null) {
+        const command = (payload as { command?: unknown }).command;
+        if (typeof command === 'object' && command !== null) {
+          const value = (command as { type?: unknown }).type;
+          if (typeof value === 'string') type = value;
+        }
+      }
+      return {
+        id: row.id,
+        seq: row.seq,
+        appliedAtMs: row.applied_at,
+        gameMs: row.game_ms,
+        type,
+        payload,
+        result: parse(row.result_json),
+      };
+    });
+  }
+
   countCommands(): number {
     const row = this.db.prepare('SELECT COUNT(*) AS count FROM command').get() as
       | { count: number }

@@ -323,6 +323,25 @@ export class GameService {
     return () => this.listeners.delete(listener);
   }
 
+  /** Avance le temps de jeu de `ms`, sans passer par l'horloge murale (route dev admin). */
+  advanceGameMs(ms: number, wallNow = this.now()): { gameMs: number; hash: string; seq: number } {
+    const delta = Math.min(Math.max(0, Number.isFinite(ms) ? ms : 0), 30 * DAY_MS, MAX_CATCHUP_MS);
+    this.llm?.beforeTick(this.world);
+    this.sim.advanceTo(this.world.nowMs + delta);
+    this.llm?.afterTick(this.world);
+    this.lastHash = hashWorld(this.world);
+    this.store.saveWorld(this.world, this.seq, wallNow);
+    this.lastSaveWallMs = wallNow;
+    this.lastWallMs = wallNow;
+    this.notify();
+    return { gameMs: this.world.nowMs, hash: this.lastHash, seq: this.seq };
+  }
+
+  /** Dernières commandes enregistrées (lecture admin). */
+  commands(limit?: number): ReturnType<WorldStore['commandList']> {
+    return this.store.commandList(limit);
+  }
+
   /** Avance le temps jusqu'à l'horloge murale fournie. */
   tick(wallNow = this.now()): void {
     const startedHr = performance.now();

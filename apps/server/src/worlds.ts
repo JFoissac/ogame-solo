@@ -1,5 +1,6 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { GameService } from './game.ts';
 import { log } from './log.ts';
 import type { LlmConfig } from './llm/config.ts';
@@ -23,6 +24,32 @@ interface OpenWorld {
   lastUsedAt: number;
   /** true si le fichier a été créé par ce gestionnaire, pas chargé du disque. */
   fresh: boolean;
+}
+
+export interface StoredWorldInfo {
+  slug: string;
+  path: string;
+  sizeBytes: number;
+  mtimeMs: number;
+  legacy: boolean;
+}
+
+export interface WorldFileMeta {
+  saveVersion: number;
+  hash: string;
+  gameMs: number;
+  seq: number;
+  started: boolean;
+}
+
+/** Taille et date d'un fichier, null s'il est absent. */
+function fileStat(path: string): { sizeBytes: number; mtimeMs: number } | null {
+  try {
+    const stat = statSync(path);
+    return { sizeBytes: stat.size, mtimeMs: Math.round(stat.mtimeMs) };
+  } catch {
+    return null;
+  }
 }
 
 export interface WorldManagerStats {
@@ -192,6 +219,108 @@ export class WorldManager {
       defaultPseudo: this.defaultSlug,
       openSlugs: this.openSlugs(),
     };
+  }
+
+  /** Bases présentes sur disque, SANS les ouvrir : legacy + <dataDir>/worlds/*.sqlite. */
+  listStoredWorlds(): StoredWorldInfo[] {
+    const result: StoredWorldInfo[] = [];
+    const add = (slug: string, path: string, legacy: boolean): void => {
+      const main = fileStat(path);
+      if (main === null) return;
+      const wal = fileStat(`${path}-wal`);
+      result.push({
+        slug,
+        path,
+        sizeBytes: main.sizeBytes + (wal?.sizeBytes ?? 0),
+        mtimeMs: Math.max(main.mtimeMs, wal?.mtimeMs ?? 0),
+        legacy,
+      });
+    };
+    add(this.defaultSlug, this.legacyDbPath, true);
+    try {
+      for (const name of readdirSync(this.worldsDir)) {
+        if (name.endsWith('.sqlite')) add(name.slice(0, -'.sqlite'.length), join(this.worldsDir, name), false);
+      }
+    } catch {
+      // Dossier absent : aucune base de joueur encore créée.
+    }
+    return result.sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+  }
+
+  /** Métadonnées lues en lecture seule (aucune création, aucune migration, aucun rattrapage). */
+  readWorldMeta(path: string): WorldFileMeta | null {
+    if (!existsSync(path)) return null;
+    let db: DatabaseSync | null = null;
+    try {
+      db = new DatabaseSync(path, { readOnly: true });
+      const row = db
+        .prepare('SELECT save_version, hash, game_ms, seq FROM world WHERE id = 1')
+        .get() as { save_version: number; hash: string; game_ms: number; seq: number } | undefined;
+      if (row === undefined) return null;
+      const started = db.prepare("SELECT value FROM meta WHERE key = 'started'").get() as
+        | { value: string }
+        | undefined;
+      return {
+        saveVersion: Number(row.save_version),
+        hash: String(row.hash),
+        gameMs: Number(row.game_ms),
+        seq: Number(row.seq),
+        started: started !== undefined && started.value !== '0' && started.value !== 'false',
+      };
+    } catch {
+      return null;
+    } finally {
+      try {
+        db?.close();
+      } catch {
+        // Fermeture best effort : la lecture est déjà terminée.
+      }
+    }
+  }
+
+  /** Ferme le monde s'il est ouvert (sans supprimer le fichier). */
+  close(slug: string): boolean {
+    const normalized = normalizePseudo(slug);
+    if (normalized === null) return false;
+    const entry = this.worlds.get(normalized);
+    if (entry === undefined) return false;
+    this.worlds.delete(normalized);
+    entry.service.close();
+    log('info', 'player.world_close', { pseudo: normalized, openWorlds: this.worlds.size });
+    return true;
+  }
+
+  /** Supprime la base d'un joueur : refuse le pseudo par défaut. */
+  remove(slug: string): { removed: boolean } {
+    const normalized = normalizePseudo(slug);
+    if (normalized === null) throw new Error('Pseudo invalide.');
+    if (normalized === this.defaultSlug) throw new Error('monde par défaut');
+    this.close(normalized);
+    const path = this.pathFor(normalized);
+    const removed = existsSync(path);
+    for (const file of [path, `${path}-wal`, `${path}-shm`]) rmSync(file, { force: true });
+    this.worldCountCache = null;
+    log('info', 'player.world_removed', { pseudo: normalized, removed });
+    return { removed };
+  }
+
+  /** Sauvegardes présentes à côté de la base d'un monde. */
+  backupFiles(slug: string): { name: string; path: string; sizeBytes: number; mtimeMs: number }[] {
+    const path = this.pathFor(slug);
+    const prefix = `${basename(path)}.bak-`;
+    const dir = dirname(path);
+    const result: { name: string; path: string; sizeBytes: number; mtimeMs: number }[] = [];
+    try {
+      for (const name of readdirSync(dir)) {
+        if (!name.startsWith(prefix)) continue;
+        const full = join(dir, name);
+        const stat = fileStat(full);
+        if (stat !== null) result.push({ name, path: full, ...stat });
+      }
+    } catch {
+      // Dossier absent : aucune sauvegarde.
+    }
+    return result.sort((a, b) => b.mtimeMs - a.mtimeMs);
   }
 
   closeAll(): void {

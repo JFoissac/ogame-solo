@@ -27,8 +27,48 @@ export interface ServerConfig {
    * par accident.
    */
   opsToken?: string;
+  /** Panneau admin ; absent tant que ADMIN_ENABLED n'est pas `1`. */
+  admin?: AdminConfig;
   /** Horloge injectable (tests et vérification de restauration). */
   now?: () => number;
+}
+
+export interface AdminConfig {
+  enabled: boolean;
+  /** Jamais renvoyé ni journalisé. */
+  password: string;
+  /** Jeton du mode MCP live, facultatif ; jamais journalisé. */
+  apiToken: string | null;
+  /** true si NODE_ENV=production (déduit de l'env, jamais d'une URL). */
+  production: boolean;
+  /** ALLOW_TIME_WARP=1 : avance de temps autorisée même en production. */
+  allowTimeWarp: boolean;
+  /** ALLOW_DEV_GRANT=1 : `grant` autorisé même en production. */
+  devGrant: boolean;
+  /** Durée de vie d'une session admin (24 h, renouvelée à l'usage). */
+  sessionTtlMs: number;
+}
+
+function loadAdminConfig(env: NodeJS.ProcessEnv, gamePassword: string): AdminConfig | null {
+  if (env['ADMIN_ENABLED'] !== '1') return null;
+  const password = env['ADMIN_PASSWORD'];
+  if (password === undefined || password.trim().length === 0) {
+    throw new Error('Configuration serveur invalide : ADMIN_PASSWORD est obligatoire quand ADMIN_ENABLED=1');
+  }
+  if (password === gamePassword) {
+    throw new Error(
+      'Configuration serveur invalide : le mot de passe admin doit différer du mot de passe du jeu',
+    );
+  }
+  return {
+    enabled: true,
+    password,
+    apiToken: env['ADMIN_API_TOKEN']?.trim() || null,
+    production: env['NODE_ENV'] === 'production',
+    allowTimeWarp: env['ALLOW_TIME_WARP'] === '1',
+    devGrant: env['ALLOW_DEV_GRANT'] === '1',
+    sessionTtlMs: 24 * 3_600_000,
+  };
 }
 
 function required(env: NodeJS.ProcessEnv, key: string): string {
@@ -61,7 +101,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       'Configuration serveur invalide : DEFAULT_PLAYER_PSEUDO doit faire 2 à 24 caractères [a-z0-9_-].',
     );
   }
-  const maxOpenWorlds = integer(env, 'MAX_OPEN_WORLDS', 12);
+  const admin = loadAdminConfig(env, password);
+  const maxOpenWorlds =integer(env, 'MAX_OPEN_WORLDS', 12);
   const maxWorlds = integer(env, 'MAX_WORLDS', 300);
   const timeScale = integer(env, 'GAME_TIME_SCALE', 1);
   const origin = env['PUBLIC_ORIGIN']?.trim();
@@ -90,5 +131,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       env['NODE_ENV'] === 'production' && (env['PUBLIC_ORIGIN'] ?? '').startsWith('https://'),
     llm: loadLlmConfig(env),
     ...(env['OPS_TOKEN']?.trim() ? { opsToken: env['OPS_TOKEN'].trim() } : {}),
+    ...(admin === null ? {} : { admin }),
   };
 }

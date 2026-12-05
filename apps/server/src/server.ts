@@ -4,6 +4,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { basename, extname, join, normalize } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isValidEmpireId, isValidSeed } from '@ogame/sim';
+import { AdminAuth } from './admin/auth.ts';
+import { handleAdminRoute } from './admin/routes.ts';
+import { AdminStore } from './admin/store.ts';
 import { Auth, parseCookies, SESSION_COOKIE } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import type { GameService } from './game.ts';
@@ -327,6 +330,22 @@ export function createGameServer(config: ServerConfig): GameServer {
   // La base par défaut doit exister dès le démarrage : /api/health, les
   // sessions historiques et les tests s'appuient sur ses compteurs.
   manager.getDefault();
+  // Une base admin corrompue (integrity_check) lève ici : le serveur refuse de démarrer.
+  const adminStore = config.admin?.enabled === true ? new AdminStore(join(config.dataDir, 'admin.sqlite')) : null;
+  const adminRuntime =
+    config.admin?.enabled === true && adminStore !== null
+      ? {
+          store: adminStore,
+          auth: new AdminAuth({
+            password: config.admin.password,
+            apiToken: config.admin.apiToken,
+            secureCookie: config.secureCookie,
+            ttlMs: config.admin.sessionTtlMs,
+            store: adminStore,
+          }),
+          config: config.admin,
+        }
+      : null;
 
   const httpServer = createServer((req, res) => {
     void (async () => {
@@ -349,7 +368,9 @@ export function createGameServer(config: ServerConfig): GameServer {
         url.pathname === '/api/changelog/seen' ||
         url.pathname === '/api/replace' ||
         url.pathname === '/api/newgame' ||
-        url.pathname === '/api/command';
+        url.pathname === '/api/command' ||
+        url.pathname.startsWith('/api/admin/') ||
+        url.pathname === '/api/admin';
       const unsafeError =
         url.pathname.startsWith('/api/') && url.pathname !== '/api/logout'
           ? unsafeRequestError(req, config, bodyRoute)
@@ -391,6 +412,20 @@ export function createGameServer(config: ServerConfig): GameServer {
         }
         sendJson(res, 200, { ok: true, ...service().metrics(), worlds: manager.stats() });
         return;
+      }
+      if (url.pathname.startsWith('/api/admin/') || url.pathname === '/api/admin') {
+        const handled = await handleAdminRoute({
+          req,
+          res,
+          url,
+          ip,
+          config,
+          manager,
+          admin: adminRuntime,
+          readJson,
+          sendJson,
+        });
+        if (handled) return;
       }
       if (url.pathname === '/api/login') {
         if (req.method !== 'POST') {
@@ -934,6 +969,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       const lastSeq = manager.getDefault().getSeq();
       manager.closeAll();
+      adminRuntime?.store.close();
       log('info', 'server.closed', { seq: lastSeq });
     },
   };
