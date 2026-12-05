@@ -140,6 +140,7 @@ function baseRoutes(): Routes {
 
 let routes: Routes;
 const calls: string[] = [];
+const requests: { method: string; path: string; body: unknown; contentType: string | null }[] = [];
 
 function install(): void {
   vi.stubGlobal(
@@ -148,6 +149,12 @@ function install(): void {
       const path = input.split('?')[0] ?? input;
       const key = `${init?.method ?? 'GET'} ${path}`;
       calls.push(key);
+      requests.push({
+        method: init?.method ?? 'GET',
+        path,
+        body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
+        contentType: new Headers(init?.headers).get('Content-Type'),
+      });
       const handler = routes[key];
       const { status, body } = handler === undefined ? { status: 404, body: { ok: false, code: 'NOT_FOUND' } } : handler(init);
       return Promise.resolve(
@@ -160,6 +167,7 @@ function install(): void {
 beforeEach(() => {
   routes = baseRoutes();
   calls.length = 0;
+  requests.length = 0;
   localStorage.clear();
   window.history.replaceState(null, '', '/admin');
   install();
@@ -297,18 +305,18 @@ describe('AdminApp', () => {
     expect(within(aside).getByText(/Dernière erreur IA : boom/)).toBeInTheDocument();
   });
 
-  it('onglet LiveOps : sliders désactivés, badges non branché, vides', async () => {
+  it('onglet LiveOps : curseurs phase 1 actifs, phase 2 désactivés avec badge, vides', async () => {
     window.history.replaceState(null, '', '/admin?tab=liveops&world=jeff');
     render(<AdminApp />);
-    expect(await screen.findByText('Écriture en phase 5')).toBeInTheDocument();
-    const sliders = screen.getAllByRole('slider');
-    expect(sliders).toHaveLength(Object.keys(SPECS).length);
-    for (const slider of sliders) expect(slider).toBeDisabled();
+    expect(await screen.findByRole('heading', { name: 'Tuning' })).toBeInTheDocument();
+    expect(screen.getAllByRole('slider')).toHaveLength(Object.keys(SPECS).length);
     expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('150');
-    const badges = screen.getAllByText('non branché');
-    expect(badges).toHaveLength(4);
+    expect(screen.getByRole('slider', { name: 'Production des mines' })).toBeEnabled();
+    expect(screen.getAllByText('non branché')).toHaveLength(4);
     for (const key of ['calmDayProbPct', 'expeditionAmbushPct', 'rareDropChancePct', 'dailyRewardMultPct']) {
-      expect(within(screen.getByTestId(`tuning-${key}`)).getByText('non branché')).toBeInTheDocument();
+      const box = screen.getByTestId(`tuning-${key}`);
+      expect(within(box).getByText('non branché')).toBeInTheDocument();
+      expect(within(box).getByRole('slider')).toBeDisabled();
     }
     expect(screen.getByText('Aucun événement.')).toBeInTheDocument();
     expect(screen.getByText('Aucun cadeau.')).toBeInTheDocument();
@@ -334,12 +342,169 @@ describe('AdminApp', () => {
     for (const name of ['Ops', 'Mondes', 'LLM', 'IA', 'LiveOps']) {
       fireEvent.click(await screen.findByRole('tab', { name }));
     }
-    expect(await screen.findByText('Écriture en phase 5')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Tuning' })).toBeInTheDocument();
     await waitFor(() => {
       expect(calls).toContain('GET /api/admin/worlds/jeff/gifts');
     });
     expect(calls).toContain('GET /api/admin/worlds/jeff/llm');
     expect(calls).toContain('GET /api/admin/worlds/jeff/ai/empires');
     expect(calls.filter((key) => !key.startsWith('GET ')).length).toBe(0);
+  });
+});
+
+const writes = () => requests.filter((request) => request.method !== 'GET');
+
+async function openLiveOps(): Promise<void> {
+  window.history.replaceState(null, '', '/admin?tab=liveops&world=jeff');
+  render(<AdminApp />);
+  await screen.findByRole('heading', { name: 'Tuning' });
+}
+
+describe('LiveOps — écritures', () => {
+  it('tuning : deux curseurs ⇒ un seul POST avec les seules clés modifiées ; Annuler de la modale ⇒ rien', async () => {
+    routes['POST /api/admin/worlds/jeff/tuning'] = () => ({ status: 200, body: { ok: true, before: {}, after: {} } });
+    await openLiveOps();
+    fireEvent.change(screen.getByRole('slider', { name: 'Production des mines' }), { target: { value: '200' } });
+    fireEvent.change(screen.getByRole('slider', { name: 'Délai incidents' }), { target: { value: '7' } });
+    expect(screen.getByText('2 réglages modifiés')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('150 → 200 %')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Annuler' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirmer' }));
+    expect(await screen.findByText('Tuning appliqué')).toBeInTheDocument();
+    expect(writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/api/admin/worlds/jeff/tuning',
+        body: { patch: { economyPct: 200, directorIncidentCooldownDays: 7 } },
+        contentType: 'application/json',
+      },
+    ]);
+  });
+
+  it('tuning : un mouvement de curseur seul n’émet aucun POST', async () => {
+    await openLiveOps();
+    fireEvent.change(screen.getByRole('slider', { name: 'Production des mines' }), { target: { value: '180' } });
+    fireEvent.change(screen.getByRole('slider', { name: 'Production des mines' }), { target: { value: '190' } });
+    await waitFor(() => {
+      expect(screen.getByText('1 réglage modifié')).toBeInTheDocument();
+    });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('tuning : 400 serveur ⇒ message affiché, brouillon intact', async () => {
+    routes['POST /api/admin/worlds/jeff/tuning'] = () => ({
+      status: 400,
+      body: { ok: false, code: 'BAD_REQUEST', message: 'Réglage hors bornes.' },
+    });
+    await openLiveOps();
+    fireEvent.change(screen.getByRole('slider', { name: 'Production des mines' }), { target: { value: '220' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirmer' }));
+    expect(await screen.findByText('Réglage hors bornes.')).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('220');
+    expect(screen.getByText('1 réglage modifié')).toBeInTheDocument();
+  });
+
+  it('événement : validation client, convoi désactivé, création avec bornes en temps de jeu', async () => {
+    routes['POST /api/admin/worlds/jeff/events'] = () => ({ status: 200, body: { ok: true, event: { id: 'evt-1' } } });
+    await openLiveOps();
+    fireEvent.click(screen.getByRole('button', { name: 'Créer un événement' }));
+    expect(screen.getByRole('option', { name: /aucun modèle de convoi/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Durée (minutes)'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Créer' }));
+    expect(screen.getByLabelText('Titre')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Titre requis.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Durée (minutes)')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes()).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Ruée sur le métal' } });
+    fireEvent.change(screen.getByLabelText('Durée (minutes)'), { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: '+10 min' }));
+    expect(screen.getByText(/Boost production métal \+25 % de J2 01:10 à J2 02:10/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Créer' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirmer' }));
+    expect(await screen.findByText('Événement créé')).toBeInTheDocument();
+    const gameMs = 90_000_000;
+    expect(writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/api/admin/worlds/jeff/events',
+        body: {
+          event: {
+            kind: 'globalModifier',
+            title: 'Ruée sur le métal',
+            description: '',
+            startsAtMs: gameMs + 10 * 60_000,
+            endsAtMs: gameMs + 70 * 60_000,
+            journal: true,
+            modifierKind: 'metalBoost',
+            modifierPct: 25,
+          },
+        },
+        contentType: 'application/json',
+      },
+    ]);
+  });
+
+  it('cadeau : aperçu puis POST au bon format ; quantité invalide ⇒ aucun appel', async () => {
+    routes['POST /api/admin/worlds/jeff/gifts'] = () => ({ status: 200, body: { ok: true, gift: { id: 'gift-1' } } });
+    await openLiveOps();
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer un cadeau' }));
+    fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Merci !' } });
+    fireEvent.change(screen.getByLabelText('Heures de production'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter un objet' }));
+    fireEvent.change(screen.getByLabelText('Objet 1'), { target: { value: 'repairKit' } });
+    fireEvent.change(screen.getByLabelText('Quantité 1'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+    expect(screen.getByLabelText('Quantité 1')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes()).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Quantité 1'), { target: { value: '3' } });
+    const card = screen.getByRole('article', { name: 'Aperçu du colis' });
+    expect(within(card).getByText('Colis spécial reçu')).toBeInTheDocument();
+    expect(within(card).getByText(/2 h de production · objets Kit de réparation ×3/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirmer' }));
+    expect(await screen.findByText('Cadeau envoyé')).toBeInTheDocument();
+    expect(writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/api/admin/worlds/jeff/gifts',
+        body: {
+          gift: { title: 'Merci !', message: '', payload: { hoursOfProduction: 2, items: [{ itemId: 'repairKit', count: 3 }] } },
+        },
+        contentType: 'application/json',
+      },
+    ]);
+  });
+
+  it('annuler un événement actif ⇒ DELETE avec corps JSON', async () => {
+    routes['GET /api/admin/worlds/jeff/events'] = () => ({
+      status: 200,
+      body: {
+        ok: true,
+        events: [
+          { id: 'evt-3', kind: 'globalModifier', title: 'Boost', description: '', startsAtMs: 0, endsAtMs: 200_000_000, journal: false },
+        ],
+      },
+    });
+    routes['DELETE /api/admin/worlds/jeff/events/evt-3'] = () => ({
+      status: 200,
+      body: { ok: true, eventId: 'evt-3', wasActive: true },
+    });
+    await openLiveOps();
+    fireEvent.click(await screen.findByRole('button', { name: "Annuler l'événement Boost" }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Annuler l'événement" }));
+    expect(await screen.findByText('Événement annulé')).toBeInTheDocument();
+    expect(writes()).toEqual([
+      { method: 'DELETE', path: '/api/admin/worlds/jeff/events/evt-3', body: {}, contentType: 'application/json' },
+    ]);
   });
 });

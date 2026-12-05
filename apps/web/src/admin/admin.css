@@ -599,3 +599,85 @@ code,
     animation: none !important;
   }
 }
+
+/* LiveOps : formulaires d'écriture */
+.adm-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-sp-3);
+  max-width: 720px;
+}
+
+.adm-form__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--admin-sp-3);
+}
+
+.adm-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-sp-2);
+  margin: 0;
+  padding: var(--admin-sp-3);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+}
+
+.adm-field__error {
+  margin: 0;
+  color: var(--accent-danger);
+  font-size: 13px;
+}
+
+.adm-input[aria-invalid='true'] {
+  border-color: var(--accent-danger);
+}
+
+.adm-input:focus-visible,
+.adm-btn:focus-visible,
+.adm-stat input[type='range']:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* Barre collante : visible tant que le brouillon de tuning diffère du serveur. */
+.adm-actionbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--admin-sp-3);
+  margin-top: var(--admin-sp-3);
+  padding: var(--admin-sp-3) var(--admin-sp-4);
+  background: var(--admin-panel-raised);
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--admin-radius);
+}
+
+.adm-actionbar > span {
+  margin-right: auto;
+  font-weight: 600;
+}
+
+/* Aperçu de la carte joueur « Colis spécial reçu ». */
+.adm-gift-card {
+  padding: var(--admin-sp-4);
+  background: var(--admin-panel-raised);
+  border: 1px solid var(--admin-border-strong);
+  border-left: 3px solid var(--admin-amber);
+  border-radius: var(--admin-radius);
+}
+
+.adm-gift-card__kicker {
+  margin: 0 0 var(--admin-sp-1);
+  color: var(--admin-amber);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.adm-gift-card__title {
+  margin: 0 0 var(--admin-sp-2);
+  font-size: 16px;
+}

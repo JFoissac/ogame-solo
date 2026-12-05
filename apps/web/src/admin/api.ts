@@ -142,6 +142,85 @@ export async function adminFetch<T>(path: string, init?: RequestInit): Promise<T
   return data as T;
 }
 
+/** Écriture admin : JSON toujours envoyé (les `DELETE` du serveur exigent un corps), mêmes erreurs que `adminFetch`. */
+export async function adminMutate<T>(path: string, method: 'POST' | 'DELETE', body?: unknown): Promise<T> {
+  return adminFetch<T>(path, { method, body: JSON.stringify(body ?? {}) });
+}
+
+/** Formes de `routes.ts` (tuning, events, gifts) et des types `AdminEvent`/`AdminGift` du moteur. */
+export type AdminEventKind = 'globalModifier' | 'sectorDebris' | 'sectorPirateNest' | 'sectorConvoy';
+export type AdminModifierKind =
+  | 'metalBoost'
+  | 'crystalBoost'
+  | 'deuteriumBoost'
+  | 'energyBoost'
+  | 'expeditionLootBoost'
+  | 'buildSpeedBoost';
+export interface AdminCoord {
+  galaxy: number;
+  system: number;
+  position: number;
+}
+export interface AdminEventInput {
+  kind: AdminEventKind;
+  title: string;
+  description: string;
+  startsAtMs: number;
+  endsAtMs: number;
+  modifierKind?: AdminModifierKind;
+  modifierPct?: number;
+  targetCoord?: AdminCoord;
+  journal: boolean;
+}
+export interface AdminEventView extends AdminEventInput {
+  id: string;
+  spawned?: boolean;
+}
+export interface AdminGiftPayload {
+  resources?: { metal?: number; crystal?: number; deuterium?: number };
+  hoursOfProduction?: number;
+  tokens?: number;
+  items?: { itemId: string; count: number }[];
+  relics?: number;
+  fragments?: number;
+}
+export interface AdminGiftInput {
+  title: string;
+  message: string;
+  payload: AdminGiftPayload;
+}
+export interface AdminGiftView extends AdminGiftInput {
+  id: string;
+  createdAtMs: number;
+  claimedAtMs: number | null;
+}
+export interface AdminTuningResponse {
+  ok: true;
+  before: Record<string, number>;
+  after: Record<string, number>;
+}
+export interface AdminCreateEventResponse {
+  ok: true;
+  event: AdminEventView;
+}
+export interface AdminCancelEventResponse {
+  ok: true;
+  eventId: string;
+  wasActive: boolean;
+}
+export interface AdminSendGiftResponse {
+  ok: true;
+  gift: AdminGiftView;
+}
+
+/** Message d'échec d'une écriture : 403 = garde production, 400 = message métier du serveur. */
+export function mutationErrorMessage(error: unknown): string {
+  if (!isAdminApiError(error)) return 'Erreur inconnue.';
+  if (error.status === 403) return 'Action refusée en production.';
+  if (error.status === 0) return 'Serveur injoignable ; réessayez.';
+  return error.message;
+}
+
 const DASH = '—';
 const intFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
