@@ -1,5 +1,6 @@
 import { catalog as defaultCatalog, SHIP_IDS, type Catalog, type ShipId } from '@ogame/data';
 import { resolveCombat } from '../combat.ts';
+import { addDebris } from '../flight/debris.ts';
 import { eventActiveAt } from '../liveops.ts';
 import { deriveRng, mix32, nextInt } from '../rng.ts';
 import { combatTokens, grantTokens, structureDestroyed } from '../tokens.ts';
@@ -123,23 +124,16 @@ export function generateEvent(
       break;
   }
   if (kind === 'debrisStorm' && planet !== undefined) {
-    const field = world.debrisFields.find(
-      (item) =>
-        item.galaxy === sectorCoord.galaxy &&
-        item.system === sectorCoord.system &&
-        item.position === STORM_DEBRIS_POSITION,
-    );
+    // Dépôt additif : deux tempêtes au même secteur s'additionnent, et l'ordre
+    // de règlement (un saut ou N petits) ne change plus le résultat.
     const metal = 2_000 + (day % 7) * 500;
     const crystal = 1_000 + (day % 5) * 300;
-    if (field === undefined) {
-      world.debrisFields.push({
-        galaxy: sectorCoord.galaxy,
-        system: sectorCoord.system,
-        position: STORM_DEBRIS_POSITION,
-        metal,
-        crystal,
-      });
-    }
+    addDebris(
+      world,
+      { galaxy: sectorCoord.galaxy, system: sectorCoord.system, position: STORM_DEBRIS_POSITION },
+      metal,
+      crystal,
+    );
   }
   return { day, kind, title, text, rewardClaimed, nest };
 }

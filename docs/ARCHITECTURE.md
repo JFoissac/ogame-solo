@@ -2,7 +2,7 @@
 
 État au **5 décembre 2026**, arbre de travail `mcp-live` (`157f05d`, phase 7 en cours).
 La production tourne encore sur `acbdd6a` (`saveVersion` 15) ; le staging est la cible
-des phases admin/MCP (`saveVersion` 17). En cas de doute, **le code fait foi** : ce
+des phases admin/MCP et monde vivant (`saveVersion` 18). En cas de doute, **le code fait foi** : ce
 document décrit les fichiers réels, pas l'intention.
 
 Sommaire : [vue d'ensemble](#1-vue-densemble) · [monorepo](#2-monorepo) ·
@@ -118,7 +118,8 @@ historiques (D14).
 | `tokens.ts` | Tokens du joueur : accumulation, plafond, crédits |
 | `preorders.ts` | file de pré-commande bâtiment payée en Tokens |
 | `ai/` | personnalités, économie, militaire, diplomatie, directeur, ops |
-| `migrate.ts` | migrations `saveVersion` 2 → 17 |
+| `worldEvents.ts` | événements de monde : tirage par graine, site, effets physiques localisés, options, expiration |
+| `migrate.ts` | migrations `saveVersion` 2 → 18 |
 | `invariants.ts` | vérifications structurelles (planètes, files, flottes, ressources) |
 | `sim.ts` | harnais de simulation, séries journalières, hash |
 
@@ -139,7 +140,7 @@ diffuse.
 
 - RNG dérivé par usage (`deriveRng(seed, flux, id)`), jamais un générateur global ;
 - combat rejouable : le journal (`CombatReplayLog`) suffit à rejouer sans recalculer ;
-- `migrateWorld` accepte les versions 2 à 17 et refuse tout le reste ;
+- `migrateWorld` accepte les versions 2 à 18 et refuse tout le reste ;
 - une baisse de `seq` ou de `saveVersion` dans `/api/world` signale un remplacement de
   partie, pas une migration.
 
@@ -244,6 +245,8 @@ saute le mot de passe mais garde le cookie pseudo.
 - `config.ts` (clés, budget mensuel), `providers.ts` (DeepSeek, Gemini), `worker.ts`
   (jobs, retry, cache), `service.ts` (façade vers `GameService`), `validation.ts`
   (sorties structurées), `prompt.ts`.
+- `world_event_text` : rédige un événement de monde à partir des seuls faits du moteur
+  (site, pertes, débris estimés, options) ; schéma JSON strict et repli gabarit.
 - Sans clé ou budget épuisé : plan déterministe, zéro appel. Le jeu ne dépend jamais du
   LLM.
 

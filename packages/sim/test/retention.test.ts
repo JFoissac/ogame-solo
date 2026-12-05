@@ -30,6 +30,7 @@ import {
   settleRetention,
   type World,
 } from '../src/index.ts';
+import { generateEvent } from '../src/retention/events.ts';
 
 function world(): World {
   const value = createWorld(
@@ -395,6 +396,29 @@ describe('revue indépendante S10 — régressions', () => {
         { recycler: 1 },
       ),
     ).not.toThrow();
+  });
+
+  it('tempête de débris : dépôt additif même si un champ existe déjà', () => {
+    const value = world();
+    const sim = new Simulation(value, catalog);
+    sim.advanceTo(9 * DAY_MS + 5 * 3_600_000);
+    const retention = retentionOf(value);
+    if (retention === null) throw new Error('rétention absente');
+    const day = retention.day;
+    generateEvent(value, catalog, retention, day, 'debrisStorm');
+    const sector = retention.sector;
+    if (sector === null) throw new Error('secteur absent');
+    const field = value.debrisFields.find(
+      (item) =>
+        item.galaxy === sector.coord.galaxy &&
+        item.system === sector.coord.system &&
+        item.position === 8,
+    );
+    if (field === undefined) throw new Error('champ de tempête absent');
+    const afterFirst = { metal: field.metal, crystal: field.crystal };
+    generateEvent(value, catalog, retention, day, 'debrisStorm');
+    expect(field.metal).toBe(afterFirst.metal + 2_000 + (day % 7) * 500);
+    expect(field.crystal).toBe(afterFirst.crystal + 1_000 + (day % 5) * 300);
   });
 
   it('pack de retour : le palier ne grimpe pas pendant une activité quotidienne', () => {
