@@ -1,5 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { LiveBackend, SandboxBackend, type ToolBackend } from './backend.ts';
+import { bootLive } from './live.ts';
 import { SandboxWorld } from './sandbox.ts';
 import { registerTools } from './tools.ts';
 
@@ -20,21 +22,27 @@ function intEnv(name: string, fallback: number): number {
 }
 
 const mode = process.env['MCP_MODE'] ?? 'sandbox';
+let backend: ToolBackend;
+let ready: string;
 if (mode === 'live') {
-  logStderr('mode live non livré dans cette version');
-  process.exit(1);
-}
-if (mode !== 'sandbox') {
+  const client = await bootLive(process.env, logStderr);
+  if (client === null) process.exit(1);
+  backend = new LiveBackend(client);
+  ready = `live prêt (monde ${client.world})`;
+} else if (mode === 'sandbox') {
+  const sandbox = new SandboxWorld({
+    seed: intEnv('SIM_SEED', 42),
+    empireCount: intEnv('SIM_EMPIRES', 6),
+    humanEmpireId: intEnv('SIM_HUMAN', 0),
+  });
+  backend = new SandboxBackend(sandbox);
+  ready = `sandbox prêt (hash ${sandbox.hash()})`;
+} else {
   logStderr(`MCP_MODE inconnu : ${mode} (sandbox ou live)`);
   process.exit(1);
 }
 
-const sandbox = new SandboxWorld({
-  seed: intEnv('SIM_SEED', 42),
-  empireCount: intEnv('SIM_EMPIRES', 6),
-  humanEmpireId: intEnv('SIM_HUMAN', 0),
-});
-const server = new McpServer({ name: 'heritage-stellaire-sandbox', version: '0.1.0' });
-registerTools(server, { mode: 'sandbox', sandbox });
+const server = new McpServer({ name: `heritage-stellaire-${mode}`, version: '0.1.0' });
+registerTools(server, backend);
 await server.connect(new StdioServerTransport());
-logStderr(`sandbox prêt (hash ${sandbox.hash()})`);
+logStderr(ready);

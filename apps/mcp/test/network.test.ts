@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DAY_MS } from '@ogame/sim';
+import { SandboxBackend } from '../src/backend.ts';
 import { SandboxWorld } from '../src/sandbox.ts';
 import { createToolHandlers } from '../src/tools.ts';
 
@@ -19,7 +20,7 @@ describe('sandbox sans réseau ni disque', () => {
     vi.stubGlobal('fetch', fetchSpy);
     const sandbox = new SandboxWorld({ seed: 5 });
     for (let day = 0; day < 10; day++) sandbox.advanceMs(DAY_MS);
-    const tools = createToolHandlers({ mode: 'sandbox', sandbox });
+    const tools = createToolHandlers(new SandboxBackend(sandbox));
     for (const [name, args] of [
       ['game_get_summary', {}],
       ['game_inspect', { scope: 'ai_empires' }],

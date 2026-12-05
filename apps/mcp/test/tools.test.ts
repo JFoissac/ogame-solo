@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_MS, planetCapacity } from '@ogame/sim';
+import { SandboxBackend } from '../src/backend.ts';
 import { SandboxWorld } from '../src/sandbox.ts';
 import { createToolHandlers } from '../src/tools.ts';
 
 function setup() {
   const sandbox = new SandboxWorld({ seed: 11, empireCount: 4 });
-  const tools = createToolHandlers({ mode: 'sandbox', sandbox });
+  const tools = createToolHandlers(new SandboxBackend(sandbox));
   const call = (name: string, args: unknown = {}) => {
     const tool = tools[name];
     if (tool === undefined) throw new Error(`outil absent : ${name}`);

@@ -1,9 +1,10 @@
 // Scénario d'acceptation du serveur MCP sandbox, joué via les handlers d'outils.
+import { SandboxBackend } from '../src/backend.ts';
 import { SandboxWorld } from '../src/sandbox.ts';
 import { createToolHandlers } from '../src/tools.ts';
 
 const sandbox = new SandboxWorld({ seed: 42, empireCount: 10 });
-const tools = createToolHandlers({ mode: 'sandbox', sandbox });
+const tools = createToolHandlers(new SandboxBackend(sandbox));
 
 function call(name: string, args: unknown = {}): Record<string, unknown> {
   const tool = tools[name];
