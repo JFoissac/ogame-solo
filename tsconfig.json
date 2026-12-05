@@ -44,6 +44,9 @@
     "vitest.config.ts",
     "apps/server/src/**/*.ts",
     "apps/server/test/**/*.ts",
+    "apps/mcp/src/**/*.ts",
+    "apps/mcp/test/**/*.ts",
+    "apps/mcp/scripts/**/*.ts",
     "playwright.server.config.ts"
   ],
   "exclude": [

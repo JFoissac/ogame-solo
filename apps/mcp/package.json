@@ -1,0 +1,17 @@
+{
+  "name": "@ogame/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "demo": "tsx scripts/demo.ts",
+    "test":"vitest run --root ../.. apps/mcp/test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.0",
+    "@ogame/data": "workspace:*",
+    "@ogame/sim": "workspace:*"
+  }
+}

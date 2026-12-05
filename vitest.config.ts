@@ -16,7 +16,7 @@ export default defineConfig({
         resolve: { alias },
         test: {
           name: 'node',
-          include: ['packages/*/test/**/*.test.ts', 'apps/server/test/**/*.test.ts'],
+          include: ['packages/*/test/**/*.test.ts', 'apps/server/test/**/*.test.ts', 'apps/mcp/test/**/*.test.ts'],
           environment: 'node',
           // Les gros rattrapages (30/90/365 j) sont sensibles à la charge du
           // VPS : le timeout protège des blocages, il ne mesure pas la perf.
