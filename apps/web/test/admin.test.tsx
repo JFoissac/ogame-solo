@@ -746,3 +746,130 @@ describe('Actions de monde, sessions, LLM, IA et invariants', () => {
     expect(writes()).toHaveLength(0);
   });
 });
+
+describe('Refonte Studio d’Exploitation — nouvelles fonctionnalités', () => {
+  it('coquille : fil d’Ariane et lien discret Retour au jeu', async () => {
+    render(<AdminApp />);
+    const nav = await screen.findByLabelText("Fil d'Ariane");
+    await waitFor(() => {
+      expect(nav).toHaveTextContent('Monde jeff');
+    });
+    expect(nav).toHaveTextContent('Ops');
+    expect(screen.getByRole('link', { name: 'Retour au jeu' })).toHaveAttribute('href', '/');
+  });
+
+  it('presets LiveOps : Rapide (×2), Bac à sable (×4) borné, champ numérique, rétablissement individuel et Défaut', async () => {
+    routes['GET /api/admin/worlds/jeff/tuning'] = () => ({
+      status: 200,
+      body: {
+        ok: true,
+        tuning: { ...TUNING, fleetSpeedPct: 100 },
+        specs: { ...SPECS, fleetSpeedPct: spec('Vitesse des flottes', 300) },
+      },
+    });
+    await openLiveOps();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rapide (×2)' }));
+    expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('200');
+    expect(screen.getByRole('slider', { name: 'Vitesse des flottes' })).toHaveValue('200');
+    expect(writes()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bac à sable (×4)' }));
+    expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('400');
+    expect(screen.getByRole('slider', { name: 'Vitesse des flottes' })).toHaveValue('300');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rétablir Production des mines' }));
+    expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('150');
+    expect(screen.getByText('1 réglage modifié')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Production des mines (valeur)' }), { target: { value: '250' } });
+    expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('250');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Défaut (100 %)' }));
+    expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('100');
+    expect(screen.getByRole('slider', { name: 'Vitesse des flottes' })).toHaveValue('100');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+    expect(screen.getByRole('slider', { name: 'Production des mines' })).toHaveValue('100');
+  });
+
+  it('IA : traductions FR, tri par flottes et fermeture de l’inspecteur', async () => {
+    routes['GET /api/admin/worlds/jeff/ai/empires'] = () => ({
+      status: 200,
+      body: {
+        ok: true,
+        empires: [
+          empireRow(10, 'Alpha', 900, {
+            personality: 'raider',
+            posture: 'consolidate',
+            plan: { goal: 'economy', since: 0 },
+            fleets: 1,
+            researchOrder: { researchId: 'energyTechnology', targetLevel: 3, finishAt: 3_600_000 },
+            llmDirective: { goal: 'expand', expiresAt: 7_200_000 },
+            memory: [{ at: 3_600_000, kind: 'raidWon', otherId: 11, magnitude: 420 }],
+          }),
+          empireRow(11, 'Beta', 200, {
+            personality: 'miner',
+            posture: 'defend',
+            plan: { goal: 'research', since: 0 },
+            fleets: 6,
+            resourcesMilli: { metal: 40_000_000, crystal: 10_000_000, deuterium: 0 },
+          }),
+        ],
+      },
+    });
+    openTab('ai', 'jeff');
+
+    const table = await screen.findByRole('table', { name: /Empires IA/ });
+    expect(within(table).getByTitle('raider')).toHaveTextContent('Pilleur');
+    expect(within(table).getByTitle('miner')).toHaveTextContent('Mineur');
+    expect(within(table).getByTitle('consolidate / economy')).toHaveTextContent('Consolidation / Économie');
+    expect(within(table).getByTitle('energyTechnology')).toHaveTextContent('Technologie Énergie 3');
+    expect(within(table).getByTitle('expand')).toHaveTextContent('Expansion');
+
+    fireEvent.click(within(table).getByRole('columnheader', { name: 'Flottes en vol' }));
+    const sortedNames = within(table)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(sortedNames).toEqual(['Beta', 'Alpha']);
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Alpha' }));
+    const aside = screen.getByRole('complementary');
+    expect(within(aside).getByTitle('raidWon')).toHaveTextContent('Raid remporté');
+    fireEvent.click(within(aside).getByRole('button', { name: 'Fermer l’inspecteur' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('Mondes : filtre commandes par statut/texte et pagination 15 lignes', async () => {
+    const manyCommands = Array.from({ length: 18 }, (_, i) => ({
+      id: `cmd-${i}`,
+      seq: 100 - i,
+      appliedAtMs: 1_700_000_000_000,
+      gameMs: 1,
+      type: i < 2 ? 'launchFleet' : 'enqueueBuilding',
+      payload:
+        i < 2
+          ? { type: 'launchFleet', mission: 'attack', target: { planetId: null, coord: { galaxy: 1, system: 10, position: 5 } } }
+          : { type: 'enqueueBuilding', planetId: 1, buildingId: 'metalMine' },
+      result: i < 2 ? { ok: false, code: 'FLEET', message: 'impossible' } : { ok: true },
+    }));
+    routes['GET /api/admin/worlds/jeff/commands'] = () => ({ status: 200, body: { ok: true, commands: manyCommands } });
+    openTab('worlds', 'jeff');
+
+    const table = await screen.findByRole('table', { name: /Dernières commandes/ });
+    expect(within(table).getAllByRole('row')).toHaveLength(16);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher plus' }));
+    expect(within(table).getAllByRole('row')).toHaveLength(19);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refusées' }));
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    expect(within(table).getAllByRole('row')).toHaveLength(16);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toutes' }));
+    fireEvent.change(screen.getByLabelText('Filtrer les commandes'), { target: { value: 'flotte' } });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+  });
+});

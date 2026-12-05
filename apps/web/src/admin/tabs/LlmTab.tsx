@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { llmKindLabel } from '../aiLabels.ts';
 import {
   adminFetch,
   adminMutate,
@@ -105,29 +106,37 @@ export function LlmTab({ slug }: { slug: string }) {
     <div className="adm-stack">
       <section className="adm-panel" aria-labelledby="llm-head">
         <header className="adm-panel__head">
-          <h2 id="llm-head" className="adm-h2">
-            LLM
-          </h2>
+          <div>
+            <h2 id="llm-head" className="adm-h2">
+              Pilotage LLM
+            </h2>
+            <p className="adm-meta">Activation par monde, consommation 24 h et file de traitement.</p>
+          </div>
+          <div className="adm-panel__tools">
+            <label className="adm-switch">
+              <span className="adm-switch__control">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="adm-switch__input"
+                  checked={data.worldLlm === true}
+                  aria-checked={data.worldLlm === true}
+                  onChange={(event) => setPending(event.target.checked)}
+                />
+                <span className="adm-switch__track" aria-hidden="true" />
+                <span className="adm-switch__thumb" aria-hidden="true" />
+              </span>
+              <span>LLM du monde ({switchLabel})</span>
+            </label>
+            {drainBlocked ? (
+              <span className="adm-meta">drain réservé au staging</span>
+            ) : (
+              <button type="button" className="adm-btn adm-btn--sm" onClick={() => void drain()} disabled={draining}>
+                Vider la file (drainOnce)
+              </button>
+            )}
+          </div>
         </header>
-        <div className="adm-actionbar">
-          <label className="adm-field adm-field--inline">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={data.worldLlm === true}
-              aria-checked={data.worldLlm === true}
-              onChange={(event) => setPending(event.target.checked)}
-            />
-            <span>LLM du monde ({switchLabel})</span>
-          </label>
-          {drainBlocked ? (
-            <span className="adm-meta">drain réservé au staging</span>
-          ) : (
-            <button type="button" className="adm-btn" onClick={() => void drain()} disabled={draining}>
-              Vider la file (drainOnce)
-            </button>
-          )}
-        </div>
         {writeError !== null && (
           <p className="adm-field__error" role="alert">
             {writeError}
@@ -146,7 +155,7 @@ export function LlmTab({ slug }: { slug: string }) {
         <Toast toast={toast} onClose={closeToast} />
         <dl className="adm-stats">
           <Stat label="Interrupteur LLM du monde" value={switchLabel} />
-          <Stat label="llm_enabled (base)" value={data.llmEnabledMeta ?? '—'} />
+          <Stat label="llm_enabled (base)" value={data.llmEnabledMeta ?? '—'} title="Clé technique : llm_enabled" />
           <Stat
             label="Coût 24 h"
             value={usd(data.usage24h.costUsd)}
@@ -166,11 +175,18 @@ export function LlmTab({ slug }: { slug: string }) {
           rowKey={(row) => row.decisionKey}
           empty="Aucun job en attente."
           columns={[
-            { key: 'decisionKey', header: 'Décision', mono: true },
-            { key: 'kind', header: 'Genre' },
-            { key: 'empire', header: 'Empire', render: (row) => empire(row.empireId) },
+            { key: 'decisionKey', header: 'Clé de décision', mono: true },
+            {
+              key: 'kind',
+              header: 'Type',
+              render: (row) => {
+                const k = llmKindLabel(row.kind);
+                return <span title={k.raw}>{k.label}</span>;
+              },
+            },
+            { key: 'empire', header: 'Empire', mono: true, render: (row) => empire(row.empireId) },
             { key: 'attempts', header: 'Tentatives', align: 'right', mono: true },
-            { key: 'next', header: 'Prochaine tentative', render: (row) => formatDateMs(row.nextAttemptWallMs) },
+            { key: 'next', header: 'Prochaine tentative', mono: true, render: (row) => formatDateMs(row.nextAttemptWallMs) },
             {
               key: 'error',
               header: 'Dernière erreur',
@@ -191,15 +207,29 @@ export function LlmTab({ slug }: { slug: string }) {
           rowKey={(row) => row.decisionKey}
           empty="Aucun message."
           columns={[
-            { key: 'at', header: 'Heure', render: (row) => formatGameMs(row.atGameMs) },
-            { key: 'kind', header: 'Genre' },
-            { key: 'empire', header: 'Empire', render: (row) => empire(row.empireId) },
+            { key: 'at', header: 'Temps de jeu', mono: true, render: (row) => formatGameMs(row.atGameMs) },
+            {
+              key: 'kind',
+              header: 'Type',
+              render: (row) => {
+                const k = llmKindLabel(row.kind);
+                return <span title={k.raw}>{k.label}</span>;
+              },
+            },
+            { key: 'empire', header: 'Empire', mono: true, render: (row) => empire(row.empireId) },
             {
               key: 'source',
               header: 'Source',
-              render: (row) => <Badge tone={row.source === 'llm' ? 'info' : 'muted'}>{row.source}</Badge>,
+              render: (row) => (
+                <Badge
+                  tone={row.source === 'llm' ? 'info' : 'muted'}
+                  title={row.source === 'llm' ? 'Généré par le modèle IA' : 'Réponse de repli sans LLM'}
+                >
+                  {row.source}
+                </Badge>
+              ),
             },
-            { key: 'text', header: 'Texte', render: (row) => <span title={row.text}>{cut(row.text, 120)}</span> },
+            { key: 'text', header: 'Message', render: (row) => <span title={row.text}>{cut(row.text, 120)}</span> },
           ]}
         />
       </section>

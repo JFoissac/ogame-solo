@@ -18,7 +18,8 @@ import {
   type AdminSendGiftResponse,
   type AdminTuningResponse,
 } from '../api.ts';
-import { ConfirmDialog, DataTable, ErrorBox, Spinner, Toast, type ToastData } from '../components/ui.tsx';
+import { IconPlus, IconRotateCcw } from '../components/icons.tsx';
+import { Badge, ConfirmDialog, DataTable, Empty, ErrorBox, Spinner, Toast, type ToastData } from '../components/ui.tsx';
 import { useWorldGet } from '../useWorldGet.ts';
 
 /** Forme de `TuningSpec` (packages/sim). */
@@ -42,6 +43,33 @@ const DEFAULTS: Record<string, number> = { ...DEFAULT_GAME_TUNING };
 const ITEM_NAMES = new Map(ITEMS.map((item) => [item.id as string, item.name]));
 const MAX_ITEM_LINES = 20;
 
+const MULTIPLIER_KEYS = new Set([
+  'economyPct',
+  'buildSpeedPct',
+  'researchSpeedPct',
+  'shipyardSpeedPct',
+  'fleetSpeedPct',
+  'tokenProdPct',
+]);
+
+const TUNING_CATEGORIES: readonly { id: string; title: string; keys: readonly string[] }[] = [
+  {
+    id: 'economy',
+    title: 'Économie & Vitesse',
+    keys: ['economyPct', 'buildSpeedPct', 'researchSpeedPct', 'shipyardSpeedPct', 'fleetSpeedPct', 'tokenProdPct'],
+  },
+  {
+    id: 'ai',
+    title: 'IA & Raids',
+    keys: ['aiRaidCooldownPct', 'aiScoutRatePct', 'aiRaidCargoPct', 'directorIncidentCooldownDays', 'aiBluffTolerancePct'],
+  },
+  {
+    id: 'retention',
+    title: 'Exploration & Rétention',
+    keys: ['calmDayProbPct', 'expeditionAmbushPct', 'rareDropChancePct', 'dailyRewardMultPct'],
+  },
+];
+
 async function load(base: string): Promise<LiveOpsData> {
   const [tuning, events, gifts, detail] = await Promise.all([
     adminFetch<{ tuning: Record<string, number>; specs: Record<string, TuningSpec> }>(`${base}/tuning`),
@@ -60,6 +88,7 @@ async function load(base: string): Promise<LiveOpsData> {
 }
 
 const unit = (spec: TuningSpec) => (spec.unit === 'pct' ? '%' : 'j');
+const clampSpec = (value: number, spec: TuningSpec) => Math.min(spec.max, Math.max(spec.min, Math.round(value)));
 
 function eventState(event: AdminEventView, now: number): 'à venir' | 'actif' | 'terminé' {
   if (now < event.startsAtMs) return 'à venir';
@@ -155,6 +184,37 @@ function TuningSection({ data, base, notify, reload }: { data: LiveOpsData; base
     .filter(([key, spec]) => draft[key] !== undefined && draft[key] !== current(key, spec))
     .map(([key]) => key);
 
+  const applyMultiplierPreset = (targetPct: number) => {
+    setDraft((prev) => {
+      const next = { ...prev };
+      for (const [key, spec] of Object.entries(data.specs)) {
+        if (MULTIPLIER_KEYS.has(key)) {
+          next[key] = clampSpec(targetPct, spec);
+        }
+      }
+      return next;
+    });
+  };
+
+  const resetAllToDefaults = () => {
+    setDraft((prev) => {
+      const next = { ...prev };
+      for (const [key, spec] of Object.entries(data.specs)) {
+        next[key] = clampSpec(DEFAULTS[key] ?? spec.min, spec);
+      }
+      return next;
+    });
+  };
+
+  const updateKey = (key: string, spec: TuningSpec, rawValue: number) => {
+    if (!Number.isFinite(rawValue)) return;
+    setDraft((prev) => ({ ...prev, [key]: clampSpec(rawValue, spec) }));
+  };
+
+  const revertKey = (key: string, spec: TuningSpec) => {
+    setDraft((prev) => ({ ...prev, [key]: current(key, spec) }));
+  };
+
   const apply = async () => {
     setConfirming(false);
     setSending(true);
@@ -171,42 +231,133 @@ function TuningSection({ data, base, notify, reload }: { data: LiveOpsData; base
     }
   };
 
+  const knownKeys = new Set(TUNING_CATEGORIES.flatMap((cat) => cat.keys));
+  const extraKeys = Object.keys(data.specs).filter((key) => !knownKeys.has(key));
+  const groups = [
+    ...TUNING_CATEGORIES.map((cat) => ({
+      id: cat.id,
+      title: cat.title,
+      entries: cat.keys
+        .filter((key) => Object.hasOwn(data.specs, key))
+        .map((key) => [key, data.specs[key]] as const)
+        .filter((pair): pair is readonly [string, TuningSpec] => pair[1] !== undefined),
+    })),
+    ...(extraKeys.length > 0
+      ? [
+          {
+            id: 'other',
+            title: 'Autres réglages',
+            entries: extraKeys
+              .map((key) => [key, data.specs[key]] as const)
+              .filter((pair): pair is readonly [string, TuningSpec] => pair[1] !== undefined),
+          },
+        ]
+      : []),
+  ].filter((group) => group.entries.length > 0);
+
   return (
     <section className="adm-panel" aria-labelledby="lo-tuning">
-      <h2 id="lo-tuning" className="adm-h2">
-        Tuning
-      </h2>
-      <div className="adm-stats">
-        {Object.entries(data.specs).map(([key, spec]) => {
-          const value = draft[key] ?? current(key, spec);
-          const id = `tuning-range-${key}`;
-          return (
-            <div key={key} className="adm-stat" data-testid={`tuning-${key}`}>
-              <label htmlFor={id} className="adm-stat__label">
-                {spec.label}
-              </label>
-              <p className="adm-stat__value">
-                {value} {unit(spec)}
-                {dirtyKeys.includes(key) && <span className="adm-meta"> (actuel {current(key, spec)})</span>}
-              </p>
-              <input
-                id={id}
-                type="range"
-                min={spec.min}
-                max={spec.max}
-                step={spec.step}
-                value={value}
-                disabled={sending}
-                onChange={(event) => setDraft((prev) => ({ ...prev, [key]: Number(event.target.value) }))}
-                aria-describedby={`${id}-hint`}
-              />
-              <p id={`${id}-hint`} className="adm-stat__hint">
-                min {spec.min} · défaut {DEFAULTS[key] ?? '—'} · max {spec.max} {unit(spec)}
-              </p>
-            </div>
-          );
-        })}
+      <header className="adm-panel__head">
+        <div>
+          <h2 id="lo-tuning" className="adm-h2">
+            Tuning
+          </h2>
+          <p className="adm-meta">Ajustez les paramètres à chaud ; les modifications restent en brouillon avant confirmation.</p>
+        </div>
+      </header>
+
+      <div className="adm-presets" role="group" aria-label="Presets rapides">
+        <span className="adm-presets__label">Presets :</span>
+        <button type="button" className="adm-btn adm-btn--sm" disabled={sending} onClick={() => applyMultiplierPreset(100)}>
+          Défaut (100 %)
+        </button>
+        <button type="button" className="adm-btn adm-btn--sm" disabled={sending} onClick={() => applyMultiplierPreset(200)}>
+          Rapide (×2)
+        </button>
+        <button type="button" className="adm-btn adm-btn--sm" disabled={sending} onClick={() => applyMultiplierPreset(400)}>
+          Bac à sable (×4)
+        </button>
+        <button type="button" className="adm-btn adm-btn--sm adm-btn--ghost" disabled={sending} onClick={resetAllToDefaults}>
+          <IconRotateCcw />
+          <span>Réinitialiser</span>
+        </button>
       </div>
+
+      <div className="adm-tuning-categories">
+        {groups.map((group) => (
+          <div key={group.id}>
+            <h3 className="adm-tuning-cat__title">{group.title}</h3>
+            <div className="adm-tuning-grid">
+              {group.entries.map(([key, spec]) => {
+                const serverVal = current(key, spec);
+                const value = draft[key] ?? serverVal;
+                const isDirty = value !== serverVal;
+                const id = `tuning-range-${key}`;
+                return (
+                  <div
+                    key={key}
+                    className={`adm-tuning-card ${isDirty ? 'adm-tuning-card--dirty' : ''}`}
+                    data-testid={`tuning-${key}`}
+                  >
+                    <div className="adm-tuning-card__head">
+                      <label htmlFor={id} className="adm-tuning-card__title">
+                        {isDirty && <span className="adm-dirty-dot" title="Modifié" aria-hidden="true" />}
+                        <span>{spec.label}</span>
+                      </label>
+                      <button
+                        type="button"
+                        className="adm-btn adm-btn--ghost adm-btn--icon"
+                        disabled={!isDirty || sending}
+                        aria-label={`Rétablir ${spec.label}`}
+                        title={`Rétablir à ${serverVal} ${unit(spec)}`}
+                        onClick={() => revertKey(key, spec)}
+                      >
+                        <IconRotateCcw />
+                      </button>
+                    </div>
+                    <div className="adm-tuning-card__controls">
+                      <input
+                        id={id}
+                        type="range"
+                        min={spec.min}
+                        max={spec.max}
+                        step={spec.step}
+                        value={value}
+                        disabled={sending}
+                        onChange={(event) => updateKey(key, spec, Number(event.target.value))}
+                        aria-describedby={`${id}-hint`}
+                      />
+                      <span className="adm-tuning-card__numwrap">
+                        <input
+                          type="number"
+                          className="adm-input adm-input--compact"
+                          min={spec.min}
+                          max={spec.max}
+                          step={spec.step}
+                          value={value}
+                          disabled={sending}
+                          aria-label={`${spec.label} (valeur)`}
+                          onChange={(event) => {
+                            if (event.target.value.trim() !== '') {
+                              updateKey(key, spec, Number(event.target.value));
+                            }
+                          }}
+                        />
+                        <span className="adm-tuning-card__unit">{unit(spec)}</span>
+                      </span>
+                    </div>
+                    <p id={`${id}-hint`} className="adm-stat__hint">
+                      min {spec.min} · défaut {DEFAULTS[key] ?? '—'} · max {spec.max} {unit(spec)}
+                      {isDirty && ` · actuel ${serverVal}`}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
       <div aria-live="polite">
         {feedback !== null && (
           <p className="adm-field__error" role="alert">
@@ -214,8 +365,9 @@ function TuningSection({ data, base, notify, reload }: { data: LiveOpsData; base
           </p>
         )}
       </div>
+
       {dirtyKeys.length > 0 && (
-        <div className="adm-actionbar">
+        <div className="adm-actionbar adm-actionbar--floating">
           <span>
             {dirtyKeys.length} réglage{dirtyKeys.length > 1 ? 's' : ''} modifié{dirtyKeys.length > 1 ? 's' : ''}
           </span>
@@ -227,6 +379,7 @@ function TuningSection({ data, base, notify, reload }: { data: LiveOpsData; base
           </button>
         </div>
       )}
+
       {confirming && (
         <ConfirmDialog
           title="Appliquer le tuning"
@@ -242,7 +395,7 @@ function TuningSection({ data, base, notify, reload }: { data: LiveOpsData; base
                 return spec === undefined ? null : (
                   <tr key={key}>
                     <th scope="row">{spec.label}</th>
-                    <td>
+                    <td className="adm-mono">
                       {current(key, spec)} → {draft[key]} {unit(spec)}
                     </td>
                   </tr>
@@ -353,8 +506,21 @@ function eventSummary(event: AdminEventInput): string {
   return `${KIND_LABELS[event.kind]} en ${c === undefined ? '?' : `${c.galaxy}:${c.system}:${c.position}`} ${span}`;
 }
 
-function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: string; notify: Notify; reload: () => void }) {
-  const [open, setOpen] = useState(false);
+function EventForm({
+  open,
+  onClose,
+  gameMs,
+  base,
+  notify,
+  reload,
+}: {
+  open: boolean;
+  onClose: () => void;
+  gameMs: number;
+  base: string;
+  notify: Notify;
+  reload: () => void;
+}) {
   const [draft, setDraft] = useState<EventDraft>(EMPTY_EVENT);
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState<AdminEventInput | null>(null);
@@ -364,13 +530,7 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
   const preview = buildEvent(draft, gameMs).event;
   const bump = (minutes: number) => set('startMin', String((Number(draft.startMin) || 0) + minutes));
 
-  if (!open) {
-    return (
-      <button type="button" className="adm-btn" onClick={() => setOpen(true)}>
-        Créer un événement
-      </button>
-    );
-  }
+  if (!open) return null;
 
   const submit = () => {
     const built = buildEvent(draft, gameMs);
@@ -382,9 +542,6 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
     setSending(true);
     setServerError(null);
     try {
-      // L'horloge de jeu avance depuis le chargement : on relit `gameMs` juste
-      // avant l'envoi et on décale les bornes du même écart, pour que « dans N
-      // minutes » reste relatif au présent.
       const fresh = await adminFetch<{ world: { gameMs: number } }>(base);
       const shift = fresh.world.gameMs - gameMs;
       const payload =
@@ -394,7 +551,7 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
       await adminMutate<AdminCreateEventResponse>(`${base}/events`, 'POST', { event: payload });
       notify('Événement créé');
       setDraft(EMPTY_EVENT);
-      setOpen(false);
+      onClose();
       reload();
     } catch (error) {
       setServerError(mutationErrorMessage(error));
@@ -437,7 +594,7 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
             className="adm-input"
             {...aria}
             maxLength={400}
-            rows={3}
+            rows={2}
             value={draft.description}
             onChange={(e) => set('description', e.target.value)}
           />
@@ -460,10 +617,10 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
               value={draft.startMin}
               onChange={(e) => set('startMin', e.target.value)}
             />
-            <button type="button" className="adm-btn" onClick={() => bump(10)}>
+            <button type="button" className="adm-btn adm-btn--sm" onClick={() => bump(10)}>
               +10 min
             </button>
-            <button type="button" className="adm-btn" onClick={() => bump(60)}>
+            <button type="button" className="adm-btn adm-btn--sm" onClick={() => bump(60)}>
               +1 h
             </button>
           </div>
@@ -485,32 +642,34 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
       {sector ? (
         <fieldset className="adm-fieldset">
           <legend className="adm-label">Coordonnée cible</legend>
-          {(
-            [
-              ['galaxy', 'Galaxie', 99],
-              ['system', 'Système', 80],
-              ['position', 'Position', 16],
-            ] as const
-          ).map(([key, label, max]) => (
-            <Field key={key} id={`evt-${key}`} label={`${label} (1–${max})`} error={errors[key]}>
-              {(aria) => (
-                <input
-                  className="adm-input"
-                  type="number"
-                  min={1}
-                  max={max}
-                  step={1}
-                  {...aria}
-                  value={draft[key]}
-                  onChange={(e) => set(key, e.target.value)}
-                />
-              )}
-            </Field>
-          ))}
+          <div className="adm-form__grid">
+            {(
+              [
+                ['galaxy', 'Galaxie', 99],
+                ['system', 'Système', 80],
+                ['position', 'Position', 16],
+              ] as const
+            ).map(([key, label, max]) => (
+              <Field key={key} id={`evt-${key}`} label={`${label} (1–${max})`} error={errors[key]}>
+                {(aria) => (
+                  <input
+                    className="adm-input"
+                    type="number"
+                    min={1}
+                    max={max}
+                    step={1}
+                    {...aria}
+                    value={draft[key]}
+                    onChange={(e) => set(key, e.target.value)}
+                  />
+                )}
+              </Field>
+            ))}
+          </div>
           <p className="adm-stat__hint">Le débris et le nid sont calibrés sur 2 h de production du joueur.</p>
         </fieldset>
       ) : (
-        <>
+        <div className="adm-form__grid">
           <Field id="evt-modifier" label="Modificateur">
             {(aria) => (
               <select
@@ -541,7 +700,7 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
               />
             )}
           </Field>
-        </>
+        </div>
       )}
       <label className="adm-field adm-field--inline">
         <input type="checkbox" checked={draft.journal} onChange={(e) => set('journal', e.target.checked)} />
@@ -554,7 +713,7 @@ function EventForm({ gameMs, base, notify, reload }: { gameMs: number; base: str
         </p>
       )}
       <div className="adm-dialog__actions">
-        <button type="button" className="adm-btn" disabled={sending} onClick={() => setOpen(false)}>
+        <button type="button" className="adm-btn" disabled={sending} onClick={onClose}>
           Fermer
         </button>
         <button type="submit" className="adm-btn adm-btn--primary" disabled={sending}>
@@ -654,8 +813,19 @@ function GiftCard({ gift }: { gift: AdminGiftInput }) {
   );
 }
 
-function GiftForm({ base, notify, reload }: { base: string; notify: Notify; reload: () => void }) {
-  const [open, setOpen] = useState(false);
+function GiftForm({
+  open,
+  onClose,
+  base,
+  notify,
+  reload,
+}: {
+  open: boolean;
+  onClose: () => void;
+  base: string;
+  notify: Notify;
+  reload: () => void;
+}) {
   const [draft, setDraft] = useState<GiftDraft>(EMPTY_GIFT);
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState<AdminGiftInput | null>(null);
@@ -668,13 +838,7 @@ function GiftForm({ base, notify, reload }: { base: string; notify: Notify; relo
       draft.items.map((line, i) => (i === index ? { ...line, ...patch } : line)),
     );
 
-  if (!open) {
-    return (
-      <button type="button" className="adm-btn" onClick={() => setOpen(true)}>
-        Envoyer un cadeau
-      </button>
-    );
-  }
+  if (!open) return null;
 
   const built = buildGift(draft);
   const preview: AdminGiftInput = built.gift ?? { title: draft.title.trim(), message: draft.message, payload: {} };
@@ -686,7 +850,7 @@ function GiftForm({ base, notify, reload }: { base: string; notify: Notify; relo
       await adminMutate<AdminSendGiftResponse>(`${base}/gifts`, 'POST', { gift });
       notify('Cadeau envoyé');
       setDraft(EMPTY_GIFT);
-      setOpen(false);
+      onClose();
       reload();
     } catch (error) {
       setServerError(mutationErrorMessage(error));
@@ -717,7 +881,7 @@ function GiftForm({ base, notify, reload }: { base: string; notify: Notify; relo
             className="adm-input"
             {...aria}
             maxLength={400}
-            rows={3}
+            rows={2}
             value={draft.message}
             onChange={(e) => set('message', e.target.value)}
           />
@@ -774,7 +938,7 @@ function GiftForm({ base, notify, reload }: { base: string; notify: Notify; relo
             </Field>
             <button
               type="button"
-              className="adm-btn adm-btn--ghost"
+              className="adm-btn adm-btn--ghost adm-btn--sm"
               aria-label={`Retirer l'objet ${index + 1}`}
               onClick={() =>
                 set(
@@ -789,7 +953,7 @@ function GiftForm({ base, notify, reload }: { base: string; notify: Notify; relo
         ))}
         <button
           type="button"
-          className="adm-btn"
+          className="adm-btn adm-btn--sm"
           disabled={draft.items.length >= MAX_ITEM_LINES}
           onClick={() => set('items', [...draft.items, { itemId: ITEMS[0]?.id ?? '', count: '1' }])}
         >
@@ -803,7 +967,7 @@ function GiftForm({ base, notify, reload }: { base: string; notify: Notify; relo
         </p>
       )}
       <div className="adm-dialog__actions">
-        <button type="button" className="adm-btn" disabled={sending} onClick={() => setOpen(false)}>
+        <button type="button" className="adm-btn" disabled={sending} onClick={onClose}>
           Fermer
         </button>
         <button type="submit" className="adm-btn adm-btn--primary" disabled={sending}>
@@ -826,6 +990,8 @@ export function LiveOpsTab({ slug }: { slug: string }) {
   const [toast, setToast] = useState<ToastData | null>(null);
   const [cancelling, setCancelling] = useState<AdminEventView | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [eventOpen, setEventOpen] = useState(false);
+  const [giftOpen, setGiftOpen] = useState(false);
   const notify = useCallback((message: string) => setToast({ id: Date.now(), message, tone: 'ok' }), []);
   const closeToast = useCallback(() => setToast(null), []);
   if (error !== null) return <ErrorBox error={error} onRetry={retry} />;
@@ -849,100 +1015,138 @@ export function LiveOpsTab({ slug }: { slug: string }) {
     <div className="adm-stack">
       <TuningSection key={JSON.stringify(data.tuning)} data={data} base={base} notify={notify} reload={retry} />
 
-      <section className="adm-panel" aria-labelledby="lo-events">
-        <h2 id="lo-events" className="adm-h2">
-          Événements
-        </h2>
-        <EventForm gameMs={now} base={base} notify={notify} reload={retry} />
-        {cancelError !== null && (
-          <p className="adm-field__error" role="alert">
-            {cancelError}
-          </p>
-        )}
-        <DataTable<AdminEventView>
-          caption="Événements admin"
-          rows={data.events}
-          rowKey={(row) => row.id}
-          empty="Aucun événement."
-          columns={[
-            { key: 'id', header: 'Id', mono: true },
-            { key: 'kind', header: 'Type', render: (row) => KIND_LABELS[row.kind] ?? row.kind },
-            { key: 'title', header: 'Titre' },
-            { key: 'start', header: 'Début', render: (row) => formatGameMs(row.startsAtMs) },
-            { key: 'end', header: 'Fin', render: (row) => formatGameMs(row.endsAtMs) },
-            {
-              key: 'mod',
-              header: 'Modificateur',
-              render: (row) =>
-                row.modifierKind === undefined ? '—' : `${MODIFIER_LABELS[row.modifierKind] ?? row.modifierKind} +${row.modifierPct ?? 0} %`,
-            },
-            {
-              key: 'coord',
-              header: 'Coordonnée',
-              mono: true,
-              render: (row) =>
-                row.targetCoord === undefined
-                  ? '—'
-                  : `${row.targetCoord.galaxy}:${row.targetCoord.system}:${row.targetCoord.position}`,
-            },
-            { key: 'journal', header: 'Journal', render: (row) => (row.journal ? 'oui' : 'non') },
-            { key: 'spawned', header: 'Spawné', render: (row) => (row.spawned === true ? 'oui' : 'non') },
-            { key: 'state', header: 'État', render: (row) => eventState(row, now) },
-            {
-              key: 'actions',
-              header: 'Actions',
-              render: (row) =>
-                eventState(row, now) === 'terminé' ? null : (
-                  <button
-                    type="button"
-                    className="adm-btn adm-btn--ghost"
-                    aria-label={`Annuler l'événement ${row.title}`}
-                    onClick={() => setCancelling(row)}
-                  >
-                    Annuler
-                  </button>
-                ),
-            },
-          ]}
-        />
-        {cancelling !== null && (
-          <ConfirmDialog
-            title="Annuler l'événement"
-            confirmLabel="Annuler l'événement"
-            danger
-            onConfirm={() => void cancelEvent(cancelling)}
-            onCancel={() => setCancelling(null)}
-          >
-            <p>
-              {cancelling.title} ({eventState(cancelling, now)})
+      <div className="adm-two-col">
+        <section className="adm-panel" aria-labelledby="lo-events">
+          <header className="adm-panel__head">
+            <div>
+              <h2 id="lo-events" className="adm-h2">
+                Événements
+              </h2>
+              <p className="adm-meta">Boosts globaux et anomalies sectorielles.</p>
+            </div>
+            {!eventOpen && (
+              <button type="button" className="adm-btn adm-btn--sm" onClick={() => setEventOpen(true)}>
+                <IconPlus />
+                <span>Créer un événement</span>
+              </button>
+            )}
+          </header>
+          <EventForm open={eventOpen} onClose={() => setEventOpen(false)} gameMs={now} base={base} notify={notify} reload={retry} />
+          {cancelError !== null && (
+            <p className="adm-field__error" role="alert">
+              {cancelError}
             </p>
-          </ConfirmDialog>
-        )}
-      </section>
+          )}
+          {data.events.length === 0 ? (
+            <Empty message="Aucun événement." />
+          ) : (
+            <DataTable<AdminEventView>
+              caption="Événements admin"
+              rows={data.events}
+              rowKey={(row) => row.id}
+              columns={[
+                { key: 'title', header: 'Titre', render: (row) => <strong>{row.title}</strong> },
+                { key: 'kind', header: 'Type', render: (row) => KIND_LABELS[row.kind] ?? row.kind },
+                {
+                  key: 'span',
+                  header: 'Fenêtre',
+                  mono: true,
+                  render: (row) => `${formatGameMs(row.startsAtMs)} → ${formatGameMs(row.endsAtMs)}`,
+                },
+                {
+                  key: 'mod',
+                  header: 'Détail',
+                  render: (row) =>
+                    row.modifierKind !== undefined
+                      ? `${MODIFIER_LABELS[row.modifierKind] ?? row.modifierKind} +${row.modifierPct ?? 0} %`
+                      : row.targetCoord !== undefined
+                        ? `${row.targetCoord.galaxy}:${row.targetCoord.system}:${row.targetCoord.position}`
+                        : '—',
+                },
+                {
+                  key: 'state',
+                  header: 'État',
+                  render: (row) => {
+                    const st = eventState(row, now);
+                    return <Badge tone={st === 'actif' ? 'ok' : st === 'à venir' ? 'info' : 'muted'}>{st}</Badge>;
+                  },
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  align: 'right',
+                  render: (row) =>
+                    eventState(row, now) === 'terminé' ? null : (
+                      <button
+                        type="button"
+                        className="adm-btn adm-btn--ghost adm-btn--sm"
+                        aria-label={`Annuler l'événement ${row.title}`}
+                        onClick={() => setCancelling(row)}
+                      >
+                        Annuler
+                      </button>
+                    ),
+                },
+              ]}
+            />
+          )}
+          {cancelling !== null && (
+            <ConfirmDialog
+              title="Annuler l'événement"
+              confirmLabel="Annuler l'événement"
+              danger
+              onConfirm={() => void cancelEvent(cancelling)}
+              onCancel={() => setCancelling(null)}
+            >
+              <p>
+                {cancelling.title} ({eventState(cancelling, now)})
+              </p>
+            </ConfirmDialog>
+          )}
+        </section>
 
-      <section className="adm-panel" aria-labelledby="lo-gifts">
-        <h2 id="lo-gifts" className="adm-h2">
-          Cadeaux
-        </h2>
-        <GiftForm base={base} notify={notify} reload={retry} />
-        <DataTable<AdminGiftView>
-          caption="Cadeaux admin"
-          rows={data.gifts}
-          rowKey={(row) => row.id}
-          empty="Aucun cadeau."
-          columns={[
-            { key: 'id', header: 'Id', mono: true },
-            { key: 'title', header: 'Titre' },
-            { key: 'created', header: 'Créé le', render: (row) => formatGameMs(row.createdAtMs) },
-            {
-              key: 'claimed',
-              header: 'État',
-              render: (row) => (row.claimedAtMs === null ? 'non réclamé' : `réclamé le ${formatGameMs(row.claimedAtMs)}`),
-            },
-            { key: 'content', header: 'Contenu', render: (row) => giftSummary(row.payload) },
-          ]}
-        />
-      </section>
+        <section className="adm-panel" aria-labelledby="lo-gifts">
+          <header className="adm-panel__head">
+            <div>
+              <h2 id="lo-gifts" className="adm-h2">
+                Cadeaux
+              </h2>
+              <p className="adm-meta">Colis spéciaux envoyés dans le journal joueur.</p>
+            </div>
+            {!giftOpen && (
+              <button type="button" className="adm-btn adm-btn--sm" onClick={() => setGiftOpen(true)}>
+                <IconPlus />
+                <span>Envoyer un cadeau</span>
+              </button>
+            )}
+          </header>
+          <GiftForm open={giftOpen} onClose={() => setGiftOpen(false)} base={base} notify={notify} reload={retry} />
+          {data.gifts.length === 0 ? (
+            <Empty message="Aucun cadeau." />
+          ) : (
+            <DataTable<AdminGiftView>
+              caption="Cadeaux admin"
+              rows={data.gifts}
+              rowKey={(row) => row.id}
+              columns={[
+                { key: 'title', header: 'Titre', render: (row) => <strong>{row.title}</strong> },
+                { key: 'created', header: 'Créé le', mono: true, render: (row) => formatGameMs(row.createdAtMs) },
+                {
+                  key: 'claimed',
+                  header: 'État',
+                  render: (row) =>
+                    row.claimedAtMs === null ? (
+                      <Badge tone="warn">non réclamé</Badge>
+                    ) : (
+                      <Badge tone="ok">{`réclamé le ${formatGameMs(row.claimedAtMs)}`}</Badge>
+                    ),
+                },
+                { key: 'content', header: 'Contenu', render: (row) => giftSummary(row.payload) },
+              ]}
+            />
+          )}
+        </section>
+      </div>
       <Toast toast={toast} onClose={closeToast} />
     </div>
   );

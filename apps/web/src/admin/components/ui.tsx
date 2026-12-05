@@ -1,16 +1,23 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { errorMessage } from '../api.ts';
+import { IconAlertTriangle, IconClose, IconRotateCcw } from './icons.tsx';
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'muted' | 'info';
 
-export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <span className={`adm-badge adm-badge--${tone}`}>{children}</span>;
+export function Badge({ tone, title, children }: { tone: Tone; title?: string; children: ReactNode }) {
+  return (
+    <span className={`adm-badge adm-badge--${tone}`} title={title}>
+      {children}
+    </span>
+  );
 }
 
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+export function Stat({ label, value, hint, title }: { label: string; value: ReactNode; hint?: ReactNode; title?: string }) {
   return (
     <div className="adm-stat">
-      <dt className="adm-stat__label">{label}</dt>
+      <dt className="adm-stat__label" title={title}>
+        {label}
+      </dt>
       <dd className="adm-stat__value">{value}</dd>
       {hint !== undefined && <dd className="adm-stat__hint">{hint}</dd>}
     </div>
@@ -23,6 +30,8 @@ export interface Column<T> {
   render?: (row: T) => ReactNode;
   align?: 'left' | 'right' | 'center';
   mono?: boolean;
+  sortActive?: 'asc' | 'desc' | null;
+  onSort?: () => void;
 }
 
 function plainCell(row: unknown, key: string): string {
@@ -55,11 +64,47 @@ export function DataTable<T>({
         {caption !== undefined && <caption className="adm-sr-only">{caption}</caption>}
         <thead>
           <tr>
-            {columns.map((column) => (
-              <th key={column.key} scope="col" style={{ textAlign: column.align ?? 'left' }}>
-                {column.header}
-              </th>
-            ))}
+            {columns.map((column) => {
+              const sortable = column.onSort !== undefined;
+              const sortState =
+                column.sortActive === 'asc'
+                  ? 'ascending'
+                  : column.sortActive === 'desc'
+                    ? 'descending'
+                    : sortable
+                      ? 'none'
+                      : undefined;
+              return (
+                <th
+                  key={column.key}
+                  scope="col"
+                  style={{ textAlign: column.align ?? 'left' }}
+                  aria-sort={sortState}
+                  className={sortable ? 'adm-th--sortable' : undefined}
+                  tabIndex={sortable ? 0 : undefined}
+                  onClick={sortable ? column.onSort : undefined}
+                  onKeyDown={
+                    sortable
+                      ? (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            column.onSort?.();
+                          }
+                        }
+                      : undefined
+                  }
+                >
+                  <span className="adm-th__content">
+                    <span>{column.header}</span>
+                    {column.sortActive !== undefined && column.sortActive !== null && (
+                      <span className="adm-th__sort-ind" aria-hidden="true">
+                        {column.sortActive === 'desc' ? '↓' : '↑'}
+                      </span>
+                    )}
+                  </span>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
@@ -103,17 +148,26 @@ export function DataTable<T>({
   );
 }
 
-export function Empty({ message }: { message: string }) {
-  return <p className="adm-empty">{message}</p>;
+export function Empty({ message, action }: { message: string; action?: ReactNode }) {
+  return (
+    <div className="adm-empty-box">
+      <p className="adm-empty">{message}</p>
+      {action}
+    </div>
+  );
 }
 
 export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
     <div className="adm-error" role="alert">
-      <span>{errorMessage(error)}</span>
+      <span className="adm-error__msg">
+        <IconAlertTriangle className="adm-error__icon" />
+        <span>{errorMessage(error)}</span>
+      </span>
       {onRetry !== undefined && (
-        <button type="button" className="adm-btn" onClick={onRetry}>
-          Réessayer
+        <button type="button" className="adm-btn adm-btn--sm" onClick={onRetry}>
+          <IconRotateCcw />
+          <span>Réessayer</span>
         </button>
       )}
     </div>
@@ -137,8 +191,8 @@ export function Toast({ toast, onClose }: { toast: ToastData | null; onClose: ()
       {toast !== null && (
         <div className={`adm-toast adm-toast--${toast.tone ?? 'info'}`}>
           <span>{toast.message}</span>
-          <button type="button" className="adm-btn adm-btn--ghost" onClick={onClose} aria-label="Fermer la notification">
-            Fermer
+          <button type="button" className="adm-btn adm-btn--ghost adm-btn--icon" onClick={onClose} aria-label="Fermer la notification">
+            <IconClose />
           </button>
         </div>
       )}
@@ -149,7 +203,8 @@ export function Toast({ toast, onClose }: { toast: ToastData | null; onClose: ()
 export function Spinner({ label = 'Chargement…' }: { label?: string }) {
   return (
     <p className="adm-spinner" role="status">
-      {label}
+      <span className="adm-spinner__dot" aria-hidden="true" />
+      <span>{label}</span>
     </p>
   );
 }
