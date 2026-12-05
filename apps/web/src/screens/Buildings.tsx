@@ -122,12 +122,15 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
   };
 
   const renderCard = (option: BuildOption): JSX.Element => {
+    // energyDelta = hausse de consommation (previews.ts) : seule une carte qui
+    // consomme davantage peut créer un déficit « après amélioration ».
     const energyDelta = option.gain?.energyDelta ?? 0;
-    const energyDeficit = Math.max(
-      0,
-      previews.energy.consumed + energyDelta - previews.energy.produced,
-    );
-    const satellitesNeeded = satellitesForDeficit(energyDeficit, planet.maxTemp);
+    const energyDeficit =
+      energyDelta > 0
+        ? Math.max(0, previews.energy.consumed + energyDelta - previews.energy.produced)
+        : 0;
+    const satellitesNeeded =
+      energyDeficit > 0 ? satellitesForDeficit(energyDeficit, planet.maxTemp) : 0;
     return (
       <BuildCard
         key={option.id}
@@ -144,7 +147,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
         available={planet.resources}
         energyDeficit={energyDeficit}
         satellitesNeeded={satellitesNeeded}
-        onSatellites={() => produceSatellites(energyDeficit)}
+        onSatellites={energyDeficit > 0 ? () => produceSatellites(energyDeficit) : undefined}
       />
     );
   };

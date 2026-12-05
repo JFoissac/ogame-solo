@@ -85,7 +85,7 @@ describe('application', () => {
     const card = screen.getByRole('heading', { name: 'Mine de métal' }).closest('article');
     expect(card).not.toBeNull();
     expect(within(card as HTMLElement).getByText('×1')).toBeInTheDocument();
-    const oneMore = within(card as HTMLElement).getByRole('button', { name: '+1' });
+    const oneMore = within(card as HTMLElement).getByRole('button', { name: 'Construire 1 exemplaire de plus' });
     expect(oneMore).toBeEnabled();
     await user.click(oneMore);
     await waitFor(() => {

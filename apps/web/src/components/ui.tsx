@@ -757,9 +757,10 @@ export function BuildCard({
                     ? multi.copyReason
                     : `Construire ${count} exemplaire${count > 1 ? 's' : ''} de plus`
                 }
+                aria-label={`Construire ${count} exemplaire${count > 1 ? 's' : ''} de plus`}
                 onClick={() => copy(count)}
               >
-                +{count}
+                +{count} ex.
               </button>
             ))}
             <button
@@ -768,6 +769,7 @@ export function BuildCard({
               disabled={state === 'locked' || multi.copyMax < 1 || copyPending !== null}
               aria-busy={copyPending === -1}
               title={multi.copyReason ?? 'Construire le maximum possible'}
+              aria-label="Construire le maximum d'exemplaires"
               onClick={() => copy(Math.max(1, multi.copyMax))}
             >
               MAX
@@ -779,10 +781,12 @@ export function BuildCard({
       {energyWarning && onSatellites !== undefined ? (
         <button
           type="button"
-          className="btn btn--primary"
+          className="btn btn--ghost small"
+          title={`Construire ${satellitesNeeded ?? 1} satellites solaires pour couvrir le déficit d'énergie`}
           onClick={() => void onSatellites()}
         >
-          Satellites solaires · +{satellitesNeeded ?? 1}
+          Couvrir le déficit : {satellitesNeeded ?? 1} satellite
+          {(satellitesNeeded ?? 1) > 1 ? 's solaires' : ' solaire'}
         </button>
       ) : null}
       </div>

@@ -162,9 +162,9 @@ describe('cartes de construction', () => {
     const mine = screen.getByRole('button', { name: /Améliorer Mine de métal/ });
     expect(mine).not.toHaveClass('btn--primary');
     expect(mine).not.toHaveClass('btn--amber');
-    expect(
-      screen.getByRole('button', { name: 'Satellites solaires · +2' }),
-    ).toHaveClass('btn--primary');
+    const cta = screen.getByRole('button', { name: 'Couvrir le déficit : 2 satellites solaires' });
+    expect(cta).toHaveClass('btn--ghost');
+    expect(cta).not.toHaveClass('btn--primary');
     expect(screen.getByText(/Déficit d’énergie après amélioration/)).toBeInTheDocument();
   });
 
@@ -502,6 +502,84 @@ describe('avertissements et filtres', () => {
       </SessionContext.Provider>,
     );
     expect(screen.getByText(/Déficit d’énergie .* rendement mines : \d+ %/)).toBeInTheDocument();
+  });
+
+  const mountDeficit = async (): Promise<LocalGameSession> => {
+    const session = new LocalGameSession({ store: new MemorySaveStore(), now: () => WALL });
+    await session.newGame({ seed: 42, empireId: 0 });
+    const view = session.getView();
+    const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.buildings.solarPlant = 1;
+    planet.buildings.metalMine = 12;
+    planet.buildings.crystalMine = 10;
+    planet.ships.solarSatellite = 0;
+    planet.resources = { metal: 10_000_000, crystal: 10_000_000, deuterium: 10_000_000 };
+    render(
+      <SessionContext.Provider value={session}>
+        <Buildings />
+      </SessionContext.Provider>,
+    );
+    return session;
+  };
+  const card = (id: string): HTMLElement => {
+    const element = document.querySelector<HTMLElement>(`article[data-tour="build-${id}"]`);
+    if (element === null) throw new Error(`carte ${id} absente`);
+    return element;
+  };
+
+  it("ne propose les satellites que sur les cartes qui augmentent la consommation", async () => {
+    await mountDeficit();
+    const storage = within(card('metalStorage'));
+    expect(storage.queryByRole('button', { name: /satellite/i })).toBeNull();
+    expect(storage.queryByText(/Déficit d’énergie après amélioration/)).toBeNull();
+    const mine = within(card('metalMine'));
+    expect(mine.getByText(/Déficit d’énergie après amélioration/)).toBeInTheDocument();
+    expect(mine.getByRole('button', { name: /satellite/i })).toBeInTheDocument();
+  });
+
+  it('rend le CTA satellites secondaire et explicite', async () => {
+    await mountDeficit();
+    const cta = within(card('metalMine')).getByRole('button', { name: /Couvrir le déficit.*satellite/ });
+    expect(cta).toHaveClass('btn--ghost');
+    expect(cta).not.toHaveClass('btn--primary');
+  });
+
+  it('nomme les puces d’exemplaires et émet copyBuilding', async () => {
+    const session = await mountDeficit();
+    const spy = vi.spyOn(session, 'command');
+    const mine = within(card('metalMine'));
+    const one = mine.getByRole('button', { name: 'Construire 1 exemplaire de plus' });
+    expect(one).toHaveTextContent('+1 ex.');
+    expect(mine.getByRole('button', { name: 'Construire 5 exemplaires de plus' })).toHaveTextContent(
+      '+5 ex.',
+    );
+    expect(mine.getByRole('button', { name: "Construire le maximum d'exemplaires" })).toHaveTextContent(
+      'MAX',
+    );
+    fireEvent.click(one);
+    await waitFor(() => {
+      expect(spy.mock.calls.some(([command]) => command.type === 'copyBuilding')).toBe(true);
+    });
+  });
+
+  it('aucun CTA satellites sur une carte sans hausse de consommation (fusion, centrale)', async () => {
+    await mountDeficit();
+    for (const id of ['solarPlant', 'fusionReactor']) {
+      const element = document.querySelector<HTMLElement>(`article[data-tour="build-${id}"]`);
+      if (element === null) continue;
+      expect(within(element).queryByRole('button', { name: /satellite/i })).toBeNull();
+    }
+    const { container } = render(
+      <BuildCard
+        option={buildOption({ id: 'fusionReactor', name: 'Réacteur à fusion' })}
+        onBuild={() => undefined}
+        energyDeficit={0}
+        satellitesNeeded={0}
+      />,
+    );
+    expect(within(container).queryByText(/Déficit d’énergie après amélioration/)).toBeNull();
+    expect(within(container).queryByRole('button', { name: /satellite/i })).toBeNull();
   });
 
   it('le filtre Disponibles masque réellement les technologies verrouillées', async () => {
