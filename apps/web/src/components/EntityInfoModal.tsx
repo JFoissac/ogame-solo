@@ -69,10 +69,18 @@ export function EntityInfoButton({
   kind,
   id,
   energyPerUnit,
+  label = '!',
+  ariaLabel,
+  className,
+  title = 'Voir le rôle et les formules',
 }: {
   kind: EntityKind;
   id: string;
   energyPerUnit?: number;
+  label?: string;
+  ariaLabel?: string;
+  className?: string;
+  title?: string;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
 
@@ -240,26 +248,30 @@ export function EntityInfoButton({
     <>
       <button
         type="button"
-        className="btn btn--ghost"
+        className={className ?? 'btn btn--ghost'}
         onClick={(event) => {
           event.stopPropagation();
           setOpen(true);
         }}
-        aria-label={`Détails sur ${id}`}
-        title="Voir le rôle et les formules"
-        style={{
-          minWidth: 26,
-          height: 26,
-          padding: '0 6px',
-          borderRadius: '50%',
-          fontWeight: 700,
-          fontSize: 12,
-          lineHeight: 1,
-          border: '1px solid rgba(79, 216, 255, 0.45)',
-          color: '#4fd8ff',
-        }}
+        aria-label={ariaLabel ?? `Détails sur ${id}`}
+        title={title}
+        style={
+          className !== undefined
+            ? undefined
+            : {
+                minWidth: 26,
+                height: 26,
+                padding: '0 6px',
+                borderRadius: '50%',
+                fontWeight: 700,
+                fontSize: 12,
+                lineHeight: 1,
+                border: '1px solid rgba(79, 216, 255, 0.45)',
+                color: '#4fd8ff',
+              }
+        }
       >
-        !
+        {label}
       </button>
       {open && info ? (
         <Modal open={open} title={info.title} onClose={() => setOpen(false)}>

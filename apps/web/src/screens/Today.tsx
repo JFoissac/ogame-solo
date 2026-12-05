@@ -5,10 +5,13 @@ import { useToast } from '../components/Toast.tsx';
 import { tutorialIsGuiding } from '../components/ReturnRecap.tsx';
 import { WorldEventCard } from '../components/WorldEventCard.tsx';
 import { useAdviceCompletion } from '../components/useAdviceCompletion.ts';
-import { formatDurationPrecise, formatGameDate, formatResource } from '../format.ts';
+import { formatAge, formatDurationPrecise, formatGameDate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
 import type { Route } from '../components/Shell.tsx';
 import { ScreenHead, Stat } from '../components/ui.tsx';
+import { PlanetaryCore } from '../components/PlanetaryCore.tsx';
+import { emitFloatingPop } from '../components/FloatingNumbers.tsx';
+import { soundEngine } from '../audio/SoundEngine.ts';
 import { recommendedAction } from '../advisor.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
 import { LlmFeed } from '../components/LlmFeed.tsx';
@@ -50,6 +53,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const empire = view.world.empires[player];
 
+  const [launchTrigger, setLaunchTrigger] = useState(0);
   const advice = recommendedAction(view, previews);
   const adviceCompleted = useAdviceCompletion(advice.title);
   const alerts = buildAlerts(view, previews);
@@ -153,16 +157,28 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         key: `mission-${report.id}`,
         at: report.at,
         label: report.title,
-        detail: formatGameDate(report.at),
+        detail: formatAge(view.world.nowMs - report.at),
+        dateTitle: formatGameDate(report.at),
       }));
     const combats = view.world.combats
       .filter((combat) => combat.attackerId === player || combat.defenderId === player)
-      .map((combat) => ({
-        key: `combat-${combat.id}`,
-        at: combat.at,
-        label: combat.attackerId === player ? 'Attaque' : 'Défense',
-        detail: `#${combat.id} · ${formatGameDate(combat.at)}`,
-      }));
+      .map((combat) => {
+        const isAttacker = combat.attackerId === player;
+        const otherId = isAttacker ? combat.defenderId : combat.attackerId;
+        const otherName = view.world.empires[otherId]?.name ?? 'Inconnu';
+        const won =
+          (isAttacker && combat.winner === 'attacker') ||
+          (!isAttacker && combat.winner === 'defender');
+        const outcome =
+          combat.winner === 'draw' ? 'Égalité' : won ? 'Victoire' : 'Défaite';
+        return {
+          key: `combat-${combat.id}`,
+          at: combat.at,
+          label: `${isAttacker ? 'Attaque' : 'Défense'} contre ${otherName} · ${outcome}`,
+          detail: formatAge(view.world.nowMs - combat.at),
+          dateTitle: formatGameDate(combat.at),
+        };
+      });
     return [...missions, ...combats].sort((left, right) => right.at - left.at).slice(0, 3);
   }, [view, player]);
 
@@ -170,6 +186,22 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
 
   const tone = energyTone(previews.energy.consumed, previews.energy.produced);
   const statTone = tone === 'red' ? 'bad' : tone === 'amber' ? 'warn' : 'good';
+
+  const totalProdMilli =
+    previews.production.metal + previews.production.crystal + previews.production.deuterium;
+  const satellitesCount = planet?.ships.solarSatellite ?? 0;
+  const defensesCount = planet
+    ? Object.values(planet.defenses).reduce((acc, n) => acc + n, 0)
+    : 0;
+  const shipsCount = planet
+    ? Object.entries(planet.ships).reduce(
+        (acc, [id, n]) => (id === 'solarSatellite' ? acc : acc + n),
+        0,
+      )
+    : 0;
+  const activeFleetsCount = view.world.fleets.filter(
+    (fleet) => fleet.ownerId === player && fleet.status !== 'stationed',
+  ).length;
 
   return (
     <div>
@@ -194,6 +226,30 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           </button>
         }
       />
+
+      {planet === undefined ? null : (
+        <PlanetaryCore
+          planetName={planet.name}
+          coords={`${planet.coord.galaxy}:${planet.coord.system}:${planet.coord.position}`}
+          headlineValue={`${formatResource(totalProdMilli)}/h`}
+          headlineLabel="Production totale planète"
+          satellitesCount={satellitesCount}
+          defensesCount={defensesCount}
+          shipsCount={shipsCount}
+          activeFleetsCount={activeFleetsCount}
+          launchTrigger={launchTrigger}
+          onPlanetClick={() => {
+            setLaunchTrigger((v) => v + 1);
+            soundEngine().play('uiClick');
+            emitFloatingPop({
+              x: typeof window !== 'undefined' ? window.innerWidth / 2 : 300,
+              y: 220,
+              text: 'Scan orbital',
+              tone: 'cyan',
+            });
+          }}
+        />
+      )}
 
       <div className="stats-row dash-recap" aria-label="Recapitulatif de l’empire">
         <Stat label="Planètes" value={planets.length} sub={`${previews.availableFields} champs libres`} />
@@ -254,8 +310,8 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           )}
         </section>
 
-        <section className="dash-band" aria-label="En attente de toi">
-          <h2>En attente de toi</h2>
+        <section className="dash-band" aria-label="En attente">
+          <h2>En attente</h2>
           {recentReports.length === 0 ? (
             <p className="dash-band__empty">Aucun rapport récent.</p>
           ) : (
@@ -263,7 +319,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
               <div className="dash-band__row" key={report.key}>
                 <div className="dash-band__text">
                   <strong>{report.label}</strong>
-                  <span>{report.detail}</span>
+                  <span title={report.dateTitle}>{report.detail}</span>
                 </div>
               </div>
             ))
@@ -312,7 +368,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
       <LlmFeed
         kind="news"
         title="Actualités du monde"
-        subtitle="Un appel groupé par jour ; sans LLM, aucun panneau n’est affiché."
+        subtitle="Chronique quotidienne des événements galactiques."
         emptyTitle="Pas encore d’actualités générées"
         emptyText="Les titres apparaissent au fil des jours de jeu."
         className="dash-bento__news"

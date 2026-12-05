@@ -60,7 +60,7 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
     tab === 'ships' ? visibleOptions.filter((option) => option.unitId === 'solarSatellite') : [];
   const otherShips = visibleOptions.filter((option) => option.unitId !== 'solarSatellite');
 
-  const build = async (unitId: UnitId): Promise<void> => {
+  const build = async (unitId: UnitId): Promise<boolean> => {
     const raw = counts[unitId] ?? 1;
     const count = Math.max(1, Math.min(raw, session.previewUnit(planet.id, unitId, raw).maxCount));
     const ok = await runCommand(
@@ -69,6 +69,7 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
       notify,
     );
     if (ok) soundEngine().play('shipLaunch');
+    return ok;
   };
 
   const queueFor = (unitId: UnitId): CardQueue | undefined => {

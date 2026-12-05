@@ -28,6 +28,12 @@ export const audio = {
     const cue = (LEGACY_MAP as Record<string, SoundCue | undefined>)[kind] ?? (kind as SoundCue);
     engine.play(cue);
   },
+  playComboPurchase(heavy = false): void {
+    engine.playComboPurchase(heavy);
+  },
+  playCoinCascade(count = 5): void {
+    engine.playCoinCascade(count);
+  },
   isMuted(): boolean {
     return engine.isMuted();
   },

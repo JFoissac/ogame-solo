@@ -24,6 +24,7 @@ import { MissionRecapGate } from './MissionRecap.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock } from '../unlocks.ts';
 import { AudioBridge } from './AudioBridge.tsx';
+import { FloatingNumbers } from './FloatingNumbers.tsx';
 import { DailyGiftModal } from './DailyGiftModal.tsx';
 import { ReturnRecapModal, useReturnRecap } from './ReturnRecap.tsx';
 import { Illustration } from './Illustration.tsx';
@@ -47,8 +48,8 @@ export type Route =
   | 'settings'
   | 'help';
 
-const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string }[] = [
-  { id: 'today', label: 'Tableau de bord', icon: 'today', key: '1', tour: 'nav-today' },
+const NAV: { id: Route; label: string; shortLabel?: string; icon: IconName; key: string; tour: string }[] = [
+  { id: 'today', label: 'Tableau de bord', shortLabel: 'Accueil', icon: 'today', key: '1', tour: 'nav-today' },
   { id: 'empire', label: 'Empire', icon: 'empire', key: '2', tour: 'nav-empire' },
   { id: 'buildings', label: 'Bâtiments', icon: 'buildings', key: '3', tour: 'nav-buildings' },
   { id: 'research', label: 'Recherche', icon: 'research', key: '4', tour: 'nav-research' },
@@ -76,7 +77,42 @@ export function Shell({
   const { view, session } = useGame();
   const { notify } = useToast();
   const returnRecap = useReturnRecap();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawerState, setDrawerState] = useState<'closed' | 'open' | 'closing'>('closed');
+  const drawerTimerRef = useRef<number | null>(null);
+  const mobileMenuOpen = drawerState === 'open';
+  const drawerMounted = drawerState !== 'closed';
+  const openDrawer = (): void => {
+    if (drawerTimerRef.current !== null) {
+      window.clearTimeout(drawerTimerRef.current);
+      drawerTimerRef.current = null;
+    }
+    setDrawerState('open');
+  };
+  const closeDrawer = (): void => {
+    if (drawerTimerRef.current !== null) {
+      window.clearTimeout(drawerTimerRef.current);
+      drawerTimerRef.current = null;
+    }
+    const reduced =
+      document.documentElement.dataset['motion'] === 'reduced' ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) {
+      setDrawerState('closed');
+      return;
+    }
+    setDrawerState((prev) => (prev === 'closed' ? 'closed' : 'closing'));
+    drawerTimerRef.current = window.setTimeout(() => {
+      drawerTimerRef.current = null;
+      setDrawerState('closed');
+    }, 220);
+  };
+  useEffect(
+    () => () => {
+      if (drawerTimerRef.current !== null) window.clearTimeout(drawerTimerRef.current);
+    },
+    [],
+  );
   const lastRoute = useRef<Route>('today');
   const playerPseudo = session.getPlayerPseudo?.() ?? null;
   const switchPlayer = (): void => {
@@ -140,7 +176,7 @@ export function Shell({
         return;
       }
       if (event.key === 'Escape') {
-        setMobileMenuOpen(false);
+        closeDrawer();
         return;
       }
       const match = visibleNav.find((item) => item.key === event.key.toLowerCase());
@@ -281,10 +317,20 @@ export function Shell({
                   onClick={() => navigate(item.id)}
                   aria-current={route === item.id ? 'page' : undefined}
                   data-tour={item.tour}
-                  title={item.label}
+                  aria-label={item.label}
+                  title={`${item.label} (raccourci clavier : ${item.key})`}
                 >
                   <Icon name={item.icon} />
-                  <span>{item.label}</span>
+                  {item.shortLabel === undefined ? (
+                    <span>{item.label}</span>
+                  ) : (
+                    <>
+                      <span className="nav__label-full">{item.label}</span>
+                      <span className="nav__label-short" aria-hidden="true">
+                        {item.shortLabel}
+                      </span>
+                    </>
+                  )}
                   {item.id === 'today' && rewardReady ? (
                     <span
                       className="nav__dot"
@@ -309,7 +355,7 @@ export function Shell({
             className="nav__item nav__more"
             aria-expanded={mobileMenuOpen}
             aria-controls="nav-more-panel"
-            onClick={() => setMobileMenuOpen((open) => !open)}
+            onClick={() => (mobileMenuOpen ? closeDrawer() : openDrawer())}
           >
             <Icon name="menu" />
             <span>Menu</span>
@@ -333,11 +379,16 @@ export function Shell({
             <span>Aide et glossaire</span>
             <kbd>?</kbd>
           </button>
-          {mobileMenuOpen ? (
-            <div className="nav__drawer" id="nav-more-panel" role="group" aria-label="Autres écrans">
+          {drawerMounted ? (
+            <div
+              className={`nav__drawer${drawerState === 'closing' ? ' nav__drawer--closing' : ''}`}
+              id="nav-more-panel"
+              role="group"
+              aria-label="Autres écrans"
+            >
               <div className="nav__drawer-head">
                 <span>Autres écrans</span>
-                <button type="button" className="btn btn--ghost small" onClick={() => setMobileMenuOpen(false)}>
+                <button type="button" className="btn btn--ghost small" onClick={closeDrawer}>
                   Fermer
                 </button>
               </div>
@@ -349,7 +400,7 @@ export function Shell({
                     type="button"
                     className="nav__player-switch"
                     onClick={() => {
-                      setMobileMenuOpen(false);
+                      closeDrawer();
                       switchPlayer();
                     }}
                   >
@@ -364,7 +415,7 @@ export function Shell({
                       type="button"
                       className={`nav__item ${route === item.id ? 'nav__item--active' : ''}`}
                       onClick={() => {
-                        setMobileMenuOpen(false);
+                        closeDrawer();
                         navigate(item.id);
                       }}
                     >
@@ -792,6 +843,7 @@ export function Shell({
       <Tutorial route={route} navigate={navigate} />
       <ChangelogGate />
       <MissionRecapGate navigate={navigate} />
+      <FloatingNumbers />
     </div>
   );
 }

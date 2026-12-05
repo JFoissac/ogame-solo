@@ -156,8 +156,8 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
         subtitle={session.mode === 'local' ? 'Sauvegarde locale uniquement. Vider les données du site la supprime.' : 'Monde autoritaire : le serveur détient et sauvegarde le monde.'}
       />
 
-      <div className="settings-bento">
       <div className="settings-bento__clock"><ParisClock /></div>
+      <div className="settings-bento">
       {playerPseudo === null ? null : (
         <Panel
           title="Profil joueur"

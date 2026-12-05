@@ -4,7 +4,6 @@ import { useGame } from '../gameContext.ts';
 import { runCommand } from '../actions.ts';
 import { useToast } from '../components/Toast.tsx';
 import {
-  BuildCard,
   CardFilterToggle,
   EmptyState,
   FutureCards,
@@ -14,6 +13,7 @@ import {
   type CardFilter,
   type CardQueue,
 } from '../components/ui.tsx';
+import { BuildingCard } from '../components/BuildingCard.tsx';
 import { energyPercent, formatResource, plural } from '../format.ts';
 import { satellitesForDeficit } from '../energy.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
@@ -132,7 +132,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
     const satellitesNeeded =
       energyDeficit > 0 ? satellitesForDeficit(energyDeficit, planet.maxTemp) : 0;
     return (
-      <BuildCard
+      <BuildingCard
         key={option.id}
         option={option}
         tour={`build-${option.id}`}

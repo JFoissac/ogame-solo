@@ -119,6 +119,8 @@ export function AudioBridge(): JSX.Element {
   const [announcement, setAnnouncement] = useState('');
   const [burst, setBurst] = useState<number | null>(null);
   const [milestone, setMilestone] = useState<Milestone | null>(null);
+  const [milestoneClosing, setMilestoneClosing] = useState(false);
+  const milestoneDismissTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const current = capture(view.world, view.playerEmpireId);
@@ -167,6 +169,11 @@ export function AudioBridge(): JSX.Element {
     const nextMilestone = detectMilestone(before, current);
     if (nextMilestone !== null) {
       sfx.play('milestoneUnlock');
+      if (milestoneDismissTimerRef.current !== null) {
+        window.clearTimeout(milestoneDismissTimerRef.current);
+        milestoneDismissTimerRef.current = null;
+      }
+      setMilestoneClosing(false);
       setMilestone(nextMilestone);
     }
   }, [view, notify]);
@@ -179,9 +186,46 @@ export function AudioBridge(): JSX.Element {
 
   useEffect(() => {
     if (milestone === null) return;
-    const timer = window.setTimeout(() => setMilestone(null), 5_000);
-    return () => window.clearTimeout(timer);
+    const closeTimer = window.setTimeout(() => setMilestoneClosing(true), 4_780);
+    const unmountTimer = window.setTimeout(() => {
+      setMilestone(null);
+      setMilestoneClosing(false);
+    }, 5_000);
+    return () => {
+      window.clearTimeout(closeTimer);
+      window.clearTimeout(unmountTimer);
+    };
   }, [milestone]);
+
+  useEffect(
+    () => () => {
+      if (milestoneDismissTimerRef.current !== null) {
+        window.clearTimeout(milestoneDismissTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const dismissMilestone = (): void => {
+    const reduced =
+      document.documentElement.dataset['motion'] === 'reduced' ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) {
+      setMilestone(null);
+      setMilestoneClosing(false);
+      return;
+    }
+    setMilestoneClosing(true);
+    if (milestoneDismissTimerRef.current !== null) {
+      window.clearTimeout(milestoneDismissTimerRef.current);
+    }
+    milestoneDismissTimerRef.current = window.setTimeout(() => {
+      milestoneDismissTimerRef.current = null;
+      setMilestone(null);
+      setMilestoneClosing(false);
+    }, 220);
+  };
 
   return (
     <>
@@ -194,7 +238,10 @@ export function AudioBridge(): JSX.Element {
         </div>
       )}
       {milestone === null ? null : (
-        <div className="milestone-banner" role="status">
+        <div
+          className={`milestone-banner${milestoneClosing ? ' milestone-banner--closing' : ''}`}
+          role="status"
+        >
           <div className="milestone-banner__text">
             <span className="milestone-banner__eyebrow">Jalon atteint</span>
             <strong>{milestone.title}</strong>
@@ -203,7 +250,7 @@ export function AudioBridge(): JSX.Element {
           <button
             type="button"
             className="btn btn--ghost"
-            onClick={() => setMilestone(null)}
+            onClick={dismissMilestone}
             aria-label="Fermer le jalon"
           >
             ✕

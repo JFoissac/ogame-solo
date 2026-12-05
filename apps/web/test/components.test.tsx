@@ -1227,7 +1227,7 @@ describe('lot C — entête, alertes et tableau de bord', () => {
       </SessionContext.Provider>,
     );
 
-    for (const name of ['À faire maintenant', 'En cours', 'En attente de toi']) {
+    for (const name of ['À faire maintenant', 'En cours', 'En attente']) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument();
     }
     const todo = screen.getByRole('heading', { name: 'À faire maintenant' }).closest('.dash-band');

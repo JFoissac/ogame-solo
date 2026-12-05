@@ -29,6 +29,8 @@ export interface TutorialProgress {
   skipped: boolean;
   /** Relecture depuis « Revoir le tutoriel » : les étapes défilent sans condition. */
   replay?: boolean;
+  /** Nombre d'étapes sautées d'un coup sur un compte déjà avancé (TUTO-06). */
+  autoSkipped?: number;
 }
 
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
@@ -118,7 +120,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'reports',
     target: '[data-tour="reports-tabs"]',
     title: 'Lisez le rapport de mission',
-    text: 'Le rapport de votre flotte arrive dans l’onglet Missions dès qu’elle termine son trajet (quelques minutes). Vous pouvez terminer le tutoriel maintenant.',
+    text: 'Le rapport de votre flotte arrive dans l’onglet Missions dès son arrivée (durée visible dans le Centre de contrôle). Vous pouvez terminer le tutoriel maintenant.',
     done: () => false,
     manual: true,
   },
