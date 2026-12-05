@@ -61,6 +61,7 @@ function eventForPlayer(event: QueuedEvent, world: World, playerId: number): boo
     case 'aiDiplomacy':
       return false;
     case 'director':
+    case 'worldEvent':
       return false; // événement monde, pas un événement de planète du joueur
     case 'buildingDone':
     case 'shipyardDone': {

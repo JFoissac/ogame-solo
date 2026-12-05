@@ -167,7 +167,7 @@ describe('multi-exemplaires : commandes et migration', () => {
     raw['saveVersion'] = 14;
     for (const planet of raw['planets'] as Record<string, unknown>[]) delete planet['buildingsExtra'];
     const first = migrateWorld(raw);
-    expect(first.world.saveVersion).toBe(17);
+    expect(first.world.saveVersion).toBe(18);
     expect(first.world.planets[0]?.buildingsExtra).toEqual({});
     expect(first.world.planets[0]?.buildings.metalMine).toBe(9);
     const hash = hashWorld(first.world);

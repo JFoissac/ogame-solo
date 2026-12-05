@@ -93,7 +93,7 @@ export function enqueue(
   return store.enqueueLlmJob({
     decisionKey,
     kind: payload.kind,
-    empireId: payload.kind === 'world_news' ? null : payload.empireId,
+    empireId: 'empireId' in payload ? payload.empireId : null,
     atGameMs: 1,
     payloadJson: JSON.stringify(payload),
     wallNow,

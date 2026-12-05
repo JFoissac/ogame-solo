@@ -1,7 +1,7 @@
 import type { LlmStrategyOption } from '@ogame/sim';
 
 export type LlmProviderName = 'deepseek' | 'gemini';
-export type LlmJobKind = 'strategy' | 'diplomacy_message' | 'world_news';
+export type LlmJobKind = 'strategy' | 'diplomacy_message' | 'world_news' | 'world_event_text';
 export type LlmJobStatus = 'pending' | 'inflight' | 'done' | 'failed' | 'skipped';
 
 export interface LlmStrategyPayload {
@@ -30,7 +30,23 @@ export interface LlmNewsPayload {
   fallback: string[];
 }
 
-export type LlmJobPayload = LlmStrategyPayload | LlmDiplomacyPayload | LlmNewsPayload;
+export interface LlmWorldEventPayload {
+  kind: 'world_event_text';
+  /** Identifiant de l'événement de monde (`we-<n>`) : clé de jointure côté client. */
+  eventId: string;
+  eventKind: string;
+  /** Faits réels du site, fournis au modèle : il ne peut rien inventer. */
+  site: { galaxy: number; system: number; position: number };
+  /** Dommages réellement appliqués (vide si l'événement n'est pas destructif). */
+  damage: { planetId?: number; ships?: Record<string, number>; building?: { id: string; levels: number }; fleetId?: number; combatId?: number };
+  /** Débris réellement présents au site, en unités (0 si aucun). */
+  debris: { metal: number; crystal: number };
+  /** Options déjà chiffrées, résumées en texte pour le modèle (jamais de nombres inventés). */
+  options: { id: string; cost: string; gain: string }[];
+  fallback: { title: string; description: string; optionLabels: Record<string, string> };
+}
+
+export type LlmJobPayload = LlmStrategyPayload | LlmDiplomacyPayload | LlmNewsPayload | LlmWorldEventPayload;
 
 export interface LlmStrategyResult {
   optionId: string;
@@ -47,7 +63,13 @@ export interface LlmNewsResult {
   headlines: string[];
 }
 
-export type LlmResult = LlmStrategyResult | LlmDiplomacyResult | LlmNewsResult;
+export interface LlmWorldEventResult {
+  title: string;
+  description: string;
+  optionLabels: Record<string, string>;
+}
+
+export type LlmResult = LlmStrategyResult | LlmDiplomacyResult | LlmNewsResult | LlmWorldEventResult;
 
 export interface LlmJob {
   decisionKey: string;

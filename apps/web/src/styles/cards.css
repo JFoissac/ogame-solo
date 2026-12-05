@@ -2168,3 +2168,20 @@ button.alert-badge {
   color: var(--amber);
   border-color: var(--amber);
 }
+
+/* lot monde-vivant : options chiffrées d'un événement de monde */
+.world-event__options {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+.world-event__option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.world-event__damage {
+  margin: 4px 0;
+  padding-left: 16px;
+}

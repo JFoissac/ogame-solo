@@ -32,6 +32,14 @@ export function popEvent(world: World): QueuedEvent | undefined {
   return top;
 }
 
+/** Retire les événements visés ; un tableau trié est un tas valide. */
+export function removeEvents(world: World, drop: (event: QueuedEvent) => boolean): number {
+  const kept = world.queue.filter((event) => !drop(event));
+  const removed = world.queue.length - kept.length;
+  if (removed > 0) world.queue = kept.sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+  return removed;
+}
+
 export function queueSize(world: World): number {
   return world.queue.length;
 }

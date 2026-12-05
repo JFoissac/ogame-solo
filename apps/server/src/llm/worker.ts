@@ -13,6 +13,7 @@ import {
   isDiplomacyResult,
   isNewsResult,
   isStrategyResult,
+  isWorldEventTextResult,
   validateResponse,
 } from './validation.ts';
 
@@ -426,8 +427,9 @@ export class LlmWorker {
       this.onActivity();
       return;
     }
-    if (isNewsResult(result)) {
-      const text = result.headlines.join(' ');
+    if (isNewsResult(result) || isWorldEventTextResult(result)) {
+      // Texte d'événement : JSON complet, relu par `LlmService.snapshot()`.
+      const text = isNewsResult(result) ? result.headlines.join(' ') : JSON.stringify(result);
       this.store.llmInsertMessage({
         decisionKey: job.decisionKey,
         kind: job.kind,

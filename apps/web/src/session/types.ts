@@ -42,6 +42,14 @@ export interface LlmPublicState {
   enabled: boolean;
   diplomacy: LlmMessageView[];
   news: LlmMessageView[];
+  /** Texte rédigé des événements de monde ; absent sur un serveur plus ancien. */
+  worldEvents?: {
+    eventId: string;
+    title: string;
+    description: string;
+    optionLabels: Record<string, string>;
+    source: 'llm' | 'fallback';
+  }[];
   counters: {
     dayCalls: number;
     monthCalls: number;

@@ -197,7 +197,7 @@ describe('file de recherche', () => {
       delete empire['researchQueue'];
     }
     const migrated = migrateWorld(raw);
-    expect(migrated.world.saveVersion).toBe(17);
+    expect(migrated.world.saveVersion).toBe(18);
     for (const empire of migrated.world.empires) {
       expect(empire.researchQueue).toEqual([]);
     }

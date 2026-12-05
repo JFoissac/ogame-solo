@@ -505,6 +505,26 @@ export function Shell({
               </>
             ) : null}
           </section>
+          {(() => {
+            const pending = view.world.worldEvents.find((e) => e.resolvedAtMs === null);
+            if (pending === undefined) return null;
+            const text = view.llm?.worldEvents?.find((m) => m.eventId === pending.id);
+            const remaining = Math.max(0, pending.expiresAtMs - view.world.nowMs);
+            return (
+              <section className="context__section" data-tour="context-world-event">
+                <h2>Événement en cours</h2>
+                <div className="queue-card__top">
+                  <span>{text?.source === 'llm' ? text.title : pending.template.title}</span>
+                </div>
+                <p className="context__empty">
+                  {remaining > 0 ? `Expire dans ${formatDuration(remaining)}` : 'Expiré'}
+                </p>
+                <button type="button" className="btn btn--ghost small" onClick={() => navigate('today')}>
+                  Voir
+                </button>
+              </section>
+            );
+          })()}
           <section className="context__section">
             <h2>Recherche</h2>
             {research === null || research === undefined ? (

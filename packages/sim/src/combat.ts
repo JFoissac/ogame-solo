@@ -305,7 +305,7 @@ function unitValue(cost: Cost): number {
 }
 
 /** Débris d'une unité : 30 % du coût, arrondi au plancher, en unités. */
-function debrisOf(cost: number): number {
+export function debrisOf(cost: number): number {
   return Math.floor((cost * 3) / 10);
 }
 

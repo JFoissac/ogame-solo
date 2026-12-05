@@ -34,8 +34,11 @@ const SYSTEM_DIPLOMACY = `${SYSTEM_BASE} Schéma attendu : {"message":"<200 cara
 
 const SYSTEM_NEWS = `${SYSTEM_BASE} Schéma attendu : {"headlines":["<160 caractères max>", "..."]}. Donne 1 à 3 titres factuels sur les événements fournis. N’invente aucun événement absent.`;
 
+const SYSTEM_WORLD_EVENT = `${SYSTEM_BASE} Réponds uniquement un objet JSON {"title":"<80 caractères max>","description":"<240 caractères max>","optionLabels":{"<id fourni>":"<40 caractères max>"}}. Une clé optionLabels par option fournie, ni plus ni moins. N’invente aucun chiffre, aucune perte ni aucun butin absent des faits fournis.`;
+
 function systemFor(kind: LlmJobKind): string {
   if (kind === 'strategy') return SYSTEM_STRATEGY;
+  if (kind === 'world_event_text') return SYSTEM_WORLD_EVENT;
   if (kind === 'diplomacy_message') return SYSTEM_DIPLOMACY;
   return SYSTEM_NEWS;
 }
@@ -98,6 +101,30 @@ export function buildPrompt(
         `Empire: ${payload.empireId}, autre empire: ${payload.otherId ?? 'aucun'}.`,
         `Événement (${payload.eventKind}): ${payload.eventText}`,
         'Consigne: une déclaration de 200 caractères maximum, sans chiffre inventé.',
+      ],
+      maxContextTokens,
+    );
+  }
+  if (payload.kind === 'world_event_text') {
+    const { site, damage, debris, fallback } = payload;
+    const ships = Object.entries(damage.ships ?? {}).map(([id, count]) => `${count} ${id}`);
+    const losses = [
+      ships.length > 0 ? `vaisseaux détruits ${ships.join(', ')}` : '',
+      damage.building === undefined ? '' : `bâtiment ${damage.building.id} −${damage.building.levels} niveau`,
+      damage.fleetId === undefined ? '' : `flotte ${damage.fleetId}`,
+      damage.combatId === undefined ? '' : `combat ${damage.combatId}`,
+    ].filter((part) => part.length > 0);
+    const options = payload.options.map(
+      (option) => `- ${option.id} | ${option.cost} | ${option.gain} | repli: ${fallback.optionLabels[option.id] ?? option.id}`,
+    );
+    return fit(
+      payload.kind,
+      [
+        `Événement: ${payload.eventKind} (${payload.eventId}), site ${site.galaxy}:${site.system}:${site.position}.`,
+        `Dommages réels: ${losses.length === 0 ? 'aucun' : losses.join(' ; ')}.`,
+        `Débris réels: ${debris.metal} métal, ${debris.crystal} cristal.`,
+        `Options (un libellé par id):\n${options.join('\n')}`,
+        `Gabarit de repli: ${fallback.title} — ${fallback.description}`,
       ],
       maxContextTokens,
     );

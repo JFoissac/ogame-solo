@@ -17,8 +17,12 @@ import type {
   AdminEvent,
   AdminEventKind,
   AdminGift,
+  Coord,
   GlobalModifierKind,
   ItemId,
+  PirateNestState,
+  Planet,
+  ResearchLevels,
   ResourcesMilli,
   World,
 } from './types.ts';
@@ -181,19 +185,31 @@ function createEvent(world: World, cat: Catalog, input: Omit<AdminEvent, 'id' | 
 
   const event: AdminEvent = { ...input, id: nextId('evt-', world.adminEvents.map((item) => item.id)), spawned: false };
   if (isSpawn && coord !== undefined && empire !== undefined && capital !== undefined) {
-    const loot = productionForMinutes(cat, capital, empire.research, 120, world.tuning);
     if (input.kind === 'sectorDebris') {
+      const loot = productionForMinutes(cat, capital, empire.research, 120, world.tuning);
       event.debris = { metal: loot.metal, crystal: loot.crystal };
     } else {
-      const scale = Math.max(1, Math.floor(planetPowerMilli(cat, capital, empire.research) / 1_000_000));
-      const ships: Partial<Record<ShipId, number>> = { lightFighter: 3 * scale, cruiser: scale };
-      if (scale >= 3) ships.battleship = scale - 2;
-      event.nest = { coord: { ...coord }, ships, loot, defeated: false };
+      event.nest = buildPirateNest(world, cat, coord, empire.research, capital);
     }
   }
   world.adminEvents.push(event);
   world.adminEvents.sort((a, b) => a.startsAtMs - b.startsAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { ok: true, type: 'createEvent', event };
+}
+
+/** Nid pirate calibré sur la capitale joueur : composition sur la puissance, butin de 2 h de production. */
+export function buildPirateNest(
+  world: World,
+  cat: Catalog,
+  coord: Coord,
+  research: ResearchLevels,
+  capital: Planet,
+): PirateNestState {
+  const loot = productionForMinutes(cat, capital, research, 120, world.tuning);
+  const scale = Math.max(1, Math.floor(planetPowerMilli(cat, capital, research) / 1_000_000));
+  const ships: Partial<Record<ShipId, number>> = { lightFighter: 3 * scale, cruiser: scale };
+  if (scale >= 3) ships.battleship = scale - 2;
+  return { coord: { ...coord }, ships, loot, defeated: false };
 }
 
 function sendGift(world: World, input: Omit<AdminGift, 'id' | 'createdAtMs' | 'claimedAtMs'>): AdminResult {

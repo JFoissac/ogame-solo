@@ -7,6 +7,8 @@ import type {
   LlmResult,
   LlmStrategyPayload,
   LlmStrategyResult,
+  LlmWorldEventPayload,
+  LlmWorldEventResult,
 } from './types.ts';
 
 export const MIN_CONFIDENCE = 0.4;
@@ -138,6 +140,39 @@ function validateNews(value: Record<string, unknown>): Validation {
   return { ok: true, result };
 }
 
+export const MAX_EVENT_TITLE_CHARS = 80;
+export const MAX_EVENT_DESCRIPTION_CHARS = 240;
+export const MAX_EVENT_LABEL_CHARS = 40;
+
+function boundedText(value: unknown, max: number): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && charCount(value) <= max;
+}
+
+export function validateWorldEventText(value: Record<string, unknown>, payload: LlmWorldEventPayload): Validation {
+  if (!hasExactKeys(value, ['title', 'description', 'optionLabels'])) {
+    return { ok: false, error: 'schéma événement: clés attendues title/description/optionLabels', raw: value };
+  }
+  const { title, description, optionLabels } = value;
+  if (!boundedText(title, MAX_EVENT_TITLE_CHARS)) {
+    return { ok: false, error: `title vide ou > ${MAX_EVENT_TITLE_CHARS} caractères`, raw: value };
+  }
+  if (!boundedText(description, MAX_EVENT_DESCRIPTION_CHARS)) {
+    return { ok: false, error: `description vide ou > ${MAX_EVENT_DESCRIPTION_CHARS} caractères`, raw: value };
+  }
+  if (!isRecord(optionLabels) || !hasExactKeys(optionLabels, payload.options.map((option) => option.id))) {
+    return { ok: false, error: 'optionLabels doit couvrir exactement les options fournies', raw: value };
+  }
+  const labels: Record<string, string> = {};
+  for (const [id, label] of Object.entries(optionLabels)) {
+    if (!boundedText(label, MAX_EVENT_LABEL_CHARS)) {
+      return { ok: false, error: `libellé ${id} vide ou > ${MAX_EVENT_LABEL_CHARS} caractères`, raw: value };
+    }
+    labels[id] = label;
+  }
+  const result: LlmWorldEventResult = { title, description, optionLabels: labels };
+  return { ok: true, result };
+}
+
 /** Validation stricte et métier. Aucune réparation silencieuse. */
 export function validateResponse(raw: string, payload: LlmJobPayload): Validation {
   const parsed = parseJsonObject(raw);
@@ -146,6 +181,7 @@ export function validateResponse(raw: string, payload: LlmJobPayload): Validatio
   }
   if (payload.kind === 'strategy') return validateStrategy(parsed, payload);
   if (payload.kind === 'diplomacy_message') return validateDiplomacy(parsed);
+  if (payload.kind === 'world_event_text') return validateWorldEventText(parsed, payload);
   return validateNews(parsed);
 }
 
@@ -156,6 +192,9 @@ export function fallbackResult(payload: LlmJobPayload): LlmResult {
   }
   if (payload.kind === 'diplomacy_message') {
     return { message: truncateChars(payload.fallback, MAX_MESSAGE_CHARS), stance: 'neutral' };
+  }
+  if (payload.kind === 'world_event_text') {
+    return { ...payload.fallback, optionLabels: { ...payload.fallback.optionLabels } };
   }
   return {
     headlines: payload.fallback
@@ -172,8 +211,12 @@ export function isNewsResult(result: LlmResult): result is LlmNewsResult {
   return 'headlines' in result;
 }
 
+export function isWorldEventTextResult(result: LlmResult): result is LlmWorldEventResult {
+  return 'optionLabels' in result;
+}
+
 export function isStrategyResult(result: LlmResult): result is LlmStrategyResult {
   return 'optionId' in result;
 }
 
-export type { LlmDiplomacyPayload, LlmNewsPayload, LlmStrategyPayload };
+export type { LlmDiplomacyPayload, LlmNewsPayload, LlmStrategyPayload, LlmWorldEventPayload };

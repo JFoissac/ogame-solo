@@ -1,5 +1,9 @@
-import { useMemo, type JSX } from 'react';
-import { businessDay, retentionOf } from '@ogame/sim';
+import { useEffect, useMemo, useState, type JSX } from 'react';
+import { businessDay, capitalPlanet, retentionOf } from '@ogame/sim';
+import { runCommand } from '../actions.ts';
+import { useToast } from '../components/Toast.tsx';
+import { tutorialIsGuiding } from '../components/ReturnRecap.tsx';
+import { WorldEventCard } from '../components/WorldEventCard.tsx';
 import { useAdviceCompletion } from '../components/useAdviceCompletion.ts';
 import { formatDurationPrecise, formatGameDate, formatResource } from '../format.ts';
 import { useGame } from '../gameContext.ts';
@@ -21,9 +25,27 @@ interface BandRow {
   onClick: () => void;
 }
 
+/** Même signal que la carte « Colis spécial reçu » (Ritual). */
+function useTutorialGuiding(seed: number, empireId: number): boolean {
+  const [guiding, setGuiding] = useState(() => tutorialIsGuiding(seed, empireId));
+  useEffect(() => {
+    const refresh = (): void => setGuiding(tutorialIsGuiding(seed, empireId));
+    refresh();
+    window.addEventListener('hs:tutorial-progress', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('hs:tutorial-progress', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [seed, empireId]);
+  return guiding;
+}
+
 export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.Element {
   const { view, previews, session } = useGame();
+  const { notify } = useToast();
   const player = view.playerEmpireId;
+  const tutorialGuiding = useTutorialGuiding(view.world.seed, player);
   const planets = view.world.planets.filter((planet) => planet.ownerId === player);
   const planet = view.world.planets.find((item) => item.id === view.selectedPlanetId);
   const empire = view.world.empires[player];
@@ -144,6 +166,8 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
     return [...missions, ...combats].sort((left, right) => right.at - left.at).slice(0, 3);
   }, [view, player]);
 
+  const pendingEvent = view.world.worldEvents.find((e) => e.resolvedAtMs === null);
+
   const tone = energyTone(previews.energy.consumed, previews.energy.produced);
   const statTone = tone === 'red' ? 'bad' : tone === 'amber' ? 'warn' : 'good';
 
@@ -251,6 +275,31 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
           </div>
           <Ritual parts={['orders']} dense />
           <Ritual parts={['event']} dense />
+          {pendingEvent !== undefined && !tutorialGuiding ? (
+            <WorldEventCard
+              event={pendingEvent}
+              nowMs={view.world.nowMs}
+              llmText={view.llm?.worldEvents?.find((m) => m.eventId === pendingEvent.id) ?? null}
+              readOnly={view.readOnly}
+              available={capitalPlanet(view.world, player).resources}
+              navigate={navigate}
+              onResolve={async (optionId) => {
+                const ok = await runCommand(
+                  session,
+                  { type: 'resolveWorldEvent', eventId: pendingEvent.id, optionId },
+                  notify,
+                );
+                if (ok) {
+                  const llm = view.llm?.worldEvents?.find((m) => m.eventId === pendingEvent.id);
+                  const label =
+                    (llm?.source === 'llm' ? llm.optionLabels[optionId] : undefined) ||
+                    (pendingEvent.template.optionLabels[optionId] ?? optionId);
+                  notify(`Choix appliqué : ${label}`, 'success');
+                }
+                return ok;
+              }}
+            />
+          ) : null}
           {/* Colis envoyés par l'administration (phase 5) : rien sans cadeau non réclamé. */}
           <Ritual parts={['adminGift']} dense />
         </section>

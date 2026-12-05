@@ -38,7 +38,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v2 = v2World();
     const planetIds = v2.planets.map((planet) => planet.id);
     const migrated = migrateWorld(v2);
-    expect(migrated.world.saveVersion).toBe(17);
+    expect(migrated.world.saveVersion).toBe(18);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.ai).toEqual({ perception: 'estimated', director: true });
     expect(migrated.world.director).toEqual({ lastRunAt: 0, lastIncidentAt: null, incidents: 0 });
@@ -87,7 +87,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v3 = JSON.parse(JSON.stringify(v2World())) as World;
     v3.saveVersion = 3;
     const migrated = migrateWorld(v3);
-    expect(migrated.world.saveVersion).toBe(17);
+    expect(migrated.world.saveVersion).toBe(18);
     expect(migrated.world.ai.director).toBe(true);
     expect(migrated.world.empires[0]?.memory).toEqual([]);
     expect(migrated.world.debrisFields).toEqual([]);
@@ -133,7 +133,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v5.planets.map((planet) => planet.id);
     const reportIds = v5.missionReports.map((report) => report.id);
     const migrated = migrateWorld(v5);
-    expect(migrated.world.saveVersion).toBe(17);
+    expect(migrated.world.saveVersion).toBe(18);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.missionReports.map((report) => report.id)).toEqual(reportIds);
     expect(
@@ -192,7 +192,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v4.planets.map((planet) => planet.id);
     const stats = { ...v4.stats };
     const migrated = migrateWorld(v4);
-    expect(migrated.world.saveVersion).toBe(17);
+    expect(migrated.world.saveVersion).toBe(18);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.stats.combats).toBe(stats.combats);
     expect(migrated.world.stats.moonsCreated).toBe(0);
@@ -208,7 +208,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const clone = JSON.parse(JSON.stringify(world)) as World;
     clone.saveVersion = 9;
     const migrated = migrateWorld(clone);
-    expect(migrated.world.saveVersion).toBe(17);
+    expect(migrated.world.saveVersion).toBe(18);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(
       clone.planets.map((planet) => planet.id),
     );
@@ -241,7 +241,7 @@ describe('migration v11 -> v14', () => {
     const resources = world.planets.map((planet) => planet.resources);
 
     const first = migrateWorld(world);
-    expect(first.world.saveVersion).toBe(17);
+    expect(first.world.saveVersion).toBe(18);
     expect(first.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(first.world.planets.map((planet) => planet.resources)).toEqual(resources);
     for (const empire of first.world.empires) {
@@ -256,7 +256,7 @@ describe('migration v11 -> v14', () => {
     expect(first.warnings.some((warning) => warning.includes('v14'))).toBe(true);
 
     const again = migrateWorld(JSON.parse(JSON.stringify(first.world)));
-    expect(again.world.saveVersion).toBe(17);
+    expect(again.world.saveVersion).toBe(18);
     expect(hashWorld(again.world)).toBe(hashWorld(first.world));
     expect(again.warnings.filter((warning) => warning.includes('v14'))).toHaveLength(0);
   });
@@ -275,7 +275,7 @@ describe('migration v15 -> v16', () => {
     const resources = world.planets.map((planet) => planet.resources);
 
     const first = migrateWorld(world);
-    expect(first.world.saveVersion).toBe(17);
+    expect(first.world.saveVersion).toBe(18);
     expect(first.world.tuning).toEqual(DEFAULT_GAME_TUNING);
     expect(first.world.planets.map((planet) => planet.lastAccrualMs)).toEqual(accruals);
     expect(first.world.planets.map((planet) => [planet.buildingQueue, planet.shipyardQueue])).toEqual(queues);
@@ -332,7 +332,7 @@ describe('migration v16 -> v17', () => {
     const fleets = JSON.stringify(world.fleets);
 
     const { world: migrated, warnings } = migrateWorld(world);
-    expect(migrated.saveVersion).toBe(17);
+    expect(migrated.saveVersion).toBe(18);
     expect(migrated.adminEvents).toEqual([]);
     expect(Object.keys(migrated.retention).length).toBeGreaterThan(0);
     for (const state of Object.values(migrated.retention)) expect(state.adminGifts).toEqual([]);
@@ -373,5 +373,38 @@ describe('migration v16 -> v17', () => {
     expect(migrated.tuning.aiBluffTolerancePct).toBe(60);
     expect('cleInconnue' in migrated.tuning).toBe(false);
     expect(() => validateWorldV9(migrated)).not.toThrow();
+  });
+});
+
+describe('migration v17 -> v18 (événements de monde)', () => {
+  function v17World(): World {
+    const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 6, humanEmpireId: 0 }, catalog);
+    const clone = JSON.parse(JSON.stringify(world)) as World;
+    clone.saveVersion = 17;
+    clone.nowMs = 10 * 86_400_000;
+    clone.queue = clone.queue.filter((event) => event.kind !== 'worldEvent');
+    const raw = clone as Partial<World>;
+    delete raw.worldEvents;
+    delete raw.nextWorldEventAtMs;
+    delete raw.nextWorldEventSeq;
+    return clone;
+  }
+
+  it('initialise sans événement rétroactif, planifie le prochain, idempotente', () => {
+    const first = migrateWorld(v17World());
+    expect(first.world.saveVersion).toBe(18);
+    expect(first.world.worldEvents).toEqual([]);
+    expect(first.world.nextWorldEventSeq).toBe(1);
+    expect(first.world.nextWorldEventAtMs).toBeGreaterThan(first.world.nowMs);
+    expect(first.warnings.some((warning) => warning.includes('v18'))).toBe(true);
+    const json = JSON.stringify(first.world);
+    const again = migrateWorld(JSON.parse(json));
+    expect(JSON.stringify(again.world)).toBe(json);
+  });
+
+  it('validateWorldV9 refuse un monde v18 sans worldEvents', () => {
+    const { world } = migrateWorld(v17World());
+    delete (world as Partial<World>).worldEvents;
+    expect(() => validateWorldV9(world)).toThrow('événements de monde absents');
   });
 });

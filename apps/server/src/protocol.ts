@@ -32,6 +32,7 @@ const COMMAND_TYPES = new Set([
   'claimEvent',
   'raidPirateNest',
   'claimAdminGift',
+  'resolveWorldEvent',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -254,6 +255,13 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         itemId: itemId as never,
         ...(planetId === undefined ? {} : { planetId }),
       };
+    }
+    case 'resolveWorldEvent': {
+      const eventId = value['eventId'];
+      const optionId = value['optionId'];
+      const ok = (text: unknown): text is string => typeof text === 'string' && text.length >= 1 && text.length <= 40;
+      if (!ok(eventId) || !ok(optionId)) return null;
+      return { type: 'resolveWorldEvent', eventId, optionId };
     }
     case 'forgeRelic': {
       const recipe = value['recipe'];

@@ -13,6 +13,7 @@ import { schedule } from './events.ts';
 import { initRetention } from './retention.ts';
 import { deriveRng, nextInt, nextRange } from './rng.ts';
 import { DEFAULT_GAME_TUNING } from './tuning.ts';
+import { scheduleNextWorldEvent } from './worldEvents.ts';
 import type {
   BuildingLevels,
   DefenseCounts,
@@ -221,7 +222,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 17,
+    saveVersion: 18,
     tuning: { ...DEFAULT_GAME_TUNING },
     adminEvents: [],
     humanEmpireId,
@@ -267,6 +268,9 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
     },
     director: { lastRunAt: 0, lastIncidentAt: null, incidents: 0 },
     retention: {},
+    worldEvents: [],
+    nextWorldEventAtMs: null,
+    nextWorldEventSeq: 1,
   };
 
   for (let i = 0; i < config.empireCount; i += 1) {
@@ -347,6 +351,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   }
 
   world.retention = initRetention(world);
+  scheduleNextWorldEvent(world);
   return world;
 }
 

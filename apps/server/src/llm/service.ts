@@ -12,8 +12,11 @@ import {
   mix32,
   planetCapacity,
   totalResourceValue,
+  WORLD_EVENT_TTL_MS,
   type Empire,
   type World,
+  type WorldEvent,
+  type WorldEventOption,
 } from '@ogame/sim';
 import type { WorldStore } from '../storage.ts';
 import type { LlmConfig } from './config.ts';
@@ -24,6 +27,8 @@ import type {
   LlmMessageRow,
   LlmNewsPayload,
   LlmStrategyPayload,
+  LlmWorldEventPayload,
+  LlmWorldEventResult,
 } from './types.ts';
 import { MIN_CONFIDENCE } from './validation.ts';
 import { LlmWorker, strategyResultOf, type DrainSummary, type LlmWorkerClock } from './worker.ts';
@@ -51,6 +56,8 @@ export interface LlmPublicState {
   enabled: boolean;
   diplomacy: LlmMessageView[];
   news: LlmMessageView[];
+  /** Textes d'événements de monde ; le client préfère `source === 'llm'` au gabarit. */
+  worldEvents: LlmWorldEventView[];
   counters: {
     dayCalls: number;
     monthCalls: number;
@@ -60,6 +67,82 @@ export interface LlmPublicState {
     budgetUsd: number | null;
     invalid: number;
   };
+}
+
+export interface LlmWorldEventView extends LlmWorldEventResult {
+  eventId: string;
+  source: 'llm' | 'fallback';
+}
+
+const WORLD_EVENT_KEY_PREFIX = 'we:';
+
+const RESOURCE_LABELS: Record<string, string> = {
+  metal: 'métal',
+  crystal: 'cristal',
+  deuterium: 'deutérium',
+  relics: 'relique',
+  fragments: 'fragment',
+};
+
+function formatAmounts(amounts: Record<string, number | undefined> | undefined, sign: string): string {
+  const parts = Object.entries(amounts ?? {})
+    .filter((entry): entry is [string, number] => entry[1] !== undefined && entry[1] > 0)
+    .map(([key, value]) => `${sign}${String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${RESOURCE_LABELS[key] ?? key}`);
+  return parts.length === 0 ? 'aucun' : parts.join(', ');
+}
+
+function optionSummary(option: WorldEventOption): { id: string; cost: string; gain: string } {
+  return {
+    id: option.id,
+    cost: `coût : ${formatAmounts(option.cost, '')}`,
+    gain: `gain : ${formatAmounts(option.gain, '+')}`,
+  };
+}
+
+export function worldEventPayload(event: WorldEvent): LlmWorldEventPayload {
+  const damage: LlmWorldEventPayload['damage'] = {};
+  const source = event.damage;
+  if (source?.planetId !== undefined) damage.planetId = source.planetId;
+  if (source?.ships !== undefined) {
+    damage.ships = Object.fromEntries(
+      Object.entries(source.ships).filter((entry): entry is [string, number] => entry[1] !== undefined),
+    );
+  }
+  if (source?.building !== undefined) {
+    damage.building = { id: source.building.id, levels: source.building.fromLevel - source.building.toLevel };
+  }
+  if (source?.fleetId !== undefined) damage.fleetId = source.fleetId;
+  if (source?.combatId !== undefined) damage.combatId = source.combatId;
+  return {
+    kind: 'world_event_text',
+    eventId: event.id,
+    eventKind: event.kind,
+    site: { galaxy: event.site.galaxy, system: event.site.system, position: event.site.position },
+    damage,
+    debris: { metal: event.debris?.metal ?? 0, crystal: event.debris?.crystal ?? 0 },
+    options: event.options.map(optionSummary),
+    fallback: {
+      title: event.template.title,
+      description: event.template.description,
+      optionLabels: { ...event.template.optionLabels },
+    },
+  };
+}
+
+function worldEventView(message: LlmMessageRow): LlmWorldEventView | null {
+  if (!message.decisionKey.startsWith(WORLD_EVENT_KEY_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(message.text) as LlmWorldEventResult;
+    return {
+      eventId: message.decisionKey.slice(WORLD_EVENT_KEY_PREFIX.length),
+      title: parsed.title,
+      description: parsed.description,
+      optionLabels: parsed.optionLabels,
+      source: message.source,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function dayStart(wallNow: number): number {
@@ -274,6 +357,27 @@ export class LlmService {
     this.collectStrategy(world, wallNow);
     this.collectDiplomacy(world, wallNow);
     this.collectNews(world, wallNow);
+    this.collectWorldEventText(world, wallNow);
+  }
+
+  /** Un job par événement non résolu et récent ; la clé `we:<id>` rend l'enfilage idempotent. */
+  private collectWorldEventText(world: World, wallNow: number): void {
+    for (const event of world.worldEvents) {
+      if (event.resolvedAtMs !== null || event.createdAtMs < world.nowMs - WORLD_EVENT_TTL_MS) continue;
+      const key = `${WORLD_EVENT_KEY_PREFIX}${event.id}`;
+      if (
+        this.store.enqueueLlmJob({
+          decisionKey: key,
+          kind: 'world_event_text',
+          empireId: null,
+          atGameMs: event.createdAtMs,
+          payloadJson: JSON.stringify(worldEventPayload(event)),
+          wallNow,
+        })
+      ) {
+        this.log({ event: 'enqueued', kind: 'world_event_text', decisionKey: key });
+      }
+    }
   }
 
   private collectStrategy(world: World, wallNow: number): void {
@@ -399,6 +503,10 @@ export class LlmService {
       enabled: this.enabled,
       diplomacy,
       news,
+      worldEvents: all
+        .filter((message) => message.kind === 'world_event_text')
+        .map(worldEventView)
+        .filter((item): item is LlmWorldEventView => item !== null),
       counters: {
         dayCalls: day.calls,
         monthCalls: month.calls,

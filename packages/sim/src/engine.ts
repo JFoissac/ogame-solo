@@ -12,6 +12,7 @@ import { reconcilePreorders, tryStartNextPreorder } from './preorders.ts';
 import { accruePlanetWithRetention, settleRetention } from './retention.ts';
 import { reconcileResearchQueue, scheduleResearchRetry, startNextResearch } from './rules.ts';
 import type { BuildingOrder, GameMs, SimEvent, World } from './types.ts';
+import { expireWorldEvents, maybeSpawnWorldEvent } from './worldEvents.ts';
 
 /**
  * Moteur de simulation : avance le monde d'événement en événement, sans tick
@@ -75,6 +76,10 @@ export class Simulation {
     // Une file non vide sans recherche active doit repartir, y compris après
     // le chargement d'une sauvegarde interrompue. Sans effet quand tout tourne.
     reconcileResearchQueue(world, this.cat);
+    // Expiration et apparition sont pilotées EXCLUSIVEMENT par le tick de file
+    // `worldEvent`, livré à l'instant exact de l'échéance : c'est ce qui rend un
+    // saut unique et N petits sauts équivalents (mêmes effets, mêmes débris).
+    // Aucun filet ici : un événement manqué n'est jamais fabriqué rétroactivement.
     settleRetention(world, this.cat, targetMs);
     reconcilePreorders(world, this.cat);
     if (world.humanEmpireId !== null) {
@@ -104,6 +109,10 @@ export class Simulation {
   private dispatch(event: SimEvent & { at: GameMs; seq: number }): void {
     const world = this.world;
     switch (event.kind) {
+      case 'worldEvent':
+        expireWorldEvents(world, this.cat);
+        maybeSpawnWorldEvent(world, this.cat);
+        break;
       case 'buildingDone':
         this.finishBuilding(event.planetId, event.orderId, event.finishAt);
         break;

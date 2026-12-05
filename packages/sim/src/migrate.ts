@@ -3,6 +3,7 @@ import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
 import { planetCapacity, zeroResources } from './economy.ts';
 import { clampTuning, DEFAULT_GAME_TUNING, TUNING_SPECS } from './tuning.ts';
+import { scheduleNextWorldEvent } from './worldEvents.ts';
 
 export interface MigrationResult {
   world: World;
@@ -53,7 +54,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 14 &&
     version !== 15 &&
     version !== 16 &&
-    version !== 17
+    version !== 17 &&
+    version !== 18
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -406,6 +408,18 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 17;
   }
+  if (version < 18) {
+    // v18 : événements de monde à choix. Aucun événement rétroactif : seul le
+    // prochain tirage est planifié à partir de l'instant de la migration.
+    world.worldEvents ??= [];
+    world.nextWorldEventAtMs ??= null;
+    world.nextWorldEventSeq ??= 1;
+    scheduleNextWorldEvent(world, world.nowMs);
+    world.saveVersion = 18;
+    warnings.push('Sauvegarde migrée en v18 : événements de monde initialisés, aucun événement rétroactif.');
+  } else {
+    world.saveVersion = 18;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -516,7 +530,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 17) fail(`version ${String(world.saveVersion)} ≠ 17`);
+  if (world.saveVersion !== 18) fail(`version ${String(world.saveVersion)} ≠ 18`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
@@ -564,6 +578,23 @@ export function validateWorldV9(world: World): void {
       event.endsAtMs <= event.startsAtMs
     ) {
       fail('événement admin invalide');
+    }
+  }
+  if (!Array.isArray(world.worldEvents)) fail('événements de monde absents');
+  if (!isInt(world.nextWorldEventSeq, 1)) fail('nextWorldEventSeq invalide');
+  if (world.nextWorldEventAtMs !== null && !isInt(world.nextWorldEventAtMs)) fail('nextWorldEventAtMs invalide');
+  for (const event of world.worldEvents) {
+    if (typeof event.id !== 'string' || event.id.length === 0) fail('événement de monde sans id');
+    if (event.resolvedAtMs !== null) continue;
+    if (
+      !isInt(event.createdAtMs) ||
+      !isInt(event.expiresAtMs) ||
+      event.expiresAtMs <= event.createdAtMs ||
+      !Array.isArray(event.options) ||
+      event.options.length === 0 ||
+      event.options.filter((option) => option.isDefault === true).length !== 1
+    ) {
+      fail(`événement de monde ${event.id} invalide`);
     }
   }
   for (const state of Object.values(world.retention)) {

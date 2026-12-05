@@ -7,7 +7,8 @@ import type { Route } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
 import { EmptyState, Panel, ScreenHead } from '../components/ui.tsx';
 import { Viewport3D } from '../components/Viewport3D.tsx';
-import { formatAge, formatDurationPrecise, formatResource } from '../format.ts';
+import { formatAge, formatDuration, formatDurationPrecise, formatResource } from '../format.ts';
+import { coordLabel, openRecycle } from '../components/WorldEventCard.tsx';
 import {
   colonizeSlotProfile,
   computePlayerRangeSystems,
@@ -32,6 +33,13 @@ function hashWantsColonize(): boolean {
   if (typeof window === 'undefined') return false;
   const query = window.location.hash.split('?')[1];
   return query !== undefined && new URLSearchParams(query).get('filter') === 'colonize';
+}
+
+/** Lit `system=` dans le hash au montage (lien « Cibler » d'un événement de monde). */
+function hashSystem(): number | null {
+  if (typeof window === 'undefined') return null;
+  const value = Number(new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('system'));
+  return Number.isInteger(value) && value >= 1 ? value : null;
 }
 
 function openFleetPlanet(
@@ -78,7 +86,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
   );
 
   const homeSystem = activePlanet?.coord.system ?? 1;
-  const [selectedSystem, setSelectedSystem] = useState<number>(homeSystem);
+  const [selectedSystem, setSelectedSystem] = useState<number>(() => hashSystem() ?? homeSystem);
   const [focusSystem, setFocusSystem] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<{ position: number; isExpedition: boolean } | null>(null);
   const [hoveredSystem, setHoveredSystem] = useState<number | null>(null);
@@ -137,6 +145,14 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
         (f) => f.galaxy === 1 && f.system === selectedSystem && f.metal + f.crystal > 0,
       ),
     [view.world.debrisFields, selectedSystem],
+  );
+
+  const shownGalaxy = activePlanet?.coord.galaxy ?? 1;
+  const knownDebris = view.world.debrisFields.filter(
+    (f) => f.galaxy === shownGalaxy && f.metal + f.crystal > 0,
+  );
+  const knownEvents = view.world.worldEvents.filter(
+    (e) => e.resolvedAtMs === null && e.site.galaxy === shownGalaxy,
   );
 
   const selectedEtas = useMemo(() => {
@@ -962,6 +978,37 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
           )}
         </Panel>
       )}
+
+      <Panel title="Sites connus" subtitle="Champs de débris et événements en attente de cette galaxie.">
+        {knownDebris.length === 0 && knownEvents.length === 0 ? (
+          <EmptyState title="Aucun site connu" />
+        ) : (
+          <ul className="map3d__list" data-known-sites>
+            {knownDebris.map((f) => (
+              <li key={`d-${f.galaxy}:${f.system}:${f.position}`} className="chips">
+                <strong>{coordLabel(f)}</strong>
+                <span>
+                  {`Débris : ${formatResource(f.metal * 1000)} métal · ${formatResource(f.crystal * 1000)} cristal`}
+                </span>
+                <button type="button" className="btn btn--primary" onClick={() => openRecycle(f, navigate)}>
+                  Recycler
+                </button>
+              </li>
+            ))}
+            {knownEvents.map((e) => (
+              <li key={e.id} className="chips">
+                <strong>{coordLabel(e.site)}</strong>
+                <span>
+                  {e.template.title} · expire dans {formatDuration(Math.max(0, e.expiresAtMs - view.world.nowMs))}
+                </span>
+                <button type="button" className="btn btn--primary" onClick={() => openRecycle(e.site, navigate)}>
+                  Recycler
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
     </div>
   );
 }

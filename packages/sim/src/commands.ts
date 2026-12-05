@@ -36,6 +36,7 @@ import {
   type RelicForgeRecipe,
 } from './retention.ts';
 import type { DecreeBuff, ItemId } from './types.ts';
+import { resolveWorldEventChoice } from './worldEvents.ts';
 import type { Coord, GameMs, ResourcesMilli, World } from './types.ts';
 
 export type CommandErrorCode =
@@ -52,6 +53,7 @@ export type CommandErrorCode =
   | 'DIPLOMACY'
   | 'RETENTION'
   | 'TOKENS'
+  | 'WORLD_EVENT'
   | 'UNKNOWN';
 
 export type PlayerCommand =
@@ -100,7 +102,8 @@ export type PlayerCommand =
   | { type: 'raidPirateNest'; planetId: number }
   | { type: 'claimAdminGift'; giftId: string }
   | { type: 'useItem'; itemId: ItemId; planetId?: number }
-  | { type: 'forgeRelic'; recipe: RelicForgeRecipe };
+  | { type: 'forgeRelic'; recipe: RelicForgeRecipe }
+  | { type: 'resolveWorldEvent'; eventId: string; optionId: string };
 
 export type CommandResult =
   | { ok: true; at: GameMs }
@@ -110,6 +113,7 @@ export function mapCommandError(message: string): CommandErrorCode {
   if (/slot/i.test(message)) return 'FLEET_SLOTS';
   if (/phalange|porte spatiale|lune/i.test(message)) return 'MOON';
   if (/diplomatie|guerre|paix|alliance|proposition/i.test(message)) return 'DIPLOMACY';
+  if (/événement de monde|option|coût non couvert/i.test(message)) return 'WORLD_EVENT';
   if (/rituel|cadeau|série|ordre|décret|absence|pack|nid pirate|événement|réclam/i.test(message)) {
     return 'RETENTION';
   }
@@ -306,6 +310,16 @@ export function applyCommand(
         break;
       case 'forgeRelic':
         forgeFromRelics(world, command.recipe);
+        break;
+      case 'resolveWorldEvent':
+        requirePlayer(world, playerEmpireId);
+        if (world.humanEmpireId !== playerEmpireId) throw new Error('événement de monde réservé au joueur');
+        try {
+          resolveWorldEventChoice(world, cat, command.eventId, command.optionId);
+        } catch (error) {
+          // « événement inconnu / déjà résolu » relèveraient sinon de RETENTION.
+          return { ok: false, code: 'WORLD_EVENT', message: error instanceof Error ? error.message : String(error) };
+        }
         break;
       case 'launchFleet':
         launchFleet(

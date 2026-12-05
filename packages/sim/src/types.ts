@@ -464,7 +464,8 @@ export type SimEventKind =
   | 'aiOps'
   | 'aiStrategy'
   | 'aiDiplomacy'
-  | 'director';
+  | 'director'
+  | 'worldEvent';
 
 export type SimEvent =
   | { kind: 'buildingDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
@@ -477,7 +478,8 @@ export type SimEvent =
   | { kind: 'aiOps'; empireId: EmpireId }
   | { kind: 'aiStrategy'; empireId: EmpireId }
   | { kind: 'aiDiplomacy'; empireId: EmpireId }
-  | { kind: 'director' };
+  | { kind: 'director' }
+  | { kind: 'worldEvent' };
 
 export type QueuedEvent = SimEvent & { at: GameMs; seq: number };
 
@@ -853,6 +855,74 @@ export interface World {
   director: DirectorState;
   /** Rétention de l'empire joueur, clé = id d'empire (v7). */
   retention: Record<string, RetentionState>;
+  /** Événements de monde à choix (v18) : non résolus d'abord, 20 au plus. */
+  worldEvents: WorldEvent[];
+  nextWorldEventAtMs: GameMs | null;
+  nextWorldEventSeq: number;
+}
+
+export type WorldEventKind =
+  | 'wreck'
+  | 'pirateNest'
+  | 'refugees'
+  | 'convoy'
+  | 'meteorShower'
+  | 'distressCall'
+  | 'solarStorm'
+  | 'warpRift'
+  | 'confederationRaid'
+  | 'warSalvage';
+
+export interface WorldEventDamage {
+  /** Planète touchée (destructions au sol). */
+  planetId?: number;
+  /** Vaisseaux réellement détruits, par type. */
+  ships?: Partial<Record<ShipId, number>>;
+  /** Bâtiment réellement endommagé (niveau retiré) ; exemplaire 1 = `buildings[id]`. */
+  building?: { id: BuildingId; exemplar: number; fromLevel: number; toLevel: number };
+  /** Flotte réellement détruite ou endommagée (ou flotte d'attaque lancée). */
+  fleetId?: number;
+  /** Combat réel associé (rapport dans `world.combats`). */
+  combatId?: number;
+}
+
+export interface WorldEventOption {
+  /** 'recover' | 'leave' | 'raid' | 'ignore' | 'welcome' | 'refuse' | 'escort' | 'plunder' | 'harvest' | 'wait' | 'help' */
+  id: string;
+  /** Coût en unités de jeu (déjà chiffré à la création). */
+  cost?: { metal?: number; crystal?: number; deuterium?: number };
+  /** Gain en unités de jeu (déjà chiffré à la création) ; plafonné par le stockage au crédit. */
+  gain?: { metal?: number; crystal?: number; deuterium?: number; relics?: number; fragments?: number };
+  /** Empire tiers concerné (convoi) et variation de score de relation, −20..+20. */
+  relation?: { empireId: number; delta: number };
+  /** Option appliquée automatiquement à l'expiration (une seule par événement). */
+  isDefault?: boolean;
+}
+
+export interface WorldEvent {
+  /** `we-<n>` alloué par le moteur. */
+  id: string;
+  kind: WorldEventKind;
+  createdAtMs: GameMs;
+  /** createdAtMs + 24 h. */
+  expiresAtMs: GameMs;
+  options: WorldEventOption[];
+  /** Gabarits de texte, remplacés à l'affichage si le LLM fournit mieux. */
+  template: {
+    title: string;
+    description: string;
+    optionLabels: Record<string, string>;
+  };
+  resolvedAtMs: GameMs | null;
+  resolvedOptionId: string | null;
+  /** true si l'option par défaut a été appliquée par expiration, pas par le joueur. */
+  expired: boolean;
+  /** Site physique de l'événement : c'est là que le joueur doit aller. */
+  site: Coord;
+  /** Débris déposés ou pointés sur le site à la création, en unités. */
+  debris?: { metal: number; crystal: number };
+  /** Dommages réellement appliqués au monde à la création. */
+  damage?: WorldEventDamage;
 }
 
 /** Valeurs de départ d'une planète, TODO(source) — voir DECISIONS D15. */
