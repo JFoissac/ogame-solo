@@ -50,9 +50,19 @@ export interface Sector3DInfo {
   readonly accentCss: string;
 }
 
+/** Cible cliquable projetée à l'écran (pixels CSS du canvas). */
+export interface ScreenTarget {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  /** Rayon apparent de l'objet en pixels. */
+  readonly r: number;
+  readonly event: PickEvent;
+}
+
 export interface ProjectedLabel {
   readonly id: string;
-  readonly kind: 'system' | 'sector' | 'planet' | 'expedition';
+  readonly kind: 'system' | 'sector' | 'planet' | 'slot' | 'expedition';
   readonly x: number;
   readonly y: number;
   readonly title: string;
@@ -107,6 +117,16 @@ export interface Planet3DNode {
   readonly fleetPower: number;
   readonly fogged: boolean;
   readonly isPirateNest?: boolean;
+  readonly minTemp?: number;
+  readonly maxTemp?: number;
+  readonly shipyardLevel?: number;
+  readonly fields?: number;
+}
+
+export interface SystemDebris3DNode {
+  readonly position: number;
+  readonly metal: number;
+  readonly crystal: number;
 }
 
 export interface System3DSnapshot {
@@ -116,6 +136,16 @@ export interface System3DSnapshot {
   readonly starColorHex: number;
   readonly planets: readonly Planet3DNode[];
   readonly fleets: readonly Fleet3DNode[];
+  readonly debrisFields?: readonly SystemDebris3DNode[];
+}
+
+export interface CombatGroupSummary {
+  readonly groupId: string;
+  readonly unitId: string;
+  readonly side: 'attacker' | 'defender';
+  readonly initialCount: number;
+  readonly aliveCount: number;
+  readonly lostCount: number;
 }
 
 export interface CombatPlaybackState {
@@ -128,6 +158,10 @@ export interface CombatPlaybackState {
   readonly defenderPowerRatio: number; // [0..1]
   readonly cameraMode: CombatCameraMode;
   readonly selectedGroupId: string | null;
+  readonly winner: CombatReplayLog['winner'];
+  readonly attackerLostUnits: number;
+  readonly defenderLostUnits: number;
+  readonly selectedGroupSummary: CombatGroupSummary | null;
 }
 
 export type PickEvent =
@@ -165,15 +199,18 @@ export function maxPublicPower(snapshot: Galaxy3DSnapshot): number {
   return max;
 }
 
-/** Palette officielle Héritage Stellaire (alignée avec design_system.md / UI.md) */
+/**
+ * Palette 3D : trois teintes saturées seulement (cyan joueur, ambre allié,
+ * rouge menace) ; tout le reste en neutres gris-bleu. Pirate = rouge sombre.
+ */
 export const RELATION_COLORS: Record<EmpireRelationTone, number> = {
   player: 0x4fd8ff,
-  ally: 0x5dffa8,
-  neutral: 0x8ba3bf,
-  hostile: 0xffb547,
-  war: 0xff5d6c,
-  pirate: 0xd946ef,
-  unknown: 0x334155,
+  ally: 0xf0b45a,
+  neutral: 0x7d8ea3,
+  hostile: 0xc9736a,
+  war: 0xff5a5f,
+  pirate: 0x9e3a43,
+  unknown: 0x3a4658,
 };
 
 /**

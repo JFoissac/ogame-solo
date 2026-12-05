@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useState, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { SessionContext, useGame } from './gameContext.ts';
 import { routeHash } from './navigation.ts';
 import { ToastProvider } from './components/Toast.tsx';
 import { Background3D } from './components/Background3D.tsx';
+import { hasActiveScene, subscribeActiveScenes } from './render/activeScenes.ts';
 import { Shell, type Route } from './components/Shell.tsx';
 import { NewGame } from './screens/NewGame.tsx';
 import { Demo3D } from './screens/Demo3D.tsx';
@@ -60,6 +61,8 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   const [route, setRoute] = useState<Route>(parseRoute);
   const [error, setError] = useState<string | null>(null);
   const [bootProgress, setBootProgress] = useState<{ doneMs: number; totalMs: number } | null>(null);
+  // Une scène 3D montée (galaxie, rapports) remplace le fond animé : un seul contexte WebGL.
+  const sceneActive = useSyncExternalStore(subscribeActiveScenes, hasActiveScene, () => false);
 
   useEffect(() => {
     let cancelled = false;
@@ -258,7 +261,7 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   if (window.location.hash === '#/demo3d') {
     return (
       <ToastProvider>
-        <Background3D />
+        {/* Pas de fond animé : la scène 3D est le seul canvas WebGL. */}
         <Demo3D />
       </ToastProvider>
     );
@@ -305,7 +308,7 @@ export function App({ session }: { session: ClientSession }): JSX.Element {
   return (
     <SessionContext.Provider value={session}>
       <ToastProvider>
-        <Background3D />
+        {sceneActive ? null : <Background3D />}
         <GameShell route={route} navigate={navigate} />
       </ToastProvider>
     </SessionContext.Provider>

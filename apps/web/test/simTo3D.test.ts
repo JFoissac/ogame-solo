@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { journalToReplayLog } from '@ogame/sim';
+import { journalToReplayLog, zeroShips } from '@ogame/sim';
 import type { CombatJournal, CombatRecord, World } from '@ogame/sim';
 import {
   worldViewToGalaxySnapshot,
@@ -103,6 +103,63 @@ describe('adaptateur sim → 3D', () => {
     expect(snapshot.planets).toHaveLength(2);
     expect(snapshot.planets[1]?.debrisTotal).toBe(15);
     expect(snapshot.planets[1]?.relation).toBe('war');
+    expect(snapshot.planets[0]?.minTemp).toBe(-10);
+    expect(snapshot.planets[0]?.maxTemp).toBe(40);
+    expect(snapshot.planets[1]?.fogged).toBe(true);
+    expect(snapshot.planets[1]?.defensePower).toBe(0);
+    expect(snapshot.fleets).toHaveLength(1);
+  });
+
+  it('gère les flottes en retour, les débris vides et le filtrage par système', () => {
+    const w = worldStub();
+    w.fleets.push({
+      id: 6,
+      ownerId: 0,
+      originPlanetId: 1,
+      targetPlanetId: 3,
+      targetCoord: { galaxy: 1, system: 4, position: 9 },
+      mission: 'attack',
+      ships: { ...zeroShips(), cruiser: 2 },
+      cargo: { metal: 0, crystal: 0, deuterium: 0 },
+      departAt: 100,
+      arriveAt: 500,
+      returnAt: 900,
+      status: 'returning',
+      fuelMilli: 0,
+      speedPercent: 100,
+      slowestSpeed: 10,
+      combatId: null,
+      fuelRefunded: false,
+      stationedAt: null,
+    });
+    w.debrisFields.push({ galaxy: 1, system: 2, position: 5, metal: 0, crystal: 0 });
+    // Ajoute une planète joueur après la planète rivale dans le système 4
+    w.planets.push({
+      ...w.planets[0],
+      id: 4,
+      ownerId: 0,
+      name: 'Colonie S4',
+      coord: { galaxy: 1, system: 4, position: 12 },
+    } as unknown as World['planets'][number]);
+
+    const gal = worldViewToGalaxySnapshot({
+      world: w,
+      playerEmpireId: 0,
+      selectedPlanetId: 1,
+    });
+    const returningFleet = gal.fleets.find((f) => f.fleetId === 'fleet:6');
+    expect(returningFleet?.returning).toBe(true);
+    expect(returningFleet?.departedAtMs).toBe(500);
+    expect(returningFleet?.arrivesAtMs).toBe(900);
+    expect(gal.systems[1]?.hasDebris).toBe(false);
+    expect(gal.systems[3]?.relation).toBe('player');
+    expect(gal.systems[3]?.hasActiveWar).toBe(true);
+
+    const sys2 = worldViewToSystemSnapshot(
+      { world: w, playerEmpireId: 0, selectedPlanetId: 1 },
+      2,
+    );
+    expect(sys2.fleets).toHaveLength(0);
   });
 });
 

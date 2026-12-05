@@ -81,6 +81,7 @@ export function createPlanetMaterial(
       uBands: { value: pal.bands },
       uOceanSpec: { value: pal.oceanSpec },
       uInhabited: { value: inhabited ? 1.0 : 0.0 },
+      uPolar: { value: 0.65 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vNormalWorld;
@@ -106,6 +107,7 @@ export function createPlanetMaterial(
       uniform float uBands;
       uniform float uOceanSpec;
       uniform float uInhabited;
+      uniform float uPolar;
 
       varying vec3 vNormalWorld;
       varying vec3 vLocalPos;
@@ -126,7 +128,7 @@ export function createPlanetMaterial(
         // Calottes polaires subtiles sur planètes telluriques/océaniques
         if (uBands < 0.2) {
           float polar = smoothstep(0.76, 0.94, abs(vLocalPos.y) + (h - 0.5) * 0.18);
-          baseCol = mix(baseCol, vec3(0.86, 0.93, 0.98), polar * 0.65);
+          baseCol = mix(baseCol, vec3(0.86, 0.93, 0.98), polar * uPolar);
         }
 
         float ndl = dot(vNormalWorld, uLightDir);
@@ -381,27 +383,103 @@ export function createNebulaBackdropMaterial(): THREE.ShaderMaterial {
       varying vec3 vDir;
       ${NOISE_GLSL}
       void main() {
-        // Espace profond style Elite Dangerous : noir pur bleuté + bande Voie Lactée subtile
-        vec3 base = vec3(0.005, 0.009, 0.018);
+        // Fond quasi noir, poussière de galaxie à peine bleue. Les étoiles sont
+        // des Points ronds à part (createStarfield) : aucune cellule carrée ici.
+        vec3 base = vec3(0.004, 0.006, 0.011);
         float plane = abs(vDir.y * 0.86 + vDir.x * 0.35 - vDir.z * 0.22);
         float milkyBand = exp(-plane * 7.5);
         float dust = fbm(vDir * 3.6 + vec3(1.5, uTime * 0.001, 2.3));
         float darkLane = smoothstep(0.38, 0.72, fbm(vDir * 7.0 + vec3(5.2, 0.4, 1.1)));
 
-        vec3 coreGlow = vec3(0.14, 0.08, 0.035) * milkyBand * smoothstep(0.30, 0.85, dust) * (1.0 - darkLane * 0.75);
-        vec3 cyanNebula = vec3(0.015, 0.06, 0.11) * smoothstep(0.48, 0.88, fbm(vDir * 2.5 + vec3(0.0, uTime * 0.002, 0.0)));
+        vec3 bandGlow = vec3(0.030, 0.036, 0.050) * milkyBand * smoothstep(0.30, 0.85, dust) * (1.0 - darkLane * 0.8);
+        vec3 coldDust = vec3(0.006, 0.014, 0.026) * smoothstep(0.50, 0.90, fbm(vDir * 2.5 + vec3(0.0, uTime * 0.002, 0.0)));
 
-        // Étoiles fines et rares (sous le seuil du bloom pour zéro neige)
-        float starCell1 = hash31(floor(vDir * 240.0));
-        float star1 = smoothstep(0.9965, 0.9996, starCell1) * 0.65;
-        float starCell2 = hash31(floor(vDir * 140.0 + 17.3));
-        float star2 = smoothstep(0.995, 0.9992, starCell2) * 0.45;
-        vec3 starTint1 = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.84, 0.62), fract(starCell1 * 97.3));
-        vec3 starTint2 = mix(vec3(0.65, 0.85, 1.0), vec3(1.0, 0.72, 0.48), fract(starCell2 * 53.1));
-
-        vec3 col = base + coreGlow + cyanNebula + starTint1 * star1 + starTint2 * star2;
+        vec3 col = base + bandGlow + coldDust;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
+}
+
+/**
+ * Champ d'étoiles de fond : disques ronds anti-aliasés de 0,8 à 2,6 px écran
+ * (taille fixe, sans atténuation), couleur selon la température, densité
+ * plus forte le long du plan galactique. Un seul draw call.
+ */
+export function createStarfield(count: number, radius: number, pixelRatio: number): THREE.Points {
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  // PRNG déterministe : même ciel à chaque montage.
+  let seed = 0x9e3779b9;
+  const rand = (): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const cold = new THREE.Color(0xcad8ff);
+  const white = new THREE.Color(0xf4f1ea);
+  const warm = new THREE.Color(0xffc58a);
+  const tmp = new THREE.Color();
+  const dir = new THREE.Vector3();
+  const bandNormal = new THREE.Vector3(0.35, 0.86, -0.22).normalize();
+  for (let i = 0; i < count; i += 1) {
+    // Rejet : 55 % des étoiles tirées près du plan de la Voie lactée.
+    for (;;) {
+      dir.set(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1);
+      const len = dir.length();
+      if (len < 0.05 || len > 1) continue;
+      dir.divideScalar(len);
+      if (rand() < 0.45 || Math.abs(dir.dot(bandNormal)) < 0.22) break;
+    }
+    positions.set([dir.x * radius, dir.y * radius, dir.z * radius], i * 3);
+    const temp = rand();
+    if (temp < 0.35) tmp.copy(cold).lerp(white, temp / 0.35);
+    else tmp.copy(white).lerp(warm, (temp - 0.35) / 0.65);
+    // Loi de puissance : beaucoup d'étoiles faibles, très peu de brillantes.
+    const mag = Math.pow(rand(), 3.2);
+    const intensity = 0.28 + mag * 0.72;
+    colors.set([tmp.r * intensity, tmp.g * intensity, tmp.b * intensity], i * 3);
+    sizes[i] = 0.8 + mag * 1.8;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uPixelRatio: { value: pixelRatio } },
+    vertexShader: /* glsl */ `
+      attribute float aSize;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vSize;
+      void main() {
+        vColor = color;
+        vSize = aSize * uPixelRatio;
+        // Marge de 2 px pour l'anti-aliasing du bord du disque.
+        gl_PointSize = vSize + 2.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vColor;
+      varying float vSize;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * (vSize + 2.0);
+        float r = vSize * 0.5;
+        float a = 1.0 - smoothstep(r - 0.75, r + 0.75, d);
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(vColor * a, a);
+      }
+    `,
+    vertexColors: true,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.renderOrder = -1;
+  return points;
 }

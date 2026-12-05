@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CombatReplayLog } from '@ogame/sim';
 import type {
   CombatCameraMode,
@@ -11,7 +11,8 @@ import type {
   SceneMode,
   System3DSnapshot,
 } from '../render/contracts';
-import { Engine3D } from '../render/Engine3D';
+import { Engine3D, isWebGL2Available } from '../render/Engine3D';
+import { unitName } from '../labels.ts';
 
 export interface Viewport3DProps {
   readonly mode: SceneMode;
@@ -22,13 +23,20 @@ export interface Viewport3DProps {
   readonly heatmap?: boolean;
   /** Système à centrer en caméra lorsqu'on clique dans la liste tactique. */
   readonly focusSystemIndex?: number | null;
+  /** Position orbitale à centrer en caméra dans la vue Système. */
+  readonly focusPosition?: number | null;
   /** Système actuellement sélectionné (réticule 3D). */
   readonly selectedSystemIndex?: number | null;
   /** Bandeau d'aide/ETA affiché en bas de la vue 3D (ex. au survol d'un système). */
   readonly hoverHint?: string | null;
+  /** Barre d'action contextuelle affichée directement dans le viewport 3D. */
+  readonly quickActionOverlay?: ReactNode;
   readonly onPick?: (event: PickEvent) => void;
   readonly onHover?: (event: PickEvent) => void;
   readonly onLabelSelectSystem?: (systemIndex: number) => void;
+  readonly onEnterSystem?: (systemIndex: number) => void;
+  readonly onBackToGalaxy?: () => void;
+  readonly onLabelSelectPlanet?: (position: number) => void;
   readonly onLabelSelectSlot?: (position: number, isExpedition: boolean) => void;
   readonly onFallback2D?: () => void;
 }
@@ -46,43 +54,10 @@ const CAMERA_LABELS: Record<CombatCameraMode, string> = {
   tactical: 'Tactique',
 };
 
-/**
- * Évite tout chevauchement d'étiquettes 3D → 2D en triant par priorité
- * (sélectionné > survolé > joueur > secteur du jour > guerre > autres).
- */
-function decollideLabels(raw: readonly ProjectedLabel[]): ProjectedLabel[] {
-  const priority = (l: ProjectedLabel): number =>
-    (l.selected ? 100 : 0) +
-    (l.hovered ? 80 : 0) +
-    (l.tone === 'player' ? 60 : 0) +
-    (l.isDailySector ? 50 : 0) +
-    (l.hasWar ? 40 : 0) +
-    (l.kind === 'expedition' ? 35 : 0);
-
-  const sorted = [...raw].sort((a, b) => priority(b) - priority(a));
-  const placed: { x: number; y: number; halfW: number; h: number }[] = [];
-  const out: ProjectedLabel[] = [];
-
-  for (const lbl of sorted) {
-    const estWidth = Math.min(220, Math.max(96, (lbl.title.length + (lbl.subtitle?.length ?? 0)) * 6.4 + 26));
-    const halfW = estWidth / 2;
-    const h = 24;
-    let y = lbl.y;
-    const collides = (cy: number): boolean =>
-      placed.some(
-        (box) => Math.abs(lbl.x - box.x) < halfW + box.halfW + 6 && Math.abs(cy - box.y) < h + 4,
-      );
-
-    if (collides(y)) {
-      if (!collides(y - 28)) y -= 28;
-      else if (!collides(y + 28)) y += 28;
-      else if (!lbl.selected && !lbl.hovered) continue;
-    }
-    placed.push({ x: lbl.x, y, halfW, h });
-    out.push(y === lbl.y ? lbl : { ...lbl, y });
-  }
-  return out;
-}
+const coarsePointer = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: coarse)').matches;
 
 export function Viewport3D({
   mode,
@@ -91,11 +66,16 @@ export function Viewport3D({
   combatLog,
   heatmap = false,
   focusSystemIndex = null,
+  focusPosition = null,
   selectedSystemIndex = null,
   hoverHint = null,
+  quickActionOverlay,
   onPick,
   onHover,
   onLabelSelectSystem,
+  onEnterSystem,
+  onBackToGalaxy,
+  onLabelSelectPlanet,
   onLabelSelectSlot,
   onFallback2D,
 }: Viewport3DProps) {
@@ -116,25 +96,46 @@ export function Viewport3D({
   const [showLabels, setShowLabels] = useState(true);
   const [labels, setLabels] = useState<readonly ProjectedLabel[]>([]);
   const [playback, setPlayback] = useState<CombatPlaybackState | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [webglError, setWebglError] = useState<string | null>(null);
+  const [touch] = useState(coarsePointer);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const engine = new Engine3D({
-      canvas,
-      quality,
-      onPick: (ev) => onPickRef.current?.(ev),
-      onHover: (ev) => onHoverRef.current?.(ev),
-      onLabelsUpdate: setLabels,
-      onPlaybackUpdate: setPlayback,
-      onFallback2D: () => onFallbackRef.current?.(),
-      reducedMotion: document.documentElement.dataset['motion'] === 'reduced',
-    });
+    if (!isWebGL2Available(canvas)) {
+      setWebglError('WebGL2 est indisponible sur cet appareil : basculez en vue 2D.');
+      onFallbackRef.current?.();
+      return;
+    }
+    let engine: Engine3D;
+    try {
+      engine = new Engine3D({
+        canvas,
+        quality,
+        onPick: (ev) => onPickRef.current?.(ev),
+        onHover: (ev) => onHoverRef.current?.(ev),
+        onLabelsUpdate: setLabels,
+        onPlaybackUpdate: setPlayback,
+        onFallback2D: (reason) => {
+          setWebglError(reason || 'Contexte WebGL interrompu.');
+          onFallbackRef.current?.();
+        },
+        reducedMotion: document.documentElement.dataset['motion'] === 'reduced',
+      });
+    } catch {
+      setWebglError('Impossible d’initialiser le rendu WebGL2 sur cet appareil.');
+      onFallbackRef.current?.();
+      return;
+    }
     engineRef.current = engine;
     // Point d'observation pour les tests E2E (aucune API de jeu exposée).
     (window as unknown as { __viewport3d?: unknown }).__viewport3d = {
       // Lecture live : le mode change sans remonter le composant.
       info: () => ({ mode: engine.getMode(), ...engine.getStats(), combat: engine.getCombatState() }),
+      targets: () => engine.getPickTargets().map(({ id, x, y, r }) => ({ id, x, y, r })),
+      selected: () => engine.getSelectedTargetId(),
     };
     return () => {
       delete (window as unknown as { __viewport3d?: unknown }).__viewport3d;
@@ -154,13 +155,20 @@ export function Viewport3D({
     if (!engine) return;
     if (mode === 'galaxy' && galaxySnapshot) {
       engine.showGalaxy(galaxySnapshot, filter);
-      engine.setGalaxyHeatmap(heatmap);
     } else if (mode === 'system' && systemSnapshot) {
       engine.showSystem(systemSnapshot);
     } else if (mode === 'combat' && combatLog) {
       engine.showCombat(combatLog);
     }
-  }, [mode, galaxySnapshot, systemSnapshot, combatLog, filter, heatmap]);
+    // `filter` est géré par handleFilterChange sans reconstruire la galaxie.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, galaxySnapshot, systemSnapshot, combatLog]);
+
+  useEffect(() => {
+    if (mode === 'galaxy') {
+      engineRef.current?.setGalaxyHeatmap(heatmap);
+    }
+  }, [mode, heatmap]);
 
   useEffect(() => {
     if (mode === 'galaxy') {
@@ -174,50 +182,83 @@ export function Viewport3D({
     }
   }, [mode, focusSystemIndex]);
 
+  useEffect(() => {
+    if (mode === 'system' && focusPosition !== null && focusPosition > 0) {
+      engineRef.current?.focusSystemPosition(focusPosition);
+    }
+  }, [mode, focusPosition]);
+
   const handleFilterChange = (next: GalaxyFilterMode) => {
     setFilter(next);
     engineRef.current?.setGalaxyFilter(next);
   };
 
-  return (
-    <div
-      data-viewport-mode={mode}
-      style={{
-        position: 'relative',
-        width: '100%',
-        height: '100%',
-        minHeight: 480,
-        borderRadius: 12,
-        overflow: 'hidden',
-        border: '1px solid rgba(79, 216, 255, 0.22)',
-        background: '#050a14',
-      }}
-    >
-      <canvas
-        ref={canvasRef}
-        data-viewport3d={mode}
-        style={{ width: '100%', height: '100%', display: 'block' }}
-      />
+  const galaxyHint = touch
+    ? 'Glisser : pivoter · Pincer : zoomer · Toucher une étoile ou étiquette'
+    : 'Glisser : pivoter · Molette : zoomer · Cliquer une étoile ou étiquette';
+  const systemHint = touch
+    ? 'Toucher une planète ou un emplacement libre pour agir en 1 clic'
+    : 'Cliquer une planète ou un emplacement libre pour lancer une mission';
 
-      {/* Couche HUD d'étiquettes 3D → 2D projetées (anti-collision) */}
+  const isLoadingData =
+    (mode === 'galaxy' && !galaxySnapshot) ||
+    (mode === 'system' && !systemSnapshot) ||
+    (mode === 'combat' && !combatLog);
+  const isEmptyData =
+    (mode === 'galaxy' && galaxySnapshot !== undefined && galaxySnapshot.systems.length === 0) ||
+    (mode === 'combat' && combatLog !== undefined && combatLog.groups.length === 0);
+
+  const winnerSummary =
+    combatLog && playback
+      ? combatLog.winner === 'attacker'
+        ? `Victoire ${combatLog.attackerName}`
+        : combatLog.winner === 'defender'
+          ? `Victoire ${combatLog.defenderName}`
+          : 'Match nul'
+      : '';
+
+  return (
+    <div data-viewport-mode={mode} className={`vp3d${toolsOpen ? ' is-tools-open' : ''}`}>
+      <canvas ref={canvasRef} data-viewport3d={mode} className="vp3d__canvas" />
+
+      {webglError !== null && (
+        <div className="vp3d-state" role="alert">
+          <p>{webglError}</p>
+          {onFallback2D && (
+            <button type="button" className="vp3d-chip" onClick={onFallback2D}>
+              Passer en vue 2D
+            </button>
+          )}
+        </div>
+      )}
+
+      {webglError === null && isLoadingData && (
+        <div className="vp3d-state" role="status">
+          <p>Chargement de la scène 3D…</p>
+        </div>
+      )}
+
+      {webglError === null && isEmptyData && (
+        <div className="vp3d-state" role="status">
+          <p>Aucune entité à afficher dans cette scène.</p>
+          {onFallback2D && (
+            <button type="button" className="vp3d-chip" onClick={onFallback2D}>
+              Revenir en 2D
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Étiquettes projetées : priorité et anti-chevauchement faits par la scène. */}
       {showLabels && (mode === 'galaxy' || mode === 'system') && labels.length > 0 && (
-        <div className="vp3d-labels" aria-hidden={false}>
-          {decollideLabels(labels).map((lbl) => {
-            if (lbl.kind === 'sector') {
-              return (
-                <div
-                  key={lbl.id}
-                  className={`vp3d-sector-tag${lbl.locked ? ' is-locked' : ''}`}
-                  style={{ left: `${lbl.x}px`, top: `${lbl.y}px` }}
-                >
-                  <span>{lbl.title}</span>
-                  {lbl.subtitle && <small>{lbl.subtitle}</small>}
-                </div>
-              );
-            }
+        <div className="vp3d-labels">
+          {labels.map((lbl) => {
             const isClickable =
               (lbl.kind === 'system' && lbl.systemIndex !== undefined && onLabelSelectSystem !== undefined) ||
-              ((lbl.kind === 'planet' || lbl.kind === 'expedition') &&
+              (lbl.kind === 'planet' &&
+                lbl.position !== undefined &&
+                (onLabelSelectPlanet !== undefined || onPick !== undefined)) ||
+              ((lbl.kind === 'slot' || lbl.kind === 'expedition') &&
                 lbl.position !== undefined &&
                 onLabelSelectSlot !== undefined);
             return (
@@ -229,15 +270,33 @@ export function Viewport3D({
                 disabled={!isClickable}
                 onClick={() => {
                   if (lbl.kind === 'system' && lbl.systemIndex !== undefined) {
-                    onLabelSelectSystem?.(lbl.systemIndex);
-                    engineRef.current?.focusSystem(lbl.systemIndex);
+                    if (lbl.selected && onEnterSystem) {
+                      onEnterSystem(lbl.systemIndex);
+                    } else {
+                      onLabelSelectSystem?.(lbl.systemIndex);
+                      engineRef.current?.focusSystem(lbl.systemIndex);
+                    }
+                  } else if (lbl.kind === 'planet' && lbl.position !== undefined) {
+                    onLabelSelectPlanet?.(lbl.position);
+                    engineRef.current?.focusSystemPosition(lbl.position);
                   } else if (lbl.position !== undefined) {
                     onLabelSelectSlot?.(lbl.position, lbl.kind === 'expedition');
+                    engineRef.current?.focusSystemPosition(lbl.position);
                   }
                 }}
               >
                 <span className="vp3d-tag__dot" aria-hidden="true" />
                 <span className="vp3d-tag__title">{lbl.title}</span>
+                {lbl.hasWar && (
+                  <span className="vp3d-tag__flag is-war" title="Guerre active" aria-label="Guerre active">
+                    ⚔
+                  </span>
+                )}
+                {lbl.hasDebris && (
+                  <span className="vp3d-tag__flag is-debris" title="Champ de débris" aria-label="Champ de débris">
+                    ◆
+                  </span>
+                )}
                 {lbl.subtitle && <span className="vp3d-tag__sub">{lbl.subtitle}</span>}
               </button>
             );
@@ -245,70 +304,44 @@ export function Viewport3D({
         </div>
       )}
 
-      {/* Bandeau logistique en bas de la carte (survol / aide) */}
-      {(mode === 'galaxy' || mode === 'system') && (
-        <div className="vp3d-footer-hint">
-          {hoverHint ??
-            (mode === 'galaxy'
-              ? 'Glisser pour pivoter · Molette pour zoomer · Cliquer une étoile ou son étiquette pour inspecter'
-              : 'Cliquer une planète ou une balise orbitale (Pos. 2 / 7 / 14 / 16) pour préparer une mission')}
-        </div>
+      {quickActionOverlay}
+
+      {(mode === 'galaxy' || mode === 'system') && !quickActionOverlay && (
+        <div className="vp3d-footer-hint">{hoverHint ?? (mode === 'galaxy' ? galaxyHint : systemHint)}</div>
       )}
 
-      {/* Barre d'outils haute compacte sur 1 ligne */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 8,
-          left: 10,
-          right: 10,
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 5,
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          pointerEvents: 'none',
-          zIndex: 5,
-        }}
-      >
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, pointerEvents: 'auto' }}>
+      <div className="vp3d-toolbar">
+        {mode === 'system' && onBackToGalaxy && (
+          <button type="button" className="vp3d-chip vp3d-chip--primary vp3d-toolbar__back" onClick={onBackToGalaxy}>
+            ← Galaxie
+          </button>
+        )}
+        <div className="vp3d-toolbar__group vp3d-toolbar__modes">
           {mode === 'galaxy' &&
             (Object.keys(FILTER_LABELS) as GalaxyFilterMode[]).map((f) => (
               <button
                 key={f}
                 type="button"
+                className="vp3d-chip"
+                aria-pressed={filter === f}
                 // eslint-disable-next-line react-hooks/refs -- action utilisateur, pas un rendu
                 onClick={() => handleFilterChange(f)}
-                style={{
-                  padding: '4px 9px',
-                  borderRadius: 6,
-                  border: `1px solid ${filter === f ? '#4fd8ff' : 'rgba(139,163,191,0.28)'}`,
-                  background: filter === f ? 'rgba(79, 216, 255, 0.22)' : 'rgba(8, 17, 31, 0.82)',
-                  color: '#e6f1ff',
-                  cursor: 'pointer',
-                  fontSize: 11,
-                }}
               >
                 {FILTER_LABELS[f]}
               </button>
             ))}
-
           {mode === 'combat' &&
             playback &&
             (Object.keys(CAMERA_LABELS) as CombatCameraMode[]).map((cm) => (
               <button
                 key={cm}
                 type="button"
+                className="vp3d-chip"
+                aria-pressed={playback.cameraMode === cm}
                 // eslint-disable-next-line react-hooks/refs -- action utilisateur, pas un rendu
-                onClick={() => engineRef.current?.setCombatCameraMode(cm)}
-                style={{
-                  padding: '4px 9px',
-                  borderRadius: 6,
-                  border: `1px solid ${playback.cameraMode === cm ? '#4fd8ff' : 'rgba(139,163,191,0.28)'}`,
-                  background: playback.cameraMode === cm ? 'rgba(79, 216, 255, 0.22)' : 'rgba(8, 17, 31, 0.82)',
-                  color: '#e6f1ff',
-                  cursor: 'pointer',
-                  fontSize: 11,
+                onClick={() => {
+                  engineRef.current?.setCombatCameraMode(cm);
+                  setAnalysisOpen(cm === 'analysis');
                 }}
               >
                 {CAMERA_LABELS[cm]}
@@ -316,123 +349,147 @@ export function Viewport3D({
             ))}
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, pointerEvents: 'auto' }}>
+        <button
+          type="button"
+          className="vp3d-chip vp3d-toolbar__toggle"
+          aria-expanded={toolsOpen}
+          onClick={() => setToolsOpen((open) => !open)}
+        >
+          {toolsOpen ? 'Fermer' : 'Options'}
+        </button>
+
+        <div className="vp3d-toolbar__group vp3d-toolbar__view">
           {(mode === 'galaxy' || mode === 'system') && (
             <button
               type="button"
+              className="vp3d-chip"
+              aria-pressed={showLabels}
               onClick={() => setShowLabels((prev) => !prev)}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 6,
-                border: `1px solid ${showLabels ? '#4fd8ff' : 'rgba(139,163,191,0.3)'}`,
-                background: showLabels ? 'rgba(79, 216, 255, 0.16)' : 'rgba(8, 17, 31, 0.82)',
-                color: '#e6f1ff',
-                fontSize: 11,
-                cursor: 'pointer',
-              }}
             >
               Étiquettes
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => engineRef.current?.resetCamera()}
-            style={{ ...overlayBtnStyle, padding: '4px 8px', fontSize: 11 }}
-          >
+          <button type="button" className="vp3d-chip" onClick={() => engineRef.current?.resetCamera()}>
             Centrer
           </button>
           <button
             type="button"
+            className="vp3d-chip"
+            aria-label={quality === 'high' ? 'Qualité haute, passer en économie' : 'Qualité économie, passer en haute'}
             onClick={() => setQuality((q) => (q === 'high' ? 'low' : 'high'))}
-            style={{ ...overlayBtnStyle, padding: '4px 8px', fontSize: 11 }}
           >
             {quality === 'high' ? 'HD' : 'Éco'}
           </button>
           {onFallback2D && mode === 'combat' && (
-            <button type="button" onClick={onFallback2D} style={{ ...overlayBtnStyle, padding: '4px 8px', fontSize: 11 }}>
+            <button type="button" className="vp3d-chip" onClick={onFallback2D}>
               Vue 2D
             </button>
           )}
         </div>
       </div>
 
-      {/* HUD Combat : Barres de force + Timeline */}
-      {mode === 'combat' && playback && combatLog && (
-        <div
-          style={{
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: 14,
-            padding: '10px 14px',
-            borderRadius: 10,
-            background: 'rgba(8, 17, 31, 0.86)',
-            border: '1px solid rgba(79, 216, 255, 0.25)',
-            backdropFilter: 'blur(8px)',
-            color: '#e6f1ff',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-            <span style={{ color: '#4fd8ff', fontWeight: 600 }}>
-              {combatLog.attackerName} ({Math.round(playback.attackerPowerRatio * 100)} %)
-            </span>
-            <span>
-              Round {playback.currentRound} / {playback.totalRounds}
-            </span>
-            <span style={{ color: '#ffb547', fontWeight: 600 }}>
-              {combatLog.defenderName} ({Math.round(playback.defenderPowerRatio * 100)} %)
-            </span>
-          </div>
-
-          {/* Barre de rapport de force */}
-          <div
-            style={{
-              height: 8,
-              borderRadius: 4,
-              overflow: 'hidden',
-              display: 'flex',
-              background: '#1e293b',
-            }}
+      {/* Mode Analyse / Tactique : tiroir escadrons repliable sans masquer les vaisseaux */}
+      {mode === 'combat' && playback && combatLog && playback.cameraMode === 'analysis' && (
+        <div className={`vp3d-combat-analysis${analysisOpen ? ' is-open' : ''}`}>
+          <button
+            type="button"
+            className="vp3d-chip vp3d-combat-analysis__toggle"
+            aria-expanded={analysisOpen}
+            onClick={() => setAnalysisOpen((open) => !open)}
           >
-            <div style={{ width: `${playback.attackerPowerRatio * 100}%`, background: '#4fd8ff', transition: 'width 200ms' }} />
-            <div style={{ width: `${playback.defenderPowerRatio * 100}%`, background: '#ffb547', transition: 'width 200ms' }} />
-          </div>
+            {analysisOpen ? 'Masquer analyse' : 'Inspecter escadrons'}
+          </button>
+          {analysisOpen && (
+            <div className="vp3d-combat-analysis__body">
+              {playback.selectedGroupSummary ? (
+                <div className="vp3d-combat-analysis__detail">
+                  <strong>
+                    {unitName(playback.selectedGroupSummary.unitId)} ({playback.selectedGroupSummary.side === 'attacker' ? 'Attaquant' : 'Défenseur'})
+                  </strong>
+                  <span>
+                    {playback.selectedGroupSummary.aliveCount} / {playback.selectedGroupSummary.initialCount} actifs (−{playback.selectedGroupSummary.lostCount})
+                  </span>
+                </div>
+              ) : (
+                <p className="vp3d-combat-analysis__hint">Touchez un escadron ou choisissez ci-dessous :</p>
+              )}
+              <div className="vp3d-combat-analysis__list">
+                {combatLog.groups.map((g) => (
+                  <button
+                    key={g.groupId}
+                    type="button"
+                    className={`vp3d-chip vp3d-combat-analysis__unit is-${g.side}`}
+                    aria-pressed={playback.selectedGroupId === g.groupId}
+                    onClick={() => engineRef.current?.selectCombatGroup(g.groupId)}
+                  >
+                    {unitName(g.unitId)} ×{g.initialCount}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
-          {/* Contrôles de lecture */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      {mode === 'combat' && playback && playback.cameraMode === 'tactical' && (
+        <div className="vp3d-combat-tactical-badge" role="status">
+          <span className="is-attacker">● Attaquant</span>
+          <span>Ligne de front</span>
+          <span className="is-defender">● Défenseur</span>
+        </div>
+      )}
+
+      {/* HUD combat : issue, camps, pertes et round lisibles en 3 s, bande compacte */}
+      {mode === 'combat' && playback && combatLog && (
+        <div className="vp3d-combat-hud">
+          <div className="vp3d-combat-hud__score">
+            <span className="vp3d-combat-hud__side is-attacker">
+              {combatLog.attackerName} <b>{Math.round(playback.attackerPowerRatio * 100)} %</b>{' '}
+              <small>(−{playback.attackerLostUnits})</small>
+            </span>
+            <span className="vp3d-combat-hud__round">
+              <strong>R{playback.currentRound}/{playback.totalRounds}</strong> · {winnerSummary}
+            </span>
+            <span className="vp3d-combat-hud__side is-defender">
+              <small>(−{playback.defenderLostUnits})</small>{' '}
+              <b>{Math.round(playback.defenderPowerRatio * 100)} %</b> {combatLog.defenderName}
+            </span>
+          </div>
+          <div className="vp3d-combat-hud__bar" aria-hidden="true">
+            <span className="is-attacker" style={{ width: `${playback.attackerPowerRatio * 100}%` }} />
+            <span className="is-defender" style={{ width: `${playback.defenderPowerRatio * 100}%` }} />
+          </div>
+          <div className="vp3d-combat-hud__controls">
             <button
               type="button"
+              className="vp3d-chip"
               onClick={() => engineRef.current?.setCombatPlaying(!playback.playing)}
-              style={overlayBtnStyle}
             >
               {playback.playing ? 'Pause' : 'Lecture'}
             </button>
             <button
               type="button"
+              className="vp3d-chip"
+              aria-label="Round précédent"
               onClick={() => engineRef.current?.seekCombatRound(playback.currentRound - 1)}
-              style={overlayBtnStyle}
             >
-              Round −
+              R−
             </button>
             <button
               type="button"
+              className="vp3d-chip"
+              aria-label="Round suivant"
               onClick={() => engineRef.current?.seekCombatRound(playback.currentRound + 1)}
-              style={overlayBtnStyle}
             >
-              Round +
+              R+
             </button>
             {([1, 2, 4] as const).map((sp) => (
               <button
                 key={sp}
                 type="button"
+                className="vp3d-chip"
+                aria-pressed={playback.speed === sp}
                 onClick={() => engineRef.current?.setCombatSpeed(sp)}
-                style={{
-                  ...overlayBtnStyle,
-                  borderColor: playback.speed === sp ? '#4fd8ff' : 'rgba(139,163,191,0.3)',
-                }}
               >
                 {sp}×
               </button>
@@ -443,13 +500,3 @@ export function Viewport3D({
     </div>
   );
 }
-
-const overlayBtnStyle: React.CSSProperties = {
-  padding: '6px 10px',
-  borderRadius: 6,
-  border: '1px solid rgba(139, 163, 191, 0.32)',
-  background: 'rgba(8, 17, 31, 0.82)',
-  color: '#e6f1ff',
-  cursor: 'pointer',
-  fontSize: 12,
-};

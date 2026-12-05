@@ -60,7 +60,7 @@ describe('Heatmap de la galaxie 3D', () => {
   });
 
   it('colore réellement les systèmes en Heatmap et restaure les relations', () => {
-    const scene = new GalaxyScene('low');
+    const scene = new GalaxyScene();
     try {
       scene.setSnapshot(snapshot);
       scene.setHeatmap(true);
