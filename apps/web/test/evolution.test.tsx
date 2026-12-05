@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { BuildingCard } from '../src/components/BuildingCard.tsx';
 import { FloatingNumbers, emitFloatingPop } from '../src/components/FloatingNumbers.tsx';
+import { MicroModulesBar } from '../src/components/MicroModulesBar.tsx';
 import { PlanetaryCore } from '../src/components/PlanetaryCore.tsx';
 import { DailyGiftModal } from '../src/components/DailyGiftModal.tsx';
 import { SessionContext } from '../src/gameContext.ts';
@@ -90,6 +91,59 @@ describe('BuildingCard 4 zones', () => {
     expect(container.querySelectorAll('.hs-bcard__slot.is-pending')).toHaveLength(1);
     expect(screen.getByText('×3')).toBeInTheDocument();
   });
+
+  it('distingue is-upgraded, is-refitting et is-base via levels et déclenche la vague', () => {
+    const onWave = vi.fn();
+    const { container } = render(
+      <BuildingCard
+        option={sampleOption({
+          multi: {
+            count: 4,
+            max: 15,
+            pending: 0,
+            nextNumber: 5,
+            copyCost: { metal: 60_000, crystal: 15_000, deuterium: 0 },
+            copyMax: 2,
+            copyReason: null,
+            modernize: {
+              exemplar: 2,
+              level: 3,
+              targetLevel: 4,
+              cost: { metal: 90_000, crystal: 22_000, deuterium: 0 },
+              durationMs: 60_000,
+              affordable: true,
+              reason: null,
+            },
+            stopped: 1,
+            minLevel: 3,
+            maxLevel: 4,
+            levels: [4, 3, 3, 3],
+            queuedModernize: [1, 2, 3],
+            wave: {
+              count: 2,
+              targetLevel: 4,
+              cost: { metal: 180_000, crystal: 44_000, deuterium: 0 },
+              durationMs: 120_000,
+              affordable: true,
+              reason: null,
+            },
+            productionPerHour: 450,
+            marginalPerHour: 120,
+          },
+        })}
+        onBuild={() => undefined}
+        onCopy={() => undefined}
+        onModernize={() => undefined}
+        onModernizeWave={onWave}
+      />,
+    );
+    expect(container.querySelectorAll('.hs-bcard__slot.is-upgraded')).toHaveLength(1);
+    expect(container.querySelectorAll('.hs-bcard__slot.is-refitting')).toHaveLength(1);
+    expect(container.querySelectorAll('.hs-bcard__slot.is-base')).toHaveLength(2);
+    const waveBtn = screen.getByRole('button', { name: /Vague ×2/ });
+    fireEvent.click(waveBtn);
+    expect(onWave).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('FloatingNumbers', () => {
@@ -163,5 +217,31 @@ describe('DailyGiftModal reveal', () => {
     });
     expect(screen.getByText(/STANDARD · Ravitaillement orbital/)).toBeInTheDocument();
     vi.useRealTimers();
+  });
+});
+
+describe('MicroModulesBar', () => {
+  it('installe un micro-module en 1 clic sans file d’attente', async () => {
+    const session = new LocalGameSession({
+      store: new MemorySaveStore(),
+      now: () => WALL,
+      autosave: false,
+    });
+    await session.newGame({ seed: 1201, empireId: 0 });
+    const planetId = session.getView().selectedPlanetId;
+
+    render(
+      <SessionContext.Provider value={session}>
+        <MicroModulesBar screen="buildings" planetId={planetId} />
+      </SessionContext.Provider>,
+    );
+
+    const drillBtn = screen.getByRole('button', { name: /Foreuses calibrées/ });
+    expect(drillBtn).toHaveTextContent('0/5');
+    await act(async () => {
+      fireEvent.click(drillBtn);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('button', { name: /Foreuses calibrées/ })).toHaveTextContent('1/5');
   });
 });

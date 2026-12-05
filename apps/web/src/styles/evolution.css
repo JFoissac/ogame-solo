@@ -510,7 +510,8 @@ html[data-motion='reduced'] .hs-gift-card {
 
 .btn,
 .hs-burst-btn,
-.filter-toggle__btn {
+.filter-toggle__btn,
+.hs-module-chip {
   min-height: 32px;
 }
 
@@ -918,4 +919,107 @@ html[data-motion='reduced'] .hs-gift-card {
 .hs-gift-burst__particle {
   opacity: 0;
   animation: hs-polar-burst 360ms var(--ease-out) var(--delay, 0ms) forwards;
+}
+
+/* --------------------------------------------------------------------------
+   Micro-modules 1 clic (Phase 4b)
+   -------------------------------------------------------------------------- */
+.hs-modules-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: rgba(8, 16, 32, 0.84);
+  border: 1px solid rgba(79, 216, 255, 0.2);
+}
+
+.hs-modules-bar__eyebrow {
+  font: 700 12px/1.2 var(--font-num);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7dd3fc;
+}
+
+.hs-modules-bar__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hs-module-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(120, 170, 255, 0.22);
+  background: rgba(12, 22, 42, 0.86);
+  color: #e2e8f0;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 90ms ease;
+}
+
+.hs-module-chip.is-ready {
+  border-color: rgba(79, 216, 255, 0.48);
+  background: rgba(14, 34, 62, 0.9);
+}
+
+.hs-module-chip.is-ready:hover:not(:disabled) {
+  border-color: #4fd8ff;
+  background: rgba(20, 48, 84, 0.96);
+}
+
+.hs-module-chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.hs-module-chip:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.hs-module-chip.is-maxed {
+  opacity: 0.82;
+  border-color: rgba(255, 181, 71, 0.5);
+}
+
+.hs-module-chip__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hs-module-chip__lvl {
+  font: 700 12px/1 var(--font-num);
+  color: #4fd8ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-module-chip__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #94a3b8;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-module-chip__cost {
+  color: #bae6fd;
+}
+
+.hs-module-chip__max {
+  color: #fde68a;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-module-chip {
+    transition: none !important;
+  }
 }

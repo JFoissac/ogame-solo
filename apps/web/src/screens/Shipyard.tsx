@@ -15,7 +15,7 @@ import {
   type CardFilter,
   type CardQueue,
 } from '../components/ui.tsx';
-import { satelliteEnergy } from '@ogame/sim';
+import { miningDroneCap, satelliteEnergy } from '@ogame/sim';
 import { formatDurationPrecise } from '../format.ts';
 import { unitName } from '../labels.ts';
 import { shipStats } from '../session/previews.ts';
@@ -133,7 +133,13 @@ export function Shipyard({ navigate }: { navigate?: (route: Route) => void }): J
                 owned: planet.defenses.orbitalSentinel,
                 max: catalog.defenses.orbitalSentinel.maxPerPlanet ?? 3,
               }
-            : undefined
+            : option.unitId === 'miningDrone'
+              ? {
+                  label: 'Limite drones',
+                  owned: planet.ships.miningDrone ?? 0,
+                  max: miningDroneCap(planet),
+                }
+              : undefined
         }
       />
     );

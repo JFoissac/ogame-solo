@@ -65,6 +65,7 @@ export type {
   ReturnReport,
 } from './retention.ts';
 export * from './exemplars.ts';
+export * from './modules.ts';
 export * from './rules.ts';
 export * from './preorders.ts';
 export * from './tokens.ts';
@@ -105,6 +106,7 @@ export {
   nextInt,
   nextRange,
   nextU32,
+  streamIdFromTag,
   weightedIndex,
 } from './rng.ts';
 export type { RngState } from './rng.ts';

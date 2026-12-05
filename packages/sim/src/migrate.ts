@@ -1,4 +1,4 @@
-import { CATALOG_VERSION, catalog } from '@ogame/data';
+import { CATALOG_VERSION, SHIP_IDS, catalog } from '@ogame/data';
 import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
 import { planetCapacity, zeroResources } from './economy.ts';
@@ -483,6 +483,17 @@ export function migrateWorld(raw: unknown): MigrationResult {
       'Dépôt d’alliance retiré de la sauvegarde : bâtiment hors solo, niveau et ordres supprimés.',
     );
   }
+
+  // Normalisation des vaisseaux ajoutés en Phase 3b (`miningDrone`, `combatDrone`)
+  // sur les sauvegardes v18 existantes : initialise les clés absentes à 0.
+  for (const planet of world.planets) {
+    if (isRecord(planet.ships)) {
+      const ships = planet.ships as Record<string, number>;
+      for (const shipId of SHIP_IDS) {
+        if (typeof ships[shipId] !== 'number') ships[shipId] = 0;
+      }
+    }
+  }
   // Validation stricte des sauvegardes déjà au format v5+. Les migrations
   // v2–v4 restent tolérantes à des champs optionnels absents (tests de
   // compatibilité) ; un monde v5 réel doit passer ce contrôle.
@@ -614,7 +625,13 @@ export function validateWorldV9(world: World): void {
       fail(`reste de Tokens invalide pour l’empire ${empire.id}`);
     }
     if (!isInt(empire.tokenAccrualAtMs)) fail(`ancre de Tokens invalide pour l’empire ${empire.id}`);
-    if (!isRecord(empire.relations)) fail(`relations absentes pour l’empire ${empire.id}`);
+    if (empire.relations === undefined || !isRecord(empire.relations)) fail(`relations absentes pour l’empire ${empire.id}`);
+    if (empire.modules !== undefined) {
+      if (!isRecord(empire.modules)) fail(`modules invalides pour l’empire ${empire.id}`);
+      for (const [key, val] of Object.entries(empire.modules)) {
+        if (!isInt(val)) fail(`module ${key} invalide pour l’empire ${empire.id}`);
+      }
+    }
     for (const other of world.empires) {
       if (other.id === empire.id) continue;
       const relation = empire.relations[String(other.id)];
@@ -657,6 +674,12 @@ export function validateWorldV9(world: World): void {
       fail(`contrôle de pré-commande invalide pour ${planet.id}`);
     }
     if (!Array.isArray(planet.shipyardQueue)) fail(`file chantier invalide pour ${planet.id}`);
+    if (planet.modules !== undefined) {
+      if (!isRecord(planet.modules)) fail(`modules invalides pour la planète ${planet.id}`);
+      for (const [key, val] of Object.entries(planet.modules)) {
+        if (!isInt(val)) fail(`module ${key} invalide pour la planète ${planet.id}`);
+      }
+    }
   }
   const fleetIds = new Set<number>();
   for (const fleet of world.fleets) {

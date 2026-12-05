@@ -22,6 +22,9 @@ import {
   buildingTimeMs,
   canColonize,
   capitalPlanet,
+  cargoBonusPctOf,
+  checkBuyModule,
+  checkModernizeWave,
   computePlanetEconomy,
   buildingDurationMs,
   divPctFloor,
@@ -30,11 +33,16 @@ import {
   findDebrisField,
   debrisValue,
   laboratoryLevel,
+  lowestProjectedExemplar,
+  MICRO_MODULE_IDS,
+  MICRO_MODULES,
+  miningDroneCap,
   nextBuildingLevel,
   meetsRequirements,
   planetCapacity,
   preorderQuote,
   previewFlight,
+  queuedModernizeIndices,
   researchCost,
   researchTimeMs,
   shipEffectiveStats,
@@ -60,6 +68,7 @@ import type {
   BuildGain,
   BuildOption,
   FlightInput,
+  ModulePreview,
   MultiBuildView,
   FlightPreviewView,
   Previews,
@@ -356,7 +365,7 @@ function multiView(
         : copyMax === 0
           ? 'Ressources insuffisantes'
           : null;
-  const lowest = lowestExemplar(planet, id);
+  const lowest = lowestProjectedExemplar(planet, id);
   const targetLevel = lowest.level + 1;
   const modernizeCost = buildingCost(catalog, id, targetLevel);
   const modernizeAffordable =
@@ -366,6 +375,22 @@ function multiView(
   const levels = buildingExemplars(planet, id);
   const minLevel = Math.min(...levels);
   const maxLevel = Math.max(...levels);
+  const waveCheck = checkModernizeWave(world, catalog, planet, id, tutorialAssistActive());
+  const wave =
+    waveCheck.exemplars !== undefined &&
+    waveCheck.exemplars.length > 0 &&
+    waveCheck.cost !== undefined &&
+    waveCheck.durationMs !== undefined &&
+    waveCheck.targetLevel !== undefined
+      ? {
+          count: waveCheck.exemplars.length,
+          targetLevel: waveCheck.targetLevel,
+          cost: costMilli(waveCheck.cost),
+          durationMs: waveCheck.durationMs,
+          affordable: waveCheck.ok,
+          reason: waveCheck.ok ? null : (waveCheck.reason ?? 'Indisponible'),
+        }
+      : null;
   const productionPerHour = activeExemplarLevels(planet, id, world.nowMs).reduce((total, level) => {
     return (
       total +
@@ -383,6 +408,9 @@ function multiView(
     max: MAX_EXEMPLARS,
     minLevel,
     maxLevel,
+    levels,
+    queuedModernize: queuedModernizeIndices(planet, id),
+    wave,
     pending,
     nextNumber,
     copyCost: costMilli(firstCost),
@@ -588,6 +616,16 @@ function unitBlockers(world: World, planet: Planet, id: UnitId, count: number): 
       );
     }
   }
+  if (id === 'miningDrone') {
+    const droneCap = miningDroneCap(planet);
+    const queued = planet.shipyardQueue
+      .filter((order) => order.unitId === 'miningDrone')
+      .reduce((sum, order) => sum + order.count, 0);
+    const owned = planet.ships.miningDrone ?? 0;
+    if (owned + queued + count > droneCap) {
+      blockers.push(`${droneCap} maximum (10 × mines, ${owned + queued} déjà)`);
+    }
+  }
   const unit = unitCost(catalog, id);
   const total = {
     metal: unit.metal * count * 1000,
@@ -662,6 +700,14 @@ export function unitPreview(
       .reduce((sum, order) => sum + order.count, 0);
     const owned = planet.defenses[id as keyof typeof planet.defenses] ?? 0;
     maxCount = Math.min(maxCount, Math.max(1, cap - owned - queued));
+  }
+  if (id === 'miningDrone') {
+    const droneCap = miningDroneCap(planet);
+    const queued = planet.shipyardQueue
+      .filter((order) => order.unitId === 'miningDrone')
+      .reduce((sum, order) => sum + order.count, 0);
+    const owned = planet.ships.miningDrone ?? 0;
+    maxCount = Math.min(maxCount, Math.max(1, droneCap - owned - queued));
   }
   maxCount = Math.max(1, Math.min(maxCount, 1_000_000));
   const affordable = has(planet.resources, cost);
@@ -803,6 +849,7 @@ export function fleetPreview(
       input.ships,
       input.speedPercent,
       world.tuning.fleetSpeedPct,
+      cargoBonusPctOf(empire),
     );
     if (input.mission !== 'transport' && totalShips(input.ships) > 0) {
       const cargo = input.cargo.metal + input.cargo.crystal + input.cargo.deuterium;
@@ -831,6 +878,22 @@ export function buildPreviews(world: World, playerEmpireId: number, planetId: nu
   if (empire === undefined) throw new Error('buildPreviews: empire inconnu');
   const economy = computePlanetEconomy(catalog, planet, empire.research, undefined, world.tuning, world.adminEvents);
   const caps = planetCapacity(catalog, planet);
+  const modules: ModulePreview[] = MICRO_MODULE_IDS.map((id) => {
+    const def = MICRO_MODULES[id];
+    const check = checkBuyModule(world, catalog, empire, planet, id);
+    return {
+      id,
+      scope: def.scope,
+      screen: def.screen,
+      name: def.name,
+      bonusLabel: def.bonusLabel,
+      level: check.level,
+      maxLevel: check.maxLevel,
+      cost: costMilli(check.cost),
+      affordable: check.ok,
+      reason: check.ok ? null : (check.reason ?? 'Indisponible'),
+    };
+  });
   return {
     version: world.nowMs,
     planetId,
@@ -858,6 +921,7 @@ export function buildPreviews(world: World, playerEmpireId: number, planetId: nu
     laboratoryLevel: laboratoryLevel(world, playerEmpireId),
     fleetSlots: fleetSlots(empire),
     activeFleets: activeFleetCount(world, playerEmpireId),
+    modules,
   };
 }
 

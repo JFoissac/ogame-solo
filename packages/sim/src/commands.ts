@@ -3,6 +3,7 @@ import {
   enqueueBuilding,
   enqueueCopies,
   enqueueModernize,
+  enqueueModernizeWave,
   cancelBuilding,
   enqueueResearch,
   cancelResearch,
@@ -35,7 +36,8 @@ import {
   useRetentionItem,
   type RelicForgeRecipe,
 } from './retention.ts';
-import type { DecreeBuff, ItemId } from './types.ts';
+import { buyModule } from './modules.ts';
+import type { DecreeBuff, ItemId, MicroModuleId } from './types.ts';
 import { resolveWorldEventChoice } from './worldEvents.ts';
 import type { Coord, GameMs, ResourcesMilli, World } from './types.ts';
 
@@ -60,7 +62,8 @@ export type PlayerCommand =
   | { type: 'selectPlanet'; planetId: number }
   | { type: 'enqueueBuilding'; planetId: number; buildingId: BuildingId; assist?: boolean }
   | { type: 'copyBuilding'; planetId: number; buildingId: BuildingId; count?: number }
-  | { type: 'modernizeBuilding'; planetId: number; buildingId: BuildingId; assist?: boolean }
+  | { type: 'modernizeBuilding'; planetId: number; buildingId: BuildingId; assist?: boolean; wave?: boolean }
+  | { type: 'buyModule'; moduleId: MicroModuleId; planetId?: number }
   | { type: 'cancelBuilding'; planetId: number; orderId: number }
   | { type: 'queueBuildingPreorder'; planetId: number; buildingId: BuildingId }
   | { type: 'cancelBuildingPreorder'; planetId: number; preorderId: number }
@@ -177,14 +180,33 @@ export function applyCommand(
         );
         break;
       case 'modernizeBuilding':
-        enqueueModernize(
-          world,
-          cat,
-          requirePlanet(world, playerEmpireId, command.planetId),
-          command.buildingId,
-          command.assist === true,
-        );
+        if (command.wave === true) {
+          enqueueModernizeWave(
+            world,
+            cat,
+            requirePlanet(world, playerEmpireId, command.planetId),
+            command.buildingId,
+            command.assist === true,
+          );
+        } else {
+          enqueueModernize(
+            world,
+            cat,
+            requirePlanet(world, playerEmpireId, command.planetId),
+            command.buildingId,
+            command.assist === true,
+          );
+        }
         break;
+      case 'buyModule': {
+        const empire = requirePlayer(world, playerEmpireId);
+        const planet =
+          command.planetId === undefined
+            ? undefined
+            : requirePlanet(world, playerEmpireId, command.planetId);
+        buyModule(world, cat, empire, planet, command.moduleId);
+        break;
+      }
       case 'cancelBuilding':
         cancelBuilding(
           world,

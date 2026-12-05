@@ -45,6 +45,8 @@ export interface PlanetEconomy {
 const CRAWLER_ENERGY = 50;
 const CRAWLER_BONUS_BP_PER_UNIT = 2; // 0,02 % = 2 points de base
 const CRAWLER_BONUS_BP_MAX = 5_000; // +50 %
+const MINING_DRONE_CAP_PER_MINE = 10;
+const MINING_DRONE_BONUS_BP_PER_UNIT = 15; // 0,15 % = 15 points de base
 
 function mulFloor(value: number, num: number, den: number): number {
   const product = value * num;
@@ -59,6 +61,20 @@ export function crawlerActive(planet: Planet): number {
     planet.buildings.metalMine + planet.buildings.crystalMine + planet.buildings.deuteriumSynthesizer;
   const cap = mineLevels * 8;
   return Math.min(planet.ships.crawler, cap);
+}
+
+/** Plafond de drones miniers actifs : 10 × somme des exemplaires construits des 3 mines. */
+export function miningDroneCap(planet: Planet): number {
+  const built = (id: 'metalMine' | 'crystalMine' | 'deuteriumSynthesizer'): number =>
+    buildingExemplars(planet, id).filter((lvl) => lvl > 0).length;
+  return (
+    MINING_DRONE_CAP_PER_MINE *
+    (built('metalMine') + built('crystalMine') + built('deuteriumSynthesizer'))
+  );
+}
+
+export function miningDroneActive(planet: Planet): number {
+  return Math.min(planet.ships.miningDrone ?? 0, miningDroneCap(planet));
 }
 
 /** Production et consommation d'énergie, production nette par ressource. */
@@ -94,6 +110,9 @@ interface EconomyInputs {
   maxTemp: number;
   solarSatellite: number;
   crawler: number;
+  miningDrone: number;
+  calibratedDrills: number;
+  crystalLens: number;
   energyTechnology: number;
   plasmaTechnology: number;
   hasDeuterium: boolean;
@@ -130,6 +149,9 @@ function economyInputs(
     maxTemp: planet.maxTemp,
     solarSatellite: planet.ships.solarSatellite,
     crawler: planet.ships.crawler,
+    miningDrone: planet.ships.miningDrone ?? 0,
+    calibratedDrills: planet.modules?.calibratedDrills ?? 0,
+    crystalLens: planet.modules?.crystalLens ?? 0,
     energyTechnology: research.energyTechnology,
     plasmaTechnology: research.plasmaTechnology,
     hasDeuterium: planet.resources.deuterium > 0,
@@ -169,6 +191,9 @@ function sameEconomyInputs(a: EconomyInputs, b: EconomyInputs): boolean {
     a.maxTemp === b.maxTemp &&
     a.solarSatellite === b.solarSatellite &&
     a.crawler === b.crawler &&
+    a.miningDrone === b.miningDrone &&
+    a.calibratedDrills === b.calibratedDrills &&
+    a.crystalLens === b.crystalLens &&
     a.energyTechnology === b.energyTechnology &&
     a.plasmaTechnology === b.plasmaTechnology &&
     a.hasDeuterium === b.hasDeuterium &&
@@ -225,7 +250,8 @@ function computeEconomyCore(
   const ratioDen = energyConsumed > energyProduced ? energyConsumed : 1;
 
   const plasma = research.plasmaTechnology;
-  const bonusBp = Math.min(CRAWLER_BONUS_BP_MAX, active * CRAWLER_BONUS_BP_PER_UNIT);
+  const droneBonusBp = miningDroneActive(planet) * MINING_DRONE_BONUS_BP_PER_UNIT;
+  const bonusBp = Math.min(CRAWLER_BONUS_BP_MAX, active * CRAWLER_BONUS_BP_PER_UNIT) + droneBonusBp;
 
   const boostOf = { metalMine: 'metalBoost', crystalMine: 'crystalBoost', deuteriumSynthesizer: 'deuteriumBoost' } as const;
   const mine = (id: 'metalMine' | 'crystalMine' | 'deuteriumSynthesizer', plasmaBp: number): number => {
@@ -241,6 +267,13 @@ function computeEconomyCore(
     value = mulFloor(value, 10_000 + bonusBp, 10_000);
     value = mulFloor(value, ratioNum, ratioDen);
     value = mulPctFloor(value, tuning.economyPct);
+    const modulePct =
+      id === 'metalMine'
+        ? (planet.modules?.calibratedDrills ?? 0) * 2
+        : id === 'crystalMine'
+          ? (planet.modules?.crystalLens ?? 0) * 2
+          : 0;
+    if (modulePct !== 0) value = mulPctFloor(value, 100 + modulePct);
     const boost = modifierPctAt(adminEvents, boostOf[id], atMs);
     if (boost !== 0) value = mulPctFloor(value, 100 + boost);
     return value;

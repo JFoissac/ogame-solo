@@ -172,8 +172,13 @@ export function unitTimeMs(
   naniteLevel: number,
 ): number {
   const def = cat.ships[id as ShipId] ?? cat.defenses[id as keyof typeof cat.defenses];
+  const denBase = BigInt(1 + shipyardLevel) * (1n << BigInt(naniteLevel));
+  if ('baseTimeMs' in def && def.baseTimeMs !== undefined) {
+    const ms = Number(BigInt(def.baseTimeMs) / denBase);
+    return Math.max(1, ms);
+  }
   const num = BigInt(def.structure) * MS_PER_HOUR;
-  const den = 4_000n * BigInt(1 + shipyardLevel) * (1n << BigInt(naniteLevel));
+  const den = 4_000n * denBase;
   const ms = Number(num / den);
   return Math.max(1, ms);
 }

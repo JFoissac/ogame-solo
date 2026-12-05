@@ -27,9 +27,20 @@ export function createRng(seed: number): RngState {
   return { s: mix32(seed, 0x9e3779b9, 0x243f6a88) };
 }
 
+/** Convertit un identifiant textuel de flux en entier 32 bits déterministe (FNV-1a). */
+export function streamIdFromTag(tag: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < tag.length; i += 1) {
+    h ^= tag.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h | 0;
+}
+
 /** Dérive un flux indépendant. Même triplet = même flux. */
-export function deriveRng(seed: number, streamId: number, counter: number): RngState {
-  return { s: mix32(seed, streamId, counter) };
+export function deriveRng(seed: number, streamId: number | string, counter: number): RngState {
+  const numericStream = typeof streamId === 'number' ? streamId : streamIdFromTag(streamId);
+  return { s: mix32(seed, numericStream, counter) };
 }
 
 /** Prochain entier 32 bits non signé. */

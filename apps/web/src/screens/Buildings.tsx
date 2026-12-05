@@ -14,6 +14,7 @@ import {
   type CardQueue,
 } from '../components/ui.tsx';
 import { BuildingCard } from '../components/BuildingCard.tsx';
+import { MicroModulesBar } from '../components/MicroModulesBar.tsx';
 import { energyPercent, formatResource, plural } from '../format.ts';
 import { satellitesForDeficit } from '../energy.ts';
 import { GlossaryTerm } from '../components/Glossary.tsx';
@@ -71,7 +72,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
     return ok;
   };
 
-  const modernize = async (id: BuildOption['id']): Promise<boolean> => {
+  const modernize = async (id: BuildOption['id'], wave = false): Promise<boolean> => {
     const ok = await runCommand(
       session,
       {
@@ -79,6 +80,7 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
         planetId: planet.id,
         buildingId: id,
         assist: tutorialAssistActive(),
+        ...(wave ? { wave: true } : {}),
       },
       notify,
     );
@@ -142,7 +144,8 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
         onCopy={
           option.multi === undefined ? undefined : (count) => copyExemplars(option.id, count)
         }
-        onModernize={option.multi === undefined ? undefined : () => modernize(option.id)}
+        onModernize={option.multi === undefined ? undefined : () => modernize(option.id, false)}
+        onModernizeWave={option.multi === undefined ? undefined : () => modernize(option.id, true)}
         onNavigate={navigate}
         available={planet.resources}
         energyDeficit={energyDeficit}
@@ -218,6 +221,8 @@ export function Buildings({ navigate }: { navigate?: (route: Route, query?: stri
           </button>
         </div>
       ) : null}
+
+      <MicroModulesBar screen="buildings" planetId={planet.id} />
 
       <Panel title="Stockage" subtitle="La production s’arrête quand la soute est pleine.">
         {(

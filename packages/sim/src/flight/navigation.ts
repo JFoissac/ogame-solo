@@ -35,6 +35,7 @@ export function previewFlight(
   ships: Partial<Record<ShipId, number>>,
   speedPercent = 100,
   fleetSpeedPct = 100,
+  cargoBonusPct = 0,
 ): FlightPreview {
   if (!Number.isInteger(speedPercent) || speedPercent < 10 || speedPercent > 100) {
     throw new Error(`previewFlight: vitesse invalide ${speedPercent}`);
@@ -65,7 +66,7 @@ export function previewFlight(
     travelMs,
     returnMs: travelMs,
     fuelMilli: fuelCostMilli(shipList, slowest, dist, speedPercent),
-    cargoCapacityMilli: cargoCapacity(cat, ships) * 1000,
+    cargoCapacityMilli: cargoCapacity(cat, ships, cargoBonusPct) * 1000,
   };
 }
 
@@ -79,17 +80,21 @@ export function findPlanetAt(world: World, coord: FleetTarget['coord']): Planet 
   );
 }
 
-export function cargoCapacity(cat: Catalog, ships: Partial<Record<ShipId, number>>): number {
+export function cargoCapacity(
+  cat: Catalog,
+  ships: Partial<Record<ShipId, number>>,
+  cargoBonusPct = 0,
+): number {
   let capacity = 0;
   for (const [id, count] of Object.entries(ships) as [ShipId, number][]) {
     if (count === undefined || count <= 0) continue;
     capacity += cat.ships[id].cargo * count;
   }
-  return capacity;
+  return cargoBonusPct > 0 ? Math.floor((capacity * (100 + cargoBonusPct)) / 100) : capacity;
 }
 
-export function fleetCargo(cat: Catalog, fleet: Fleet): number {
-  return cargoCapacity(cat, fleet.ships);
+export function fleetCargo(cat: Catalog, fleet: Fleet, cargoBonusPct = 0): number {
+  return cargoCapacity(cat, fleet.ships, cargoBonusPct);
 }
 
 export function assertCoordinate(

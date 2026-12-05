@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { catalog } from '@ogame/data';
-import { DEFAULT_CONFIG, buildingCost, clampTuning, computePlanetEconomy, createWorld } from '@ogame/sim';
-import { buildOptions, buildPreviews } from '../src/session/previews.ts';
+import { DEFAULT_CONFIG, applyCommand, buildingCost, clampTuning, computePlanetEconomy, createWorld } from '@ogame/sim';
+import { buildOptions, buildPreviews, unitPreview } from '../src/session/previews.ts';
 
 function optionFor(extra: number[]) {
   const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, humanEmpireId: 0 }, catalog);
@@ -74,5 +74,38 @@ describe('prévisualisation des bâtiments multi-exemplaires', () => {
     expect(option.multi?.modernize?.exemplar).toBe(0);
     expect(option.multi?.modernize?.targetLevel).toBe(4);
     expect(option.gain?.production?.perHour ?? 0).toBeGreaterThan(0);
+  });
+
+  it('expose la vague de modernisation en cascade, le plafond des drones miniers et les micro-modules', () => {
+    const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, humanEmpireId: 0 }, catalog);
+    const planet = world.planets.find((p) => p.ownerId === 0)!;
+    planet.buildings.shipyard = 1;
+    planet.buildings.metalMine = 5;
+    planet.buildingsExtra = { metalMine: [3, 3] };
+    planet.resources = { metal: 1_000_000_000, crystal: 1_000_000_000, deuterium: 1_000_000_000 };
+    world.nowMs = 1_000_000;
+    planet.lastAccrualMs = world.nowMs;
+
+    const option = buildOptions(world, planet).find((o) => o.id === 'metalMine')!;
+    expect(option.multi?.levels).toEqual([5, 3, 3]);
+    expect(option.multi?.wave?.count).toBe(2);
+    expect(option.multi?.wave?.targetLevel).toBe(4);
+
+    // 4 mines construites (metalMine x3 + crystalMine x1) => plafond 40 drones miniers
+    const droneOk = unitPreview(world, planet.id, 'miningDrone', 40);
+    expect(droneOk.maxCount).toBe(40);
+    expect(droneOk.unlocked).toBe(true);
+    const droneTooMany = unitPreview(world, planet.id, 'miningDrone', 41);
+    expect(droneTooMany.unlocked).toBe(false);
+
+    const previewsBefore = buildPreviews(world, 0, planet.id);
+    expect(previewsBefore.modules?.find((m) => m.id === 'calibratedDrills')?.level).toBe(0);
+    applyCommand(world, catalog, 0, {
+      type: 'buyModule',
+      moduleId: 'calibratedDrills',
+      planetId: planet.id,
+    });
+    const previewsAfter = buildPreviews(world, 0, planet.id);
+    expect(previewsAfter.modules?.find((m) => m.id === 'calibratedDrills')?.level).toBe(1);
   });
 });

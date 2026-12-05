@@ -37,6 +37,7 @@ const EXPECTED_RAPID_FIRE: Record<ShipId, Partial<Record<UnitId, number>>> = {
   espionageProbe: {},
   solarSatellite: {},
   crawler: {},
+  miningDrone: {},
   pathfinder: {
     lightFighter: 3,
     heavyFighter: 2,
@@ -45,6 +46,7 @@ const EXPECTED_RAPID_FIRE: Record<ShipId, Partial<Record<UnitId, number>>> = {
     solarSatellite: 5,
     crawler: 5,
   },
+  combatDrone: {},
   lightFighter: { espionageProbe: 5, solarSatellite: 5, crawler: 5 },
   heavyFighter: {
     smallCargo: 3,

@@ -43,6 +43,8 @@ const TACTICAL_TIPS: Partial<Record<string, string>> = {
   destroyer: 'Tueur de traqueurs et de tourelles plasma grâce à son énorme bouclier et sa puissance de feu.',
   deathstar: 'Arme ultime : tir rapide massif contre presque tout et capable de détruire une lune, mais très lente.',
   solarSatellite: 'Produit de l’énergie selon la température maximale de la planète. Destructible en cas de raid.',
+  miningDrone: 'Drone minier rapide (Chantier 1) : +0,15 % de production minière par unité, plafonné à 10 × le nombre total d’exemplaires de mines construits.',
+  combatDrone: 'Essaim de combat bon marché dès le Jour 1 (Chantier 1) : faible coque mais constructible en masse pour escorter ou saturer.',
   smallCargo: 'Idéal pour les raids rapides et la logistique légère (passe en moteur impulsion au niveau 5).',
   largeCargo: 'Grande capacité de soute (25 000) pour piller des planètes riches ou ravitailler vos colonies.',
   recycler: 'Récolte le métal et le cristal des champs de débris créés après les batailles spatiales.',

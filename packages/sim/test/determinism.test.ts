@@ -97,7 +97,7 @@ describe('déterminisme et rattrapage', () => {
     expect(report.signals.healthy).toBe(true);
     expect(report.totals.aiDecisionErrors).toBe(0);
     expect(run.world.planets.length).toBeGreaterThan(10);
-    expect(run.hash).toBe('00f7647c0353a250');
+    expect(run.hash).toBe('312d22a0a175b8dc');
     // Pas de seuil temporel ici : `pnpm bench` est la porte de performance.
   });
 });

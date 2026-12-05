@@ -15,6 +15,7 @@ import { zeroShips } from './state.ts';
 import { ITEMS, grantItem, retentionOf } from './retention.ts';
 import type { World } from './types.ts';
 import { modifierPctAt } from './liveops.ts';
+import { cargoBonusPctOf, expeditionScanBonusPctOf } from './modules.ts';
 import { mulPctFloor } from './tuning.ts';
 
 export type ExpeditionKind =
@@ -43,13 +44,17 @@ const GIFTS: readonly ShipId[] = SHIP_IDS.filter(
   (id) => id !== 'deathstar' && id !== 'colonyShip',
 );
 
-function capacityMilli(cat: Catalog, ships: Partial<Record<ShipId, number>>): number {
+function capacityMilli(
+  cat: Catalog,
+  ships: Partial<Record<ShipId, number>>,
+  cargoBonusPct = 0,
+): number {
   let total = 0;
   for (const id of SHIP_IDS) {
     const count = ships[id] ?? 0;
     if (count > 0) total += count * cat.ships[id].cargo * 1000;
   }
-  return total;
+  return cargoBonusPct > 0 ? Math.floor((total * (100 + cargoBonusPct)) / 100) : total;
 }
 
 function structureOf(cat: Catalog, ships: Partial<Record<ShipId, number>>): number {
@@ -185,10 +190,13 @@ export function resolveExpedition(
   const kind = expeditionKind(roll, structure, world.tuning.expeditionAmbushPct);
   const points = expeditionPoints(cat, fleet, maxExpeditionPoints(playerProgressScore(cat, world, empire)));
 
+  const cargoBonusPct = cargoBonusPctOf(empire);
+  const scanBonusPct = expeditionScanBonusPctOf(empire);
+
   switch (kind) {
     case 'resources': {
       const usedCargo = fleet.cargo.metal + fleet.cargo.crystal + fleet.cargo.deuterium;
-      const capacity = Math.max(0, capacityMilli(cat, fleet.ships) - usedCargo);
+      const capacity = Math.max(0, capacityMilli(cat, fleet.ships, cargoBonusPct) - usedCargo);
       if (capacity <= 0) return { kind: 'empty', text: 'Expédition : aucune soute disponible.' };
       const resourceRoll = nextInt(rng, 100);
       const resource = resourceRoll < 50 ? 'metal' : resourceRoll < 85 ? 'crystal' : 'deuterium';
@@ -196,7 +204,7 @@ export function resolveExpedition(
       const mult = big === 2 ? 60 + nextInt(rng, 41) : big === 1 ? 25 + nextInt(rng, 26) : 10 + nextInt(rng, 11);
       const divisor = resource === 'metal' ? 1 : resource === 'crystal' ? 2 : 3;
       const base = Math.floor((points * mult) / divisor) * 1000;
-      const lootBoost = modifierPctAt(world.adminEvents, 'expeditionLootBoost', world.nowMs);
+      const lootBoost = modifierPctAt(world.adminEvents, 'expeditionLootBoost', world.nowMs) + scanBonusPct;
       const amount = Math.min(capacity, lootBoost === 0 ? base : mulPctFloor(base, 100 + lootBoost));
       const resources = { metal: 0, crystal: 0, deuterium: 0 };
       resources[resource] = amount;
@@ -226,7 +234,7 @@ export function resolveExpedition(
     case 'item': {
       const isHuman = world.humanEmpireId !== null && empire.id === world.humanEmpireId;
       const state = isHuman ? retentionOf(world) : null;
-      const rarityRoll = nextInt(rng, 100);
+      const rarityRoll = Math.min(99, nextInt(rng, 100) + scanBonusPct);
       const rarity = rarityForRoll(rarityRoll, world.tuning.rareDropChancePct);
       const pool = ITEMS.filter((item) => item.rarity === rarity && item.droppable);
       const chosen = pool[nextInt(rng, Math.max(1, pool.length))];

@@ -32,6 +32,10 @@ export type ResourceKey = 'metal' | 'crystal' | 'deuterium';
 
 export const RESOURCE_KEYS: readonly ResourceKey[] = ['metal', 'crystal', 'deuterium'];
 
+export type PlanetModuleId = 'calibratedDrills' | 'crystalLens';
+export type EmpireModuleId = 'compressedCargo' | 'scanAlgorithm';
+export type MicroModuleId = PlanetModuleId | EmpireModuleId;
+
 export type BuildingLevels = Record<BuildingId, number>;
 export type ResearchLevels = Record<ResearchId, number>;
 export type ShipCounts = Record<ShipId, number>;
@@ -241,6 +245,8 @@ export interface Empire {
   tokenRemainder: number;
   /** Ancre d'accumulation des Tokens. */
   tokenAccrualAtMs: GameMs;
+  /** Micro-modules d'empire (1 clic instantané, rétrocompatible v18). */
+  modules?: Partial<Record<EmpireModuleId, number>>;
 }
 
 export interface BuildingOrder {
@@ -325,6 +331,8 @@ export interface Planet {
    * Vide sur les sauvegardes antérieures à la v15.
    */
   buildingsExtra?: Partial<Record<BuildingId, number[]>>;
+  /** Micro-modules planétaires (1 clic instantané, rétrocompatible v18). */
+  modules?: Partial<Record<PlanetModuleId, number>>;
   defenses: DefenseCounts;
   ships: ShipCounts;
   resources: ResourcesMilli;

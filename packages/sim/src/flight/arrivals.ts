@@ -5,6 +5,7 @@ import { observePlanet } from '../ai/perception.ts';
 import { resolveExpedition } from '../expeditions.ts';
 import { astrophysicsForPosition, totalShips } from '../formulas.ts';
 import { log, milestone } from '../journal.ts';
+import { cargoBonusPctOf } from '../modules.ts';
 import { deriveRng, nextRange } from '../rng.ts';
 import { accruePlanetWithRetention, isProtected } from '../retention.ts';
 import { canColonize } from '../rules.ts';
@@ -35,7 +36,7 @@ function handleExpeditionArrival(
     (result.kind === 'resources' || result.kind === 'ships' || result.kind === 'item')
   ) {
     const astro = empire.research.astrophysics;
-    const capacity = fleetCargo(cat, fleet);
+    const capacity = fleetCargo(cat, fleet, cargoBonusPctOf(empire));
     let base =
       25 + 15 * astro + Math.floor(Math.min(capacity, 500_000) / 5_000) * 5;
     if ((fleet.ships.pathfinder ?? 0) > 0) base = Math.floor((base * 3) / 2);
@@ -116,7 +117,7 @@ function handleRecycleArrival(
     startReturn(world, cat, fleet);
     return;
   }
-  const capacity = cargoCapacity(cat, fleet.ships) * 1000;
+  const capacity = cargoCapacity(cat, fleet.ships, cargoBonusPctOf(empire)) * 1000;
   let remaining = capacity;
   const metal = Math.min(field.metal * 1000, remaining);
   remaining -= metal;
