@@ -108,7 +108,10 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
   const [spyingPlanetId, setSpyingPlanetId] = useState<number | null>(null);
 
   const playerEmpire = view.world.empires[view.playerEmpireId];
-  const research = playerEmpire?.research ?? zeroResearch();
+  const research = useMemo(
+    () => playerEmpire?.research ?? zeroResearch(),
+    [playerEmpire],
+  );
   const totalSystems = useMemo(() => getGalaxySystemCount(view.world), [view.world]);
   const sectors = useMemo(() => getSectors(totalSystems), [totalSystems]);
   const rangeSystems = useMemo(
@@ -387,6 +390,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
   // Systèmes habités débloqués pour l'accès rapide du panneau 3D
   const quickJumpTargets = useMemo(() => {
     const bySys = new Map<number, { system: number; ownerName: string; isPlayer: boolean; rel: string; sectorId: SectorId }>();
+    const currentPlayer = view.world.empires[view.playerEmpireId];
     for (const p of view.world.planets) {
       if (p.isMoon) continue;
       if (bySys.has(p.coord.system)) continue;
@@ -394,7 +398,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
       if (!isSectorUnlocked(sec, research) && p.ownerId !== view.playerEmpireId) continue;
       if (activeSectorFilter !== 'all' && sec.id !== activeSectorFilter) continue;
       const owner = view.world.empires[p.ownerId];
-      const relState = playerEmpire?.relations[String(p.ownerId)]?.state ?? 'neutral';
+      const relState = currentPlayer?.relations[String(p.ownerId)]?.state ?? 'neutral';
       bySys.set(p.coord.system, {
         system: p.coord.system,
         ownerName: owner?.name ?? `Empire ${p.ownerId}`,
@@ -404,7 +408,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
       });
     }
     return [...bySys.values()].sort((a, b) => a.system - b.system);
-  }, [view.world.planets, view.world.empires, view.playerEmpireId, totalSystems, research, activeSectorFilter, playerEmpire]);
+  }, [view.world.planets, view.world.empires, view.playerEmpireId, totalSystems, research, activeSectorFilter]);
 
   // Données du Répertoire Tactique 2D
   const directoryPlanets = useMemo(() => {

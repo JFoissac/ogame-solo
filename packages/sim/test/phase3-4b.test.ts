@@ -33,9 +33,11 @@ describe('Phase 3b : unités de masse Jour 1', () => {
     expect(miningDroneCap(planet)).toBe(30);
     expect(unitTimeMs(catalog, 'miningDrone', 1, 0)).toBe(30_000);
 
-    const baseEco = computePlanetEconomy(catalog, planet, world.empires[0]!.research);
+    const empire = world.empires[0];
+    if (empire === undefined) throw new Error('empire absent');
+    const baseEco = computePlanetEconomy(catalog, planet, empire.research);
     planet.ships.miningDrone = 20; // +3 % (20 * 0.15 %)
-    const boostedEco = computePlanetEconomy(catalog, planet, world.empires[0]!.research);
+    const boostedEco = computePlanetEconomy(catalog, planet, empire.research);
     expect(boostedEco.ratesMilli.metal).toBeGreaterThan(baseEco.ratesMilli.metal);
 
     // Plafond respecté : 20 possédés + 11 demandés > 30 refusé
@@ -89,7 +91,8 @@ describe('Phase 4b : Overclock 6 % (RNG isolé) & Micro-modules 1 clic', () => {
       buildingId: 'metalMine',
     });
     expect(buildRes.ok).toBe(true);
-    const order = planet.buildingQueue[0]!;
+    const order = planet.buildingQueue[0];
+    if (order === undefined) throw new Error('ordre absent');
     expect(order.id).toBe(1);
     const sim = new Simulation(world, catalog);
     sim.advanceTo(order.finishAt);
@@ -117,7 +120,8 @@ describe('Phase 4b : Overclock 6 % (RNG isolé) & Micro-modules 1 clic', () => {
       count: 2,
     });
     expect(shipRes.ok).toBe(true);
-    const shipOrder = shipPlanet.shipyardQueue[0]!;
+    const shipOrder = shipPlanet.shipyardQueue[0];
+    if (shipOrder === undefined) throw new Error('ordre chantier absent');
     expect(shipOrder.id).toBe(1);
     new Simulation(shipWorld, catalog).advanceTo(shipOrder.finishAt);
     expect(shipPlanet.ships.combatDrone).toBe(3);
@@ -131,7 +135,9 @@ describe('Phase 4b : Overclock 6 % (RNG isolé) & Micro-modules 1 clic', () => {
     const planet = home(world);
     setResources(planet, 100_000_000, 100_000_000, 100_000_000);
 
-    const beforeMetal = computePlanetEconomy(catalog, planet, world.empires[0]!.research).ratesMilli.metal;
+    const empire = world.empires[0];
+    if (empire === undefined) throw new Error('empire absent');
+    const beforeMetal = computePlanetEconomy(catalog, planet, empire.research).ratesMilli.metal;
     const mod1 = applyCommand(world, catalog, 0, {
       type: 'buyModule',
       moduleId: 'calibratedDrills',
@@ -139,7 +145,7 @@ describe('Phase 4b : Overclock 6 % (RNG isolé) & Micro-modules 1 clic', () => {
     });
     expect(mod1.ok).toBe(true);
     expect(planet.modules?.calibratedDrills).toBe(1);
-    const afterMetal = computePlanetEconomy(catalog, planet, world.empires[0]!.research).ratesMilli.metal;
+    const afterMetal = computePlanetEconomy(catalog, planet, empire.research).ratesMilli.metal;
     expect(afterMetal).toBeGreaterThan(beforeMetal);
 
     const mod2 = applyCommand(world, catalog, 0, {
@@ -147,7 +153,7 @@ describe('Phase 4b : Overclock 6 % (RNG isolé) & Micro-modules 1 clic', () => {
       moduleId: 'compressedCargo',
     });
     expect(mod2.ok).toBe(true);
-    expect(world.empires[0]!.modules?.compressedCargo).toBe(1);
+    expect(empire.modules?.compressedCargo).toBe(1);
     expect(cargoCapacity(catalog, { smallCargo: 10 }, 5)).toBe(52_500);
 
     // Rétrocompatibilité v18 : une sauvegarde v18 sans `miningDrone`/`combatDrone`/`modules` migre proprement

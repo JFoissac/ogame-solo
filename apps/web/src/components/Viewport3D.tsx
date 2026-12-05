@@ -104,10 +104,19 @@ export function Viewport3D({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    let disposed = false;
+    const reportWebglFailure = (message: string): void => {
+      window.requestAnimationFrame(() => {
+        if (disposed) return;
+        setWebglError(message);
+        onFallbackRef.current?.();
+      });
+    };
     if (!isWebGL2Available(canvas)) {
-      setWebglError('WebGL2 est indisponible sur cet appareil : basculez en vue 2D.');
-      onFallbackRef.current?.();
-      return;
+      reportWebglFailure('WebGL2 est indisponible sur cet appareil : basculez en vue 2D.');
+      return () => {
+        disposed = true;
+      };
     }
     let engine: Engine3D;
     try {
@@ -125,9 +134,10 @@ export function Viewport3D({
         reducedMotion: document.documentElement.dataset['motion'] === 'reduced',
       });
     } catch {
-      setWebglError('Impossible d’initialiser le rendu WebGL2 sur cet appareil.');
-      onFallbackRef.current?.();
-      return;
+      reportWebglFailure('Impossible d’initialiser le rendu WebGL2 sur cet appareil.');
+      return () => {
+        disposed = true;
+      };
     }
     engineRef.current = engine;
     // Point d'observation pour les tests E2E (aucune API de jeu exposée).
@@ -138,6 +148,7 @@ export function Viewport3D({
       selected: () => engine.getSelectedTargetId(),
     };
     return () => {
+      disposed = true;
       delete (window as unknown as { __viewport3d?: unknown }).__viewport3d;
       engine.dispose();
       engineRef.current = null;
@@ -191,6 +202,11 @@ export function Viewport3D({
   const handleFilterChange = (next: GalaxyFilterMode) => {
     setFilter(next);
     engineRef.current?.setGalaxyFilter(next);
+  };
+
+  const handleCameraMode = (cm: CombatCameraMode): void => {
+    engineRef.current?.setCombatCameraMode(cm);
+    setAnalysisOpen(cm === 'analysis');
   };
 
   const galaxyHint = touch
@@ -338,11 +354,7 @@ export function Viewport3D({
                 type="button"
                 className="vp3d-chip"
                 aria-pressed={playback.cameraMode === cm}
-                // eslint-disable-next-line react-hooks/refs -- action utilisateur, pas un rendu
-                onClick={() => {
-                  engineRef.current?.setCombatCameraMode(cm);
-                  setAnalysisOpen(cm === 'analysis');
-                }}
+                onClick={() => handleCameraMode(cm)}
               >
                 {CAMERA_LABELS[cm]}
               </button>

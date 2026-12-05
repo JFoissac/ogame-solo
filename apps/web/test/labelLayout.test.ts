@@ -10,8 +10,9 @@ function overlaps(list: readonly ProjectedLabel[]): number {
   let n = 0;
   for (let i = 0; i < list.length; i += 1)
     for (let j = i + 1; j < list.length; j += 1) {
-      const a = list[i]!;
-      const b = list[j]!;
+      const a = list[i];
+      const b = list[j];
+      if (a === undefined || b === undefined) continue;
       const wa = estimateLabelWidth(a) / 2;
       const wb = estimateLabelWidth(b) / 2;
       if (Math.abs(a.x - b.x) < wa + wb && Math.abs(a.y - b.y) < 24) n += 1;
