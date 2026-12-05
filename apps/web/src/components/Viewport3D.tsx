@@ -354,6 +354,7 @@ export function Viewport3D({
                 type="button"
                 className="vp3d-chip"
                 aria-pressed={playback.cameraMode === cm}
+                // eslint-disable-next-line react-hooks/refs -- action utilisateur, pas un rendu
                 onClick={() => handleCameraMode(cm)}
               >
                 {CAMERA_LABELS[cm]}

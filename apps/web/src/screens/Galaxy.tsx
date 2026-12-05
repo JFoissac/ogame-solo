@@ -388,7 +388,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
   };
 
   // Systèmes habités débloqués pour l'accès rapide du panneau 3D
-  const quickJumpTargets = useMemo(() => {
+  const quickJumpTargets = (() => {
     const bySys = new Map<number, { system: number; ownerName: string; isPlayer: boolean; rel: string; sectorId: SectorId }>();
     const currentPlayer = view.world.empires[view.playerEmpireId];
     for (const p of view.world.planets) {
@@ -408,7 +408,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
       });
     }
     return [...bySys.values()].sort((a, b) => a.system - b.system);
-  }, [view.world.planets, view.world.empires, view.playerEmpireId, totalSystems, research, activeSectorFilter]);
+  })();
 
   // Données du Répertoire Tactique 2D
   const directoryPlanets = useMemo(() => {
