@@ -6,6 +6,7 @@ import { peekEvent, popEvent, schedule } from './events.ts';
 import { empirePlanets, findFleet } from './state.ts';
 import { handleFleetArrival, handleFleetReturn } from './flight.ts';
 import { hashWorld } from './hash.ts';
+import { addDebris } from './flight/debris.ts';
 import { log, milestone } from './journal.ts';
 import { reconcilePreorders, tryStartNextPreorder } from './preorders.ts';
 import { accruePlanetWithRetention, settleRetention } from './retention.ts';
@@ -65,6 +66,7 @@ export class Simulation {
 
   private settle(targetMs: GameMs): void {
     const world = this.world;
+    this.materializeAdminEvents();
     for (const planet of world.planets) {
       const owner = world.empires[planet.ownerId];
       if (owner === undefined) continue;
@@ -82,6 +84,20 @@ export class Simulation {
         player.lastPower = power;
         if (power > player.stats.peakPower) player.stats.peakPower = power;
       }
+    }
+  }
+
+  /** Matérialise et journalise une seule fois chaque événement admin dont le début est atteint. */
+  private materializeAdminEvents(): void {
+    const world = this.world;
+    for (const event of world.adminEvents) {
+      if (event.spawned === true || event.startsAtMs > world.nowMs) continue;
+      if (event.kind === 'sectorDebris') {
+        if (event.targetCoord === undefined || event.debris === undefined) continue;
+        addDebris(world, event.targetCoord, event.debris.metal, event.debris.crystal);
+      }
+      event.spawned = true;
+      if (event.journal) log(world, world.nowMs, 'incident', event.title);
     }
   }
 

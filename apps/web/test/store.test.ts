@@ -95,7 +95,7 @@ describe('magasins de sauvegarde', () => {
     }
     const validated = validateEnvelope(raw);
     expect(validated.ok).toBe(true);
-    expect(validated.envelope?.world.saveVersion).toBe(16);
+    expect(validated.envelope?.world.saveVersion).toBe(17);
     expect(validated.warnings?.length).toBeGreaterThan(0);
   });
 });

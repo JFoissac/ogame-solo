@@ -66,7 +66,7 @@ export function accrueTokens(
   empire.tokenAccrualAtMs = toMs;
   const level = planet.buildings.llmCore;
   if (elapsed === 0 || level <= 0) return;
-  const economy = computePlanetEconomy(cat, planet, research, undefined, world.tuning);
+  const economy = computePlanetEconomy(cat, planet, research, undefined, world.tuning, world.adminEvents);
   let rateMilli = mulPctFloor(llmTokenRatePerHour(level) * 1_000, world.tuning.tokenProdPct);
   if (economy.energyConsumed > economy.energyProduced) {
     // Rendement énergétique entier : × produite / consommée.

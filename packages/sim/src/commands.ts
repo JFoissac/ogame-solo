@@ -23,6 +23,7 @@ import {
 } from './preorders.ts';
 import { declareWar, proposeAlliance, proposePeace, respondProposal } from './playerDiplomacy.ts';
 import {
+  claimAdminGift,
   claimDailyGift,
   claimEvent,
   claimOrder,
@@ -97,6 +98,7 @@ export type PlayerCommand =
   | { type: 'claimReturnPack' }
   | { type: 'claimEvent' }
   | { type: 'raidPirateNest'; planetId: number }
+  | { type: 'claimAdminGift'; giftId: string }
   | { type: 'useItem'; itemId: ItemId; planetId?: number }
   | { type: 'forgeRelic'; recipe: RelicForgeRecipe };
 
@@ -295,6 +297,9 @@ export function applyCommand(
         break;
       case 'raidPirateNest':
         raidPirateNest(world, cat, command.planetId);
+        break;
+      case 'claimAdminGift':
+        claimAdminGift(world, cat, command.giftId);
         break;
       case 'useItem':
         useRetentionItem(world, cat, command.itemId, command.planetId);

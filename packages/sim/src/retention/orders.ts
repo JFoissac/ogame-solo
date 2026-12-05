@@ -10,7 +10,7 @@ import type {
   RetentionState,
   World,
 } from '../types.ts';
-import { businessDay, capitalPlanetOf, ensureRetention } from './core.ts';
+import { businessDay, businessDayStart, capitalPlanetOf, ensureRetention } from './core.ts';
 import { grantItem, grantReward, productionForMinutes } from './rewards.ts';
 import { refreshAchievements } from './achievements.ts';
 import { settleRetention } from './settle.ts';
@@ -126,7 +126,15 @@ export function generateOrders(world: World, cat: Catalog, state: RetentionState
     chosen.push(kind);
   }
   const base = orderCounters(world, empire);
-  const bonus = productionForMinutes(cat, planet, empire.research, 30, world.tuning);
+  const bonus = productionForMinutes(
+    cat,
+    planet,
+    empire.research,
+    30,
+    world.tuning,
+    world.adminEvents,
+    businessDayStart(day),
+  );
   state.orders = chosen.map((kind, index) => {
     const reward: RetentionReward = {
       // 30 min de production, avec plancher début de partie (unités -> milli).
@@ -184,7 +192,7 @@ export function claimOrder(
   // Bonus de complétion 3/3 : une seule fois par jour, réarmé au reset 04:00.
   const day = businessDay(nowMs);
   if (state.orders.every((item) => item.claimed) && state.ordersBonusDay !== day) {
-    const production = productionForMinutes(cat, planet, empire.research, 60, world.tuning);
+    const production = productionForMinutes(cat, planet, empire.research, 60, world.tuning, world.adminEvents);
     const common = ['fuelCell', 'stealthProbe', 'decryptionKey'] as const;
     const rng = deriveRng(world.seed, streamForOrdersBonus(), day);
     const itemId = common[nextInt(rng, common.length)] ?? 'fuelCell';

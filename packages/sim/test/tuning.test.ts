@@ -44,7 +44,7 @@ function minePart(ratesMilli: { metal: number; crystal: number; deuterium: numbe
 }
 
 describe('GameTuning : bornes et helpers', () => {
-  it('clampTuning borne, tronque, ignore les inconnues et renvoie 11 entiers', () => {
+  it('clampTuning borne, tronque, ignore les inconnues et renvoie 15 entiers', () => {
     const base: GameTuning = { ...DEFAULT_GAME_TUNING };
     const frozen = JSON.stringify(base);
     const out = clampTuning(
@@ -68,7 +68,7 @@ describe('GameTuning : bornes et helpers', () => {
     expect(out.directorIncidentCooldownDays).toBe(2);
     expect(out.aiBluffTolerancePct).toBe(0);
     expect(Object.keys(out).sort()).toEqual(Object.keys(TUNING_SPECS).sort());
-    expect(Object.keys(out)).toHaveLength(11);
+    expect(Object.keys(out)).toHaveLength(15);
     for (const value of Object.values(out)) expect(Number.isInteger(value)).toBe(true);
     expect(JSON.stringify(base)).toBe(frozen);
     expect('unknownKey' in out).toBe(false);

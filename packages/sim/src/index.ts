@@ -29,6 +29,7 @@ export {
   activeDecree,
   activeProductionBonusBp,
   businessDay,
+  claimAdminGift,
   claimDailyGift,
   claimEvent,
   claimOrder,
@@ -56,6 +57,7 @@ export {
 } from './retention.ts';
 export type {
   AchievementDef,
+  ClaimedGift,
   DailyGiftResult,
   ItemDef,
   OrderProgress,
@@ -121,3 +123,10 @@ export {
 export type { GameTuning, TuningSpec } from './tuning.ts';
 export { applyAdminAction } from './admin.ts';
 export type { AdminAction, AdminGrantCredited, AdminResult } from './admin.ts';
+export {
+  ADMIN_EVENT_MAX,
+  ADMIN_GIFT_MAX,
+  eventActiveAt,
+  modifierPctAt,
+  modifierSignatureAt,
+} from './liveops.ts';

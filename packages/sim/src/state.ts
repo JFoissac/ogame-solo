@@ -221,8 +221,9 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 16,
+    saveVersion: 17,
     tuning: { ...DEFAULT_GAME_TUNING },
+    adminEvents: [],
     humanEmpireId,
     nowMs: 0,
     plannedEndMs: 0,

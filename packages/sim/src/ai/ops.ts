@@ -1,12 +1,12 @@
 import type { BuildingId, Catalog, DefenseId, ResearchId, ShipId, UnitId } from '@ogame/data';
 import {
   computePlanetEconomy,
-  planetCapacity,
+  planetCapacity,
 } from '../economy.ts';
 import {
-  buildingCost,
+  buildingCost,
   mineRatePerHour,
-  researchCost,
+  researchCost,
   unitCost,
 } from '../formulas.ts';
 import { cargoCapacity, findPlanetAt, isFreeCoordinate, launchFleet } from '../flight.ts';
@@ -177,7 +177,7 @@ function scoreBuilding(
   personality: Personality,
   reserve: { metal: number; crystal: number },
 ): BuildingChoice | null {
-  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
   const ratio = economy.energyConsumed > 0 ? economy.energyProduced / economy.energyConsumed : 1;
   const caps = planetCapacity(cat, planet);
   const fields = availableFields(planet);
@@ -354,7 +354,7 @@ export function maybeBuild(world: World, cat: Catalog, empire: Empire): void {
       }
     }
     if (planet.buildingQueue.length === 0) {
-      const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+      const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
       if (economy.energyRatioNum < economy.energyRatioDen) {
         world.stats.energyCrises += 1;
       }
@@ -385,7 +385,7 @@ function selectResearch(world: World, cat: Catalog, empire: Empire): ResearchSel
     0,
   );
   const deficit = empirePlanets(world, empire.id).some((planet) => {
-    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
     return economy.energyRatioNum < economy.energyRatioDen;
   });
   const ordered = deficit
@@ -767,7 +767,7 @@ export function runOps(world: World, cat: Catalog, empire: Empire): void {
   let energyDeficit = false;
   for (const planet of planets) {
     accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
-    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
     if (economy.energyRatioNum < economy.energyRatioDen) energyDeficit = true;
   }
 

@@ -12,6 +12,8 @@ import { resolveCombat } from './combat.ts';
 import { zeroShips } from './state.ts';
 import { ITEMS, grantItem, retentionOf } from './retention.ts';
 import type { World } from './types.ts';
+import { modifierPctAt } from './liveops.ts';
+import { mulPctFloor } from './tuning.ts';
 
 export type ExpeditionKind =
   | 'resources'
@@ -149,7 +151,8 @@ export function resolveExpedition(
       const mult = big === 2 ? 60 + nextInt(rng, 41) : big === 1 ? 25 + nextInt(rng, 26) : 10 + nextInt(rng, 11);
       const divisor = resource === 'metal' ? 1 : resource === 'crystal' ? 2 : 3;
       const base = Math.floor((points * mult) / divisor) * 1000;
-      const amount = Math.min(capacity, base);
+      const lootBoost = modifierPctAt(world.adminEvents, 'expeditionLootBoost', world.nowMs);
+      const amount = Math.min(capacity, lootBoost === 0 ? base : mulPctFloor(base, 100 + lootBoost));
       const resources = { metal: 0, crystal: 0, deuterium: 0 };
       resources[resource] = amount;
       fleet.cargo = {

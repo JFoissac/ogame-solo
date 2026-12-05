@@ -3,6 +3,8 @@ import { addResources, computePlanetEconomy, planetCapacity } from '../economy.t
 import { nextInt, weightedIndex, type RngState } from '../rng.ts';
 import { DEFAULT_GAME_TUNING, type GameTuning } from '../tuning.ts';
 import type {
+  AdminEvent,
+  GameMs,
   ItemId,
   Planet,
   ResearchLevels,
@@ -46,8 +48,10 @@ export function productionForMinutes(
   research: ResearchLevels,
   minutes: number,
   tuning: GameTuning = DEFAULT_GAME_TUNING,
+  adminEvents: readonly AdminEvent[] = [],
+  atMs: GameMs = planet.lastAccrualMs,
 ): ResourcesMilli {
-  const rates = computePlanetEconomy(cat, planet, research, planet.lastAccrualMs, tuning).ratesMilli;
+  const rates = computePlanetEconomy(cat, planet, research, atMs, tuning, adminEvents).ratesMilli;
   return {
     metal: Math.max(0, Math.floor((rates.metal * minutes) / 60)),
     crystal: Math.max(0, Math.floor((rates.crystal * minutes) / 60)),

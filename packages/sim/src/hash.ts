@@ -48,6 +48,7 @@ export function hashWorld(world: World): string {
     stats: world.stats,
     milestones: world.milestones,
     tuning: world.tuning,
+    adminEvents: world.adminEvents,
     ai: world.ai,
     director: world.director,
     // La rétention du joueur est hashée sans sa chronique narrative (comme le

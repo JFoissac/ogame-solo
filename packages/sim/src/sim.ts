@@ -87,7 +87,7 @@ export function snapshotDay(world: World, cat: Catalog, day: number): DaySnapsho
       for (const count of Object.values(planet.ships)) ships += count;
       power += Math.floor(planetPowerMilli(cat, planet, empire.research) / 1000);
       if (planet.colonizedAt > 0) colonies += 1;
-      const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+      const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
       if (economy.energyRatioNum < economy.energyRatioDen) {
         energyDeficit = true;
         energyDeficitPlanets += 1;

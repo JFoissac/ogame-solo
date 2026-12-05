@@ -32,6 +32,7 @@ import { schedule } from './events.ts';
 import { empirePlanets, nextOrderId } from './state.ts';
 import { accruePlanetWithRetention, activeDecree, retentionOf } from './retention.ts';
 import { divPctFloor } from './tuning.ts';
+import { modifierPctAt } from './liveops.ts';
 import type {
   BuildingOrder,
   Empire,
@@ -41,6 +42,13 @@ import type {
   ShipyardOrder,
   World,
 } from './types.ts';
+
+/** Durée de construction après tuning admin puis boost `buildSpeedBoost` actif. */
+function buildingDurationMs(world: World, base: number): number {
+  const duration = divPctFloor(base, world.tuning.buildSpeedPct);
+  const pct = modifierPctAt(world.adminEvents, 'buildSpeedBoost', world.nowMs);
+  return pct === 0 ? duration : divPctFloor(duration, 100 + pct);
+}
 
 /** Niveau de laboratoire effectif d'un empire : le meilleur labo de ses planètes. */
 /**
@@ -196,7 +204,8 @@ export function checkBuilding(
   if (!assist && !resourcesAtLeast(planet.resources, costMilli)) {
     return { ok: false, reason: 'ressources insuffisantes', cost, durationMs: 0 };
   }
-  const duration = divPctFloor(
+  const duration = buildingDurationMs(
+    world,
     buildingTimeMs(
       cat,
       id,
@@ -204,7 +213,6 @@ export function checkBuilding(
       planet.buildings.roboticsFactory,
       planet.buildings.naniteFactory,
     ),
-    world.tuning.buildSpeedPct,
   );
   return { ok: true, cost, durationMs: duration };
 }
@@ -297,9 +305,9 @@ export function checkCopyBuilding(
     ok: true,
     cost: total,
     count,
-    durationMs: divPctFloor(
+    durationMs: buildingDurationMs(
+      world,
       buildingTimeMs(cat, id, 1, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
-      world.tuning.buildSpeedPct,
     ),
   };
 }
@@ -379,9 +387,9 @@ export function checkModernize(
   return {
     ok: true,
     cost,
-    durationMs: divPctFloor(
+    durationMs: buildingDurationMs(
+      world,
       buildingTimeMs(cat, id, targetLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
-      world.tuning.buildSpeedPct,
     ),
     exemplar: lowest.index,
     level: lowest.level,
@@ -488,7 +496,7 @@ export function checkResearch(
   const capital = capitalPlanet(world, empire.id);
   accruePlanetWithRetention(world, cat, capital, empire.research, world.nowMs);
   if (id === 'gravitonTechnology') {
-    const eco = computePlanetEconomy(cat, capital, empire.research, undefined, world.tuning);
+    const eco = computePlanetEconomy(cat, capital, empire.research, undefined, world.tuning, world.adminEvents);
     const net = eco.energyProduced - eco.energyConsumed;
     if (net < 100_000) {
       return { ok: false, reason: '100 000 énergie nette requise' };

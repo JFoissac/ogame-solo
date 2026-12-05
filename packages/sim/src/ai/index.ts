@@ -55,7 +55,7 @@ function choosePlan(world: World, cat: Catalog, empire: Empire): PlanGoal {
   if (fields <= 12 || usedRatio >= 0.85) return 'fields';
   let deficit = false;
   for (const planet of empirePlanets(world, empire.id)) {
-    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
     if (economy.energyRatioNum < economy.energyRatioDen) deficit = true;
   }
   if (deficit) return 'energy';

@@ -17,7 +17,9 @@ import {
   stoppedExemplar,
 } from './exemplars.ts';
 import { DEFAULT_GAME_TUNING, mulPctFloor, type GameTuning } from './tuning.ts';
+import { modifierPctAt, modifierSignatureAt } from './liveops.ts';
 import type {
+  AdminEvent,
   Planet,
   ResearchLevels,
   ResourceKey,
@@ -98,6 +100,8 @@ interface EconomyInputs {
   /** Niveaux des exemplaires et exemplaire arrêté des quatre types multi. */
   multiKey: string;
   economyPct: number;
+  /** Modificateurs admin actifs à l'instant du calcul (`''` si aucun). */
+  modifierKey: string;
 }
 
 const economyCache = new WeakMap<Planet, { inputs: EconomyInputs; core: EconomyCore }>();
@@ -107,6 +111,8 @@ function economyInputs(
   planet: Planet,
   research: ResearchLevels,
   tuning: GameTuning,
+  atMs: number,
+  adminEvents: readonly AdminEvent[],
 ): EconomyInputs {
   const b = planet.buildings;
   return {
@@ -129,6 +135,7 @@ function economyInputs(
     hasDeuterium: planet.resources.deuterium > 0,
     multiKey: multiKeyAt(planet, planet.lastAccrualMs),
     economyPct: tuning.economyPct,
+    modifierKey: modifierSignatureAt(adminEvents, atMs),
   };
 }
 
@@ -166,7 +173,8 @@ function sameEconomyInputs(a: EconomyInputs, b: EconomyInputs): boolean {
     a.plasmaTechnology === b.plasmaTechnology &&
     a.hasDeuterium === b.hasDeuterium &&
     a.multiKey === b.multiKey &&
-    a.economyPct === b.economyPct
+    a.economyPct === b.economyPct &&
+    a.modifierKey === b.modifierKey
   );
 }
 
@@ -179,6 +187,7 @@ function computeEconomyCore(
   research: ResearchLevels,
   atMs: number,
   tuning: GameTuning,
+  adminEvents: readonly AdminEvent[],
 ): EconomyCore {
   const b = planet.buildings;
   const fusionLevel = b.fusionReactor;
@@ -192,6 +201,8 @@ function computeEconomyCore(
     );
   if (fusionActive) energyProduced += fusionEnergyPerHour(cat, fusionLevel, research.energyTechnology);
   energyProduced += planet.ships.solarSatellite * satelliteEnergy(planet.maxTemp);
+  const energyBoost = modifierPctAt(adminEvents, 'energyBoost', atMs);
+  if (energyBoost !== 0) energyProduced = mulPctFloor(energyProduced, 100 + energyBoost);
 
   const active = crawlerActive(planet);
   const energyConsumed =
@@ -216,6 +227,7 @@ function computeEconomyCore(
   const plasma = research.plasmaTechnology;
   const bonusBp = Math.min(CRAWLER_BONUS_BP_MAX, active * CRAWLER_BONUS_BP_PER_UNIT);
 
+  const boostOf = { metalMine: 'metalBoost', crystalMine: 'crystalBoost', deuteriumSynthesizer: 'deuteriumBoost' } as const;
   const mine = (id: 'metalMine' | 'crystalMine' | 'deuteriumSynthesizer', plasmaBp: number): number => {
     let value = activeExemplarLevels(planet, id, atMs).reduce(
       (total, level) => total + mineRatePerHour(cat, id, level, planet.maxTemp),
@@ -229,6 +241,8 @@ function computeEconomyCore(
     value = mulFloor(value, 10_000 + bonusBp, 10_000);
     value = mulFloor(value, ratioNum, ratioDen);
     value = mulPctFloor(value, tuning.economyPct);
+    const boost = modifierPctAt(adminEvents, boostOf[id], atMs);
+    if (boost !== 0) value = mulPctFloor(value, 100 + boost);
     return value;
   };
 
@@ -265,14 +279,15 @@ export function computePlanetEconomy(
   research: ResearchLevels,
   atMs: number = planet.lastAccrualMs,
   tuning: GameTuning = DEFAULT_GAME_TUNING,
+  adminEvents: readonly AdminEvent[] = [],
 ): PlanetEconomy {
-  const inputs = economyInputs(cat, planet, research, tuning);
+  const inputs = economyInputs(cat, planet, research, tuning, atMs, adminEvents);
   const cached = economyCache.get(planet);
   let core: EconomyCore;
   if (cached !== undefined && sameEconomyInputs(cached.inputs, inputs)) {
     core = cached.core;
   } else {
-    core = computeEconomyCore(cat, planet, research, atMs, tuning);
+    core = computeEconomyCore(cat, planet, research, atMs, tuning, adminEvents);
     economyCache.set(planet, { inputs, core });
   }
 
@@ -308,6 +323,7 @@ export function accruePlanet(
   toMs: number,
   rateBonusBp = 0,
   tuning: GameTuning = DEFAULT_GAME_TUNING,
+  adminEvents: readonly AdminEvent[] = [],
 ): void {
   if (toMs < planet.lastAccrualMs) {
     throw new Error(`accruePlanet: recul du temps (${toMs} < ${planet.lastAccrualMs})`);
@@ -319,8 +335,8 @@ export function accruePlanet(
   let guard = 0;
   while (planet.lastAccrualMs < toMs) {
     guard += 1;
-    if (guard > 64) throw new Error('accruePlanet: trop de segments (fusion instable)');
-    const economy = computePlanetEconomy(cat, planet, research, undefined, tuning);
+    if (guard > 64 + 2 * adminEvents.length) throw new Error('accruePlanet: trop de segments (fusion instable)');
+    const economy = computePlanetEconomy(cat, planet, research, undefined, tuning, adminEvents);
     // À deutérium nul, la fusion s'arrête puis redémarre dès la première
     // goutte produite. Pour garder « un saut = N petits sauts », on applique
     // le taux effectif de la fusion au lieu de laisser la production de base
@@ -370,6 +386,12 @@ export function accruePlanet(
       if (msToEmpty < segmentEnd - planet.lastAccrualMs) {
         segmentEnd = planet.lastAccrualMs + msToEmpty;
       }
+    }
+    // Couper aux bornes des modificateurs admin : l'économie est lue au début du segment.
+    for (const event of adminEvents) {
+      if (event.modifierKind === undefined) continue;
+      if (event.startsAtMs > planet.lastAccrualMs && event.startsAtMs < segmentEnd) segmentEnd = event.startsAtMs;
+      if (event.endsAtMs > planet.lastAccrualMs && event.endsAtMs < segmentEnd) segmentEnd = event.endsAtMs;
     }
     const elapsed = segmentEnd - planet.lastAccrualMs;
     for (const key of RESOURCE_KEYS) {

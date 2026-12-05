@@ -148,7 +148,7 @@ function waitForResources(
   reserved: ResourcesMilli,
 ): { waitMs: number; blocked: boolean } {
   const costMilli = toMilli(cost);
-  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
   let waitMs = 0;
   for (const key of RESOURCE_KEYS) {
     const projected = planet.resources[key] - reserved[key];
@@ -474,7 +474,7 @@ export function preorderStartEstimates(
   let cursor = lastOrder === undefined ? world.nowMs : Math.max(world.nowMs, lastOrder.finishAt);
   const reserved = sumPreorderCost(cat, planet);
   const caps = planetCapacity(cat, planet);
-  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+  const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
   let waitMs = 0;
   let blocked = false;
   for (const entry of planet.buildingPreorders) {

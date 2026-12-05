@@ -63,6 +63,11 @@ export function nextBusinessDayStart(nowMs: GameMs, offsetMs = DAY_START_OFFSET_
   return (businessDay(nowMs, offsetMs) + 1) * DAY_MS - (DAY_MS - offsetMs);
 }
 
+/** Début du jour ouvré `day` (borné à 0) : instant stable, indépendant du découpage des ticks. */
+export function businessDayStart(day: number, offsetMs = DAY_START_OFFSET_MS): GameMs {
+  return Math.max(0, day * DAY_MS - (DAY_MS - offsetMs));
+}
+
 export function zeroItems(): Partial<Record<ItemId, number>> {
   return {};
 }
@@ -96,6 +101,7 @@ export function createRetentionState(nowMs: GameMs): RetentionState {
     chronicle: [],
     chronicleAt: nowMs,
     packKeys: [],
+    adminGifts: [],
     protectionUntil: 0,
     returnBeaconUntil: 0,
     event: null,

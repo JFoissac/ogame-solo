@@ -15,5 +15,6 @@ export * from './retention/achievements.ts';
 export * from './retention/chronicle.ts';
 export * from './retention/settle.ts';
 export * from './retention/items.ts';
+export * from './retention/gifts.ts';
 
 

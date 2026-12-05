@@ -1,5 +1,6 @@
 import { catalog as defaultCatalog, SHIP_IDS, type Catalog, type ShipId } from '@ogame/data';
 import { resolveCombat } from '../combat.ts';
+import { eventActiveAt } from '../liveops.ts';
 import { deriveRng, mix32, nextInt } from '../rng.ts';
 import { combatTokens, grantTokens, structureDestroyed } from '../tokens.ts';
 import type {
@@ -15,6 +16,7 @@ import type {
 } from '../types.ts';
 import {
   businessDay,
+  businessDayStart,
   capitalPlanetOf,
   empireOf,
   ensureRetention,
@@ -72,7 +74,7 @@ export function generateEvent(
     if (base !== null) return base;
     base = planet === undefined || empire === undefined
       ? { metal: 0, crystal: 0, deuterium: 0 }
-      : productionForMinutes(cat, planet, empire.research, 60, world.tuning);
+      : productionForMinutes(cat, planet, empire.research, 60, world.tuning, world.adminEvents, businessDayStart(day));
     return base;
   };
   let rewardClaimed = false;
@@ -175,7 +177,7 @@ export function claimEvent(
   if (human === null) throw new Error('Événement réservé au joueur');
   const empire = empireOf(world, human);
   const planet = capitalPlanetOf(world, human);
-  const base = productionForMinutes(cat, planet, empire.research, 60, world.tuning);
+  const base = productionForMinutes(cat, planet, empire.research, 60, world.tuning, world.adminEvents);
   let reward: RetentionReward;
   switch (event.kind) {
     case 'merchantConvoy':
@@ -213,10 +215,22 @@ export function raidPirateNest(
   if (state === null) throw new Error('Nid pirate réservé au joueur');
   settleRetention(world, cat, nowMs);
   const event = state.event;
-  if (event === null || event.kind !== 'pirateNest' || event.nest === null || event.day !== businessDay(nowMs)) {
-    throw new Error('Aucun nid pirate aujourd’hui');
-  }
-  if (event.nest.defeated) throw new Error('Nid pirate déjà détruit');
+  const dailyNest =
+    event !== null && event.kind === 'pirateNest' && event.day === businessDay(nowMs) ? event.nest : null;
+  const adminEvent =
+    dailyNest !== null && !dailyNest.defeated
+      ? undefined
+      : world.adminEvents.find(
+          (item) =>
+            item.kind === 'sectorPirateNest' &&
+            item.nest !== undefined &&
+            item.spawned === true &&
+            !item.nest.defeated &&
+            eventActiveAt(item, nowMs),
+        );
+  const nest = adminEvent?.nest ?? dailyNest;
+  if (nest === null || nest === undefined) throw new Error('Aucun nid pirate aujourd’hui');
+  if (nest.defeated) throw new Error('Nid pirate déjà détruit');
   const human = world.humanEmpireId;
   if (human === null) throw new Error('Nid pirate réservé au joueur');
   const planet = world.planets.find((item) => item.id === planetId);
@@ -227,10 +241,14 @@ export function raidPirateNest(
   if (total === 0) throw new Error('Aucun vaisseau pour attaquer le nid');
   const empire = empireOf(world, human);
   const nestShips = zeroShips();
-  for (const [id, count] of Object.entries(event.nest.ships) as [ShipId, number][]) {
+  for (const [id, count] of Object.entries(nest.ships) as [ShipId, number][]) {
     if (count > 0) nestShips[id] = count;
   }
-  const rng = deriveRng(world.seed, 730, event.day);
+  const adminSeq = adminEvent === undefined ? 0 : Number.parseInt(adminEvent.id.slice(4), 10);
+  const rng =
+    adminEvent === undefined
+      ? deriveRng(world.seed, 730, event?.day ?? 0)
+      : deriveRng(world.seed, 731, Number.isNaN(adminSeq) ? 0 : adminSeq);
   const result = resolveCombat(
     cat,
     { ships, research: empire.research },
@@ -245,10 +263,10 @@ export function raidPirateNest(
   let loot: ResourcesMilli = { metal: 0, crystal: 0, deuterium: 0 };
   if (result.winner === 'attacker') {
     empire.stats.attacksWon += 1;
-    loot = event.nest.loot;
+    loot = nest.loot;
     clampResources(planet, cat, loot);
-    event.nest.defeated = true;
-    event.rewardClaimed = true;
+    nest.defeated = true;
+    if (adminEvent === undefined && event !== null) event.rewardClaimed = true;
     state.totalClaims += 1;
     grantTokens(
       world,

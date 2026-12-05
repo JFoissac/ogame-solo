@@ -2,7 +2,7 @@ import { CATALOG_VERSION, catalog } from '@ogame/data';
 import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
 import { planetCapacity, zeroResources } from './economy.ts';
-import { DEFAULT_GAME_TUNING, TUNING_SPECS } from './tuning.ts';
+import { clampTuning, DEFAULT_GAME_TUNING, TUNING_SPECS } from './tuning.ts';
 
 export interface MigrationResult {
   world: World;
@@ -30,6 +30,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * v13 → v14 ajoute `artificialDiplomacy`, `diplomaticOutpost` et `radar`
  * (tous à 0 sur les anciennes sauvegardes).
  * v15 → v16 ajoute world.tuning (défaut identité).
+ * v16 → v17 ajoute adminEvents, adminGifts et les champs de tuning de phase 2.
  * Les planètes, files, flottes, recherches, relations et le journal sont
  * conservés à chaque étape.
  */
@@ -51,7 +52,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 13 &&
     version !== 14 &&
     version !== 15 &&
-    version !== 16
+    version !== 16 &&
+    version !== 17
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -391,6 +393,19 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 16;
   }
+  if (version < 17) {
+    // v17 : LiveOps. Le tuning existant est complété par les champs de phase 2 à
+    // leur défaut ; aucun événement ni cadeau n'est inventé.
+    world.tuning = clampTuning(world.tuning ?? {}, DEFAULT_GAME_TUNING);
+    world.adminEvents ??= [];
+    for (const state of Object.values(world.retention ?? {})) {
+      state.adminGifts ??= [];
+    }
+    world.saveVersion = 17;
+    warnings.push('Sauvegarde migrée en v17 : événements admin, cadeaux et tuning de phase 2 initialisés.');
+  } else {
+    world.saveVersion = 17;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -501,7 +516,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 16) fail(`version ${String(world.saveVersion)} ≠ 16`);
+  if (world.saveVersion !== 17) fail(`version ${String(world.saveVersion)} ≠ 17`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');
@@ -536,6 +551,23 @@ export function validateWorldV9(world: World): void {
         fail(`tuning ${key} invalide (${String(value)})`);
       }
     }
+  }
+  if (!Array.isArray(world.adminEvents)) fail('événements admin absents');
+  const eventKinds = ['globalModifier', 'sectorDebris', 'sectorPirateNest', 'sectorConvoy'];
+  for (const event of world.adminEvents) {
+    if (
+      typeof event.id !== 'string' ||
+      event.id.length === 0 ||
+      !eventKinds.includes(event.kind) ||
+      !Number.isInteger(event.startsAtMs) ||
+      !Number.isInteger(event.endsAtMs) ||
+      event.endsAtMs <= event.startsAtMs
+    ) {
+      fail('événement admin invalide');
+    }
+  }
+  for (const state of Object.values(world.retention)) {
+    if (!Array.isArray(state.adminGifts)) fail('cadeaux admin absents');
   }
   if (world.humanEmpireId !== null && world.retention[String(world.humanEmpireId)] === undefined) {
     fail('rétention du joueur absente');

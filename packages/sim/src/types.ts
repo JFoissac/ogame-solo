@@ -756,6 +756,53 @@ export interface RetentionState {
   event: DailyEventState | null;
   totalClaims: number;
   totalResourcesClaimed: number;
+  adminGifts: AdminGift[];
+}
+
+export type AdminEventKind = 'globalModifier' | 'sectorDebris' | 'sectorPirateNest' | 'sectorConvoy';
+export type GlobalModifierKind =
+  | 'metalBoost'
+  | 'crystalBoost'
+  | 'deuteriumBoost'
+  | 'energyBoost'
+  | 'expeditionLootBoost'
+  | 'buildSpeedBoost';
+
+export interface AdminEvent {
+  /** `evt-<n>`, alloué par le moteur. */
+  id: string;
+  kind: AdminEventKind;
+  title: string;
+  description: string;
+  startsAtMs: GameMs;
+  endsAtMs: GameMs;
+  modifierKind?: GlobalModifierKind;
+  /** 25 = +25 %. Entier 1..500. */
+  modifierPct?: number;
+  targetCoord?: Coord;
+  journal: boolean;
+  /** Spawn matérialisé une seule fois (booléen : ne doit pas dépendre du découpage des ticks). */
+  spawned?: boolean;
+  /** Contenu du spawn, calibré à la création (déterministe). */
+  debris?: { metal: number; crystal: number };
+  nest?: PirateNestState;
+}
+
+export interface AdminGift {
+  /** `gift-<n>`. */
+  id: string;
+  title: string;
+  message: string;
+  createdAtMs: GameMs;
+  claimedAtMs: GameMs | null;
+  payload: {
+    resources?: { metal?: number; crystal?: number; deuterium?: number };
+    hoursOfProduction?: number;
+    tokens?: number;
+    items?: { itemId: ItemId; count: number }[];
+    relics?: number;
+    fragments?: number;
+  };
 }
 
 export interface World {
@@ -766,6 +813,8 @@ export interface World {
   saveVersion: number;
   /** Réglages admin à chaud (D127) ; défaut = identité. */
   tuning: GameTuning;
+  /** Événements admin LiveOps (phase 2), `[]` sur un monde neuf. */
+  adminEvents: AdminEvent[];
   /** Empire piloté par le joueur ; null = simulation 100 % IA. */
   humanEmpireId: number | null;
   nowMs: GameMs;

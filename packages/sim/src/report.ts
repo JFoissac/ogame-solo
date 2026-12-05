@@ -136,7 +136,7 @@ function empireReport(
     resources += totalResourceValue(planet.resources);
     power += Math.floor(planetPowerMilli(cat, planet, empire.research) / 1000);
     for (const level of Object.values(planet.buildings)) buildings += level;
-    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning);
+    const economy = computePlanetEconomy(cat, planet, empire.research, undefined, world.tuning, world.adminEvents);
     if (economy.energyRatioNum < economy.energyRatioDen) {
       energyDeficits += 1;
       if (economy.energyRatioNum * 10 < economy.energyRatioDen * 9) energyDeficitsCritical += 1;

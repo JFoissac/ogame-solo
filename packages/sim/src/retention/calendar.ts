@@ -66,7 +66,7 @@ export function claimDailyGift(
   else if (coveredAll) state.streak += 1;
   else if (state.streak === 0) state.streak = 1;
 
-  const gift = productionForMinutes(cat, planet, empire.research, 30, world.tuning);
+  const gift = productionForMinutes(cat, planet, empire.research, 30, world.tuning, world.adminEvents);
   // Plancher d'amorçage (unités de jeu converties en milli-unités) : le
   // cadeau reste utile même sur une capitale encore peu productive.
   const reward: RetentionReward = {

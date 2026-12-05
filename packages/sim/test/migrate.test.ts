@@ -38,7 +38,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v2 = v2World();
     const planetIds = v2.planets.map((planet) => planet.id);
     const migrated = migrateWorld(v2);
-    expect(migrated.world.saveVersion).toBe(16);
+    expect(migrated.world.saveVersion).toBe(17);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.ai).toEqual({ perception: 'estimated', director: true });
     expect(migrated.world.director).toEqual({ lastRunAt: 0, lastIncidentAt: null, incidents: 0 });
@@ -87,7 +87,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const v3 = JSON.parse(JSON.stringify(v2World())) as World;
     v3.saveVersion = 3;
     const migrated = migrateWorld(v3);
-    expect(migrated.world.saveVersion).toBe(16);
+    expect(migrated.world.saveVersion).toBe(17);
     expect(migrated.world.ai.director).toBe(true);
     expect(migrated.world.empires[0]?.memory).toEqual([]);
     expect(migrated.world.debrisFields).toEqual([]);
@@ -133,7 +133,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v5.planets.map((planet) => planet.id);
     const reportIds = v5.missionReports.map((report) => report.id);
     const migrated = migrateWorld(v5);
-    expect(migrated.world.saveVersion).toBe(16);
+    expect(migrated.world.saveVersion).toBe(17);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.missionReports.map((report) => report.id)).toEqual(reportIds);
     expect(
@@ -192,7 +192,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const planetIds = v4.planets.map((planet) => planet.id);
     const stats = { ...v4.stats };
     const migrated = migrateWorld(v4);
-    expect(migrated.world.saveVersion).toBe(16);
+    expect(migrated.world.saveVersion).toBe(17);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(migrated.world.stats.combats).toBe(stats.combats);
     expect(migrated.world.stats.moonsCreated).toBe(0);
@@ -208,7 +208,7 @@ describe('migration v2/v3/v4/v5 → v6', () => {
     const clone = JSON.parse(JSON.stringify(world)) as World;
     clone.saveVersion = 9;
     const migrated = migrateWorld(clone);
-    expect(migrated.world.saveVersion).toBe(16);
+    expect(migrated.world.saveVersion).toBe(17);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(
       clone.planets.map((planet) => planet.id),
     );
@@ -241,7 +241,7 @@ describe('migration v11 -> v14', () => {
     const resources = world.planets.map((planet) => planet.resources);
 
     const first = migrateWorld(world);
-    expect(first.world.saveVersion).toBe(16);
+    expect(first.world.saveVersion).toBe(17);
     expect(first.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(first.world.planets.map((planet) => planet.resources)).toEqual(resources);
     for (const empire of first.world.empires) {
@@ -256,7 +256,7 @@ describe('migration v11 -> v14', () => {
     expect(first.warnings.some((warning) => warning.includes('v14'))).toBe(true);
 
     const again = migrateWorld(JSON.parse(JSON.stringify(first.world)));
-    expect(again.world.saveVersion).toBe(16);
+    expect(again.world.saveVersion).toBe(17);
     expect(hashWorld(again.world)).toBe(hashWorld(first.world));
     expect(again.warnings.filter((warning) => warning.includes('v14'))).toHaveLength(0);
   });
@@ -275,7 +275,7 @@ describe('migration v15 -> v16', () => {
     const resources = world.planets.map((planet) => planet.resources);
 
     const first = migrateWorld(world);
-    expect(first.world.saveVersion).toBe(16);
+    expect(first.world.saveVersion).toBe(17);
     expect(first.world.tuning).toEqual(DEFAULT_GAME_TUNING);
     expect(first.world.planets.map((planet) => planet.lastAccrualMs)).toEqual(accruals);
     expect(first.world.planets.map((planet) => [planet.buildingQueue, planet.shipyardQueue])).toEqual(queues);
@@ -303,5 +303,75 @@ describe('migration v15 -> v16', () => {
     const notInt = JSON.parse(JSON.stringify(world)) as World;
     notInt.tuning.fleetSpeedPct = 150.5;
     expect(() => validateWorldV9(notInt)).toThrow('tuning fleetSpeedPct invalide');
+  });
+});
+
+const PHASE2_KEYS = ['calmDayProbPct', 'expeditionAmbushPct', 'rareDropChancePct', 'dailyRewardMultPct'] as const;
+
+function v16World(): World {
+  const world = JSON.parse(
+    JSON.stringify(createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 10, humanEmpireId: 0 }, catalog)),
+  ) as World;
+  world.saveVersion = 16;
+  delete (world as Partial<World>).adminEvents;
+  for (const state of Object.values(world.retention)) delete (state as Partial<typeof state>).adminGifts;
+  for (const key of PHASE2_KEYS) delete (world.tuning as Partial<typeof world.tuning>)[key];
+  world.tuning.economyPct = 150;
+  world.tuning.aiBluffTolerancePct = 60;
+  world.planets[0]!.lastAccrualMs = 1_234;
+  return world;
+}
+
+describe('migration v16 -> v17', () => {
+  it('ajoute adminEvents, adminGifts et le tuning de phase 2 sans toucher au reste', () => {
+    const world = v16World();
+    const phase1 = { ...world.tuning };
+    const accruals = world.planets.map((planet) => planet.lastAccrualMs);
+    const resources = JSON.stringify(world.planets.map((planet) => planet.resources));
+    const queues = JSON.stringify(world.planets.map((planet) => [planet.buildingQueue, planet.shipyardQueue]));
+    const fleets = JSON.stringify(world.fleets);
+
+    const { world: migrated, warnings } = migrateWorld(world);
+    expect(migrated.saveVersion).toBe(17);
+    expect(migrated.adminEvents).toEqual([]);
+    expect(Object.keys(migrated.retention).length).toBeGreaterThan(0);
+    for (const state of Object.values(migrated.retention)) expect(state.adminGifts).toEqual([]);
+    for (const key of PHASE2_KEYS) expect(migrated.tuning[key]).toBe(DEFAULT_GAME_TUNING[key]);
+    expect(migrated.tuning).toEqual({ ...DEFAULT_GAME_TUNING, ...phase1 });
+    expect(migrated.planets.map((planet) => planet.lastAccrualMs)).toEqual(accruals);
+    expect(JSON.stringify(migrated.planets.map((planet) => planet.resources))).toBe(resources);
+    expect(JSON.stringify(migrated.planets.map((planet) => [planet.buildingQueue, planet.shipyardQueue]))).toBe(queues);
+    expect(JSON.stringify(migrated.fleets)).toBe(fleets);
+    expect(warnings.some((warning) => warning.includes('v17'))).toBe(true);
+    expect(() => validateWorldV9(migrated)).not.toThrow();
+  });
+
+  it('idempotente : seconde migration sans avertissement ni changement', () => {
+    const first = migrateWorld(v16World()).world;
+    const json = JSON.stringify(first);
+    const again = migrateWorld(JSON.parse(json));
+    expect(again.warnings).toEqual([]);
+    expect(JSON.stringify(again.world)).toBe(json);
+    expect(again.world.planets[0]!.lastAccrualMs).toBe(1_234);
+  });
+
+  it('validateWorldV9 refuse adminEvents ou adminGifts absents', () => {
+    const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 10, humanEmpireId: 0 }, catalog);
+    const noEvents = JSON.parse(JSON.stringify(world)) as World;
+    delete (noEvents as Partial<World>).adminEvents;
+    expect(() => validateWorldV9(noEvents)).toThrow('événements admin absents');
+    const noGifts = JSON.parse(JSON.stringify(world)) as World;
+    const state = Object.values(noGifts.retention)[0]!;
+    delete (state as Partial<typeof state>).adminGifts;
+    expect(() => validateWorldV9(noGifts)).toThrow('cadeaux admin absents');
+  });
+
+  it('clé de tuning inconnue ignorée sans crash, aiBluffTolerancePct conservé', () => {
+    const world = v16World();
+    (world.tuning as unknown as Record<string, number>)['cleInconnue'] = 7;
+    const { world: migrated } = migrateWorld(world);
+    expect(migrated.tuning.aiBluffTolerancePct).toBe(60);
+    expect('cleInconnue' in migrated.tuning).toBe(false);
+    expect(() => validateWorldV9(migrated)).not.toThrow();
   });
 });

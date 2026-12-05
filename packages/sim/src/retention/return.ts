@@ -78,7 +78,7 @@ export function returnReport(world: World, cat: Catalog, nowMs: GameMs = world.n
   const hours = tier === 'long' ? 12 : tier === 'medium' ? 6 : tier === 'short' ? 2 : 0;
   const reward: RetentionReward = {};
   if (planet !== undefined && empire !== undefined && hours > 0) {
-    const produced = productionForMinutes(cat, planet, empire.research, hours * 60, world.tuning);
+    const produced = productionForMinutes(cat, planet, empire.research, hours * 60, world.tuning, world.adminEvents);
     reward.metal = produced.metal;
     reward.crystal = produced.crystal;
     reward.deuterium = produced.deuterium;
@@ -113,7 +113,7 @@ export function returnReport(world: World, cat: Catalog, nowMs: GameMs = world.n
   ).length;
   const productionEstimate = planet === undefined || empire === undefined
     ? { metal: 0, crystal: 0, deuterium: 0 }
-    : productionForMinutes(cat, planet, empire.research, Math.min(daysAbsent * 24 * 60, 7 * 24 * 60), world.tuning);
+    : productionForMinutes(cat, planet, empire.research, Math.min(daysAbsent * 24 * 60, 7 * 24 * 60), world.tuning, world.adminEvents);
   const events: string[] = [];
   if (daysAbsent >= 3) events.push(`Vous étiez absent ${daysAbsent} jour(s).`);
   if (combats > 0) events.push(`${combats} combat(s) pendant l’absence.`);
