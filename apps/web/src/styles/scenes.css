@@ -307,7 +307,13 @@
   background: var(--vp3d-neutral);
 }
 
+.vp3d-tag--player {
+  border-color: rgba(79, 216, 255, 0.85);
+  background: rgba(8, 28, 48, 0.94);
+  box-shadow: 0 0 14px rgba(79, 216, 255, 0.38);
+}
 .vp3d-tag--player .vp3d-tag__dot { background: var(--vp3d-player); }
+.vp3d-tag--player .vp3d-tag__sub { color: #7fe5ff; }
 .vp3d-tag--ally .vp3d-tag__dot { background: var(--vp3d-ally); }
 .vp3d-tag--hostile .vp3d-tag__dot { background: var(--vp3d-hostile); }
 .vp3d-tag--war .vp3d-tag__dot { background: var(--vp3d-war); }

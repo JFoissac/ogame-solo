@@ -3,7 +3,7 @@
  * Aucun import de three.js ici : seulement des types et des fonctions pures.
  */
 import type { World, Planet, Fleet, EmpireId } from '@ogame/sim';
-import { zeroResearch } from '@ogame/sim';
+import { phalanxDistance, phalanxRange, zeroResearch } from '@ogame/sim';
 import {
   computePlayerRangeSystems,
   getGalaxySystemCount,
@@ -70,6 +70,60 @@ function archetypeForPlanetNode(planet: Planet): Planet3DNode['archetype'] {
 
 function shipCount(fleet: Fleet): number {
   return Object.values(fleet.ships).reduce<number>((total, count) => total + (count ?? 0), 0);
+}
+
+/** Indique si le joueur dispose du matériel de détection de raids en approche (Espionnage ≥ 1 ou Phalange lunaire ≥ 1). */
+export function hasHostileDetection(world: World, playerId: EmpireId): boolean {
+  const research = world.empires[playerId]?.research;
+  if ((research?.espionageTechnology ?? 0) >= 1) return true;
+  return world.planets.some(
+    (planet) =>
+      planet.ownerId === playerId &&
+      planet.isMoon &&
+      (planet.buildings.sensorPhalanx ?? 0) >= 1,
+  );
+}
+
+/** Détermine si une flotte en vol est visible sur la table galactique du joueur. */
+export function isFleetDetectedByPlayer(
+  world: World,
+  playerId: EmpireId,
+  fleet: Fleet,
+): boolean {
+  if (fleet.ownerId === playerId) return true;
+
+  const playerMoons = world.planets.filter(
+    (planet) =>
+      planet.ownerId === playerId &&
+      planet.isMoon &&
+      (planet.buildings.sensorPhalanx ?? 0) >= 1,
+  );
+  const origin = world.planets.find((planet) => planet.id === fleet.originPlanetId);
+  for (const moon of playerMoons) {
+    const range = phalanxRange(moon.buildings.sensorPhalanx ?? 0);
+    if (
+      phalanxDistance(moon, fleet.targetCoord.system) <= range ||
+      (origin !== undefined && phalanxDistance(moon, origin.coord.system) <= range)
+    ) {
+      return true;
+    }
+  }
+
+  if (fleet.status === 'outbound' && (fleet.mission === 'attack' || fleet.mission === 'espionage')) {
+    const targetsPlayerPlanet = world.planets.some(
+      (planet) =>
+        planet.ownerId === playerId &&
+        (planet.id === fleet.targetPlanetId ||
+          (planet.coord.galaxy === fleet.targetCoord.galaxy &&
+            planet.coord.system === fleet.targetCoord.system &&
+            planet.coord.position === fleet.targetCoord.position)),
+    );
+    if (targetsPlayerPlanet) {
+      return hasHostileDetection(world, playerId);
+    }
+  }
+
+  return false;
 }
 
 const RELATION_PRIORITY: Record<EmpireRelationTone, number> = {
@@ -213,7 +267,11 @@ export function worldViewToGalaxySnapshot(view: AdapterView): Galaxy3DSnapshot {
   }
 
   const fleets: Fleet3DNode[] = world.fleets
-    .filter((fleet) => fleet.status === 'outbound' || fleet.status === 'returning')
+    .filter(
+      (fleet) =>
+        (fleet.status === 'outbound' || fleet.status === 'returning') &&
+        isFleetDetectedByPlayer(world, playerId, fleet),
+    )
     .map((fleet) => toFleet3DNode(world, playerId, fleet, fleet.targetCoord.system));
 
   return {
@@ -299,6 +357,7 @@ export function worldViewToSystemSnapshot(
   const fleets: Fleet3DNode[] = world.fleets
     .filter((fleet) => {
       if (fleet.status !== 'outbound' && fleet.status !== 'returning') return false;
+      if (!isFleetDetectedByPlayer(world, playerId, fleet)) return false;
       const origin = world.planets.find((planet) => planet.id === fleet.originPlanetId);
       return origin?.coord.system === systemIndex || fleet.targetCoord.system === systemIndex;
     })

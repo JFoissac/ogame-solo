@@ -411,7 +411,7 @@ export class GalaxyScene {
           : rawOwner;
 
       const title = node.hasPlayerPlanet
-        ? `1:${node.systemIndex} · ${ownerLabel ?? 'Votre empire'}`
+        ? `★ 1:${node.systemIndex} · ${ownerLabel ?? 'Ma planète'}`
         : node.sectorLocked && !isDaily
           ? `1:${node.systemIndex} · Verrouillé`
           : ownerLabel
@@ -419,8 +419,13 @@ export class GalaxyScene {
             : isDaily
               ? `1:${node.systemIndex} · Secteur du jour`
               : `1:${node.systemIndex} · Libre`;
-      const subtitle =
-        node.hasActiveWar && node.hasDebris
+      const subtitle = node.hasPlayerPlanet
+        ? node.hasActiveWar
+          ? 'Ma planète · Guerre'
+          : node.hasDebris
+            ? 'Ma planète · Débris'
+            : 'Ma planète'
+        : node.hasActiveWar && node.hasDebris
           ? 'Guerre · Débris'
           : isDaily
             ? 'Bonus expédition'
@@ -655,12 +660,56 @@ export class GalaxyScene {
       // Tige verticale vers le plan : donne la hauteur, rien de plus.
       stemPositions.push(pos.x, 0, pos.z, pos.x, pos.y, pos.z);
 
-      // Anneau fin seulement pour la maison et les guerres : la couleur = l'enjeu.
-      if (node.hasPlayerPlanet || node.hasActiveWar) {
+      // Surbrillance forte pour les planètes du joueur (double halo cyan + or) et anneau simple pour guerres.
+      if (node.hasPlayerPlanet) {
+        const innerHalo = new THREE.Mesh(
+          new THREE.RingGeometry(1.15, 1.38, 48),
+          new THREE.MeshBasicMaterial({
+            color: RELATION_COLORS.player,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.95,
+            depthWrite: false,
+          }),
+        );
+        innerHalo.rotation.x = -Math.PI / 2;
+        innerHalo.position.copy(pos);
+        this.beaconGroup.add(innerHalo);
+        this.pulseMeshes.push(innerHalo);
+
+        const outerBeacon = new THREE.Mesh(
+          new THREE.RingGeometry(1.65, 1.85, 48),
+          new THREE.MeshBasicMaterial({
+            color: 0xf5b942,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.78,
+            depthWrite: false,
+          }),
+        );
+        outerBeacon.rotation.x = -Math.PI / 2;
+        outerBeacon.position.copy(pos);
+        this.beaconGroup.add(outerBeacon);
+        this.pulseMeshes.push(outerBeacon);
+
+        const playerGlow = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: this.glowTexture,
+            color: RELATION_COLORS.player,
+            transparent: true,
+            opacity: 0.42,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          }),
+        );
+        playerGlow.scale.set(6.5, 6.5, 1);
+        playerGlow.position.copy(pos);
+        this.beaconGroup.add(playerGlow);
+      } else if (node.hasActiveWar) {
         const halo = new THREE.Mesh(
           new THREE.RingGeometry(1.25, 1.36, 40),
           new THREE.MeshBasicMaterial({
-            color: node.hasPlayerPlanet ? RELATION_COLORS.player : RELATION_COLORS.war,
+            color: RELATION_COLORS.war,
             side: THREE.DoubleSide,
             transparent: true,
             opacity: 0.7,
@@ -711,10 +760,12 @@ export class GalaxyScene {
             : RELATION_COLORS.ally;
 
       const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+      const isHostile =
+        fleet.relation === 'war' || fleet.relation === 'hostile' || fleet.relation === 'pirate';
       const lineMat = new THREE.LineBasicMaterial({
         color: colorHex,
         transparent: true,
-        opacity: 0.55,
+        opacity: isHostile ? 0.88 : fleet.relation === 'player' ? 0.72 : 0.55,
       });
       this.fleetGroup.add(new THREE.Line(lineGeo, lineMat));
 

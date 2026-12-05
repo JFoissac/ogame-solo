@@ -1,7 +1,13 @@
 import { useMemo, useState, type JSX } from 'react';
 import { catalog } from '@ogame/data';
-import { zeroResearch, type Planet } from '@ogame/sim';
+import {
+  availableDiplomacyActions,
+  pendingProposalsFor,
+  zeroResearch,
+  type Planet,
+} from '@ogame/sim';
 import { runCommand } from '../actions.ts';
+import { incomingRaids } from '../alerts.ts';
 import { soundEngine } from '../audio/SoundEngine.ts';
 import type { Route } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
@@ -23,7 +29,12 @@ import {
 import { useGame } from '../gameContext.ts';
 import { missionLabel, relationLabel } from '../labels.ts';
 import type { PickEvent } from '../render/contracts.ts';
-import { worldViewToGalaxySnapshot, worldViewToSystemSnapshot } from '../render/simTo3DAdapter.ts';
+import {
+  hasHostileDetection,
+  worldViewToGalaxySnapshot,
+  worldViewToSystemSnapshot,
+} from '../render/simTo3DAdapter.ts';
+import { routeLock } from '../unlocks.ts';
 
 type GalaxyTab = '3d' | '2d';
 type DirectoryFilter = 'rivals' | 'mine' | 'colonize' | 'opportunities';
@@ -215,6 +226,62 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
 
   const probesAvailable = activePlanet?.ships.espionageProbe ?? 0;
   const slotsAvailable = Math.max(0, previews.fleetSlots - previews.activeFleets);
+
+  const hostileDetectionActive = useMemo(
+    () => hasHostileDetection(view.world, view.playerEmpireId),
+    [view.world, view.playerEmpireId],
+  );
+  const detailedRaidIntel =
+    research.espionageTechnology >= 2 ||
+    view.world.planets.some(
+      (p) => p.ownerId === view.playerEmpireId && p.isMoon && p.buildings.sensorPhalanx >= 1,
+    );
+  const radarIncomingRaids = useMemo(
+    () => (hostileDetectionActive ? incomingRaids(view) : []),
+    [hostileDetectionActive, view],
+  );
+  const playerActiveFleets = useMemo(
+    () =>
+      view.world.fleets
+        .filter(
+          (f) =>
+            f.ownerId === view.playerEmpireId &&
+            (f.status === 'outbound' || f.status === 'returning'),
+        )
+        .sort((a, b) => a.arriveAt - b.arriveAt),
+    [view.world.fleets, view.playerEmpireId],
+  );
+  const diplomacyLock = useMemo(() => routeLock(view, 'diplomacy'), [view]);
+  const pendingProposalsByEmpire = useMemo(
+    () =>
+      new Map(
+        pendingProposalsFor(view.world, view.playerEmpireId).map((entry) => [
+          entry.targetId,
+          entry.proposal,
+        ]),
+      ),
+    [view.world, view.playerEmpireId],
+  );
+  const systemRivalPlanet = useMemo(
+    () => systemPlanets.find((p) => p.ownerId !== view.playerEmpireId) ?? null,
+    [systemPlanets, view.playerEmpireId],
+  );
+  const systemPlayerPlanet = useMemo(
+    () => systemPlanets.find((p) => p.ownerId === view.playerEmpireId) ?? null,
+    [systemPlanets, view.playerEmpireId],
+  );
+  const systemRivalEmpire =
+    systemRivalPlanet !== null ? (view.world.empires[systemRivalPlanet.ownerId] ?? null) : null;
+
+  const sendDiplomacyCommand = (
+    targetEmpireId: number,
+    type: 'declareWar' | 'proposePeace' | 'proposeAlliance',
+  ): void => {
+    void runCommand(session, { type, targetEmpireId }, notify);
+  };
+  const respondDiplomacyProposal = (targetEmpireId: number, accept: boolean): void => {
+    void runCommand(session, { type: 'respondProposal', targetEmpireId, accept }, notify);
+  };
 
   const launchQuickSpy = async (target: Planet): Promise<void> => {
     if (!activePlanet) return;
@@ -489,6 +556,16 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
               <>
                 <button
                   type="button"
+                  className="btn btn--ghost"
+                  onClick={() => {
+                    handleSelectSystem(homeSystem);
+                    setSceneMode('galaxy');
+                  }}
+                >
+                  ★ Ma planète (1:{homeSystem})
+                </button>
+                <button
+                  type="button"
                   className={`btn ${sceneMode === 'galaxy' ? 'btn--primary' : 'btn--ghost'}`}
                   onClick={() => setSceneMode('galaxy')}
                 >
@@ -634,19 +711,73 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
                             >
                               Explorer 1:{selectedSystem} →
                             </button>
-                            {systemPlanets[0] && systemPlanets[0].ownerId !== view.playerEmpireId && (
+                            {systemRivalPlanet && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="vp3d-chip"
+                                  disabled={spyingPlanetId === systemRivalPlanet.id || probesAvailable < 1 || slotsAvailable < 1}
+                                  onClick={() => void launchQuickSpy(systemRivalPlanet)}
+                                >
+                                  Espionner
+                                </button>
+                                <button
+                                  type="button"
+                                  className="vp3d-chip"
+                                  onClick={() => openFleetPlanet(systemRivalPlanet.id, 'attack', navigate)}
+                                >
+                                  Attaquer
+                                </button>
+                              </>
+                            )}
+                            {systemPlayerPlanet && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="vp3d-chip"
+                                  onClick={() => openFleetPlanet(systemPlayerPlanet.id, 'transport', navigate)}
+                                >
+                                  Transporter
+                                </button>
+                                <button
+                                  type="button"
+                                  className="vp3d-chip"
+                                  onClick={() => openFleetPlanet(systemPlayerPlanet.id, 'station', navigate)}
+                                >
+                                  Stationner
+                                </button>
+                              </>
+                            )}
+                            {systemDebris[0] && (
                               <button
                                 type="button"
                                 className="vp3d-chip"
-                                disabled={spyingPlanetId === systemPlanets[0].id || probesAvailable < 1 || slotsAvailable < 1}
                                 onClick={() => {
-                                  const target = systemPlanets[0];
-                                  if (target) void launchQuickSpy(target);
+                                  const d0 = systemDebris[0];
+                                  if (d0) {
+                                    openRecycle({ galaxy: d0.galaxy, system: d0.system, position: d0.position }, navigate);
+                                  }
                                 }}
                               >
-                                Espionner
+                                Recycler
                               </button>
                             )}
+                            {systemPlanets.length === 0 && (
+                              <button
+                                type="button"
+                                className="vp3d-chip"
+                                onClick={() => openFleetCoord('colonize', selectedSystem, 7, navigate)}
+                              >
+                                Coloniser
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="vp3d-chip"
+                              onClick={() => openFleetCoord('expedition', selectedSystem, 16, navigate)}
+                            >
+                              Expédition
+                            </button>
                           </>
                         ) : (
                           <button
@@ -1096,6 +1227,103 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
                       </div>
                     )}
 
+                    {systemRivalEmpire !== null && (
+                      <div className="map3d__detail" aria-label={`Diplomatie avec ${systemRivalEmpire.name}`}>
+                        <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+                          Diplomatie — {systemRivalEmpire.name}
+                        </h4>
+                        {(() => {
+                          const relObj = playerEmpire.relations[String(systemRivalEmpire.id)];
+                          const relState = relObj?.state ?? 'neutral';
+                          const incomingProposal = pendingProposalsByEmpire.get(systemRivalEmpire.id);
+                          const outgoingPending =
+                            relObj?.proposal?.status === 'pending' &&
+                            relObj.proposal.fromId === view.playerEmpireId;
+                          return (
+                            <>
+                              <p className="muted" style={{ margin: '0 0 6px', fontSize: '0.78rem' }}>
+                                Relation actuelle : <strong>{relationLabel(relState)}</strong>
+                              </p>
+                              {diplomacyLock.locked ? (
+                                <div>
+                                  <p className="muted" style={{ margin: '0 0 6px', fontSize: '0.78rem' }}>
+                                    {diplomacyLock.requirement ?? 'Comptoir diplomatique et Diplomatie artificielle requis.'}
+                                  </p>
+                                  {diplomacyLock.path && (
+                                    <button
+                                      type="button"
+                                      className="btn btn--ghost"
+                                      onClick={() => navigate(diplomacyLock.path ?? 'research')}
+                                    >
+                                      {diplomacyLock.pathLabel ?? 'Aller aux prérequis'}
+                                    </button>
+                                  )}
+                                </div>
+                              ) : incomingProposal !== undefined ? (
+                                <div className="chips">
+                                  <button
+                                    type="button"
+                                    className="btn btn--primary"
+                                    onClick={() => respondDiplomacyProposal(systemRivalEmpire.id, true)}
+                                  >
+                                    Accepter {incomingProposal.kind === 'peace' ? 'la paix' : 'l’alliance'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn--ghost"
+                                    onClick={() => respondDiplomacyProposal(systemRivalEmpire.id, false)}
+                                  >
+                                    Refuser
+                                  </button>
+                                </div>
+                              ) : outgoingPending ? (
+                                <p className="muted" style={{ margin: 0, fontSize: '0.78rem' }}>
+                                  Proposition envoyée — en attente de réponse.
+                                </p>
+                              ) : (
+                                <div className="chips">
+                                  {(() => {
+                                    const actions = availableDiplomacyActions(relState);
+                                    return (
+                                      <>
+                                        {actions.canProposeAlliance && (
+                                          <button
+                                            type="button"
+                                            className="btn btn--primary"
+                                            onClick={() => sendDiplomacyCommand(systemRivalEmpire.id, 'proposeAlliance')}
+                                          >
+                                            Proposer une alliance
+                                          </button>
+                                        )}
+                                        {actions.canProposePeace && (
+                                          <button
+                                            type="button"
+                                            className="btn btn--ghost"
+                                            onClick={() => sendDiplomacyCommand(systemRivalEmpire.id, 'proposePeace')}
+                                          >
+                                            Proposer la paix
+                                          </button>
+                                        )}
+                                        {actions.canDeclareWar && (
+                                          <button
+                                            type="button"
+                                            className="btn btn--danger"
+                                            onClick={() => sendDiplomacyCommand(systemRivalEmpire.id, 'declareWar')}
+                                          >
+                                            Déclarer la guerre
+                                          </button>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
+
                     {systemFleets.length > 0 && (
                       <div className="map3d__detail">
                         <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
@@ -1122,6 +1350,96 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
                     )}
                   </>
                 )}
+
+                {/* Suivi global des flottes & explorations du joueur */}
+                <div className="map3d__detail" aria-label="Mes flottes et explorations">
+                  <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+                    Mes flottes & explorations ({playerActiveFleets.length})
+                  </h4>
+                  {playerActiveFleets.length === 0 ? (
+                    <p className="muted" style={{ margin: 0, fontSize: '0.78rem' }}>
+                      Aucune mission en vol actuellement.
+                    </p>
+                  ) : (
+                    <ul className="map3d__fleets">
+                      {playerActiveFleets.map((f) => {
+                        const etaMs =
+                          f.status === 'returning' && f.returnAt !== null
+                            ? Math.max(0, f.returnAt - view.world.nowMs)
+                            : Math.max(0, f.arriveAt - view.world.nowMs);
+                        const shipTotal = Object.values(f.ships).reduce<number>((s, n) => s + (n ?? 0), 0);
+                        return (
+                          <li key={f.id} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                            <span>
+                              {missionLabel(f.mission)} ({shipTotal}) → 1:{f.targetCoord.system}:{f.targetCoord.position}
+                              {f.status === 'returning' ? ' (retour)' : ' (aller)'} · {formatDurationPrecise(etaMs)}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn--ghost"
+                              style={{ minHeight: 32, padding: '2px 10px', fontSize: '0.75rem' }}
+                              onClick={() => handleSelectSystem(f.targetCoord.system)}
+                            >
+                              Suivre
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Radar — détection des flottes ennemies en approche */}
+                <div className="map3d__detail" aria-label="Radar ennemis en approche">
+                  <h4 style={{ margin: '0 0 6px', fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>
+                    Radar — Ennemis en approche
+                  </h4>
+                  {!hostileDetectionActive ? (
+                    <div>
+                      <p className="muted" style={{ margin: '0 0 6px', fontSize: '0.78rem' }}>
+                        Détection passive inactive. Débloquez <strong>Technologie Espionnage niv. 1</strong> ou construisez une <strong>Phalange de capteur</strong> lunaire pour voir les ennemis arriver.
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={() => navigate('research')}
+                      >
+                        Ouvrir Recherche
+                      </button>
+                    </div>
+                  ) : radarIncomingRaids.length === 0 ? (
+                    <p className="muted" style={{ margin: 0, fontSize: '0.78rem' }}>
+                      Radar actif — Aucune flotte hostile en approche.
+                    </p>
+                  ) : (
+                    <ul className="map3d__fleets">
+                      {radarIncomingRaids.map((raid) => {
+                        const origin = view.world.planets.find((p) => p.id === raid.originPlanetId);
+                        const target = view.world.planets.find((p) => p.id === raid.targetPlanetId);
+                        const shipTotal = Object.values(raid.ships).reduce<number>((s, n) => s + (n ?? 0), 0);
+                        const etaMs = Math.max(0, raid.arriveAt - view.world.nowMs);
+                        const centerSys = origin?.coord.system ?? target?.coord.system ?? homeSystem;
+                        return (
+                          <li key={raid.id} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                            <span style={{ color: 'var(--red)' }}>
+                              Raid 1:{origin?.coord.system ?? '?'} → {target?.name ?? 'Colonie'} ·{' '}
+                              {detailedRaidIntel ? `${shipTotal} vx` : 'effectif ? (Espionnage 2)'} ·{' '}
+                              {formatDurationPrecise(etaMs)}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn--ghost"
+                              style={{ minHeight: 32, padding: '2px 10px', fontSize: '0.75rem' }}
+                              onClick={() => handleSelectSystem(centerSys)}
+                            >
+                              Centrer
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
 
                 {/* Accès rapide aux systèmes habités débloqués */}
                 <div className="map3d__detail">
