@@ -310,13 +310,18 @@ export class WorldStore {
     };
     return rows.map((row) => {
       const payload = parse(row.payload_json);
+      // `GameService.command` enregistre la commande seule (`payload.type`) ;
+      // les lignes plus anciennes peuvent l'emballer sous `payload.command`.
       let type: string | null = null;
       if (typeof payload === 'object' && payload !== null) {
-        const command = (payload as { command?: unknown }).command;
-        if (typeof command === 'object' && command !== null) {
-          const value = (command as { type?: unknown }).type;
-          if (typeof value === 'string') type = value;
-        }
+        const record = payload as { type?: unknown; command?: unknown };
+        const direct = record.type;
+        const nested =
+          typeof record.command === 'object' && record.command !== null
+            ? (record.command as { type?: unknown }).type
+            : undefined;
+        const value = typeof direct === 'string' ? direct : nested;
+        if (typeof value === 'string') type = value;
       }
       return {
         id: row.id,

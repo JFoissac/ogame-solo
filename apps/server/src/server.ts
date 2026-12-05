@@ -839,6 +839,10 @@ export function createGameServer(config: ServerConfig): GameServer {
         sendJson(res, 400, { ok: false, code: 'BAD_PATH', message: 'Chemin invalide.' });
         return;
       }
+      // Console admin (MPA) : toute route /admin sans extension sert admin.html.
+      const adminPage =
+        pathname === '/admin' || (pathname.startsWith('/admin/') && extname(pathname) === '');
+      if (adminPage) pathname = '/admin.html';
       if (pathname === '/') pathname = '/index.html';
       const safePath = normalize(pathname).replace(/^(\.\.[/\\])+/, '');
       let filePath = join(distDir, safePath);
@@ -863,7 +867,11 @@ export function createGameServer(config: ServerConfig): GameServer {
       }
       res.statusCode = 200;
       res.setHeader('Content-Type', STATIC_TYPES[extname(filePath)] ?? 'application/octet-stream');
-      res.setHeader('Cache-Control', filePath.endsWith('index.html') ? 'no-store' : 'public, max-age=3600');
+      res.setHeader(
+        'Cache-Control',
+        filePath.endsWith('index.html') || adminPage ? 'no-store' : 'public, max-age=3600',
+      );
+      if (adminPage) res.setHeader('X-Robots-Tag', 'noindex');
       securityHeaders(res);
       if (req.method === 'HEAD') {
         res.end();

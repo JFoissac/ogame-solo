@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -343,5 +343,74 @@ describe('API admin HTTP', () => {
     const fresh = await call(base, '/api/admin/worlds/neuf/tuning');
     expect((await json(fresh))['code']).toBe('ADMIN_REQUIRED');
     expect(existsSync(join(dataDir, 'worlds', 'neuf.sqlite'))).toBe(false);
+  });
+
+  it('GET /api/admin/me renouvelle le cookie admin avec le même jeton', async () => {
+    const { base } = await start();
+    const cookie = await adminCookie(base);
+    const response = await fetch(`${base}/api/admin/me`, { headers: { Cookie: cookie } });
+    expect(response.status).toBe(200);
+    const renewed = response.headers.get('set-cookie') ?? '';
+    expect(renewed.split(';')[0]).toBe(cookie.split(';')[0]);
+    expect(renewed).toContain('Max-Age=86400');
+    const viaToken = await fetch(`${base}/api/admin/me`, { headers: { 'X-Admin-Token': TOKEN } });
+    expect(viaToken.headers.get('set-cookie')).toBeNull();
+  });
+});
+
+describe('Console admin statique', () => {
+  async function withStatic(run: (base: string) => Promise<void>): Promise<void> {
+    const staticDir = mkdtempSync(join(tmpdir(), 'ogame-admin-static-'));
+    dirs.push(staticDir);
+    writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>Héritage Stellaire</title><div id="root"></div>');
+    writeFileSync(
+      join(staticDir, 'admin.html'),
+      '<!doctype html><title>Administration — Héritage Stellaire</title><div id="root"></div>',
+    );
+    const previous = process.env['STATIC_DIR'];
+    process.env['STATIC_DIR'] = staticDir;
+    try {
+      const { base } = await start();
+      await run(base);
+    } finally {
+      if (previous === undefined) delete process.env['STATIC_DIR'];
+      else process.env['STATIC_DIR'] = previous;
+    }
+  }
+
+  it('GET /admin et /admin/ servent admin.html en no-store et noindex', async () => {
+    await withStatic(async (base) => {
+      for (const path of ['/admin', '/admin/']) {
+        const response = await fetch(`${base}${path}`);
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toContain('text/html');
+        expect(response.headers.get('x-robots-tag')).toBe('noindex');
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await response.text()).toContain('id="root"');
+      }
+      const head = await fetch(`${base}/admin`, { method: 'HEAD' });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe('');
+    });
+  });
+
+  it('GET /admin/xyz sert le HTML admin, une ressource manquante sous /admin reste 404', async () => {
+    await withStatic(async (base) => {
+      const page = await fetch(`${base}/admin/xyz`);
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain('Administration — Héritage Stellaire');
+      const missing = await fetch(`${base}/admin/x.js`);
+      expect(missing.status).toBe(404);
+    });
+  });
+
+  it('GET / ne sert pas le HTML admin', async () => {
+    await withStatic(async (base) => {
+      const response = await fetch(`${base}/`);
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      expect(body).not.toContain('Administration — Héritage Stellaire');
+      expect(response.headers.get('x-robots-tag')).toBeNull();
+    });
   });
 });

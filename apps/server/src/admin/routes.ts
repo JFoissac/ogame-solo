@@ -203,7 +203,16 @@ async function route(
   }
   if (path === 'me') {
     if (method !== 'GET') return methodNotAllowed();
-    return send(200, { ok: true, actor, adminEnabled: true, production, expiresAtMs: me.expiresAtMs });
+    let expiresAtMs = me.expiresAtMs;
+    if (actor === 'cookie') {
+      // Cookie « 24 h renouvelées à l'usage » : même jeton, nouvelle expiration.
+      const renewed = admin.auth.renew(req);
+      if (renewed !== null) {
+        res.setHeader('Set-Cookie', admin.auth.cookie(renewed.token, renewed.expiresAtMs));
+        expiresAtMs = renewed.expiresAtMs;
+      }
+    }
+    return send(200, { ok: true, actor, adminEnabled: true, production, expiresAtMs });
   }
   if (path === 'health') {
     if (method !== 'GET') return methodNotAllowed();
@@ -449,6 +458,8 @@ async function route(
           message: 'Objet `patch` ou `preset` attendu.',
         });
       }
+      // Ordre des écritures (phase 5 incluse) : tick → applyAdminAction → saveNow (D128, pas de rétroactif).
+      service.tick();
       // clampTuning (sim) borne et filtre chaque clé reçue.
       const result = applyAdminAction(world, catalog, {
         type: 'updateTuning',
@@ -481,6 +492,7 @@ async function route(
       if (action === null) {
         return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: 'Corps de grant invalide.' });
       }
+      service.tick(); // tick → applyAdminAction → saveNow (D128).
       const result = applyAdminAction(world, catalog, action);
       if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
       service.saveNow(now());

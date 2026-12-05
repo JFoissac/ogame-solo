@@ -21,5 +21,8 @@ export default defineConfig({
       '/ws': { target: wsTarget, ws: true },
     },
   },
-  build: { sourcemap: false },
+  build: {
+    sourcemap: false,
+    rollupOptions: { input: { main: r('index.html'), admin: r('admin.html') } },
+  },
 });

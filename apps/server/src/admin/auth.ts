@@ -107,6 +107,17 @@ export class AdminAuth {
     return null;
   }
 
+  /** Prolonge la session du cookie et renvoie son jeton pour le réémettre ; null sans session valide. */
+  renew(req: IncomingMessage): { token: string; expiresAtMs: number } | null {
+    const token = parseCookies(req.headers.cookie)[ADMIN_COOKIE];
+    if (token === undefined || token.length === 0) return null;
+    const now = this.now();
+    const key = hashToken(token);
+    if (this.store.sessionGet(key, now) === null) return null;
+    this.store.sessionTouch(key, now, this.ttlMs);
+    return { token, expiresAtMs: now + this.ttlMs };
+  }
+
   logout(req: IncomingMessage): void {
     const token = parseCookies(req.headers.cookie)[ADMIN_COOKIE];
     if (token !== undefined) this.store.sessionRemove(hashToken(token));
