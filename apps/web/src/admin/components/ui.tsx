@@ -154,7 +154,6 @@ export function Spinner({ label = 'Chargement…' }: { label?: string }) {
   );
 }
 
-/** Préparé pour les écritures de la phase 5 ; non utilisé à cette étape. */
 export function ConfirmDialog({
   title,
   children,
@@ -162,6 +161,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   danger = false,
+  confirmDisabled = false,
 }: {
   title: string;
   children: ReactNode;
@@ -169,6 +169,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
   danger?: boolean;
+  confirmDisabled?: boolean;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -190,7 +191,7 @@ export function ConfirmDialog({
           <button ref={cancelRef} type="button" className="adm-btn" onClick={onCancel}>
             Annuler
           </button>
-          <button type="button" className={danger ? 'adm-btn adm-btn--danger' : 'adm-btn adm-btn--primary'} onClick={onConfirm}>
+          <button type="button" className={danger ? 'adm-btn adm-btn--danger' : 'adm-btn adm-btn--primary'} onClick={onConfirm} disabled={confirmDisabled}>
             {confirmLabel}
           </button>
         </div>

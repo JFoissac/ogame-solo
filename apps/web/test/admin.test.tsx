@@ -17,6 +17,35 @@ const HEALTH = {
   admin: { sessions: 2, auditRows: 17 },
   flags: {},
   allowTimeWarp: false,
+  allowWorldDelete: false,
+};
+const PROD_LOCKED = { ...HEALTH, production: true, env: 'production' };
+const SUMMARY = {
+  ok: true,
+  day: 1,
+  gameMs: 90_000_000,
+  seq: 12,
+  hash: 'abcdef0123456789',
+  planets: [
+    {
+      id: 1,
+      coord: { galaxy: 1, system: 42, position: 7 },
+      name: 'Mère',
+      resources: { metal: 0, crystal: 0, deuterium: 0 },
+      ratesPerHour: { metal: 1234, crystal: 567, deuterium: 89 },
+      buildingQueue: [],
+    },
+  ],
+  fleetsEnVol: 0,
+  attaquesEntrantes: 0,
+  retention: { jour: 1, cadeauxNonReclames: 0, evenementDuJour: null },
+};
+const SESSIONS = {
+  ok: true,
+  adminSessions: [
+    { tokenHash: 'SECRET-admin-hash', createdAtMs: 1_700_000_000_000, expiresAtMs: 1_800_000_000_000, lastSeenAtMs: 1, userAgent: 'Firefox test', ipHash: 'ip-abc' },
+  ],
+  playerSessions: [{ key: 'SECRET-player-hash', expiresAt: 1_800_000_000_000 }],
 };
 const row = (slug: string) => ({
   slug,
@@ -135,6 +164,11 @@ function baseRoutes(): Routes {
     'GET /api/admin/worlds/jeff/tuning': () => ({ status: 200, body: { ok: true, tuning: TUNING, specs: SPECS } }),
     'GET /api/admin/worlds/jeff/events': () => ({ status: 200, body: { ok: true, events: [] } }),
     'GET /api/admin/worlds/jeff/gifts': () => ({ status: 200, body: { ok: true, gifts: [] } }),
+    'GET /api/admin/worlds/jeff/summary': () => ({ status: 200, body: SUMMARY }),
+    'GET /api/admin/worlds/alice/summary': () => ({ status: 200, body: SUMMARY }),
+    'GET /api/admin/worlds/jeff/invariants': () => ({ status: 200, body: { ok: true, violations: [] } }),
+    'GET /api/admin/worlds/alice/invariants': () => ({ status: 200, body: { ok: true, violations: [] } }),
+    'GET /api/admin/sessions': () => ({ status: 200, body: SESSIONS }),
   };
 }
 
@@ -506,5 +540,165 @@ describe('LiveOps — écritures', () => {
     expect(writes()).toEqual([
       { method: 'DELETE', path: '/api/admin/worlds/jeff/events/evt-3', body: {}, contentType: 'application/json' },
     ]);
+  });
+});
+
+const count = (key: string) => calls.filter((call) => call === key).length;
+const writeSummary = () => writes().map(({ method, path, body }) => ({ method, path, body }));
+
+function openTab(tab: string, world = 'alice'): void {
+  window.history.replaceState(null, '', `/admin?tab=${tab}&world=${world}`);
+  render(<AdminApp />);
+}
+
+async function openWorldAction(name: 'Réinitialiser' | 'Supprimer'): Promise<HTMLElement> {
+  openTab('worlds');
+  fireEvent.click(await screen.findByRole('button', { name }));
+  return screen.getByRole('dialog');
+}
+
+describe('Actions de monde, sessions, LLM, IA et invariants', () => {
+  it('« Sauvegarder maintenant » ⇒ un POST backup puis liste rechargée', async () => {
+    routes['POST /api/admin/worlds/alice/backup'] = () => ({
+      status: 200,
+      body: { ok: true, file: 'alice-20261205.sqlite', sizeBytes: 2048 },
+    });
+    openTab('worlds');
+    const button = await screen.findByRole('button', { name: 'Sauvegarder maintenant' });
+    const before = count('GET /api/admin/worlds/alice/backups');
+    fireEvent.click(button);
+    expect(await screen.findByText(/Sauvegarde créée : alice-20261205\.sqlite \(2 Ko\)/)).toBeInTheDocument();
+    expect(writeSummary()).toEqual([{ method: 'POST', path: '/api/admin/worlds/alice/backup', body: {} }]);
+    expect(count('GET /api/admin/worlds/alice/backups')).toBe(before + 1);
+  });
+
+  it('reset : saisie fausse ⇒ bouton désactivé ; saisie exacte ⇒ POST { confirm } ; 403 ⇒ explication sans second appel', async () => {
+    routes['POST /api/admin/worlds/alice/reset'] = () => ({
+      status: 403,
+      body: { ok: false, code: 'FORBIDDEN_IN_PRODUCTION', message: 'Action interdite en production.' },
+    });
+    const dialog = await openWorldAction('Réinitialiser');
+    const confirm = within(dialog).getByRole('button', { name: 'Réinitialiser' });
+    fireEvent.change(within(dialog).getByLabelText(/Saisissez/), { target: { value: 'faux' } });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(writes()).toHaveLength(0);
+    fireEvent.change(within(dialog).getByLabelText(/Saisissez/), { target: { value: 'alice' } });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Action refusée en production (ALLOW_WORLD_DELETE=1 requis).')).toBeInTheDocument();
+    expect(writeSummary()).toEqual([{ method: 'POST', path: '/api/admin/worlds/alice/reset', body: { confirm: 'alice' } }]);
+  });
+
+  it('suppression : saisie exacte ⇒ un DELETE { confirm }', async () => {
+    routes['DELETE /api/admin/worlds/alice/delete'] = () => ({ status: 200, body: { ok: true, removed: [] } });
+    const dialog = await openWorldAction('Supprimer');
+    expect(within(dialog).getByText(/irréversible/)).toBeInTheDocument();
+    const confirm = within(dialog).getByRole('button', { name: 'Supprimer définitivement' });
+    fireEvent.change(within(dialog).getByLabelText(/Saisissez/), { target: { value: 'alic' } });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Saisissez/), { target: { value: 'alice' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Monde alice supprimé')).toBeInTheDocument();
+    expect(writeSummary()).toEqual([{ method: 'DELETE', path: '/api/admin/worlds/alice/delete', body: { confirm: 'alice' } }]);
+  });
+
+  it('production sans allowWorldDelete : reset et suppression désactivés, aucun appel', async () => {
+    routes['GET /api/admin/health'] = () => ({ status: 200, body: PROD_LOCKED });
+    openTab('worlds');
+    const reset = await screen.findByRole('button', { name: 'Réinitialiser' });
+    await waitFor(() => {
+      expect(reset).toBeDisabled();
+    });
+    const remove = screen.getByRole('button', { name: 'Supprimer' });
+    expect(remove).toBeDisabled();
+    fireEvent.click(reset);
+    fireEvent.click(remove);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Action refusée en production (ALLOW_WORLD_DELETE=1 requis).')).toBeInTheDocument();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('sessions : tableau sans jeton, révocation ⇒ DELETE /api/admin/sessions après confirmation', async () => {
+    routes['DELETE /api/admin/sessions'] = () => ({ status: 200, body: { ok: true, revoked: { admin: 1, players: 1 } } });
+    openTab('worlds');
+    const table = await screen.findByRole('table', { name: 'Sessions admin et joueur actives' });
+    expect(within(table).getByText('Firefox test')).toBeInTheDocument();
+    expect(within(table).getByText('ip-abc')).toBeInTheDocument();
+    expect(within(table).getByText('joueur')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('SECRET');
+    fireEvent.click(screen.getByRole('button', { name: 'Révoquer toutes les sessions' }));
+    expect(writes()).toHaveLength(0);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Révoquer' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sessions révoquées ; reconnexion nécessaire');
+    expect(writeSummary()).toEqual([{ method: 'DELETE', path: '/api/admin/sessions', body: {} }]);
+  });
+
+  it('LLM : l’interrupteur envoie un seul POST { enabled: false } ; 501 sur le drain ⇒ message dédié', async () => {
+    routes['GET /api/admin/worlds/jeff/llm'] = () => ({ status: 200, body: { ...LLM, worldLlm: true } });
+    routes['POST /api/admin/worlds/jeff/llm'] = () => ({ status: 200, body: { ok: true, enabled: false } });
+    routes['POST /api/admin/worlds/jeff/llm/drain'] = () => ({
+      status: 501,
+      body: { ok: false, code: 'NOT_IMPLEMENTED', message: 'brut' },
+    });
+    openTab('llm', 'jeff');
+    const toggle = await screen.findByRole('switch', { name: /LLM du monde \(actif\)/ });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Désactiver' }));
+    expect(await screen.findByText('LLM du monde désactivé')).toBeInTheDocument();
+    expect(writeSummary()).toEqual([{ method: 'POST', path: '/api/admin/worlds/jeff/llm', body: { enabled: false } }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Vider la file (drainOnce)' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Aucun service LLM configuré sur ce serveur.');
+    expect(screen.queryByText('brut')).toBeNull();
+  });
+
+  it('LLM : drain masqué en production sans allowTimeWarp', async () => {
+    routes['GET /api/admin/health'] = () => ({ status: 200, body: PROD_LOCKED });
+    openTab('llm', 'jeff');
+    expect(await screen.findByText('drain réservé au staging')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Vider la file (drainOnce)' })).toBeNull();
+  });
+
+  it('IA : déclencheur Stratégie ⇒ POST { empireId, cycle: strategy }', async () => {
+    routes['POST /api/admin/worlds/jeff/ai/trigger'] = () => ({ status: 200, body: { ok: true, cycle: 'strategy', empireId: 4 } });
+    openTab('ai', 'jeff');
+    fireEvent.click(within(await screen.findByRole('table', { name: /Empires IA/ })).getByRole('button', { name: 'Fort' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Forcer le cycle Stratégie de Fort' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Forcer un cycle IA sur Fort ?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lancer Stratégie' }));
+    expect(await screen.findByText('Cycle Stratégie exécuté pour Fort')).toBeInTheDocument();
+    expect(writeSummary()).toEqual([
+      { method: 'POST', path: '/api/admin/worlds/jeff/ai/trigger', body: { empireId: 4, cycle: 'strategy' } },
+    ]);
+  });
+
+  it('IA : en production sans allowTimeWarp, déclencheurs désactivés', async () => {
+    routes['GET /api/admin/health'] = () => ({ status: 200, body: PROD_LOCKED });
+    openTab('ai', 'jeff');
+    fireEvent.click(within(await screen.findByRole('table', { name: /Empires IA/ })).getByRole('button', { name: 'Moyen' }));
+    for (const label of ['Stratégie', 'Opérations', 'Directeur']) {
+      expect(screen.getByRole('button', { name: `Forcer le cycle ${label} de Moyen` })).toBeDisabled();
+    }
+    expect(screen.getByText('refusé en production (ALLOW_TIME_WARP=1 requis)')).toBeInTheDocument();
+  });
+
+  it('Ops : invariants vides ⇒ « aucune violation » ; sinon liste ; résumé par planète', async () => {
+    openTab('ops', 'jeff');
+    expect(await screen.findByText('aucune violation')).toBeInTheDocument();
+    expect(screen.getByText('1:42:7')).toBeInTheDocument();
+    expect(screen.getByText(/^1\s234$/)).toBeInTheDocument();
+    routes['GET /api/admin/worlds/jeff/invariants'] = () => ({
+      status: 200,
+      body: { ok: true, violations: ['flotte 3 orpheline', 'stock négatif planète 1'] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Vérifier' }));
+    const list = await screen.findByRole('list');
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'flotte 3 orpheline',
+      'stock négatif planète 1',
+    ]);
+    expect(writes()).toHaveLength(0);
   });
 });

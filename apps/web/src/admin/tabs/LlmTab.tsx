@@ -1,5 +1,15 @@
-import { adminFetch, formatDateMs, formatGameMs, formatInt } from '../api.ts';
-import { Badge, DataTable, Empty, ErrorBox, Spinner, Stat } from '../components/ui.tsx';
+import { useCallback, useState } from 'react';
+import {
+  adminFetch,
+  adminMutate,
+  formatDateMs,
+  formatGameMs,
+  formatInt,
+  mutationErrorMessage,
+  prodGuard,
+  type AdminHealth,
+} from '../api.ts';
+import { Badge, ConfirmDialog, DataTable, Empty, ErrorBox, Spinner, Stat, Toast, type ToastData } from '../components/ui.tsx';
 import { useWorldGet } from '../useWorldGet.ts';
 
 /** Formes de `apps/server/src/llm/types.ts` et `service.ts` (copie locale : le web n'importe pas le serveur). */
@@ -47,16 +57,49 @@ interface LlmResponse {
   state: LlmState | null;
 }
 
-const load = (base: string) => adminFetch<LlmResponse>(`${base}/llm`);
+const load = async (base: string) => {
+  const [llm, health] = await Promise.all([
+    adminFetch<LlmResponse>(`${base}/llm`),
+    adminFetch<AdminHealth>('/api/admin/health'),
+  ]);
+  return { ...llm, health };
+};
 const usd = (value: number) => `${value.toLocaleString('fr-FR', { maximumFractionDigits: 4 })} $`;
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const empire = (id: number | null) => (id === null ? '—' : `#${id}`);
 
 export function LlmTab({ slug }: { slug: string }) {
   const { data, error, retry } = useWorldGet(slug, load);
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const [pending, setPending] = useState<boolean | null>(null);
+  const [draining, setDraining] = useState(false);
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
   if (error !== null) return <ErrorBox error={error} onRetry={retry} />;
   if (data === null) return <Spinner />;
   const switchLabel = data.worldLlm === null ? 'absent' : data.worldLlm ? 'actif' : 'inactif';
+  const base = `/api/admin/worlds/${encodeURIComponent(slug)}`;
+  const drainBlocked = prodGuard(data.health, 'allowTimeWarp') !== null;
+
+  const write = async (path: string, body: unknown, done: string) => {
+    setWriteError(null);
+    try {
+      await adminMutate<{ ok: true }>(path, 'POST', body);
+      setToast({ id: Date.now(), message: done, tone: 'ok' });
+      retry();
+    } catch (caught) {
+      setWriteError(mutationErrorMessage(caught));
+    }
+  };
+  const setLlm = (enabled: boolean) => {
+    setPending(null);
+    void write(`${base}/llm`, { enabled }, enabled ? 'LLM du monde activé' : 'LLM du monde désactivé');
+  };
+  const drain = async () => {
+    setDraining(true);
+    await write(`${base}/llm/drain`, {}, 'File LLM vidée (drainOnce)');
+    setDraining(false);
+  };
 
   return (
     <div className="adm-stack">
@@ -65,11 +108,42 @@ export function LlmTab({ slug }: { slug: string }) {
           <h2 id="llm-head" className="adm-h2">
             LLM
           </h2>
-          <p className="adm-flags">
-            <Badge tone="muted">Lecture seule</Badge>
-            <span className="adm-meta">Interrupteur, drainOnce et déclencheurs : phase 5</span>
-          </p>
         </header>
+        <div className="adm-actionbar">
+          <label className="adm-field adm-field--inline">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={data.worldLlm === true}
+              aria-checked={data.worldLlm === true}
+              onChange={(event) => setPending(event.target.checked)}
+            />
+            <span>LLM du monde ({switchLabel})</span>
+          </label>
+          {drainBlocked ? (
+            <span className="adm-meta">drain réservé au staging</span>
+          ) : (
+            <button type="button" className="adm-btn" onClick={() => void drain()} disabled={draining}>
+              Vider la file (drainOnce)
+            </button>
+          )}
+        </div>
+        {writeError !== null && (
+          <p className="adm-field__error" role="alert">
+            {writeError}
+          </p>
+        )}
+        {pending !== null && (
+          <ConfirmDialog
+            title={pending ? 'Activer le LLM du monde ?' : 'Désactiver le LLM du monde ?'}
+            confirmLabel={pending ? 'Activer' : 'Désactiver'}
+            onConfirm={() => setLlm(pending)}
+            onCancel={() => setPending(null)}
+          >
+            <p>Monde {slug} : l'état passe de « {switchLabel} » à « {pending ? 'actif' : 'inactif'} ».</p>
+          </ConfirmDialog>
+        )}
+        <Toast toast={toast} onClose={closeToast} />
         <dl className="adm-stats">
           <Stat label="Interrupteur LLM du monde" value={switchLabel} />
           <Stat label="llm_enabled (base)" value={data.llmEnabledMeta ?? '—'} />

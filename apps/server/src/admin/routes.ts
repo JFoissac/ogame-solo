@@ -256,6 +256,7 @@ async function route(
       admin: { sessions: counts.sessions, auditRows: counts.audit },
       flags: admin.store.flags(),
       allowTimeWarp: admin.config.allowTimeWarp,
+      allowWorldDelete: admin.config.allowWorldDelete,
     });
   }
   if (path === 'worlds') {

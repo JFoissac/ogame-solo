@@ -11,6 +11,8 @@ interface AdminAuthValue {
   refresh: () => Promise<void>;
   login: (password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Session déjà révoquée côté serveur : repasse en écran de connexion sans re-POST. */
+  dropSession: () => void;
 }
 
 const AuthContext = createContext<AdminAuthValue | null>(null);
@@ -63,9 +65,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const dropSession = useCallback(() => {
+    setMe(null);
+    setStatus('signed-out');
+  }, []);
+
   const value = useMemo(
-    () => ({ status, me, error, refresh, login, logout }),
-    [status, me, error, refresh, login, logout],
+    () => ({ status, me, error, refresh, login, logout, dropSession }),
+    [status, me, error, refresh, login, logout, dropSession],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

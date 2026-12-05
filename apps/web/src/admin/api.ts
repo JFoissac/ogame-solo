@@ -43,6 +43,15 @@ export interface AdminHealth {
   admin: { sessions: number; auditRows: number };
   flags: unknown;
   allowTimeWarp: boolean;
+  allowWorldDelete: boolean;
+}
+
+/** Garde production côté UI, miroir de `routes.ts` : `null` = autorisé, sinon le texte explicatif. */
+export function prodGuard(health: AdminHealth, flag: 'allowTimeWarp' | 'allowWorldDelete'): string | null {
+  if (!health.production || health[flag]) return null;
+  return flag === 'allowTimeWarp'
+    ? 'refusé en production (ALLOW_TIME_WARP=1 requis)'
+    : 'Action refusée en production (ALLOW_WORLD_DELETE=1 requis).';
 }
 
 export interface AdminWorldRow {
@@ -218,6 +227,7 @@ export function mutationErrorMessage(error: unknown): string {
   if (!isAdminApiError(error)) return 'Erreur inconnue.';
   if (error.status === 403) return 'Action refusée en production.';
   if (error.status === 0) return 'Serveur injoignable ; réessayez.';
+  if (error.status === 501) return 'Aucun service LLM configuré sur ce serveur.';
   return error.message;
 }
 

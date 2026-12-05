@@ -157,6 +157,7 @@ describe('API admin HTTP', () => {
     const health = await json(await call(base, '/api/admin/health', { auth: { Cookie: cookie } }));
     expect(health['production']).toBe(false);
     expect(health['allowTimeWarp']).toBe(false);
+    expect(health['allowWorldDelete']).toBe(false);
     expect(health).not.toHaveProperty('timeWarpAutorisé');
     const worlds = (await json(await call(base, '/api/admin/worlds', { auth: { Cookie: cookie } })))[
       'worlds'
