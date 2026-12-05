@@ -24,6 +24,7 @@ import { MissionRecapGate } from './MissionRecap.tsx';
 import { useToast } from './Toast.tsx';
 import { routeLabel, routeLock } from '../unlocks.ts';
 import { AudioBridge } from './AudioBridge.tsx';
+import { FloatingNumbers } from './FloatingNumbers.tsx';
 import { DailyGiftModal } from './DailyGiftModal.tsx';
 import { ReturnRecapModal, useReturnRecap } from './ReturnRecap.tsx';
 import { Illustration } from './Illustration.tsx';
@@ -47,8 +48,8 @@ export type Route =
   | 'settings'
   | 'help';
 
-const NAV: { id: Route; label: string; icon: IconName; key: string; tour: string }[] = [
-  { id: 'today', label: 'Tableau de bord', icon: 'today', key: '1', tour: 'nav-today' },
+const NAV: { id: Route; label: string; shortLabel?: string; icon: IconName; key: string; tour: string }[] = [
+  { id: 'today', label: 'Tableau de bord', shortLabel: 'Accueil', icon: 'today', key: '1', tour: 'nav-today' },
   { id: 'empire', label: 'Empire', icon: 'empire', key: '2', tour: 'nav-empire' },
   { id: 'buildings', label: 'Bâtiments', icon: 'buildings', key: '3', tour: 'nav-buildings' },
   { id: 'research', label: 'Recherche', icon: 'research', key: '4', tour: 'nav-research' },
@@ -281,10 +282,20 @@ export function Shell({
                   onClick={() => navigate(item.id)}
                   aria-current={route === item.id ? 'page' : undefined}
                   data-tour={item.tour}
-                  title={item.label}
+                  aria-label={item.label}
+                  title={`${item.label} (raccourci clavier : ${item.key})`}
                 >
                   <Icon name={item.icon} />
-                  <span>{item.label}</span>
+                  {item.shortLabel === undefined ? (
+                    <span>{item.label}</span>
+                  ) : (
+                    <>
+                      <span className="nav__label-full">{item.label}</span>
+                      <span className="nav__label-short" aria-hidden="true">
+                        {item.shortLabel}
+                      </span>
+                    </>
+                  )}
                   {item.id === 'today' && rewardReady ? (
                     <span
                       className="nav__dot"
@@ -792,6 +803,7 @@ export function Shell({
       <Tutorial route={route} navigate={navigate} />
       <ChangelogGate />
       <MissionRecapGate navigate={navigate} />
+      <FloatingNumbers />
     </div>
   );
 }

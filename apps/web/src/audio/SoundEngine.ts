@@ -77,6 +77,8 @@ export class SoundEngine {
   private readonly listeners = new Set<() => void>();
   private prefs: Prefs;
   private unlocked = false;
+  private comboStep = 0;
+  private lastComboAtMs = Number.NEGATIVE_INFINITY;
 
   constructor(options: SoundEngineOptions = {}) {
     this.storage = options.storage === undefined ? defaultStorage() : options.storage;
@@ -243,6 +245,47 @@ export class SoundEngine {
   testSound(): void {
     if (!this.unlocked) this.unlock();
     this.play('dailyReward', { force: true });
+  }
+
+  /** Son d'achat escaladant : +1 demi-ton par achat sous 3 s (plafonné à +12). */
+  playComboPurchase(heavy = false): void {
+    if (!this.prefs.enabled || this.prefs.volume <= 0.001) return;
+    const context = this.unlocked ? this.ensureContext() : null;
+    if (context === null || this.master === null) return;
+    if (context.state === 'suspended') void context.resume();
+    if (typeof document !== 'undefined' && document.hidden) return;
+
+    const now = this.now();
+    if (now - this.lastComboAtMs < 3_000) {
+      this.comboStep = Math.min(12, this.comboStep + 1);
+    } else {
+      this.comboStep = 0;
+    }
+    this.lastComboAtMs = now;
+
+    const mult = Math.pow(2, this.comboStep / 12);
+    this.oscillator(context, this.master, 'triangle', 440 * mult, 660 * mult, 0.09, 0.16);
+    this.oscillator(context, this.master, 'sine', 880 * mult, 1100 * mult, 0.08, 0.09, 0.02);
+
+    if (heavy) {
+      this.oscillator(context, this.master, 'sine', 92, 38, 0.45, 0.28);
+    }
+  }
+
+  /** Cascade métallique rapide lors d'une récompense ou d'un jackpot. */
+  playCoinCascade(count = 5): void {
+    if (!this.prefs.enabled || this.prefs.volume <= 0.001) return;
+    const context = this.unlocked ? this.ensureContext() : null;
+    if (context === null || this.master === null) return;
+    if (context.state === 'suspended') void context.resume();
+    if (typeof document !== 'undefined' && document.hidden) return;
+
+    const n = Math.max(2, Math.min(8, Math.round(count)));
+    for (let i = 0; i < n; i += 1) {
+      const dt = i * 0.048;
+      const freq = 1180 + i * 135;
+      this.oscillator(context, this.master, 'sine', freq, freq * 1.12, 0.075, 0.11, dt);
+    }
   }
 
   private oscillator(

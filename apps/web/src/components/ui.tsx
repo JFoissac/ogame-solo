@@ -1,10 +1,10 @@
 import type { JSX } from 'react';
 import {
   useEffect,
-  useId,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react';
 import {
@@ -17,9 +17,10 @@ import { retentionOf } from '@ogame/sim';
 import { useGame } from '../gameContext.ts';
 import { useToast } from './Toast.tsx';
 import { EntityInfoButton } from './EntityInfoModal.tsx';
+import { BuildingCard, type BuildingCardProps } from './BuildingCard.tsx';
+import { captureEventPoint, emitFloatingPop } from './FloatingNumbers.tsx';
+import { soundEngine } from '../audio/SoundEngine.ts';
 import type {
-  BuildGain,
-  BuildOption,
   RequirementRoute,
   RequirementStatus,
   ResourceKey,
@@ -29,7 +30,6 @@ import type {
 import { Icon, type IconName } from './icons.tsx';
 import { Illustration } from './Illustration.tsx';
 import {
-  buildingIllustration,
   researchIllustration,
   screenIllustration,
   unitIllustration,
@@ -267,26 +267,36 @@ export function CostLine({
 }): JSX.Element {
   const missing = (key: 'metal' | 'crystal' | 'deuterium'): boolean =>
     available !== undefined && cost[key] > available[key];
+  const hasAny = cost.metal > 0 || cost.crystal > 0 || cost.deuterium > 0;
+  if (!hasAny) {
+    return <div className="cost"><span className="muted">Gratuit</span></div>;
+  }
   return (
     <div className="cost">
-      <span
-        className={missing('metal') ? 'cost__missing' : undefined}
-        title={`${formatExactResource(cost.metal)} métal`}
-      >
-        <Icon name="metal" /> {formatResource(cost.metal)}
-      </span>
-      <span
-        className={missing('crystal') ? 'cost__missing' : undefined}
-        title={`${formatExactResource(cost.crystal)} cristal`}
-      >
-        <Icon name="crystal" /> {formatResource(cost.crystal)}
-      </span>
-      <span
-        className={missing('deuterium') ? 'cost__missing' : undefined}
-        title={`${formatExactResource(cost.deuterium)} deutérium`}
-      >
-        <Icon name="deuterium" /> {formatResource(cost.deuterium)}
-      </span>
+      {cost.metal > 0 ? (
+        <span
+          className={missing('metal') ? 'cost__missing' : undefined}
+          title={`${formatExactResource(cost.metal)} métal`}
+        >
+          <Icon name="metal" /> {formatResource(cost.metal)}
+        </span>
+      ) : null}
+      {cost.crystal > 0 ? (
+        <span
+          className={missing('crystal') ? 'cost__missing' : undefined}
+          title={`${formatExactResource(cost.crystal)} cristal`}
+        >
+          <Icon name="crystal" /> {formatResource(cost.crystal)}
+        </span>
+      ) : null}
+      {cost.deuterium > 0 ? (
+        <span
+          className={missing('deuterium') ? 'cost__missing' : undefined}
+          title={`${formatExactResource(cost.deuterium)} deutérium`}
+        >
+          <Icon name="deuterium" /> {formatResource(cost.deuterium)}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -319,26 +329,6 @@ export function CardFilterToggle({
         Tout afficher
       </button>
     </div>
-  );
-}
-
-function InfoTip({
-  text,
-  label = 'Voir la formule exacte',
-}: {
-  text: string;
-  label?: string;
-}): JSX.Element {
-  const id = useId();
-  return (
-    <span className="info-tip">
-      <button type="button" className="info-tip__btn" aria-label={label} aria-describedby={id}>
-        i
-      </button>
-      <span className="info-tip__bubble" role="tooltip" id={id}>
-        {text}
-      </span>
-    </span>
   );
 }
 
@@ -416,39 +406,6 @@ function RequirementBadges({
   );
 }
 
-function BuildGainView({ gain }: { gain: BuildGain }): JSX.Element {
-  const labels = { metal: 'métal', crystal: 'cristal', deuterium: 'deutérium', energy: 'énergie' };
-  const icons = { metal: 'metal', crystal: 'crystal', deuterium: 'deuterium', energy: 'energy' } as const;
-  return (
-    <div className="card__gain">
-      {gain.production === undefined ? (
-        <span className={`gain gain--${gain.tone}`}>{gain.headline}</span>
-      ) : (
-        <span
-          className={`prod-badge prod-badge--${gain.production.resource}${
-            gain.production.blocked ? ' prod-badge--blocked' : ''
-          }${gain.production.perHour <= 0 ? ' prod-badge--muted' : ''}`}
-          aria-label={`Produit ${Math.abs(gain.production.perHour)} ${labels[gain.production.resource]} par heure`}
-          title={
-            gain.production.blocked
-              ? 'Production réduite : énergie insuffisante'
-              : undefined
-          }
-        >
-          <Icon name={icons[gain.production.resource]} />
-          {gain.production.perHour >= 0 ? '+' : '−'}
-          {Math.abs(gain.production.perHour)} {labels[gain.production.resource]}/h
-          {gain.production.blocked ? ' · énergie insuffisante' : ''}
-        </span>
-      )}
-      {gain.detail === undefined ? null : <span className="gain__detail">{gain.detail}</span>}
-      {gain.side === undefined ? null : (
-        <span className={`gain__side gain__side--${gain.side.tone}`}>{gain.side.text}</span>
-      )}
-    </div>
-  );
-}
-
 type CardState = 'available' | 'waiting' | 'locked';
 
 function cardState(
@@ -517,281 +474,8 @@ export function FutureCards({
   );
 }
 
-export function BuildCard({
-  option,
-  onBuild,
-  onProgram,
-  onCopy,
-  onModernize,
-  actionLabel = 'Améliorer',
-  tour,
-  queue,
-  onNavigate,
-  available,
-  energyDeficit,
-  satellitesNeeded,
-  onSatellites,
-}: {
-  option: BuildOption;
-  onBuild: () => void | Promise<unknown>;
-  onProgram?: () => void | Promise<unknown>;
-  /** Achat de `count` exemplaires supplémentaires (bâtiments multi). */
-  onCopy?: (count: number) => void | Promise<unknown>;
-  /** Modernisation de l'exemplaire au niveau le plus bas. */
-  onModernize?: () => void | Promise<unknown>;
-  actionLabel?: string;
-  tour?: string;
-  queue?: CardQueue;
-  onNavigate?: (route: RequirementRoute) => void;
-  /** Ressources de la planète, pour le rouge des coûts manquants. */
-  available?: { metal: number; crystal: number; deuterium: number };
-  /** Déficit d'énergie après l'amélioration, en E/h (0 ou absent = aucun). */
-  energyDeficit?: number;
-  /** Satellites solaires nécessaires pour couvrir ce déficit. */
-  satellitesNeeded?: number;
-  onSatellites?: () => void | Promise<unknown>;
-}): JSX.Element {
-  const [pending, setPending] = useState(false);
-  const [programPending, setProgramPending] = useState(false);
-  const [copyPending, setCopyPending] = useState<number | null>(null);
-  const multi = option.multi;
-  const isMulti = multi !== undefined && onCopy !== undefined;
-  const locked = !option.requirementsMet || !option.fieldsOk;
-  const state = cardState(locked, option.affordable, option.blockers, queue !== undefined);
-  const otherBlockers = nonRequirementBlockers(option.blockers);
-  const energyWarning =
-    state === 'available' && energyDeficit !== undefined && energyDeficit > 0;
-  const primaryLabel = isMulti ? 'Moderniser' : actionLabel;
-  const modernizeBlocked = isMulti && multi.modernize !== null && !multi.modernize.affordable;
-  const buttonLabel = pending
-    ? 'Envoi…'
-    : state === 'available' && !modernizeBlocked
-      ? primaryLabel
-      : modernizeBlocked
-        ? (multi.modernize?.reason ?? 'Indisponible')
-        : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
-  const actionName = isMulti
-    ? `Moderniser ${option.name}, exemplaire ${(multi.modernize?.exemplar ?? 0) + 1}, niveau ${multi.modernize?.targetLevel ?? option.targetLevel}`
-    : `${actionLabel} ${option.name}, niveau ${option.targetLevel}`;
-  const primary = isMulti && onModernize !== undefined ? onModernize : onBuild;
-  const run = (): void => {
-    if (pending || state !== 'available') return;
-    setPending(true);
-    void Promise.resolve(primary()).finally(() => {
-      setPending(false);
-    });
-  };
-  const copy = (count: number): void => {
-    if (copyPending !== null || onCopy === undefined) return;
-    setCopyPending(count);
-    void Promise.resolve(onCopy(count)).finally(() => setCopyPending(null));
-  };
-  const program = option.preorder;
-  const canProgram = program !== null && state !== 'available' && onProgram !== undefined;
-  const runProgram = (): void => {
-    if (programPending || program === null || !program.available || onProgram === undefined) return;
-    setProgramPending(true);
-    void Promise.resolve(onProgram()).finally(() => {
-      setProgramPending(false);
-    });
-  };
-  return (
-    <article className={`card card--${state}${queue === undefined ? '' : ' card--queued'}`} data-tour={tour}>
-      <div className="card__media">
-        <Illustration
-          src={buildingIllustration(option.id)}
-          alt=""
-          size="thumb"
-          className="card__art"
-        />
-        <div className="card__badges">
-          <span className="badge">
-            {multi === undefined
-              ? `Niv. ${option.level} → ${option.targetLevel}`
-              : multi.minLevel === multi.maxLevel
-                ? `Niv. ${multi.minLevel}`
-                : `Niv. ${multi.minLevel}–${multi.maxLevel}`}
-          </span>
-          {multi === undefined ? null : (
-            <span
-              className="badge badge--copies"
-              title={`${multi.count} exemplaires sur ${multi.max}`}
-            >
-              ×{multi.count}
-            </span>
-          )}
-        </div>
-        {queue === undefined ? null : (
-          <span className="card__status">
-            <span className="card__status-dot" aria-hidden="true" />
-            En cours…
-          </span>
-        )}
-      </div>
-      <div className="card__body">
-      <header className="card__head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <h3>{option.name}</h3>
-        <EntityInfoButton kind="building" id={option.id} />
-      </header>
-      <div className="card__gain-row">
-        {option.gain === null ? (
-          <p className="card__effect">{option.effect}</p>
-        ) : (
-          <BuildGainView gain={option.gain} />
-        )}
-        <InfoTip text={option.effect} label={`Formule de ${option.name}`} />
-      </div>
-      {multi === undefined ? null : (
-        <div className="park">
-          <div className="park__line">
-            <span className="small">
-              Exemplaires {multi.count}/{multi.max}
-              {multi.pending > 0 ? ` · ${multi.pending} en construction` : ''}
-            </span>
-            <span className="mono small">
-              {formatResource(multi.productionPerHour * 1000)}
-              {option.id === 'solarPlant' ? ' E/h' : '/h'}
-              {' · +'}
-              {formatResource(multi.marginalPerHour * 1000)} / exemplaire
-            </span>
-          </div>
-          <ProgressBar
-            value={multi.count / multi.max}
-            tone={multi.count >= multi.max ? 'amber' : 'cyan'}
-            label={`Exemplaires de ${option.name}`}
-          />
-          {multi.stopped === null ? null : (
-            <p className="small warn" role="status">
-              Exemplaire {multi.stopped + 1} à l’arrêt (modernisation) : production et
-              consommation à 0.
-            </p>
-          )}
-        </div>
-      )}
-      <CostLine cost={option.cost} available={available} />
-      <div className="card__meta">Temps : {formatDuration(option.durationMs)}</div>
-      <RequirementBadges items={option.requirements} onNavigate={onNavigate} />
-      {otherBlockers.length > 0 && queue === undefined ? (
-        <p className="card__blocked">{otherBlockers.join(' · ')}</p>
-      ) : null}
-      {energyWarning ? (
-        <p className="card__blocked" role="status">
-          ⚠ Déficit d’énergie après amélioration : −{energyDeficit} E/h ·{' '}
-          {satellitesNeeded ?? 1} satellite{(satellitesNeeded ?? 1) > 1 ? 's' : ''} solaire
-          {(satellitesNeeded ?? 1) > 1 ? 's' : ''} requis.
-        </p>
-      ) : null}
-      {queue === undefined ? null : (
-        <>
-          <QueueProgress
-            label={
-              queue.mode === 'copy'
-                ? 'Construction en cours'
-                : queue.mode === 'modernize'
-                  ? 'Modernisation en cours'
-                  : 'Amélioration en cours'
-            }
-            queue={queue}
-          />
-          {queue.count === undefined || queue.count < 2 ? null : (
-            <p className="small muted">
-              File : {queue.count} ordres · reste{' '}
-              {formatDuration(queue.totalRemainingMs ?? queue.remainingMs)}
-            </p>
-          )}
-        </>
-      )}
-      {canProgram && program !== null && program.available ? (
-        <button
-          type="button"
-          className="btn btn--preorder"
-          onClick={runProgram}
-          disabled={programPending}
-          aria-busy={programPending}
-          title={`Réserve la construction avec ${program.tokensCost} Tokens ; les ressources seront débitées au démarrage réel.`}
-        >
-          {`Programmer (${program.tokensCost} Tokens)`}
-        </button>
-      ) : state === 'locked' ? null : (
-        <>
-          {canProgram && program !== null ? (
-            <p
-              className="card__preorder-note"
-              title={program.reason ?? 'Pré-commande indisponible'}
-            >
-              <Icon name="tokens" />
-              <span>Pré-commande : {program.reason ?? 'indisponible'}</span>
-            </p>
-          ) : null}
-          <button
-            type="button"
-            className={`btn ${state === 'available' && !energyWarning ? 'btn--primary' : ''}`}
-            onClick={run}
-            disabled={state !== 'available' || pending}
-            aria-busy={pending}
-            data-tour={tour === undefined ? undefined : `${tour}-btn`}
-            aria-label={buttonLabel === actionLabel ? actionName : `${buttonLabel} — ${actionName}`}
-          >
-            {buttonLabel}
-          </button>
-        </>
-      )}
-      {isMulti && multi !== undefined ? (
-        <div className="park__actions">
-          <span className="park__label">
-            Nouvel exemplaire (niv. 1) ·{' '}
-            {formatResource(
-              multi.copyCost.metal + multi.copyCost.crystal + multi.copyCost.deuterium,
-            )}
-          </span>
-          <div className="chips">
-            {[1, 5].map((count) => (
-              <button
-                key={count}
-                type="button"
-                className="btn btn--ghost small"
-                disabled={state === 'locked' || multi.copyMax < count || copyPending !== null}
-                aria-busy={copyPending === count}
-                title={
-                  multi.copyReason !== null
-                    ? multi.copyReason
-                    : `Construire ${count} exemplaire${count > 1 ? 's' : ''} de plus`
-                }
-                aria-label={`Construire ${count} exemplaire${count > 1 ? 's' : ''} de plus`}
-                onClick={() => copy(count)}
-              >
-                +{count} ex.
-              </button>
-            ))}
-            <button
-              type="button"
-              className="btn btn--ghost small"
-              disabled={state === 'locked' || multi.copyMax < 1 || copyPending !== null}
-              aria-busy={copyPending === -1}
-              title={multi.copyReason ?? 'Construire le maximum possible'}
-              aria-label="Construire le maximum d'exemplaires"
-              onClick={() => copy(Math.max(1, multi.copyMax))}
-            >
-              MAX
-            </button>
-          </div>
-          {multi.copyReason === null ? null : <p className="small muted">{multi.copyReason}</p>}
-        </div>
-      ) : null}
-      {energyWarning && onSatellites !== undefined ? (
-        <button
-          type="button"
-          className="btn btn--ghost small"
-          title={`Construire ${satellitesNeeded ?? 1} satellites solaires pour couvrir le déficit d'énergie`}
-          onClick={() => void onSatellites()}
-        >
-          Couvrir le déficit : {satellitesNeeded ?? 1} satellite
-          {(satellitesNeeded ?? 1) > 1 ? 's solaires' : ' solaire'}
-        </button>
-      ) : null}
-      </div>
-    </article>
-  );
+export function BuildCard(props: BuildingCardProps): JSX.Element {
+  return <BuildingCard {...props} />;
 }
 
 export function TechCard({
@@ -959,12 +643,20 @@ export function UnitCard({
     : state === 'available'
       ? 'Construire'
       : reason;
-  const run = (): void => {
+  const run = (event: MouseEvent<HTMLButtonElement>): void => {
     if (pending || state !== 'available') return;
     setPending(true);
-    void Promise.resolve(onBuild()).finally(() => {
-      setPending(false);
-    });
+    const point = captureEventPoint(event);
+    void Promise.resolve(onBuild())
+      .then((ok) => {
+        if (ok !== false) {
+          soundEngine().playComboPurchase(option.unitId === 'deathstar');
+          emitFloatingPop({ ...point, text: `+${count} ${option.name}`, tone: 'cyan' });
+        }
+      })
+      .finally(() => {
+        setPending(false);
+      });
   };
   return (
     <article className={`card card--${state}${queue === undefined ? '' : ' card--queued'}`} data-tour={tour}>
@@ -1062,16 +754,24 @@ export function UnitCard({
               +
             </button>
           </div>
-          <div className="qty qty--quick">
-            <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 10)}>
+          <div className="qty qty--quick hs-burst-row">
+            <button
+              type="button"
+              className="btn btn--ghost hs-burst-btn"
+              onClick={() => onCount(count + 10)}
+            >
               +10
             </button>
-            <button type="button" className="btn btn--ghost" onClick={() => onCount(count + 100)}>
+            <button
+              type="button"
+              className="btn btn--ghost hs-burst-btn"
+              onClick={() => onCount(count + 100)}
+            >
               +100
             </button>
             <button
               type="button"
-              className="btn btn--ghost"
+              className="btn btn--ghost hs-burst-btn"
               onClick={() => onCount(Math.max(1, option.maxCount))}
             >
               Max
@@ -1095,7 +795,7 @@ export function UnitCard({
           )}
         </>
       )}
-      {locked || state === 'available' ? null : (
+      {locked || state === 'available' || buttonLabel === reason ? null : (
         <p className={`card__availability card__availability--${state}`}>{reason}</p>
       )}
       {locked ? null : (

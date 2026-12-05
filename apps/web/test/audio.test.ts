@@ -160,4 +160,39 @@ describe('moteur audio procédural', () => {
     expect(context.oscillators).toHaveLength(0);
     hidden.mockRestore();
   });
+
+  it('escalade le pitch des achats sous 3 s, plafonne à +12 et réinitialise après 3 s', () => {
+    let now = 1_000;
+    const { engine, context } = makeEngine(() => now);
+    engine.unlock();
+
+    engine.playComboPurchase();
+    const firstOsc = context.oscillators[0];
+    expect(firstOsc?.frequency.setValueAtTime).toHaveBeenCalledWith(440, 0);
+
+    // 14 achats rapides (< 3 s) : le 13e+ reste plafonné à +12 demi-tons (×2 => 880 Hz)
+    for (let i = 0; i < 14; i += 1) {
+      now += 200;
+      engine.playComboPurchase();
+    }
+    const cappedOsc = context.oscillators[context.oscillators.length - 2];
+    expect(cappedOsc?.frequency.setValueAtTime).toHaveBeenCalledWith(880, 0);
+
+    // Pause >= 3000 ms : retour au pas 0 (440 Hz) + sub-bass si heavy
+    now += 3_000;
+    const beforeHeavy = context.oscillators.length;
+    engine.playComboPurchase(true);
+    expect(context.oscillators.length - beforeHeavy).toBe(3);
+    expect(context.oscillators[beforeHeavy]?.frequency.setValueAtTime).toHaveBeenCalledWith(440, 0);
+    expect(context.oscillators[beforeHeavy + 2]?.frequency.setValueAtTime).toHaveBeenCalledWith(92, 0);
+  });
+
+  it('joue une cascade de jetons bornée entre 2 et 8 impulsions', () => {
+    const { engine, context } = makeEngine(() => 2_000);
+    engine.unlock();
+    engine.playCoinCascade(1);
+    expect(context.oscillators).toHaveLength(2);
+    engine.playCoinCascade(12);
+    expect(context.oscillators).toHaveLength(10); // 2 + 8
+  });
 });
