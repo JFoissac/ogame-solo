@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -48,6 +48,8 @@ function config(adminOverrides: Partial<AdminConfig> | null = {}): ServerConfig 
             password: ADMIN_PASSWORD,
             apiToken: TOKEN,
             production: false,
+            appEnv: adminOverrides.production === true ? 'production' : 'development',
+            allowWorldDelete: false,
             allowTimeWarp: false,
             devGrant: false,
             sessionTtlMs: 24 * 3_600_000,
@@ -412,5 +414,189 @@ describe('Console admin statique', () => {
       expect(body).not.toContain('Administration — Héritage Stellaire');
       expect(response.headers.get('x-robots-tag')).toBeNull();
     });
+  });
+});
+
+describe('API admin HTTP — écritures (phase 5)', () => {
+  async function setup(overrides: Partial<AdminConfig> = {}): Promise<{
+    base: string;
+    dataDir: string;
+    auth: { Cookie: string };
+  }> {
+    const started = await start(overrides);
+    await ensureDefaultWorld(started.base);
+    return { ...started, auth: { Cookie: await adminCookie(started.base) } };
+  }
+
+  async function gameMs(base: string, auth: { Cookie: string }): Promise<number> {
+    const body = await json(await call(base, '/api/admin/worlds/jeff', { auth }));
+    return (body['world'] as { gameMs: number }).gameMs;
+  }
+
+  const GIFT = { title: 'Cadeau test', message: 'Merci', payload: { tokens: 5 } };
+
+  it('renvoie appEnv dans /me et /health', async () => {
+    const { base, auth } = await setup();
+    expect((await json(await call(base, '/api/admin/me', { auth })))['appEnv']).toBe('development');
+    expect((await json(await call(base, '/api/admin/health', { auth })))['appEnv']).toBe('development');
+  });
+
+  it('crée un événement visible dans GET events puis l’annule', async () => {
+    const { base, auth } = await setup();
+    const startsAtMs = (await gameMs(base, auth)) + 3_600_000;
+    const event = {
+      kind: 'globalModifier',
+      title: 'Boost métal',
+      description: '',
+      startsAtMs,
+      endsAtMs: startsAtMs + 3_600_000,
+      modifierKind: 'metalBoost',
+      modifierPct: 25,
+      journal: false,
+    };
+    const created = await call(base, '/api/admin/worlds/jeff/events', { method: 'POST', auth, body: { event } });
+    expect(created.status).toBe(200);
+    const id = ((await json(created))['event'] as { id: string }).id;
+    const list = async (): Promise<string[]> =>
+      ((await json(await call(base, '/api/admin/worlds/jeff/events', { auth })))['events'] as { id: string }[]).map(
+        (item) => item.id,
+      );
+    expect(await list()).toContain(id);
+    const removed = await call(base, `/api/admin/worlds/jeff/events/${id}`, { method: 'DELETE', auth, body: {} });
+    expect(await json(removed)).toEqual({ ok: true, eventId: id, wasActive: false });
+    expect(await list()).not.toContain(id);
+    const entries = await audit(base, auth.Cookie);
+    expect(entries.find((entry) => entry.action === 'createEvent')?.result).toBe('ok');
+    expect(entries.find((entry) => entry.action === 'cancelEvent')?.result).toBe('ok');
+  });
+
+  it('refuse les payloads invalides', async () => {
+    const { base, auth } = await setup();
+    const post = (path: string, body: unknown): Promise<Response> =>
+      call(base, `/api/admin/worlds/jeff/${path}`, { method: 'POST', auth, body });
+    expect((await post('events', {})).status).toBe(400);
+    const badDates = await post('events', {
+      event: { kind: 'globalModifier', title: 'x', description: '', startsAtMs: 10, endsAtMs: 10, journal: false },
+    });
+    expect(badDates.status).toBe(400);
+    expect((await json(badDates))['message']).toBe('dates invalides');
+    expect((await post('gifts', {})).status).toBe(400);
+    expect((await post('gifts', { gift: { title: 'Vide', message: '', payload: {} } })).status).toBe(400);
+    expect((await post('llm', { enabled: 'oui' })).status).toBe(400);
+    const unknown = await call(base, '/api/admin/worlds/jeff/events/evt-999', { method: 'DELETE', auth, body: {} });
+    expect(unknown.status).toBe(404);
+    expect((await json(unknown))['code']).toBe('NOT_FOUND');
+    expect((await post('ai/trigger', { empireId: 1, cycle: 'nimporte' })).status).toBe(400);
+  });
+
+  it('envoie des cadeaux distincts et plafonne à 20 non réclamés', async () => {
+    const { base, auth } = await setup();
+    const send = (): Promise<Response> =>
+      call(base, '/api/admin/worlds/jeff/gifts', { method: 'POST', auth, body: { gift: GIFT } });
+    const ids: string[] = [];
+    for (let index = 0; index < 20; index += 1) {
+      const response = await send();
+      expect(response.status).toBe(200);
+      ids.push(((await json(response))['gift'] as { id: string }).id);
+    }
+    expect(ids.slice(0, 2)).toEqual(['gift-1', 'gift-2']);
+    expect(new Set(ids).size).toBe(20);
+    const refused = await send();
+    expect(refused.status).toBe(400);
+    expect((await json(refused))['message']).toBe('20 cadeaux non réclamés maximum');
+    const entries = await audit(base, auth.Cookie, 200);
+    expect(entries[0]?.action === 'sendGift' && entries[0].result === 'refused').toBe(true);
+    expect(entries.filter((entry) => entry.action === 'sendGift' && entry.result === 'ok')).toHaveLength(20);
+  });
+
+  it('audite setWorldLlm, llmDrain, aiTrigger, resetWorld et deleteWorld', async () => {
+    const { base, auth } = await setup();
+    const post = (path: string, body: unknown): Promise<Response> =>
+      call(base, `/api/admin/worlds/jeff/${path}`, { method: 'POST', auth, body });
+    expect(await json(await post('llm', { enabled: true }))).toEqual({ ok: true, enabled: true });
+    const drain = await post('llm/drain', {});
+    expect(drain.status).toBe(501);
+    expect((await json(drain))['code']).toBe('NOT_IMPLEMENTED');
+    const empires = (await json(await call(base, '/api/admin/worlds/jeff/ai/empires', { auth })))['empires'] as {
+      id: number;
+      alive: boolean;
+    }[];
+    const ai = empires.find((empire) => empire.alive && empire.id !== 0);
+    expect(ai).toBeDefined();
+    for (const cycle of ['strategy', 'ops', 'director']) {
+      expect((await post('ai/trigger', { empireId: ai?.id, cycle })).status, cycle).toBe(200);
+    }
+    expect((await post('ai/trigger', { empireId: 9999, cycle: 'ops' })).status).toBe(404);
+    expect((await post('reset', { confirm: 'mauvais' })).status).toBe(400);
+    const reset = await post('reset', { confirm: 'jeff' });
+    expect(reset.status).toBe(200);
+    expect((await json(reset))['backup']).toMatch(/^jeff\.sqlite\.bak-/);
+    const enter = await call(base, '/api/player/enter', { method: 'POST', body: { pseudo: 'autre-monde' } });
+    expect(enter.status).toBe(200);
+    const removed = await call(base, '/api/admin/worlds/autre-monde/delete', {
+      method: 'DELETE',
+      auth,
+      body: { confirm: 'autre-monde' },
+    });
+    expect(removed.status).toBe(200);
+    const entries = await audit(base, auth.Cookie, 200);
+    const resultOf = (action: string): string | undefined =>
+      entries.find((entry) => entry.action === action)?.result;
+    expect(resultOf('setWorldLlm')).toBe('ok');
+    expect(resultOf('llmDrain')).toBe('error');
+    expect(entries.some((entry) => entry.action === 'aiTrigger' && entry.result === 'ok')).toBe(true);
+    expect(resultOf('resetWorld')).toBe('ok');
+    expect(resultOf('deleteWorld')).toBe('ok');
+  });
+
+  it('bloque reset, delete et ai/trigger en production', async () => {
+    const { base, auth } = await setup({
+      production: true,
+      allowWorldDelete: false,
+      allowTimeWarp: false,
+      devGrant: false,
+    });
+    const responses = [
+      await call(base, '/api/admin/worlds/jeff/reset', { method: 'POST', auth, body: { confirm: 'jeff' } }),
+      await call(base, '/api/admin/worlds/jeff/delete', { method: 'DELETE', auth, body: { confirm: 'jeff' } }),
+      await call(base, '/api/admin/worlds/jeff/ai/trigger', {
+        method: 'POST',
+        auth,
+        body: { empireId: 1, cycle: 'ops' },
+      }),
+    ];
+    for (const response of responses) {
+      expect(response.status).toBe(403);
+      expect((await json(response))['code']).toBe('FORBIDDEN_IN_PRODUCTION');
+    }
+    const entries = await audit(base, auth.Cookie);
+    for (const action of ['resetWorld', 'deleteWorld', 'aiTrigger']) {
+      expect(entries.some((entry) => entry.action === action && entry.result === 'refused'), action).toBe(true);
+    }
+    expect((await json(await call(base, '/api/admin/me', { auth })))['appEnv']).toBe('production');
+  });
+
+  it('sert summary et invariants sur le monde par défaut', async () => {
+    const { base, auth } = await setup();
+    const summary = await call(base, '/api/admin/worlds/jeff/summary', { auth });
+    expect(summary.status).toBe(200);
+    const body = await json(summary);
+    const keys = ['day', 'gameMs', 'started', 'seq', 'hash', 'saveVersion', 'planets', 'fleetsEnVol'];
+    for (const key of [...keys, 'attaquesEntrantes', 'retention', 'tuning']) expect(body, key).toHaveProperty(key);
+    const invariants = await call(base, '/api/admin/worlds/jeff/invariants', { auth });
+    expect(invariants.status).toBe(200);
+    expect((await json(invariants))['violations']).toEqual([]);
+  });
+
+  it('répond 404 NOT_FOUND sur une route admin inconnue', async () => {
+    const { base, auth } = await setup();
+    const response = await call(base, '/api/admin/nimportequoi', { auth });
+    expect(response.status).toBe(404);
+    expect((await json(response))['code']).toBe('NOT_FOUND');
+  });
+
+  it('crée admin.sqlite en mode 600', async () => {
+    const { dataDir } = await setup();
+    expect(statSync(join(dataDir, 'admin.sqlite')).mode & 0o777).toBe(0o600);
   });
 });

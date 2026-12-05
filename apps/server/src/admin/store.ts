@@ -1,3 +1,4 @@
+import { chmodSync, existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 /**
@@ -7,9 +8,11 @@ import { DatabaseSync } from 'node:sqlite';
 export class AdminStore {
   private readonly db: DatabaseSync;
   private readonly now: () => number;
+  private readonly path: string;
 
   constructor(path: string, now?: () => number) {
     this.now = now ?? (() => Date.now());
+    this.path = path;
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode = WAL');
     this.db.exec('PRAGMA busy_timeout = 5000');
@@ -33,6 +36,18 @@ export class AdminStore {
       CREATE INDEX IF NOT EXISTS admin_audit_at ON admin_audit(at_ms);
       CREATE TABLE IF NOT EXISTS admin_flags (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at_ms INTEGER NOT NULL);
     `);
+    this.secureFiles();
+  }
+
+  /** Mode 600 sur la base et ses annexes WAL/SHM (créées à la volée par SQLite). */
+  private secureFiles(): void {
+    for (const file of [this.path, `${this.path}-wal`, `${this.path}-shm`]) {
+      try {
+        if (existsSync(file)) chmodSync(file, 0o600);
+      } catch {
+        // Fichier disparu entre-temps (checkpoint) : rien à sécuriser.
+      }
+    }
   }
 
   sessionPut(
@@ -48,6 +63,7 @@ export class AdminStore {
          VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(key, now, expiresAtMs, now, meta?.userAgent ?? null, meta?.ipHash ?? null);
+    this.secureFiles();
   }
 
   sessionTouch(key: string, nowMs: number, ttlMs: number): void {
@@ -136,6 +152,7 @@ export class AdminStore {
         entry.result,
         entry.ipHash,
       );
+    this.secureFiles();
   }
 
   auditList(options?: { limit?: number; world?: string | null; action?: string | null }): {
@@ -208,6 +225,7 @@ export class AdminStore {
     this.db
       .prepare('INSERT OR REPLACE INTO admin_flags (key, value, updated_at_ms) VALUES (?, ?, ?)')
       .run(key, value, this.now());
+    this.secureFiles();
   }
 
   flags(): Record<string, string> {

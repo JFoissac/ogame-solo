@@ -2,7 +2,20 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename } from 'node:path';
 import { catalog } from '@ogame/data';
-import { applyAdminAction, TUNING_SPECS, type AdminAction } from '@ogame/sim';
+import {
+  applyAdminAction,
+  computePlanetEconomy,
+  fleetInvariantViolations,
+  planetCapacity,
+  runDirector,
+  runOps,
+  runStrategy,
+  TUNING_SPECS,
+  type AdminAction,
+  type AdminEvent,
+  type AdminGift,
+  type World,
+} from '@ogame/sim';
 import type { AdminConfig, ServerConfig } from '../config.ts';
 import { backupTimestamp, type GameService } from '../game.ts';
 import { log } from '../log.ts';
@@ -57,11 +70,17 @@ const PROD_FORBIDDEN = {
 const WORLD_ROUTES: Record<string, { methods: string[]; action?: string }> = {
   '': { methods: ['GET'] },
   commands: { methods: ['GET'] },
-  llm: { methods: ['GET'] },
+  llm: { methods: ['GET', 'POST'], action: 'setWorldLlm' },
+  'llm/drain': { methods: ['POST'], action: 'llmDrain' },
   'ai/empires': { methods: ['GET'] },
+  'ai/trigger': { methods: ['POST'], action: 'aiTrigger' },
   tuning: { methods: ['GET', 'POST'], action: 'updateTuning' },
-  events: { methods: ['GET'] },
-  gifts: { methods: ['GET'] },
+  events: { methods: ['GET', 'POST'], action: 'createEvent' },
+  'events/:id': { methods: ['DELETE'], action: 'cancelEvent' },
+  gifts: { methods: ['GET', 'POST'], action: 'sendGift' },
+  reset: { methods: ['POST'], action: 'resetWorld' },
+  summary: { methods: ['GET'] },
+  invariants: { methods: ['GET'] },
   backups: { methods: ['GET'] },
   backup: { methods: ['POST'], action: 'backup' },
   grant: { methods: ['POST'], action: 'grant' },
@@ -212,7 +231,14 @@ async function route(
         expiresAtMs = renewed.expiresAtMs;
       }
     }
-    return send(200, { ok: true, actor, adminEnabled: true, production, expiresAtMs });
+    return send(200, {
+      ok: true,
+      actor,
+      adminEnabled: true,
+      production,
+      appEnv: admin.config.appEnv,
+      expiresAtMs,
+    });
   }
   if (path === 'health') {
     if (method !== 'GET') return methodNotAllowed();
@@ -224,6 +250,7 @@ async function route(
       uptimeMs: process.uptime() * 1000,
       env: production ? 'production' : 'development',
       production,
+      appEnv: admin.config.appEnv,
       worlds: manager.stats(),
       memory: { rssBytes: memory.rss, heapUsedBytes: memory.heapUsed },
       admin: { sessions: counts.sessions, auditRows: counts.audit },
@@ -362,7 +389,9 @@ async function route(
   const worldMatch = /^worlds\/([^/]+)(?:\/(.+))?$/.exec(path);
   if (worldMatch === null) return send(404, NOT_FOUND);
   const rawSlug = worldMatch[1] ?? '';
-  const sub = worldMatch[2] ?? '';
+  const rawSub = worldMatch[2] ?? '';
+  const eventId = /^events\/([^/]+)$/.exec(rawSub)?.[1] ?? null;
+  const sub = eventId === null ? rawSub : 'events/:id';
   const spec = WORLD_ROUTES[sub];
   if (spec === undefined) return send(404, NOT_FOUND);
   if (!spec.methods.includes(method)) return methodNotAllowed();
@@ -374,7 +403,8 @@ async function route(
     return isWrite ? finish('refused', 404, WORLD_NOT_FOUND) : send(404, WORLD_NOT_FOUND);
   }
 
-  if (sub === 'delete') {
+  if (sub === 'delete' || sub === 'reset') {
+    if (production && !admin.config.allowWorldDelete) return finish('refused', 403, PROD_FORBIDDEN);
     const body = await readBody();
     if (body === null) return;
     setPayload({ confirm: body['confirm'] });
@@ -384,6 +414,12 @@ async function route(
         code: 'BAD_REQUEST',
         message: 'Confirmation invalide : renvoyez le slug exact.',
       });
+    }
+    if (sub === 'reset') {
+      // resetToWaiting fait un VACUUM INTO avant de recréer le monde.
+      const { backup } = manager.get(slug).resetToWaiting(now());
+      setPayload({ confirm: slug, backup: basename(backup) });
+      return finish('ok', 200, { ok: true, backup: basename(backup) });
     }
     if (slug === manager.defaultSlug) {
       return finish('refused', 403, {
@@ -397,6 +433,9 @@ async function route(
   }
   if (sub === 'backups') return send(200, { ok: true, backups: manager.backupFiles(slug).map(publicBackup) });
   if (sub === 'grant' && production && !admin.config.devGrant) {
+    return finish('refused', 403, PROD_FORBIDDEN);
+  }
+  if (sub === 'ai/trigger' && production && !admin.config.allowTimeWarp) {
     return finish('refused', 403, PROD_FORBIDDEN);
   }
 
@@ -432,7 +471,21 @@ async function route(
         ok: true,
         commands: service.commands(boundedInt(ctx.url.searchParams.get('limit'), 50, 1, 200)),
       });
-    case 'llm':
+    case 'llm': {
+      if (method === 'POST') {
+        const body = await readBody();
+        if (body === null) return;
+        const enabled = body['enabled'];
+        setPayload({ enabled });
+        if (typeof enabled !== 'boolean') {
+          return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: 'enabled : booléen attendu.' });
+        }
+        service.tick();
+        const result = applyAdminAction(world, catalog, { type: 'setWorldLlm', enabled });
+        if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
+        service.saveNow(now());
+        return finish('ok', 200, { ok: true, enabled });
+      }
       return send(200, {
         ok: true,
         metrics: service.metrics(),
@@ -443,8 +496,46 @@ async function route(
         messages: service.store.llmListMessages(20),
         state: service.snapshot().llm ?? null,
       });
+    }
+    case 'llm/drain': {
+      const summary = await service.drainLlmOnce();
+      if (summary === null) {
+        return finish('error', 501, {
+          ok: false,
+          code: 'NOT_IMPLEMENTED',
+          message: 'Aucun service LLM configuré sur ce serveur.',
+        });
+      }
+      setPayload({ summary });
+      return finish('ok', 200, { ok: true, summary });
+    }
     case 'ai/empires':
       return send(200, { ok: true, empires: empiresView(service) });
+    case 'ai/trigger': {
+      const body = await readBody();
+      if (body === null) return;
+      const { empireId, cycle } = body;
+      setPayload({ empireId, cycle });
+      if (cycle !== 'strategy' && cycle !== 'ops' && cycle !== 'director') {
+        return finish('refused', 400, {
+          ok: false,
+          code: 'BAD_REQUEST',
+          message: 'cycle : strategy, ops ou director attendu.',
+        });
+      }
+      const empire = world.empires.find((item) => item.id === empireId);
+      if (empire === undefined || !empire.alive) return finish('refused', 404, NOT_FOUND);
+      service.tick(); // tick → action → saveNow (D128).
+      if (cycle === 'director') runDirector(world);
+      else if (cycle === 'strategy') runStrategy(world, catalog, empire);
+      else runOps(world, catalog, empire);
+      service.saveNow(now());
+      return finish('ok', 200, { ok: true, cycle, empireId });
+    }
+    case 'summary':
+      return send(200, summaryView(service));
+    case 'invariants':
+      return send(200, { ok: true, violations: invariantViolations(world) });
     case 'tuning': {
       if (method === 'GET') return send(200, { ok: true, tuning: world.tuning, specs: TUNING_SPECS });
       const body = await readBody();
@@ -471,10 +562,63 @@ async function route(
         ? finish('ok', 200, { ok: true, before: result.before, after: result.after })
         : finish('error', 500, { ok: false, code: 'INTERNAL', message: 'Erreur interne du serveur.' });
     }
-    case 'events':
-      return send(200, { ok: true, events: world.adminEvents });
-    case 'gifts':
-      return send(200, { ok: true, gifts: humanRetention?.adminGifts ?? [] });
+    case 'events': {
+      if (method === 'GET') return send(200, { ok: true, events: world.adminEvents });
+      const body = await readBody();
+      if (body === null) return;
+      const event = body['event'];
+      setPayload({ event });
+      if (!isRecord(event) || (event['targetCoord'] !== undefined && !isRecord(event['targetCoord']))) {
+        return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: 'Objet `event` attendu.' });
+      }
+      service.tick();
+      // Le moteur valide chaque champ (dates, titre, type, coordonnées).
+      const result = applyAdminAction(world, catalog, {
+        type: 'createEvent',
+        event: event as unknown as Omit<AdminEvent, 'id' | 'spawned'>,
+      });
+      if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
+      service.saveNow(now());
+      return result.type === 'createEvent'
+        ? finish('ok', 200, { ok: true, event: result.event })
+        : finish('error', 500, { ok: false, code: 'INTERNAL', message: 'Erreur interne du serveur.' });
+    }
+    case 'events/:id': {
+      const id = decodeURIComponent(eventId ?? '');
+      setPayload({ eventId: id });
+      service.tick();
+      const result = applyAdminAction(world, catalog, { type: 'cancelEvent', eventId: id });
+      if (!result.ok) return finish('refused', 404, NOT_FOUND);
+      service.saveNow(now());
+      return result.type === 'cancelEvent'
+        ? finish('ok', 200, { ok: true, eventId: result.eventId, wasActive: result.wasActive })
+        : finish('error', 500, { ok: false, code: 'INTERNAL', message: 'Erreur interne du serveur.' });
+    }
+    case 'gifts': {
+      if (method === 'GET') return send(200, { ok: true, gifts: humanRetention?.adminGifts ?? [] });
+      const body = await readBody();
+      if (body === null) return;
+      const gift = body['gift'];
+      setPayload({ gift });
+      const giftPayload = isRecord(gift) ? gift['payload'] : undefined;
+      if (
+        !isRecord(gift) ||
+        (giftPayload !== undefined && !isRecord(giftPayload)) ||
+        (isRecord(giftPayload) && giftPayload['items'] !== undefined && !Array.isArray(giftPayload['items']))
+      ) {
+        return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: 'Objet `gift` attendu.' });
+      }
+      service.tick();
+      const result = applyAdminAction(world, catalog, {
+        type: 'sendGift',
+        gift: gift as unknown as Omit<AdminGift, 'id' | 'createdAtMs' | 'claimedAtMs'>,
+      });
+      if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
+      service.saveNow(now());
+      return result.type === 'sendGift'
+        ? finish('ok', 200, { ok: true, gift: result.gift })
+        : finish('error', 500, { ok: false, code: 'INTERNAL', message: 'Erreur interne du serveur.' });
+    }
     case 'backup': {
       const target = service.store.backup(backupTimestamp(now()));
       if (!existsSync(target)) {
@@ -559,6 +703,85 @@ function parseGrant(body: Body): Extract<AdminAction, { type: 'grant' }> | null 
     ...(relics === undefined ? {} : { relics }),
     ...(fragments === undefined ? {} : { fragments }),
   };
+}
+
+const DAY_MS = 86_400_000;
+const units = (milli: { metal: number; crystal: number; deuterium: number }) => ({
+  metal: Math.floor(milli.metal / 1000),
+  crystal: Math.floor(milli.crystal / 1000),
+  deuterium: Math.floor(milli.deuterium / 1000),
+});
+
+function summaryView(service: GameService): Record<string, unknown> {
+  const world = service.getWorld();
+  const human = world.humanEmpireId;
+  const empire = human === null ? undefined : world.empires[human];
+  const retention = human === null ? undefined : world.retention[String(human)];
+  const ownedIds = new Set(world.planets.filter((planet) => planet.ownerId === human).map((planet) => planet.id));
+  const planets = world.planets
+    .filter((planet) => ownedIds.has(planet.id))
+    .map((planet) => ({
+      id: planet.id,
+      coord: planet.coord,
+      name: planet.name,
+      resources: units(planet.resources),
+      ratesPerHour:
+        empire === undefined
+          ? null
+          : units(
+              computePlanetEconomy(catalog, planet, empire.research, world.nowMs, world.tuning, world.adminEvents)
+                .ratesMilli,
+            ),
+      buildingQueue: planet.buildingQueue,
+    }));
+  return {
+    ok: true,
+    day: Math.floor(world.nowMs / DAY_MS),
+    gameMs: world.nowMs,
+    started: service.isStarted(),
+    seq: service.getSeq(),
+    hash: service.getHash(),
+    saveVersion: world.saveVersion,
+    planets,
+    fleetsEnVol: world.fleets.filter((fleet) => fleet.ownerId === human).length,
+    attaquesEntrantes: world.fleets.filter(
+      (fleet) =>
+        fleet.ownerId !== human &&
+        fleet.mission === 'attack' &&
+        fleet.targetPlanetId !== null &&
+        ownedIds.has(fleet.targetPlanetId),
+    ).length,
+    retention: {
+      jour: retention?.day ?? null,
+      cadeauxNonReclames: (retention?.adminGifts ?? []).filter((gift) => gift.claimedAtMs === null).length,
+      evenementDuJour: retention?.event ?? null,
+    },
+    tuning: world.tuning,
+  };
+}
+
+/** Contrôles en lecture seule : invariants de flotte + trois contrôles maison. */
+function invariantViolations(world: World): string[] {
+  const violations = [...fleetInvariantViolations(world)];
+  for (const planet of world.planets) {
+    const capacity = planetCapacity(catalog, planet);
+    for (const key of ['metal', 'crystal', 'deuterium'] as const) {
+      const value = planet.resources[key];
+      if (value < 0) violations.push(`planète ${planet.id} : ${key} négatif (${value})`);
+      // Sans propriétaire, rien ne borne le stock (débris, butin) : contrôle limité aux planètes possédées.
+      if (planet.ownerId !== null && value > capacity[key]) {
+        violations.push(`planète ${planet.id} : ${key} au-delà de la capacité (${value} > ${capacity[key]})`);
+      }
+    }
+    let previousFinish = -Infinity;
+    for (const order of planet.buildingQueue) {
+      if (order.startedAt > order.finishAt || order.startedAt < previousFinish) {
+        violations.push(`planète ${planet.id} : file de bâtiment non croissante (ordre ${order.id})`);
+      }
+      previousFinish = order.finishAt;
+    }
+  }
+  return violations;
 }
 
 function empiresView(service: GameService): unknown[] {

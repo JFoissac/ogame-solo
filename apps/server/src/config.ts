@@ -41,6 +41,10 @@ export interface AdminConfig {
   apiToken: string | null;
   /** true si NODE_ENV=production (déduit de l'env, jamais d'une URL). */
   production: boolean;
+  /** Étiquette affichée (APP_ENV) ; n'influence aucune garde. */
+  appEnv: 'production' | 'staging' | 'development';
+  /** ALLOW_WORLD_DELETE=1 : reset/suppression de monde autorisés en production. */
+  allowWorldDelete: boolean;
   /** ALLOW_TIME_WARP=1 : avance de temps autorisée même en production. */
   allowTimeWarp: boolean;
   /** ALLOW_DEV_GRANT=1 : `grant` autorisé même en production. */
@@ -60,11 +64,19 @@ function loadAdminConfig(env: NodeJS.ProcessEnv, gamePassword: string): AdminCon
       'Configuration serveur invalide : le mot de passe admin doit différer du mot de passe du jeu',
     );
   }
+  const production = env['NODE_ENV'] === 'production';
+  const rawEnv = env['APP_ENV']?.trim().toLowerCase();
+  let appEnv: AdminConfig['appEnv'];
+  if (rawEnv === undefined || rawEnv === '') appEnv = production ? 'production' : 'development';
+  else if (rawEnv === 'production' || rawEnv === 'staging' || rawEnv === 'development') appEnv = rawEnv;
+  else throw new Error('Configuration serveur invalide : APP_ENV doit valoir staging, production ou development');
   return {
     enabled: true,
     password,
     apiToken: env['ADMIN_API_TOKEN']?.trim() || null,
-    production: env['NODE_ENV'] === 'production',
+    production,
+    appEnv,
+    allowWorldDelete: env['ALLOW_WORLD_DELETE'] === '1',
     allowTimeWarp: env['ALLOW_TIME_WARP'] === '1',
     devGrant: env['ALLOW_DEV_GRANT'] === '1',
     sessionTtlMs: 24 * 3_600_000,
