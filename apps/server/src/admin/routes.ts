@@ -4,6 +4,7 @@ import { basename } from 'node:path';
 import { catalog } from '@ogame/data';
 import {
   applyAdminAction,
+  availableFields,
   computePlanetEconomy,
   fleetInvariantViolations,
   planetCapacity,
@@ -20,6 +21,7 @@ import type { AdminConfig, ServerConfig } from '../config.ts';
 import { backupTimestamp, type GameService } from '../game.ts';
 import { log } from '../log.ts';
 import { normalizePseudo } from '../players.ts';
+import { validatePlayerCommand } from '../protocol.ts';
 import type { WorldManager } from '../worlds.ts';
 import { auditWrite, hashIp } from './audit.ts';
 import type { AdminAuth } from './auth.ts';
@@ -85,6 +87,9 @@ const WORLD_ROUTES: Record<string, { methods: string[]; action?: string }> = {
   backup: { methods: ['POST'], action: 'backup' },
   grant: { methods: ['POST'], action: 'grant' },
   delete: { methods: ['DELETE'], action: 'deleteWorld' },
+  command: { methods: ['POST'], action: 'adminCommand' },
+  'command/batch': { methods: ['POST'], action: 'adminCommandBatch' },
+  inspect: { methods: ['GET'] },
 };
 
 const isRecord = (value: unknown): value is Body =>
@@ -257,6 +262,8 @@ async function route(
       flags: admin.store.flags(),
       allowTimeWarp: admin.config.allowTimeWarp,
       allowWorldDelete: admin.config.allowWorldDelete,
+      allowAdminCommands: admin.config.allowAdminCommands,
+      timeScale: manager.stats().timeScale,
     });
   }
   if (path === 'worlds') {
@@ -373,18 +380,15 @@ async function route(
     const body = await readBody();
     if (body === null) return;
     setPayload({ scale: body['scale'] });
-    if (!intIn(body['scale'], 1, 3_600)) {
+    if (!intIn(body['scale'], 1, 1_000)) {
       return finish('refused', 400, {
         ok: false,
         code: 'BAD_REQUEST',
-        message: 'scale : entier de 1 à 3 600 attendu.',
+        message: 'scale : entier de 1 à 1 000 attendu.',
       });
     }
-    return finish('error', 501, {
-      ok: false,
-      code: 'NOT_IMPLEMENTED',
-      message: 'Échelle de temps globale : reportée (phase 5).',
-    });
+    manager.setTimeScale(body['scale']);
+    return finish('ok', 200, { ok: true, scale: body['scale'] });
   }
 
   const worldMatch = /^worlds\/([^/]+)(?:\/(.+))?$/.exec(path);
@@ -437,6 +441,9 @@ async function route(
     return finish('refused', 403, PROD_FORBIDDEN);
   }
   if (sub === 'ai/trigger' && production && !admin.config.allowTimeWarp) {
+    return finish('refused', 403, PROD_FORBIDDEN);
+  }
+  if ((sub === 'command' || sub === 'command/batch') && production && !admin.config.allowAdminCommands) {
     return finish('refused', 403, PROD_FORBIDDEN);
   }
 
@@ -660,8 +667,140 @@ async function route(
       setPayload({ request: body, credited });
       return finish('ok', 200, { ok: true, credited });
     }
+    case 'command': {
+      const body = await readBody();
+      if (body === null) return;
+      setPayload({ command: body['command'] });
+      const command = validatePlayerCommand(body['command']);
+      if (command === null) {
+        return finish('refused', 400, { ok: false, code: 'BAD_COMMAND', message: 'Commande invalide.' });
+      }
+      service.tick(now());
+      const response = service.command(crypto.randomUUID(), command, now());
+      return finish(response.ok ? 'ok' : 'refused', 200, response);
+    }
+    case 'command/batch': {
+      const body = await readBody();
+      if (body === null) return;
+      const commands = body['commands'];
+      if (!Array.isArray(commands) || commands.length < 1 || commands.length > 50) {
+        setPayload({ count: Array.isArray(commands) ? commands.length : null, stoppedAt: null });
+        return finish('refused', 400, {
+          ok: false,
+          code: 'BAD_REQUEST',
+          message: 'commands : tableau de 1 à 50 commandes attendu.',
+        });
+      }
+      const stopOnError = body['stopOnError'] !== false;
+      const results: { index: number; ok: boolean; code?: string; message?: string; seq: number }[] = [];
+      let stoppedAt: number | null = null;
+      service.tick(now());
+      for (const [index, raw] of commands.entries()) {
+        const command = validatePlayerCommand(raw);
+        const response =
+          command === null
+            ? { ok: false, code: 'BAD_COMMAND', message: 'Commande invalide.', seq: service.getSeq() }
+            : service.command(crypto.randomUUID(), command, now());
+        results.push({
+          index,
+          ok: response.ok,
+          ...(response.code === undefined ? {} : { code: response.code }),
+          ...(response.message === undefined ? {} : { message: response.message }),
+          seq: response.seq,
+        });
+        if (!response.ok && stopOnError) {
+          stoppedAt = index;
+          break;
+        }
+      }
+      setPayload({ count: commands.length, stoppedAt });
+      return finish('ok', 200, { ok: true, results, stoppedAt });
+    }
+    case 'inspect':
+      return inspect(ctx.url.searchParams, service, now(), send);
     default:
       return send(404, NOT_FOUND);
+  }
+}
+
+function inspect(
+  params: URLSearchParams,
+  service: GameService,
+  nowMs: number,
+  send: (status: number, body: unknown) => void,
+): void {
+  const world = service.getWorld();
+  const bad = (message: string): void => send(400, { ok: false, code: 'BAD_REQUEST', message });
+  switch (params.get('what')) {
+    case 'planet': {
+      const raw = params.get('planetId');
+      if (raw === null || !/^\d+$/.test(raw)) return bad('planetId : entier attendu.');
+      const planet = world.planets.find((item) => item.id === Number(raw));
+      if (planet === undefined) return send(404, NOT_FOUND);
+      const empire = world.empires.find((item) => item.id === planet.ownerId);
+      return send(200, {
+        ok: true,
+        planet: {
+          id: planet.id,
+          name: planet.name,
+          coord: planet.coord,
+          ownerId: planet.ownerId,
+          resources: units(planet.resources),
+          buildings: planet.buildings,
+          buildingsExtra: planet.buildingsExtra ?? {},
+          ships: planet.ships,
+          defenses: planet.defenses,
+          buildingQueue: planet.buildingQueue,
+          economy:
+            empire === undefined
+              ? null
+              : computePlanetEconomy(catalog, planet, empire.research, world.nowMs, world.tuning, world.adminEvents),
+          freeFields: availableFields(planet),
+        },
+      });
+    }
+    case 'galaxy': {
+      const systems = new Map<string, { system: string; planets: unknown[] }>();
+      for (const planet of world.planets) {
+        const key = `${planet.coord.galaxy}:${planet.coord.system}`;
+        let entry = systems.get(key);
+        if (entry === undefined) {
+          if (systems.size >= 80) continue;
+          entry = { system: key, planets: [] };
+          systems.set(key, entry);
+        }
+        entry.planets.push({
+          position: planet.coord.position,
+          planetId: planet.id,
+          ownerId: planet.ownerId,
+          ownerName: world.empires.find((item) => item.id === planet.ownerId)?.name ?? null,
+        });
+      }
+      return send(200, { ok: true, systems: [...systems.values()] });
+    }
+    case 'ai_empires':
+      return send(200, { ok: true, empires: empiresView(service) });
+    case 'reports':
+      return send(200, {
+        ok: true,
+        reports: world.missionReports.slice(-5).map((report) => ({
+          id: report.id,
+          kind: report.mission,
+          at: report.at,
+          target: report.targetCoord,
+          result: report.outcome,
+        })),
+      });
+    case 'llm_usage':
+      return send(200, {
+        ok: true,
+        usage24h: service.store.llmUsageSummary(nowMs - DAY_MS),
+        messages: service.store.llmListMessages(20),
+      });
+    case 'tuning':
+      return send(200, { ok: true, tuning: world.tuning, specs: TUNING_SPECS });
+    default:
+      return bad('what : planet, galaxy, ai_empires, reports, llm_usage ou tuning attendu.');
   }
 }
 

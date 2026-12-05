@@ -57,6 +57,7 @@ export interface WorldManagerStats {
   maxOpen: number;
   defaultPseudo: string;
   openSlugs: string[];
+  timeScale: number;
 }
 
 /**
@@ -76,7 +77,7 @@ export class WorldManager {
   readonly legacyDbPath: string;
   readonly maxOpen: number;
   private readonly worldsDir: string;
-  private readonly timeScale?: number;
+  private timeScale: number;
   private readonly now: () => number;
   private readonly llm?: LlmConfig;
   private readonly onOpen?: (slug: string, service: GameService) => void;
@@ -93,7 +94,7 @@ export class WorldManager {
     this.legacyDbPath = options.legacyDbPath;
     this.maxOpen = Math.max(2, options.maxOpen ?? 12);
     this.worldsDir = join(options.dataDir, 'worlds');
-    this.timeScale = options.timeScale;
+    this.timeScale = options.timeScale ?? 1;
     this.now = options.now ?? (() => Date.now());
     this.llm = options.llm;
     this.onOpen = onOpen;
@@ -151,7 +152,7 @@ export class WorldManager {
     const existed = existsSync(path);
     const service = new GameService({
       dbPath: path,
-      ...(this.timeScale === undefined ? {} : { timeScale: this.timeScale }),
+      timeScale: this.timeScale,
       ...(this.llm === undefined ? {} : { llm: this.llm }),
       now: this.now,
     });
@@ -218,7 +219,15 @@ export class WorldManager {
       maxOpen: this.maxOpen,
       defaultPseudo: this.defaultSlug,
       openSlugs: this.openSlugs(),
+      timeScale: this.timeScale,
     };
+  }
+
+  /** Applique l'échelle aux mondes ouverts et aux mondes ouverts ensuite. */
+  setTimeScale(scale: number): void {
+    if (!Number.isInteger(scale) || scale < 1 || scale > 1000) throw new Error('échelle de temps invalide');
+    this.timeScale = scale;
+    for (const entry of this.worlds.values()) entry.service.setTimeScale(scale);
   }
 
   /** Bases présentes sur disque, SANS les ouvrir : legacy + <dataDir>/worlds/*.sqlite. */

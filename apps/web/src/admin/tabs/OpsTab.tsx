@@ -223,6 +223,9 @@ export function OpsTab() {
           <Badge tone={health.allowTimeWarp ? 'warn' : 'muted'}>
             {health.allowTimeWarp ? 'saut de temps autorisé' : 'saut de temps interdit'}
           </Badge>
+          <Badge tone={health.allowAdminCommands ? 'warn' : 'muted'}>
+            {health.allowAdminCommands ? 'commandes admin : autorisées' : 'commandes admin : interdites'}
+          </Badge>
         </p>
       </section>
 

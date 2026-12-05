@@ -47,6 +47,8 @@ export interface AdminHealth {
   flags: unknown;
   allowTimeWarp: boolean;
   allowWorldDelete: boolean;
+  allowAdminCommands: boolean;
+  timeScale: number;
 }
 
 /** Garde production côté UI, miroir de `routes.ts` : `null` = autorisé, sinon le texte explicatif. */

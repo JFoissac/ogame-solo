@@ -112,7 +112,7 @@ export class GameService {
   private sim: Simulation;
   private seq: number;
   private readonly now: () => number;
-  private readonly timeScale: number;
+  private timeScale: number;
   private started: boolean;
   private lastWallMs: number;
   private lastSaveWallMs: number;
@@ -343,6 +343,11 @@ export class GameService {
   }
 
   /** Avance le temps jusqu'à l'horloge murale fournie. */
+  setTimeScale(scale: number): void {
+    if (!Number.isInteger(scale) || scale < 1 || scale > 1000) throw new Error('échelle de temps invalide');
+    this.timeScale = scale;
+  }
+
   tick(wallNow = this.now()): void {
     const startedHr = performance.now();
     try {

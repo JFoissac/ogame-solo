@@ -49,6 +49,8 @@ export interface AdminConfig {
   allowTimeWarp: boolean;
   /** ALLOW_DEV_GRANT=1 : `grant` autorisé même en production. */
   devGrant: boolean;
+  /** ALLOW_ADMIN_COMMANDS=1 : commandes joueur via l'admin autorisées en production. */
+  allowAdminCommands: boolean;
   /** Durée de vie d'une session admin (24 h, renouvelée à l'usage). */
   sessionTtlMs: number;
 }
@@ -79,6 +81,7 @@ function loadAdminConfig(env: NodeJS.ProcessEnv, gamePassword: string): AdminCon
     allowWorldDelete: env['ALLOW_WORLD_DELETE'] === '1',
     allowTimeWarp: env['ALLOW_TIME_WARP'] === '1',
     devGrant: env['ALLOW_DEV_GRANT'] === '1',
+    allowAdminCommands: env['ALLOW_ADMIN_COMMANDS'] === '1',
     sessionTtlMs: 24 * 3_600_000,
   };
 }

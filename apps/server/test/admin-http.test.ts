@@ -52,6 +52,7 @@ function config(adminOverrides: Partial<AdminConfig> | null = {}): ServerConfig 
             allowWorldDelete: false,
             allowTimeWarp: false,
             devGrant: false,
+            allowAdminCommands: false,
             sessionTtlMs: 24 * 3_600_000,
             ...adminOverrides,
           },
@@ -327,12 +328,152 @@ describe('API admin HTTP', () => {
     expect(await gameMs()).toBeGreaterThanOrEqual(before + 60 * 60_000);
   });
 
-  it('répond 501 sur time-scale hors production', async () => {
+  it('applique time-scale hors production et l’expose dans health', async () => {
     const { base } = await start();
+    await ensureDefaultWorld(base);
     const auth = { Cookie: await adminCookie(base) };
-    const response = await call(base, '/api/admin/dev/time-scale', { method: 'POST', auth, body: { scale: 10 } });
-    expect(response.status).toBe(501);
-    expect((await json(response))['code']).toBe('NOT_IMPLEMENTED');
+    const response = await call(base, '/api/admin/dev/time-scale', { method: 'POST', auth, body: { scale: 5 } });
+    expect(response.status).toBe(200);
+    expect(await json(response)).toEqual({ ok: true, scale: 5 });
+    const health = await json(await call(base, '/api/admin/health', { auth }));
+    expect(health['timeScale']).toBe(5);
+    expect(health['allowAdminCommands']).toBe(false);
+    const bad = await call(base, '/api/admin/dev/time-scale', { method: 'POST', auth, body: { scale: 1001 } });
+    expect(bad.status).toBe(400);
+    const gameMs = async (): Promise<number> =>
+      ((await json(await call(base, '/api/admin/worlds/jeff', { auth })))['world'] as { gameMs: number }).gameMs;
+    const before = await gameMs();
+    const advance = await call(base, '/api/admin/dev/advance', { method: 'POST', auth, body: { minutes: 1 } });
+    expect(advance.status).toBe(200);
+    expect(await gameMs()).toBeGreaterThanOrEqual(before + 60_000);
+    const entries = await audit(base, auth.Cookie);
+    expect(entries.some((entry) => entry.action === 'timeScale' && entry.result === 'ok')).toBe(true);
+  });
+
+  it('refuse time-scale en production sans allowTimeWarp', async () => {
+    const { base } = await start({ production: true });
+    const auth = { Cookie: await adminCookie(base) };
+    const response = await call(base, '/api/admin/dev/time-scale', { method: 'POST', auth, body: { scale: 5 } });
+    expect(response.status).toBe(403);
+    expect((await json(response))['code']).toBe('FORBIDDEN_IN_PRODUCTION');
+    const entries = await audit(base, auth.Cookie);
+    expect(entries.some((entry) => entry.action === 'timeScale' && entry.result === 'refused')).toBe(true);
+  });
+
+  /** Id de la première planète du joueur (le monde par défaut est démarré au besoin). */
+  async function humanPlanetId(base: string, auth: Record<string, string>): Promise<number> {
+    const summary = await json(await call(base, '/api/admin/worlds/jeff/summary', { auth }));
+    const planets = summary['planets'] as { id: number }[];
+    expect(planets.length).toBeGreaterThan(0);
+    return planets[0]?.id ?? -1;
+  }
+
+  it('exécute une commande joueur depuis l’admin', async () => {
+    const { base } = await start();
+    await ensureDefaultWorld(base);
+    const auth = { Cookie: await adminCookie(base) };
+    const planetId = await humanPlanetId(base, auth);
+    const seqBefore = ((await json(await call(base, '/api/admin/worlds/jeff', { auth })))['world'] as { seq: number })
+      .seq;
+    const response = await call(base, '/api/admin/worlds/jeff/command', {
+      method: 'POST',
+      auth,
+      body: { command: { type: 'enqueueBuilding', planetId, buildingId: 'metalMine' } },
+    });
+    expect(response.status).toBe(200);
+    const body = await json(response);
+    expect(body['ok']).toBe(true);
+    expect(body['seq']).toBeGreaterThan(seqBefore);
+    const bad = await call(base, '/api/admin/worlds/jeff/command', {
+      method: 'POST',
+      auth,
+      body: { command: { type: 'nimporte' } },
+    });
+    expect(bad.status).toBe(400);
+    expect((await json(bad))['code']).toBe('BAD_COMMAND');
+    const entries = await audit(base, auth.Cookie);
+    expect(entries.some((entry) => entry.action === 'adminCommand' && entry.result === 'ok')).toBe(true);
+  });
+
+  it('refuse les commandes admin en production sans allowAdminCommands', async () => {
+    const { base } = await start({ production: true });
+    await ensureDefaultWorld(base);
+    const auth = { Cookie: await adminCookie(base) };
+    for (const path of ['command', 'command/batch']) {
+      const response = await call(base, `/api/admin/worlds/jeff/${path}`, {
+        method: 'POST',
+        auth,
+        body: { command: { type: 'nimporte' }, commands: [] },
+      });
+      expect(response.status, path).toBe(403);
+      expect((await json(response))['code'], path).toBe('FORBIDDEN_IN_PRODUCTION');
+    }
+    const entries = await audit(base, auth.Cookie);
+    expect(entries.some((entry) => entry.action === 'adminCommand' && entry.result === 'refused')).toBe(true);
+  });
+
+  it('applique un lot de commandes avec ou sans arrêt sur erreur', async () => {
+    const { base } = await start();
+    await ensureDefaultWorld(base);
+    const auth = { Cookie: await adminCookie(base) };
+    const planetId = await humanPlanetId(base, auth);
+    const enqueue = { type: 'enqueueBuilding', planetId, buildingId: 'metalMine' };
+    const batch = async (stopOnError: boolean): Promise<Record<string, unknown>> => {
+      const response = await call(base, '/api/admin/worlds/jeff/command/batch', {
+        method: 'POST',
+        auth,
+        body: { commands: [enqueue, { type: 'nimporte' }, enqueue], stopOnError },
+      });
+      expect(response.status).toBe(200);
+      return json(response);
+    };
+    const stopped = await batch(true);
+    expect((stopped['results'] as unknown[]).length).toBe(2);
+    expect(stopped['stoppedAt']).toBe(1);
+    const full = await batch(false);
+    const results = full['results'] as { ok: boolean; code?: string }[];
+    expect(results.length).toBe(3);
+    expect(results[1]?.ok).toBe(false);
+    expect(results[1]?.code).toBe('BAD_COMMAND');
+    expect(full['stoppedAt']).toBeNull();
+    const empty = await call(base, '/api/admin/worlds/jeff/command/batch', { method: 'POST', auth, body: { commands: [] } });
+    expect(empty.status).toBe(400);
+    const entries = await audit(base, auth.Cookie);
+    expect(entries.some((entry) => entry.action === 'adminCommandBatch' && entry.result === 'ok')).toBe(true);
+  });
+
+  it('inspecte un monde selon `what`', async () => {
+    const { base, dataDir } = await start();
+    await ensureDefaultWorld(base);
+    const auth = { Cookie: await adminCookie(base) };
+    const planetId = await humanPlanetId(base, auth);
+    const expected: Record<string, string[]> = {
+      [`planet&planetId=${planetId}`]: ['planet'],
+      galaxy: ['systems'],
+      ai_empires: ['empires'],
+      reports: ['reports'],
+      llm_usage: ['usage24h', 'messages'],
+      tuning: ['tuning', 'specs'],
+    };
+    for (const [what, keys] of Object.entries(expected)) {
+      const response = await call(base, `/api/admin/worlds/jeff/inspect?what=${what}`, { auth });
+      expect(response.status, what).toBe(200);
+      const body = await json(response);
+      for (const key of keys) expect(body, `${what}.${key}`).toHaveProperty(key);
+    }
+    const planet = (await json(await call(base, `/api/admin/worlds/jeff/inspect?what=planet&planetId=${planetId}`, { auth })))[
+      'planet'
+    ] as Record<string, unknown>;
+    for (const key of ['resources', 'buildings', 'buildingsExtra', 'ships', 'defenses', 'buildingQueue', 'economy', 'freeFields']) {
+      expect(planet, key).toHaveProperty(key);
+    }
+    expect((await call(base, '/api/admin/worlds/jeff/inspect?what=bidon', { auth })).status).toBe(400);
+    expect((await call(base, '/api/admin/worlds/jeff/inspect?what=planet', { auth })).status).toBe(400);
+    expect((await call(base, '/api/admin/worlds/jeff/inspect?what=planet&planetId=999999', { auth })).status).toBe(404);
+    const unknown = await call(base, '/api/admin/worlds/inconnu/inspect?what=tuning', { auth });
+    expect(unknown.status).toBe(404);
+    expect((await json(unknown))['code']).toBe('WORLD_NOT_FOUND');
+    expect(existsSync(join(dataDir, 'worlds', 'inconnu.sqlite'))).toBe(false);
   });
 
   it('vérifie l’admin avant le joueur et n’ouvre aucun monde', async () => {
