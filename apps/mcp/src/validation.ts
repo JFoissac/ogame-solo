@@ -36,7 +36,11 @@ export const playerCommandSchema: z.ZodType<PlayerCommand> = z.discriminatedUnio
   cmd('selectPlanet', { planetId: id }),
   cmd('enqueueBuilding', { planetId: id, buildingId, assist: z.boolean().optional() }),
   cmd('copyBuilding', { planetId: id, buildingId, count: z.number().int().min(1).max(10_000).optional() }),
-  cmd('modernizeBuilding', { planetId: id, buildingId, assist: z.boolean().optional() }),
+  cmd('modernizeBuilding', { planetId: id, buildingId, assist: z.boolean().optional(), wave: z.boolean().optional() }),
+  cmd('buyModule', {
+    moduleId: z.enum(['calibratedDrills', 'crystalLens', 'compressedCargo', 'scanAlgorithm']),
+    planetId: id.optional(),
+  }),
   cmd('cancelBuilding', { planetId: id, orderId: id }),
   cmd('queueBuildingPreorder', { planetId: id, buildingId }),
   cmd('cancelBuildingPreorder', { planetId: id, preorderId: id }),

@@ -108,6 +108,55 @@ export function lowestExemplar(planet: Planet, id: BuildingId): {
   return { index, level };
 }
 
+/**
+ * Niveaux projetés des exemplaires existants après prise en compte des ordres
+ * `modernize` et `upgrade` déjà en file (hors nouvelles copies).
+ */
+export function projectedExemplars(planet: Planet, id: BuildingId): number[] {
+  const levels = buildingExemplars(planet, id);
+  for (const order of planet.buildingQueue) {
+    if (order.buildingId !== id) continue;
+    if (order.mode === 'modernize') {
+      const idx = order.exemplar ?? 0;
+      if (idx >= 0 && idx < levels.length) {
+        levels[idx] = Math.max(levels[idx] ?? 0, order.targetLevel);
+      }
+    } else if (order.mode === undefined || order.mode === 'upgrade') {
+      levels[0] = Math.max(levels[0] ?? 0, order.targetLevel);
+    }
+  }
+  return levels;
+}
+
+/** Exemplaire existant au niveau projeté le plus bas (file incluse). */
+export function lowestProjectedExemplar(planet: Planet, id: BuildingId): {
+  index: number;
+  level: number;
+} {
+  const levels = projectedExemplars(planet, id);
+  let index = 0;
+  let level = levels[0] ?? 0;
+  for (let cursor = 1; cursor < levels.length; cursor += 1) {
+    const value = levels[cursor] ?? 0;
+    if (value < level) {
+      level = value;
+      index = cursor;
+    }
+  }
+  return { index, level };
+}
+
+/** Indices 0-based des exemplaires déjà en file de modernisation pour ce bâtiment. */
+export function queuedModernizeIndices(planet: Planet, id: BuildingId): number[] {
+  const indices: number[] = [];
+  for (const order of planet.buildingQueue) {
+    if (order.buildingId === id && order.mode === 'modernize') {
+      indices.push(order.exemplar ?? 0);
+    }
+  }
+  return indices;
+}
+
 /** Nombre de champs occupés par les exemplaires supplémentaires. */
 export function extraFieldsUsed(planet: Planet): number {
   let used = 0;

@@ -174,4 +174,39 @@ describe('multi-exemplaires : commandes et migration', () => {
     const again = migrateWorld(JSON.parse(JSON.stringify(first.world)));
     expect(hashWorld(again.world)).toBe(hash);
   });
+
+  it('vague de modernisation en cascade : 1 exemplaire à l’arrêt à la fois jusqu’à homogénéisation sans consommer de champ', () => {
+    const { world, planet } = worldWithMine(5);
+    planet.buildingsExtra = { metalMine: [3, 3] };
+    world.nowMs = 1_000_000;
+    planet.lastAccrualMs = world.nowMs;
+    const fieldsBefore = usedFields(planet);
+
+    const result = applyCommand(world, catalog, planet.ownerId, {
+      type: 'modernizeBuilding',
+      planetId: planet.id,
+      buildingId: 'metalMine',
+      wave: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(planet.buildingQueue).toHaveLength(2);
+    expect(planet.buildingQueue.map((o) => o.exemplar)).toEqual([1, 2]);
+    expect(planet.buildingQueue.map((o) => o.targetLevel)).toEqual([4, 4]);
+    expect(usedFields(planet)).toBe(fieldsBefore);
+
+    // Pendant le premier ordre, seul l'exemplaire 1 est à l'arrêt.
+    expect(stoppedExemplar(planet, 'metalMine', world.nowMs)).toBe(1);
+
+    const simulation = new Simulation(world, catalog);
+    const firstEnd = planet.buildingQueue[0]!.finishAt;
+    simulation.advanceTo(firstEnd);
+    expect(buildingExemplars(planet, 'metalMine')).toEqual([5, 4, 3]);
+    expect(stoppedExemplar(planet, 'metalMine', world.nowMs)).toBe(2);
+
+    const secondEnd = planet.buildingQueue[0]!.finishAt;
+    simulation.advanceTo(secondEnd);
+    expect(buildingExemplars(planet, 'metalMine')).toEqual([5, 4, 4]);
+    expect(stoppedExemplar(planet, 'metalMine', world.nowMs)).toBeNull();
+    expect(usedFields(planet)).toBe(fieldsBefore);
+  });
 });

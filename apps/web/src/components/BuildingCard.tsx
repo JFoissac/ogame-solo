@@ -28,6 +28,7 @@ export interface BuildingCardProps {
   readonly onProgram?: () => void | Promise<unknown>;
   readonly onCopy?: (count: number) => void | Promise<unknown>;
   readonly onModernize?: () => void | Promise<unknown>;
+  readonly onModernizeWave?: () => void | Promise<unknown>;
   readonly actionLabel?: string;
   readonly tour?: string;
   readonly queue?: BuildingCardQueue;
@@ -194,6 +195,7 @@ export function BuildingCard({
   onProgram,
   onCopy,
   onModernize,
+  onModernizeWave,
   actionLabel = 'Améliorer',
   tour,
   queue,
@@ -204,6 +206,7 @@ export function BuildingCard({
   onSatellites,
 }: BuildingCardProps): JSX.Element {
   const [pending, setPending] = useState(false);
+  const [wavePending, setWavePending] = useState(false);
   const [programPending, setProgramPending] = useState(false);
   const [copyPending, setCopyPending] = useState<number | null>(null);
   const [flashing, setFlashing] = useState(false);
@@ -277,6 +280,29 @@ export function BuildingCard({
         }
       })
       .finally(() => setCopyPending(null));
+  };
+
+  const runWave = (event: MouseEvent<HTMLButtonElement>): void => {
+    if (wavePending || onModernizeWave === undefined || multi?.wave === null || multi?.wave === undefined) {
+      return;
+    }
+    const wave = multi.wave;
+    if (!wave.affordable) return;
+    setWavePending(true);
+    const point = captureEventPoint(event);
+    void Promise.resolve(onModernizeWave())
+      .then((ok) => {
+        if (ok !== false) {
+          triggerFlash();
+          soundEngine().playComboPurchase(false);
+          emitFloatingPop({
+            ...point,
+            text: `Vague ×${wave.count} → Niv. ${wave.targetLevel}`,
+            tone: 'amber',
+          });
+        }
+      })
+      .finally(() => setWavePending(false));
   };
 
   const program = option.preorder;
@@ -419,11 +445,21 @@ export function BuildingCard({
           >
             {Array.from({ length: multi.max }, (_, idx) => {
               let slotClass = 'is-empty';
-              if (idx === multi.stopped) slotClass = 'is-refitting';
-              else if (idx < multi.count) {
-                const isLowest =
-                  multi.minLevel < multi.maxLevel && idx === multi.modernize?.exemplar;
-                slotClass = isLowest ? 'is-base' : 'is-upgraded';
+              if (idx === multi.stopped) {
+                slotClass = 'is-refitting';
+              } else if (idx < multi.count) {
+                const level = multi.levels?.[idx];
+                const queuedForRefit = multi.queuedModernize?.includes(idx) ?? false;
+                if (level !== undefined) {
+                  slotClass =
+                    queuedForRefit || (multi.minLevel < multi.maxLevel && level < multi.maxLevel)
+                      ? 'is-base'
+                      : 'is-upgraded';
+                } else {
+                  const isLowest =
+                    multi.minLevel < multi.maxLevel && idx === multi.modernize?.exemplar;
+                  slotClass = isLowest ? 'is-base' : 'is-upgraded';
+                }
               } else if (idx < multi.count + multi.pending) {
                 slotClass = 'is-pending';
               }
@@ -495,6 +531,29 @@ export function BuildingCard({
             >
               {buttonLabel}
             </button>
+            {isMulti &&
+            multi !== undefined &&
+            multi.wave !== undefined &&
+            multi.wave !== null &&
+            multi.wave.count > 1 &&
+            onModernizeWave !== undefined ? (
+              <button
+                type="button"
+                className="btn hs-btn--amber"
+                disabled={!multi.wave.affordable || wavePending}
+                aria-busy={wavePending}
+                title={
+                  multi.wave.reason !== null
+                    ? `Vague en cascade (${multi.wave.count} ex. → niv. ${multi.wave.targetLevel}) : ${multi.wave.reason}`
+                    : `Moderniser ${multi.wave.count} exemplaires en cascade → niv. ${multi.wave.targetLevel} (${formatDuration(multi.wave.durationMs)})`
+                }
+                onClick={runWave}
+              >
+                {wavePending
+                  ? 'Vague…'
+                  : `Vague ×${multi.wave.count} (→ Niv. ${multi.wave.targetLevel})`}
+              </button>
+            ) : null}
           </>
         )}
 

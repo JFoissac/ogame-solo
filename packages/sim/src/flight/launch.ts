@@ -2,6 +2,7 @@ import type { Catalog, ShipId } from '@ogame/data';
 import { subtractResources, zeroResources } from '../economy.ts';
 import { schedule } from '../events.ts';
 import { astrophysicsForPosition, fleetSlowestSpeed } from '../formulas.ts';
+import { cargoBonusPctOf } from '../modules.ts';
 import { activeDecree, accruePlanetWithRetention, retentionOf } from '../retention.ts';
 import { activeFleetCount, canColonize, fleetSlots } from '../rules.ts';
 import { nextId, planetById } from '../state.ts';
@@ -120,6 +121,7 @@ export function launchFleet(
     ships,
     speedPercent,
     world.tuning.fleetSpeedPct,
+    cargoBonusPctOf(empire),
   );
   const travelMs = preview.travelMs;
 

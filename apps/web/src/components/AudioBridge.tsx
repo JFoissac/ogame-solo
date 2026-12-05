@@ -4,6 +4,7 @@ import { useGame } from '../gameContext.ts';
 import { retentionOf } from '@ogame/sim';
 import type { World } from '../session/types.ts';
 import { buildingName, researchName } from '../labels.ts';
+import { emitFloatingPop } from './FloatingNumbers.tsx';
 import { useToast } from './Toast.tsx';
 
 interface Snapshot {
@@ -15,6 +16,7 @@ interface Snapshot {
   nanite: number;
   deathstar: number;
   incomingHostileIds: Set<number>;
+  overclockEntries: Map<string, string>;
 }
 
 function capture(world: World, playerId: number): Snapshot {
@@ -52,6 +54,12 @@ function capture(world: World, playerId: number): Snapshot {
       incomingHostileIds.add(fleet.id);
     }
   }
+  const overclockEntries = new Map<string, string>();
+  for (const entry of world.journal) {
+    if (entry.empireId === playerId && entry.text.startsWith('⚡ SURCHARGE DE CHANTIER')) {
+      overclockEntries.set(`${entry.at}:${entry.text}`, entry.text);
+    }
+  }
   return {
     claims: retentionOf(world)?.totalClaims ?? 0,
     combats: world.combats.length,
@@ -61,6 +69,7 @@ function capture(world: World, playerId: number): Snapshot {
     nanite,
     deathstar,
     incomingHostileIds,
+    overclockEntries,
   };
 }
 
@@ -168,6 +177,18 @@ export function AudioBridge(): JSX.Element {
     if (nextMilestone !== null) {
       sfx.play('milestoneUnlock');
       setMilestone(nextMilestone);
+    }
+    for (const [key, text] of current.overclockEntries) {
+      if (before.overclockEntries.has(key)) continue;
+      sfx.playCoinCascade(6);
+      notify(text, 'success');
+      emitFloatingPop({
+        x: typeof window !== 'undefined' ? window.innerWidth / 2 : 300,
+        y: 110,
+        text: '⚡ SURCHARGE DE CHANTIER',
+        tone: 'amber',
+      });
+      setAnnouncement(text);
     }
   }, [view, notify]);
 

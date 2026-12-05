@@ -131,6 +131,8 @@ const UNIT_VISUAL_MAP: Record<string, ShipVisualClass> = {
   colonyShip: 'cargo',
   recycler: 'cargo',
   crawler: 'cargo',
+  miningDrone: 'cargo',
+  combatDrone: 'fighter',
   deathstar: 'deathstar',
   rocketLauncher: 'defense',
   lightLaser: 'defense',

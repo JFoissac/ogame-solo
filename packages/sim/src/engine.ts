@@ -2,6 +2,7 @@ import { catalog, type Catalog } from '@ogame/data';
 import { runDiplomacy, runOps, runStrategy, nextDiplomacyDelay, nextOpsDelay, nextStrategyDelay } from './ai/index.ts';
 import { runDirector } from './ai/director.ts';
 import { empirePowerMilli } from './ai/power.ts';
+import { addResources, miningDroneCap, planetCapacity } from './economy.ts';
 import { peekEvent, popEvent, schedule } from './events.ts';
 import { empirePlanets, findFleet } from './state.ts';
 import { handleFleetArrival, handleFleetReturn } from './flight.ts';
@@ -10,8 +11,9 @@ import { addDebris } from './flight/debris.ts';
 import { log, milestone } from './journal.ts';
 import { reconcilePreorders, tryStartNextPreorder } from './preorders.ts';
 import { accruePlanetWithRetention, settleRetention } from './retention.ts';
-import { reconcileResearchQueue, scheduleResearchRetry, startNextResearch } from './rules.ts';
-import type { BuildingOrder, GameMs, SimEvent, World } from './types.ts';
+import { deriveRng, nextInt } from './rng.ts';
+import { capitalPlanet, reconcileResearchQueue, scheduleResearchRetry, startNextResearch } from './rules.ts';
+import type { BuildingOrder, Empire, GameMs, Planet, ResourcesMilli, SimEvent, World } from './types.ts';
 import { expireWorldEvents, maybeSpawnWorldEvent } from './worldEvents.ts';
 
 /**
@@ -266,9 +268,60 @@ export class Simulation {
       if (order.buildingId === 'shipyard' && level === 4) {
         milestone(world, `shipyard4:${empire.id}`, world.nowMs, `${empire.name} ouvre un chantier niveau 4.`, empire.id);
       }
+      this.maybeTriggerOverclockRefund(
+        planet,
+        empire,
+        order.id,
+        order.costPaid,
+        this.cat.buildings[order.buildingId].name,
+        'construction',
+      );
     }
     // La file payée est libre : une pré-commande peut démarrer immédiatement.
     tryStartNextPreorder(world, this.cat, planet);
+  }
+
+  private applyOverclockRefund(
+    planet: Planet,
+    costPaid: ResourcesMilli,
+  ): void {
+    const refund: ResourcesMilli = {
+      metal: Math.floor((costPaid.metal * 15) / 100),
+      crystal: Math.floor((costPaid.crystal * 15) / 100),
+      deuterium: Math.floor((costPaid.deuterium * 15) / 100),
+    };
+    const caps = planetCapacity(this.cat, planet);
+    addResources(planet.resources, refund);
+    planet.resources.metal = Math.min(planet.resources.metal, caps.metal);
+    planet.resources.crystal = Math.min(planet.resources.crystal, caps.crystal);
+    planet.resources.deuterium = Math.min(planet.resources.deuterium, caps.deuterium);
+  }
+
+  /**
+   * Flux RNG isolé ('overclock', order.id) : 6 % de chance à l'achèvement d'un
+   * ordre joueur de rembourser 15 % du coût payé (sans jamais toucher au RNG de combat).
+   */
+  private maybeTriggerOverclockRefund(
+    planet: Planet,
+    empire: Empire,
+    eventIndex: number,
+    costPaid: ResourcesMilli,
+    label: string,
+    journalKind: 'construction' | 'research',
+  ): void {
+    const world = this.world;
+    if (world.humanEmpireId === null || empire.id !== world.humanEmpireId) return;
+    if (costPaid.metal + costPaid.crystal + costPaid.deuterium <= 0) return;
+    const rng = deriveRng(world.seed, 'overclock', eventIndex);
+    if (nextInt(rng, 100) >= 6) return;
+    this.applyOverclockRefund(planet, costPaid);
+    log(
+      world,
+      world.nowMs,
+      journalKind,
+      `⚡ SURCHARGE DE CHANTIER : ${label} sur ${planet.name} (+15 % remboursés).`,
+      { empireId: empire.id, planetId: planet.id },
+    );
   }
 
   private finishResearch(empireId: number, orderId: number, finishAt: GameMs): void {
@@ -293,6 +346,17 @@ export class Simulation {
     );
     if (order.researchId === 'astrophysics' && order.targetLevel === 1) {
       milestone(world, `astro:${empire.id}`, world.nowMs, `${empire.name} découvre l’astrophysique.`, empire.id);
+    }
+    if (world.humanEmpireId !== null && empire.id === world.humanEmpireId) {
+      const capital = capitalPlanet(world, empire.id);
+      this.maybeTriggerOverclockRefund(
+        capital,
+        empire,
+        order.id,
+        order.costPaid,
+        this.cat.research[order.researchId].name,
+        'research',
+      );
     }
     // File de recherche : on enchaîne la suivante immédiatement. Si elle n'est
     // pas encore finançable, un rappel périodique réessaie (une seule chaîne).
@@ -329,13 +393,54 @@ export class Simulation {
         if (shipDef.id === 'deathstar') {
           milestone(world, `deathstar:${empire.id}`, world.nowMs, `${empire.name} achève une étoile de la mort.`, empire.id);
         }
+        if (
+          world.humanEmpireId !== null &&
+          empire.id === world.humanEmpireId &&
+          order.costPaid.metal + order.costPaid.crystal + order.costPaid.deuterium > 0
+        ) {
+          const rng = deriveRng(world.seed, 'overclock', order.id);
+          if (nextInt(rng, 100) < 6) {
+            const canBonusUnit =
+              shipDef.id !== 'miningDrone' || planet.ships.miningDrone < miningDroneCap(planet);
+            if (canBonusUnit) {
+              planet.ships[shipDef.id] += 1;
+              empire.stats.shipsBuilt += 1;
+              log(
+                world,
+                world.nowMs,
+                'construction',
+                `⚡ SURCHARGE DE CHANTIER : +1 ${shipDef.name} bonus sur ${planet.name}.`,
+                { empireId: empire.id, planetId: planet.id },
+              );
+            } else {
+              this.applyOverclockRefund(planet, order.costPaid);
+              log(
+                world,
+                world.nowMs,
+                'construction',
+                `⚡ SURCHARGE DE CHANTIER : ${shipDef.name} sur ${planet.name} (+15 % remboursés).`,
+                { empireId: empire.id, planetId: planet.id },
+              );
+            }
+          }
+        }
       }
       return;
     }
     const defenseDef = this.cat.defenses[order.unitId as keyof typeof this.cat.defenses];
     if (defenseDef !== undefined) {
       planet.defenses[defenseDef.id] += order.count;
-      if (empire !== undefined) empire.stats.defensesBuilt += order.count;
+      if (empire !== undefined) {
+        empire.stats.defensesBuilt += order.count;
+        this.maybeTriggerOverclockRefund(
+          planet,
+          empire,
+          order.id,
+          order.costPaid,
+          defenseDef.name,
+          'construction',
+        );
+      }
     }
   }
 }

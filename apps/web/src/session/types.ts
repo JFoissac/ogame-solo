@@ -10,6 +10,7 @@ import type {
   CommandResult,
   Coord,
   GameMs,
+  MicroModuleId,
   PlayerCommand,
   ResourcesMilli,
   World,
@@ -224,10 +225,36 @@ export interface MultiBuildView {
   /** Niveau le plus bas et le plus haut du parc. */
   minLevel: number;
   maxLevel: number;
+  /** Niveau de chaque exemplaire (0..count-1). */
+  levels?: number[];
+  /** Indices des exemplaires actuellement en file de modernisation. */
+  queuedModernize?: number[];
+  /** Vague de modernisation en cascade pour homogénéiser le palier le plus bas. */
+  wave?: {
+    count: number;
+    targetLevel: number;
+    cost: ResourcesMilli;
+    durationMs: number;
+    affordable: boolean;
+    reason: string | null;
+  } | null;
   /** Production totale du parc actif par heure (unités, énergie pour la centrale). */
   productionPerHour: number;
   /** Gain marginal d'un exemplaire niveau 1. */
   marginalPerHour: number;
+}
+
+export interface ModulePreview {
+  id: MicroModuleId;
+  scope: 'planet' | 'empire';
+  screen: 'buildings' | 'research';
+  name: string;
+  bonusLabel: string;
+  level: number;
+  maxLevel: number;
+  cost: ResourcesMilli;
+  affordable: boolean;
+  reason: string | null;
 }
 
 export interface TechOption {
@@ -293,6 +320,8 @@ export interface Previews {
   laboratoryLevel: number;
   fleetSlots: number;
   activeFleets: number;
+  /** Micro-modules 1 clic instantanés. */
+  modules?: ModulePreview[];
 }
 
 export interface FlightInput {

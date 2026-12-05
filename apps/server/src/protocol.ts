@@ -1,11 +1,12 @@
 import type { BuildingId, ResearchId, ShipId, UnitId } from '@ogame/data';
-import type { PlayerCommand, ResourcesMilli } from '@ogame/sim';
+import { isMicroModuleId, type PlayerCommand, type ResourcesMilli } from '@ogame/sim';
 
 const COMMAND_TYPES = new Set([
   'selectPlanet',
   'enqueueBuilding',
   'copyBuilding',
   'modernizeBuilding',
+  'buyModule',
   'cancelBuilding',
   'queueBuildingPreorder',
   'cancelBuildingPreorder',
@@ -81,7 +82,19 @@ export function validatePlayerCommand(value: unknown): PlayerCommand | null {
         planetId: value['planetId'],
         buildingId: value['buildingId'] as BuildingId,
         assist: value['assist'] === true,
+        ...(value['wave'] === true ? { wave: true } : {}),
       };
+    case 'buyModule': {
+      const moduleId = value['moduleId'];
+      if (typeof moduleId !== 'string' || !isMicroModuleId(moduleId)) return null;
+      const planetId = value['planetId'];
+      if (planetId !== undefined && !integer(planetId)) return null;
+      return {
+        type: 'buyModule',
+        moduleId,
+        ...(planetId === undefined ? {} : { planetId }),
+      };
+    }
     case 'cancelBuilding':
     case 'cancelUnit':
       if (!integer(value['planetId']) || !integer(value['orderId'])) return null;

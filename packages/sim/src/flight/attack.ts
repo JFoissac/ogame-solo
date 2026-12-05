@@ -5,6 +5,7 @@ import { fleetPowerMilli } from '../ai/power.ts';
 import { planetPowerMilli, totalResourceValue, zeroResources } from '../economy.ts';
 import { log, milestone } from '../journal.ts';
 import { maybeCreateMoon, maybeDestroyMoon, parentPlanetOf } from '../moon.ts';
+import { cargoBonusPctOf } from '../modules.ts';
 import { accruePlanetWithRetention } from '../retention.ts';
 import { mix32 } from '../rng.ts';
 import { zeroDefenses, zeroShips } from '../state.ts';
@@ -251,7 +252,7 @@ export function resolveAttack(
 
   let loot = zeroResources();
   if (result.winner === 'attacker') {
-    loot = lootPlanet(targetPlanet, cargoCapacity(cat, fleet.ships) * 1000);
+    loot = lootPlanet(targetPlanet, cargoCapacity(cat, fleet.ships, cargoBonusPctOf(empire)) * 1000);
     fleet.cargo = { ...loot };
     empire.stats.attacksWon += 1;
     /* Le butin n'est compté qu'au retour, après le clamp de stockage. */

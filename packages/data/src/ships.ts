@@ -2,7 +2,7 @@ import type { ShipId } from './ids.ts';
 import type { ShipDef } from './types.ts';
 
 /**
- * Les 17 vaisseaux.
+ * Les 19 vaisseaux.
  *
  * Coûts et statistiques : `docs/DATA-ITEMS.md` §4 (source de vérité, D14).
  * Prérequis et niveaux de chantier : `docs/MECANIQUES-OGAME.md` §5.1/5.2.
@@ -166,6 +166,25 @@ export const ships = {
     energyUse: 50,
     productionBonusPerUnit: 0.0002,
   },
+  miningDrone: {
+    id: 'miningDrone',
+    name: 'Drone minier',
+    role: 'Extraction assistée',
+    kind: 'civil',
+    cost: { metal: 350, crystal: 100, deuterium: 0 },
+    structure: 450,
+    shield: 1,
+    attack: 1,
+    cargo: 0,
+    speed: 0,
+    fuel: 0,
+    drive: 'combustion',
+    shipyard: 1,
+    prerequisites: [{ kind: 'building', id: 'shipyard', level: 1 }],
+    rapidFire: {},
+    productionBonusPerUnit: 0.0015,
+    baseTimeMs: 60_000,
+  },
   pathfinder: {
     id: 'pathfinder',
     name: 'Pathfinder',
@@ -192,6 +211,24 @@ export const ships = {
       solarSatellite: 5,
       crawler: 5,
     },
+  },
+  combatDrone: {
+    id: 'combatDrone',
+    name: 'Drone de combat',
+    role: 'Essaim léger',
+    kind: 'combat',
+    cost: { metal: 500, crystal: 150, deuterium: 0 },
+    structure: 650,
+    shield: 2,
+    attack: 12,
+    cargo: 15,
+    speed: 14_000,
+    fuel: 5,
+    drive: 'combustion',
+    shipyard: 1,
+    prerequisites: [{ kind: 'building', id: 'shipyard', level: 1 }],
+    rapidFire: {},
+    baseTimeMs: 90_000,
   },
   lightFighter: {
     id: 'lightFighter',

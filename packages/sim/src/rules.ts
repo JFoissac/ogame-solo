@@ -9,7 +9,14 @@ import type {
   UnitId,
 } from '@ogame/data';
 import type { QueuedResearch, ResourcesMilli } from './types.ts';
-import { computePlanetEconomy, planetCapacity, resourcesAtLeast, subtractResources, addResources } from './economy.ts';
+import {
+  computePlanetEconomy,
+  miningDroneCap,
+  planetCapacity,
+  resourcesAtLeast,
+  subtractResources,
+  addResources,
+} from './economy.ts';
 import {
   buildingCost,
   buildingTimeMs,
@@ -25,7 +32,8 @@ import {
   exemplarCount,
   extraFieldsUsed,
   isMultiBuilding,
-  lowestExemplar,
+  lowestProjectedExemplar,
+  projectedExemplars,
   queuedFieldReservation,
 } from './exemplars.ts';
 import { schedule } from './events.ts';
@@ -377,7 +385,7 @@ export function checkModernize(
   const def = cat.buildings[id];
   const missing = missingRequirement(cat, empire, planet, def.prerequisites);
   if (missing !== null) return { ok: false, reason: missing };
-  const lowest = lowestExemplar(planet, id);
+  const lowest = lowestProjectedExemplar(planet, id);
   const targetLevel = lowest.level + 1;
   const cost = buildingCost(cat, id, targetLevel);
   accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
@@ -395,6 +403,127 @@ export function checkModernize(
     level: lowest.level,
     targetLevel,
   };
+}
+
+export interface ModernizeWaveCheck {
+  ok: boolean;
+  reason?: string;
+  cost?: Cost;
+  unitCost?: Cost;
+  unitDurationMs?: number;
+  durationMs?: number;
+  exemplars?: number[];
+  level?: number;
+  targetLevel?: number;
+}
+
+/**
+ * Planifie une vague de modernisation en cascade : chaque exemplaire projeté
+ * au niveau le plus bas passe au palier supérieur séquentiellement (1 à l'arrêt
+ * à la fois, aucun champ consommé).
+ */
+export function checkModernizeWave(
+  world: World,
+  cat: Catalog,
+  planet: Planet,
+  id: BuildingId,
+  assist = false,
+): ModernizeWaveCheck {
+  if (!isMultiBuilding(id)) return { ok: false, reason: 'bâtiment unique' };
+  const empire = world.empires[planet.ownerId];
+  if (empire === undefined) return { ok: false, reason: 'empire inconnu' };
+  const def = cat.buildings[id];
+  const missing = missingRequirement(cat, empire, planet, def.prerequisites);
+  if (missing !== null) return { ok: false, reason: missing };
+  const levels = projectedExemplars(planet, id);
+  const minLevel = Math.min(...levels);
+  const exemplars: number[] = [];
+  for (let idx = 0; idx < levels.length; idx += 1) {
+    if (levels[idx] === minLevel) exemplars.push(idx);
+  }
+  if (exemplars.length === 0) return { ok: false, reason: 'aucun exemplaire éligible' };
+  const targetLevel = minLevel + 1;
+  const singleCost = buildingCost(cat, id, targetLevel);
+  const cost: Cost = {
+    metal: singleCost.metal * exemplars.length,
+    crystal: singleCost.crystal * exemplars.length,
+    deuterium: singleCost.deuterium * exemplars.length,
+  };
+  const unitDurationMs = buildingDurationMs(
+    world,
+    buildingTimeMs(cat, id, targetLevel, planet.buildings.roboticsFactory, planet.buildings.naniteFactory),
+  );
+  accruePlanetWithRetention(world, cat, planet, empire.research, world.nowMs);
+  if (!assist && !resourcesAtLeast(planet.resources, toMilli(cost))) {
+    return {
+      ok: false,
+      reason: 'ressources insuffisantes',
+      cost,
+      unitCost: singleCost,
+      unitDurationMs,
+      durationMs: unitDurationMs * exemplars.length,
+      exemplars,
+      level: minLevel,
+      targetLevel,
+    };
+  }
+  return {
+    ok: true,
+    cost,
+    unitCost: singleCost,
+    unitDurationMs,
+    durationMs: unitDurationMs * exemplars.length,
+    exemplars,
+    level: minLevel,
+    targetLevel,
+  };
+}
+
+export function enqueueModernizeWave(
+  world: World,
+  cat: Catalog,
+  planet: Planet,
+  id: BuildingId,
+  assist = false,
+): BuildingOrder[] {
+  const check = checkModernizeWave(world, cat, planet, id, assist);
+  if (
+    !check.ok ||
+    check.cost === undefined ||
+    check.unitCost === undefined ||
+    check.unitDurationMs === undefined ||
+    check.exemplars === undefined ||
+    check.targetLevel === undefined
+  ) {
+    throw new Error(`enqueueModernizeWave(${id}): ${check.reason ?? 'refusé'}`);
+  }
+  if (!assist) subtractResources(planet.resources, toMilli(check.cost));
+  const durationMs = assist ? Math.min(check.unitDurationMs, TUTORIAL_ASSIST_MS) : check.unitDurationMs;
+  const unitPaid = assist ? { metal: 0, crystal: 0, deuterium: 0 } : toMilli(check.unitCost);
+  const orders: BuildingOrder[] = [];
+  for (const exemplar of check.exemplars) {
+    const last = planet.buildingQueue[planet.buildingQueue.length - 1];
+    const startAt = last === undefined ? world.nowMs : last.finishAt;
+    const order: BuildingOrder = {
+      id: nextOrderId(world),
+      buildingId: id,
+      targetLevel: check.targetLevel,
+      startedAt: startAt,
+      finishAt: startAt + durationMs,
+      durationMs,
+      costPaid: { ...unitPaid },
+      mode: 'modernize',
+      exemplar,
+    };
+    planet.buildingQueue.push(order);
+    schedule(
+      world,
+      { kind: 'buildingDone', planetId: planet.id, orderId: order.id, finishAt: order.finishAt },
+      order.finishAt,
+    );
+    orders.push(order);
+  }
+  return orders;
 }
 
 export function enqueueModernize(
@@ -743,6 +872,19 @@ export function checkUnit(
           cap === 1
             ? 'un seul dôme de ce type par planète'
             : `${def.name} : ${cap} maximum par planète (${owned + queued} déjà possédée(s) ou en file)`,
+      };
+    }
+  }
+  if (id === 'miningDrone') {
+    const droneCap = miningDroneCap(planet);
+    const queued = planet.shipyardQueue
+      .filter((order) => order.unitId === 'miningDrone')
+      .reduce((total, order) => total + order.count, 0);
+    const owned = planet.ships.miningDrone ?? 0;
+    if (owned + queued + count > droneCap) {
+      return {
+        ok: false,
+        reason: `Drone minier : plafond de ${droneCap} atteint (10 × mines, ${owned + queued} déjà possédé(s) ou en file)`,
       };
     }
   }

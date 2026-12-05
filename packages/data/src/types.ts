@@ -105,6 +105,8 @@ export interface ShipDef {
   readonly energyProduction?: { readonly kind: 'satellite' };
   /** Bonus de production par unité (crawler : 0,0002 = +0,02 %). */
   readonly productionBonusPerUnit?: number;
+  /** Temps de construction de base avant diviseurs chantier/nanite (ms), si différent de la formule structure. */
+  readonly baseTimeMs?: number;
 }
 
 export interface DefenseDef {

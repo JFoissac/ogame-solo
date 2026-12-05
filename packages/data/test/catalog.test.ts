@@ -35,8 +35,8 @@ describe('catalogue : exhaustivité des records', () => {
     expect(sorted(Object.keys(catalog.research))).toEqual(sorted(RESEARCH_IDS));
   });
 
-  it('contient exactement 17 vaisseaux, tous les ids déclarés', () => {
-    expect(Object.keys(catalog.ships)).toHaveLength(17);
+  it('contient exactement 19 vaisseaux, tous les ids déclarés', () => {
+    expect(Object.keys(catalog.ships)).toHaveLength(19);
     expect(sorted(Object.keys(catalog.ships))).toEqual(sorted(SHIP_IDS));
   });
 
@@ -290,7 +290,7 @@ describe('catalogue : vaisseaux', () => {
     expect(catalog.ships.reaper.fuel).toBe(900);
   });
 
-  it('satellite solaire et crawler', () => {
+  it('satellite solaire, crawler et drones de masse', () => {
     expect(catalog.ships.solarSatellite.energyProduction).toEqual({ kind: 'satellite' });
     expect(catalog.ships.solarSatellite.cost).toEqual({
       metal: 0,
@@ -299,6 +299,11 @@ describe('catalogue : vaisseaux', () => {
     });
     expect(catalog.ships.crawler.energyUse).toBe(50);
     expect(catalog.ships.crawler.productionBonusPerUnit).toBe(0.0002);
+    expect(catalog.ships.miningDrone.shipyard).toBe(1);
+    expect(catalog.ships.miningDrone.cost).toEqual({ metal: 350, crystal: 100, deuterium: 0 });
+    expect(catalog.ships.miningDrone.productionBonusPerUnit).toBe(0.0015);
+    expect(catalog.ships.combatDrone.shipyard).toBe(1);
+    expect(catalog.ships.combatDrone.cost).toEqual({ metal: 500, crystal: 150, deuterium: 0 });
   });
 
   it('tirs rapides du croiseur : table §7.3 exacte', () => {
@@ -395,9 +400,9 @@ describe('catalogue : défenses', () => {
 });
 
 describe('catalogue : unités', () => {
-  it('allUnitIds couvre 17 vaisseaux + 10 défenses, sans doublon', () => {
-    expect(allUnitIds).toHaveLength(27);
-    expect(new Set(allUnitIds).size).toBe(27);
+  it('allUnitIds couvre 19 vaisseaux + 10 défenses, sans doublon', () => {
+    expect(allUnitIds).toHaveLength(29);
+    expect(new Set(allUnitIds).size).toBe(29);
     expect(sorted(allUnitIds)).toEqual(sorted([...SHIP_IDS, ...DEFENSE_IDS]));
   });
 

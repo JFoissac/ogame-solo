@@ -17,6 +17,7 @@ import {
 } from '../components/ui.tsx';
 import { formatDurationPrecise } from '../format.ts';
 import { researchName } from '../labels.ts';
+import { MicroModulesBar } from '../components/MicroModulesBar.tsx';
 import { tutorialAssistActive } from '../tutorial.ts';
 import { audio } from '../audio.ts';
 import type { Route } from '../components/Shell.tsx';
@@ -123,6 +124,8 @@ export function Research({ navigate }: { navigate?: (route: Route) => void }): J
         }
         actions={<CardFilterToggle value={filter} onChange={setFilter} />}
       />
+
+      <MicroModulesBar screen="research" />
 
       {order !== null ? (
         <Panel title="File de recherche" subtitle="Une seule recherche à la fois.">
