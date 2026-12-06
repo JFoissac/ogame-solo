@@ -18,6 +18,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-06.2',
+    date: '2026-12-06',
+    title: 'Objets : de nouvelles sources en jeu',
+    sections: [
+      {
+        title: 'Sources d’objets',
+        items: [
+          'Épave : une chance sur deux d’y récupérer un kit de réparation.',
+          'Nid pirate : un contrat mercenaire après la victoire.',
+          'Espionnage niveau 8 : une clé de déchiffrement.',
+          'Expédition lunaire : la cellule de saut ne tombe plus que depuis une lune.',
+        ],
+      },
+      {
+        title: 'Progression',
+        items: [
+          'Première colonie : un pack colonial.',
+          'Série de jours, jour 30 : dix fragments, soit un blueprint complet.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-06.1',
     date: '2026-12-06',
     title: 'Retours prod : galaxie, tableau de bord et événements',
