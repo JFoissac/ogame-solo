@@ -17,7 +17,7 @@ export const STREAK_MILESTONES: Readonly<Record<number, RetentionReward>> = {
   3: { fragments: 2 },
   7: { itemId: 'continuitySeal' },
   14: { itemId: 'continuitySeal' },
-  30: { fragments: 5 },
+  30: { fragments: 10 },
   60: { relics: 3 },
   100: { relics: 5 },
   180: { relics: 7 },

@@ -8,6 +8,7 @@ import {
   enqueueResearch,
   enqueueUnit,
   checkBuilding,
+  retentionOf,
 } from '../src/index.ts';
 import { clearBuildings, home, setResources, sim, testWorld } from './helpers.ts';
 
@@ -100,6 +101,22 @@ describe('files de construction, recherche et chantier', () => {
     sim(world).advanceTo(order.finishAt);
     expect(empire.research.energyTechnology).toBe(1);
     expect(empire.researchOrder).toBeNull();
+  });
+
+  it('espionnage 8 : une clé de déchiffrement au joueur', () => {
+    const world = testWorld(1);
+    world.humanEmpireId = 0;
+    const empire = world.empires[0]!;
+    const planet = home(world);
+    clearBuildings(planet);
+    planet.buildings.researchLab = 3;
+    setResources(planet, 1_000_000_000, 1_000_000_000, 1_000_000_000);
+    planet.lastAccrualMs = 0;
+    empire.research.espionageTechnology = 7;
+    const order = enqueueResearch(world, catalog, empire, 'espionageTechnology', true);
+    sim(world).advanceTo(order.finishAt);
+    expect(empire.research.espionageTechnology).toBe(8);
+    expect(retentionOf(world)?.items.decryptionKey).toBe(1);
   });
 
   it('graviton exige 300 000 énergie produite', () => {

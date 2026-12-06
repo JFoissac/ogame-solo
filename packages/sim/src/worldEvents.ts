@@ -591,6 +591,15 @@ function applyOption(world: World, cat: Catalog, event: WorldEvent, option: Worl
   }
   credited.relics = gain.relics ?? 0;
   credited.fragments = gain.fragments ?? 0;
+  // Épave : 50 % d'objet (DATA-ITEMS §6.1). Le kit de réparation est le seul
+  // objet dont la source est l'épave ; tirage déterministe par événement.
+  if (event.kind === 'wreck' && option.id === 'recover') {
+    const seq = Number.parseInt(event.id.slice(3), 10);
+    const roll = nextInt(deriveRng(world.seed, 742, Number.isNaN(seq) ? 0 : seq), 100);
+    if (roll < 50) {
+      grantReward(world, cat, state, capital, { itemId: 'repairKit', itemCount: 1 });
+    }
+  }
   // Aucune ressource n'est créditée à la capitale : un gain de ressources devient des débris au site.
   addDebris(world, event.site, gain.metal ?? 0, gain.crystal ?? 0);
 

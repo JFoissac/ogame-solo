@@ -7,6 +7,7 @@ import {
   playerProgressScore,
   resolveExpedition,
 } from '../src/expeditions.ts';
+import { ensureRetention } from '../src/retention.ts';
 import { home, testWorld } from './helpers.ts';
 import { zeroShips } from '../src/state.ts';
 
@@ -116,6 +117,40 @@ describe('expéditions position 16 (F7)', () => {
       }
     }
     throw new Error('aucune expédition ressources trouvée');
+  });
+
+  it('cellule de saut : seulement en expédition lunaire', () => {
+    const planetWorld = testWorld(2);
+    const lunarWorld = testWorld(2);
+    planetWorld.humanEmpireId = 0;
+    lunarWorld.humanEmpireId = 0;
+    ensureRetention(planetWorld);
+    ensureRetention(lunarWorld);
+    const moon = home(lunarWorld, 0);
+    moon.isMoon = true;
+    const planet = home(planetWorld, 0);
+    const empire = planetWorld.empires[0]!;
+    const lunarEmpire = lunarWorld.empires[0]!;
+    let planetJump = 0;
+    let lunarJump = 0;
+    for (let id = 1; id <= 2_000; id += 1) {
+      const onPlanet = resolveExpedition(
+        catalog,
+        planetWorld,
+        fleetStub({ id, originPlanetId: planet.id }),
+        empire,
+      );
+      if (onPlanet.itemId === 'jumpCell') planetJump += 1;
+      const onMoon = resolveExpedition(
+        catalog,
+        lunarWorld,
+        fleetStub({ id, originPlanetId: moon.id }),
+        lunarEmpire,
+      );
+      if (onMoon.itemId === 'jumpCell') lunarJump += 1;
+    }
+    expect(planetJump).toBe(0);
+    expect(lunarJump).toBeGreaterThan(0);
   });
 
   it('ne droppe jamais d’objets non droppables et n’attribue pas d’objet d’une IA au joueur', () => {

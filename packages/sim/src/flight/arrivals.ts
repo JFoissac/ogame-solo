@@ -7,7 +7,7 @@ import { astrophysicsForPosition, totalShips } from '../formulas.ts';
 import { log, milestone } from '../journal.ts';
 import { cargoBonusPctOf } from '../modules.ts';
 import { deriveRng, nextRange } from '../rng.ts';
-import { accruePlanetWithRetention, isProtected } from '../retention.ts';
+import { accruePlanetWithRetention, ensureRetention, grantItem, isProtected } from '../retention.ts';
 import { canColonize } from '../rules.ts';
 import { nextId, planetById, zeroBuildings, zeroDefenses, zeroShips } from '../state.ts';
 import { grantTokens } from '../tokens.ts';
@@ -344,13 +344,18 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
       empireId: empire.id,
       planetId: planet.id,
     });
-    milestone(
+    const firstColony = milestone(
       world,
       `colony:${empire.id}`,
       world.nowMs,
       `Première colonie de ${empire.name}.`,
       empire.id,
     );
+    // Pack colonial : source « jalon » (DATA-ITEMS §6.1), une fois au premier jalon.
+    if (firstColony && world.humanEmpireId === empire.id) {
+      const state = ensureRetention(world);
+      if (state !== null) grantItem(state, 'colonyPack', 1);
+    }
     recordMission(world, {
       empireId: empire.id,
       fleetId: fleet.id,

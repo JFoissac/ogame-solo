@@ -236,7 +236,15 @@ export function resolveExpedition(
       const state = isHuman ? retentionOf(world) : null;
       const rarityRoll = Math.min(99, nextInt(rng, 100) + scanBonusPct);
       const rarity = rarityForRoll(rarityRoll, world.tuning.rareDropChancePct);
-      const pool = ITEMS.filter((item) => item.rarity === rarity && item.droppable);
+      const origin = world.planets.find((item) => item.id === fleet.originPlanetId);
+      const lunar = origin?.isMoon === true;
+      // Cellule de saut : source « expédition lunaire » (DATA-ITEMS §6.1).
+      const pool = ITEMS.filter(
+        (item) =>
+          item.rarity === rarity &&
+          item.droppable &&
+          (item.id !== 'jumpCell' || lunar),
+      );
       const chosen = pool[nextInt(rng, Math.max(1, pool.length))];
       if (chosen === undefined || state === null) {
         return { kind: 'empty', text: 'Expédition : traces d’une épave déjà pillée.' };

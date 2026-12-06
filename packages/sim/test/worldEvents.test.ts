@@ -8,6 +8,7 @@ import {
   hashWorld,
   pendingWorldEvent,
   resolveWorldEventChoice,
+  retentionOf,
   Simulation,
   spawnWorldEventOfKind,
   WORLD_EVENT_FIRST_MAX_MS,
@@ -39,6 +40,33 @@ function forcePending(sim: Simulation, world: World, patch: Partial<WorldEvent>)
 }
 
 describe('événements de monde', () => {
+  it('épave : 50 % d’objet (kit de réparation), déterministe par événement', () => {
+    const outcomes: boolean[] = [];
+    for (let seq = 0; seq < 16; seq += 1) {
+      const { world } = human();
+      world.nextWorldEventSeq = seq;
+      const event = spawnWorldEventOfKind(world, catalog, 'wreck');
+      if (event === null) throw new Error('épave absente');
+      const before = retentionOf(world)?.items.repairKit ?? 0;
+      resolveWorldEventChoice(world, catalog, event.id, 'recover');
+      outcomes.push((retentionOf(world)?.items.repairKit ?? 0) > before);
+    }
+    expect(outcomes.some(Boolean)).toBe(true);
+    expect(outcomes.some((value) => !value)).toBe(true);
+
+    const twice = [0, 1].map(() => {
+      const { world } = human();
+      world.nextWorldEventSeq = 3;
+      const event = spawnWorldEventOfKind(world, catalog, 'wreck');
+      if (event === null) throw new Error('épave absente');
+      const before = retentionOf(world)?.items.repairKit ?? 0;
+      resolveWorldEventChoice(world, catalog, event.id, 'recover');
+      return (retentionOf(world)?.items.repairKit ?? 0) > before;
+    });
+    expect(twice[0]).toBe(twice[1]);
+  });
+
+
   it('déterminisme : même graine, même suite ; graines différentes, suites différentes', () => {
     const a = human(42);
     const b = human(42);

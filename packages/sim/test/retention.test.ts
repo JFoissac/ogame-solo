@@ -268,6 +268,7 @@ describe('rétention — socle persistant', () => {
     expect(result.winner).toBe('attacker');
     expect(planet.resources.metal).toBeGreaterThan(before);
     expect(retention.event.nest?.defeated).toBe(true);
+    expect(retention.items.mercenaryContract).toBe(1);
     expect(() => raidPirateNest(value, catalog, planet.id, value.nowMs)).toThrow(/déjà détruit/);
   });
 

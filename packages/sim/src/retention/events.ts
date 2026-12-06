@@ -26,7 +26,7 @@ import {
   zeroResearch,
   zeroShips,
 } from './core.ts';
-import { clampResources, grantReward, productionForMinutes } from './rewards.ts';
+import { clampResources, grantItem, grantReward, productionForMinutes } from './rewards.ts';
 import { refreshAchievements } from './achievements.ts';
 import { settleRetention } from './settle.ts';
 
@@ -256,6 +256,8 @@ export function raidPirateNest(
     loot = nest.loot;
     clampResources(planet, cat, loot);
     nest.defeated = true;
+    // Contrat mercenaire : source « nid pirate » (DATA-ITEMS §6.1), un par nid.
+    grantItem(state, 'mercenaryContract', 1);
     if (adminEvent === undefined && event !== null) event.rewardClaimed = true;
     state.totalClaims += 1;
     grantTokens(

@@ -5,6 +5,7 @@ import {
   isFreeCoordinate,
   launchFleet,
   previewFlight,
+  retentionOf,
   zeroResources,
 } from '../src/index.ts';
 import { clearBuildings, home, setResources, sim, testWorld } from './helpers.ts';
@@ -74,6 +75,7 @@ describe('flottes', () => {
 
   it('colonisation : nouvelle planète, vaisseau colon consommé', () => {
     const world = testWorld(2);
+    world.humanEmpireId = 0;
     const empire = world.empires[0]!;
     const origin = home(world, 0);
     clearBuildings(origin);
@@ -110,6 +112,7 @@ describe('flottes', () => {
     const created = findPlanetAt(world, coord);
     expect(created?.ownerId).toBe(empire.id);
     expect(empire.stats.coloniesFounded).toBe(1);
+    expect(retentionOf(world)?.items.colonyPack).toBe(1);
   });
 
   it('previewFlight est identique à launchFleet sur 50 cas', () => {

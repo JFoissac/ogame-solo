@@ -10,7 +10,7 @@ import { hashWorld } from './hash.ts';
 import { addDebris } from './flight/debris.ts';
 import { log, milestone } from './journal.ts';
 import { reconcilePreorders, tryStartNextPreorder } from './preorders.ts';
-import { accruePlanetWithRetention, settleRetention } from './retention.ts';
+import { accruePlanetWithRetention, ensureRetention, grantItem, settleRetention } from './retention.ts';
 import { deriveRng, nextInt } from './rng.ts';
 import { capitalPlanet, reconcileResearchQueue, scheduleResearchRetry, startNextResearch } from './rules.ts';
 import type { BuildingOrder, Empire, GameMs, Planet, ResourcesMilli, SimEvent, World } from './types.ts';
@@ -346,6 +346,16 @@ export class Simulation {
     );
     if (order.researchId === 'astrophysics' && order.targetLevel === 1) {
       milestone(world, `astro:${empire.id}`, world.nowMs, `${empire.name} découvre l’astrophysique.`, empire.id);
+    }
+    // Clé de déchiffrement : source « Espionnage 8 » (DATA-ITEMS §6.1), une fois.
+    if (
+      order.researchId === 'espionageTechnology' &&
+      order.targetLevel === 8 &&
+      world.humanEmpireId !== null &&
+      empire.id === world.humanEmpireId
+    ) {
+      const state = ensureRetention(world);
+      if (state !== null) grantItem(state, 'decryptionKey', 1);
     }
     if (world.humanEmpireId !== null && empire.id === world.humanEmpireId) {
       const capital = capitalPlanet(world, empire.id);
