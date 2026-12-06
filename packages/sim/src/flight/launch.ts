@@ -63,6 +63,10 @@ export function launchFleet(
   const targetPlanet =
     target.planetId === null ? undefined : planetById(world, target.planetId);
 
+  if (targetPlanet?.ruined === true) {
+    throw new Error('launchFleet: planète libre, elle se colonise au lieu de s’attaquer');
+  }
+
   if (mission === 'colonize') {
     if ((ships.colonyShip ?? 0) < 1) throw new Error('launchFleet: vaisseau colon requis');
     if (target.planetId !== null) throw new Error('launchFleet: cible de colonisation occupée');

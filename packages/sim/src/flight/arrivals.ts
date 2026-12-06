@@ -14,7 +14,7 @@ import { grantTokens } from '../tokens.ts';
 import type { Fleet, Planet, World } from '../types.ts';
 import { resolveAttack } from './attack.ts';
 import { debrisValue, findDebrisField } from './debris.ts';
-import { cargoCapacity, coordLabel, fleetCargo, isFreeCoordinate } from './navigation.ts';
+import { cargoCapacity, coordLabel, findPlanetAt, fleetCargo, isFreeCoordinate } from './navigation.ts';
 import { startReturn } from './recall.ts';
 import { lastReportForFleet, recordMission } from './reports.ts';
 
@@ -311,31 +311,60 @@ export function handleFleetArrival(world: World, cat: Catalog, fleet: Fleet): vo
     if (fields === undefined || temp === undefined) throw new Error('colonize: position hors table');
     const rng = deriveRng(world.seed, 500 + empire.id, fleet.id);
     const maxTemp = nextRange(rng, temp.min, temp.max);
-    const planet: Planet = {
-      id: nextId(world),
-      ownerId: empire.id,
-      name: `${empire.name} — Colonie ${world.planets.filter((p) => p.ownerId === empire.id).length}`,
-      coord: { ...fleet.targetCoord },
-      isMoon: false,
-      moonDiameter: null,
-      fields: nextRange(rng, fields.min, fields.max),
-      maxTemp,
-      minTemp: maxTemp - 40,
-      buildings: zeroBuildings(),
-      defenses: zeroDefenses(),
-      ships: zeroShips(),
-      resources: zeroResources(),
-      accrualRemainder: zeroResources(),
-      overflowLost: zeroResources(),
-      lastAccrualMs: world.nowMs,
-      buildingQueue: [],
-      buildingPreorders: [],
-      preorderCheckAtMs: null,
-      shipyardQueue: [],
-      colonizedAt: world.nowMs,
-      jumpGateReadyAt: 0,
-    };
-    world.planets.push(planet);
+    const colonyName = `${empire.name} — Colonie ${world.planets.filter((p) => p.ownerId === empire.id && !p.isMoon).length}`;
+    const ruined = findPlanetAt(world, fleet.targetCoord);
+    let planet: Planet;
+    if (ruined !== undefined && ruined.ruined === true) {
+      // B9 : une planète libérée est réutilisée (même id, même profil) plutôt
+      // que recréée ; tous les restes de l'empire mort sont déjà à zéro.
+      planet = ruined;
+      planet.ownerId = empire.id;
+      planet.ruined = false;
+      planet.name = colonyName;
+      planet.isMoon = false;
+      planet.moonDiameter = null;
+      planet.buildings = zeroBuildings();
+      planet.buildingsExtra = {};
+      planet.modules = {};
+      planet.defenses = zeroDefenses();
+      planet.ships = zeroShips();
+      planet.resources = zeroResources();
+      planet.accrualRemainder = zeroResources();
+      planet.overflowLost = zeroResources();
+      planet.lastAccrualMs = world.nowMs;
+      planet.buildingQueue = [];
+      planet.buildingPreorders = [];
+      planet.preorderCheckAtMs = null;
+      planet.shipyardQueue = [];
+      planet.colonizedAt = world.nowMs;
+      planet.jumpGateReadyAt = 0;
+    } else {
+      planet = {
+        id: nextId(world),
+        ownerId: empire.id,
+        name: colonyName,
+        coord: { ...fleet.targetCoord },
+        isMoon: false,
+        moonDiameter: null,
+        fields: nextRange(rng, fields.min, fields.max),
+        maxTemp,
+        minTemp: maxTemp - 40,
+        buildings: zeroBuildings(),
+        defenses: zeroDefenses(),
+        ships: zeroShips(),
+        resources: zeroResources(),
+        accrualRemainder: zeroResources(),
+        overflowLost: zeroResources(),
+        lastAccrualMs: world.nowMs,
+        buildingQueue: [],
+        buildingPreorders: [],
+        preorderCheckAtMs: null,
+        shipyardQueue: [],
+        colonizedAt: world.nowMs,
+        jumpGateReadyAt: 0,
+      };
+      world.planets.push(planet);
+    }
     empire.stats.coloniesFounded += 1;
     world.stats.coloniesFounded += 1;
     fleet.ships.colonyShip -= 1;

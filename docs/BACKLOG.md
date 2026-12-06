@@ -23,12 +23,13 @@
 
 | Id | Sujet | Pourquoi |
 |---|---|---|
-| B9 | Élimination et défaite | Aucune règle de fin ; un empire à 0 planète reste dans le monde |
 | F7 | Sources d'objets expédition/épave | Les objets de `DATA-ITEMS` §6.1 ne sont pas tous branchés |
 | B14 | Multi-onglets et Safari | Verrou client existant, pas de test Safari |
 | — | Conquête de planète | OGame ne la permet pas ; aucune règle inventée |
 
 ## 4. Fermé récemment
+
+- **B9 — élimination et défaite** (D136, sauvegarde v19) : 7 jours sans vaisseau, avertissement, planètes rasées et libérées, écran de défaite. Écarté : toute capture ou cession de planète (D13).
 
 - **Go prod v3** (`6be0f9b`, schéma 8) : sauvegarde froide dans `backups/prod-data-20261201-172538`, migration v8, `seq` 48 conservé, 10 empires / 10 planètes, 0 combat et 0 rapport, intégrité SQLite `ok`, health et assets 200, image précédente `ogame-solo-game:previous` pour le retour arrière.
 - **Lot UX v3** (`2a07c51`, test stabilisé `6be0f9b`) : barre de ressources vivante et adaptative, parcours Flotte 1-2-3, badges de production, bouton unique « Rejouer en 3D », tutoriel masqué en 3D, emplacements de flotte corrigés, contraste du bouton Réclamer, fusion des stationnements à domicile (migration v8). Preuve : `pnpm verify` vert, 465 tests, staging validé.

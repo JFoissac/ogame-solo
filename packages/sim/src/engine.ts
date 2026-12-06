@@ -3,7 +3,8 @@ import { runDiplomacy, runOps, runStrategy, nextDiplomacyDelay, nextOpsDelay, ne
 import { runDirector } from './ai/director.ts';
 import { empirePowerMilli } from './ai/power.ts';
 import { addResources, miningDroneCap, planetCapacity } from './economy.ts';
-import { peekEvent, popEvent, schedule } from './events.ts';
+import { settleEliminations } from './elimination.ts';
+import { nextEliminationCheckAt, peekEvent, popEvent, removeEvents, schedule } from './events.ts';
 import { empirePlanets, findFleet } from './state.ts';
 import { handleFleetArrival, handleFleetReturn } from './flight.ts';
 import { hashWorld } from './hash.ts';
@@ -27,6 +28,16 @@ export class Simulation {
   constructor(world: World, cat: Catalog = catalog) {
     this.world = world;
     this.cat = cat;
+    // Un monde créé à 0 puis chargé à l'heure réelle (serveur) peut porter un
+    // contrôle d'élimination dans le passé : on le replace au prochain 04:00.
+    const check = world.queue.find((event) => event.kind === 'eliminationCheck');
+    if (check !== undefined) {
+      const expected = nextEliminationCheckAt(world.nowMs);
+      if (check.at !== expected) {
+        removeEvents(world, (event) => event.kind === 'eliminationCheck');
+        schedule(world, { kind: 'eliminationCheck' }, expected);
+      }
+    }
   }
 
   /** Avance jusqu'à `targetMs` inclus. Appels répétés = même résultat qu'un seul saut. */
@@ -71,8 +82,9 @@ export class Simulation {
     const world = this.world;
     this.materializeAdminEvents();
     for (const planet of world.planets) {
+      if (planet.ruined === true) continue;
       const owner = world.empires[planet.ownerId];
-      if (owner === undefined) continue;
+      if (owner === undefined || !owner.alive) continue;
       accruePlanetWithRetention(world, this.cat, planet, owner.research, targetMs);
     }
     // Une file non vide sans recherche active doit repartir, y compris après
@@ -86,7 +98,7 @@ export class Simulation {
     reconcilePreorders(world, this.cat);
     if (world.humanEmpireId !== null) {
       const player = world.empires[world.humanEmpireId];
-      if (player !== undefined) {
+      if (player !== undefined && player.alive) {
         const power = empirePowerMilli(this.cat, player, world);
         player.lastPower = power;
         if (power > player.stats.peakPower) player.stats.peakPower = power;
@@ -110,10 +122,22 @@ export class Simulation {
 
   private dispatch(event: SimEvent & { at: GameMs; seq: number }): void {
     const world = this.world;
+    // Le score du joueur doit être à jour avant chaque décision IA : sinon un
+    // rattrapage en un saut et N petits sauts divergent sur l'intel.
+    if (world.humanEmpireId !== null) {
+      const player = world.empires[world.humanEmpireId];
+      if (player !== undefined && player.alive) {
+        player.lastPower = empirePowerMilli(this.cat, player, world);
+      }
+    }
     switch (event.kind) {
       case 'worldEvent':
         expireWorldEvents(world, this.cat);
         maybeSpawnWorldEvent(world, this.cat);
+        break;
+      case 'eliminationCheck':
+        settleEliminations(world, this.cat, event.at);
+        schedule(world, { kind: 'eliminationCheck' }, nextEliminationCheckAt(event.at));
         break;
       case 'buildingDone':
         this.finishBuilding(event.planetId, event.orderId, event.finishAt);

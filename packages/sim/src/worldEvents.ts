@@ -330,7 +330,10 @@ function spawnKind(ctx: Ctx, kind: WorldEventKind): Spawned | null {
       };
     case 'solarStorm': {
       const planets = world.planets.filter(
-        (planet) => planet.ownerId === human && COMBAT_SHIPS.some((id) => planet.ships[id] > 0),
+        (planet) =>
+          planet.ownerId === human &&
+          planet.ruined !== true &&
+          COMBAT_SHIPS.some((id) => planet.ships[id] > 0),
       );
       const planet = planets[nextInt(deriveRng(world.seed, 8124, seq), Math.max(1, planets.length))];
       if (planet === undefined) return null;
@@ -416,7 +419,11 @@ function spawnKind(ctx: Ctx, kind: WorldEventKind): Spawned | null {
     case 'confederationRaid': {
       const raiders = world.empires
         .filter((empire) => empire.alive && empire.id !== human)
-        .map((empire) => world.planets.find((planet) => planet.ownerId === empire.id && !planet.isMoon))
+        .map((empire) =>
+          world.planets.find(
+            (planet) => planet.ownerId === empire.id && !planet.isMoon && planet.ruined !== true,
+          ),
+        )
         .filter((planet): planet is Planet => planet !== undefined && COMBAT_SHIPS.some((id) => planet.ships[id] > 0));
       const origin = raiders[nextInt(deriveRng(world.seed, 8128, seq), Math.max(1, raiders.length))];
       const research = world.empires[human]?.research;
@@ -424,7 +431,7 @@ function spawnKind(ctx: Ctx, kind: WorldEventKind): Spawned | null {
       let target: Planet | undefined;
       let weakest = Infinity;
       for (const planet of world.planets) {
-        if (planet.ownerId !== human || planet.isMoon) continue;
+        if (planet.ownerId !== human || planet.isMoon || planet.ruined === true) continue;
         const power = planetPowerMilli(cat, planet, research);
         if (power < weakest) {
           weakest = power;

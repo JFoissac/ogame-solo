@@ -85,7 +85,7 @@ Le schéma passe à `saveVersion: 4`. Une sauvegarde v2 ou v3 est migrée par `m
 ## 7. Limites dites
 
 - Le brouillard **joueur** n'existe pas : le joueur voit toute la galaxie. Ce sprint ne traite que la perception des IA. B15 reste ouvert.
-- Aucune élimination, aucune capture : un empire à zéro flotte survit (B9, D13). Aucun écran de fin n'est affiché.
+- **B9** : un empire sans vaisseau pendant 7 jours est éliminé (D136) ; ses planètes sont rasées et libérées, le joueur voit un écran de défaite. Aucune capture de planète (D13) : une planète ne change jamais de main par combat.
 - Pas d'espionnage avec rapport joueur (B3), pas de paix joueur (B4), pas de rappel/stationnement/recyclage/expédition/lune (B5), pas de journal tir par tir (B6).
 - Le directeur n'a pas d'effet positif stable sur les combats : A/B années 4–10, graine 7 delta −276, graine 42 delta +160. Il est conservé pour l'escalade d'incident testée (guerre dans les 30 jours), pas comme accélérateur d'action.
 - Les coefficients d'estimation (`×1,15`, `+0,05/jour`, `×1,5`, butin 50 %) sont des **hypothèses de simulation** (D19/D37), pas des règles OGame.

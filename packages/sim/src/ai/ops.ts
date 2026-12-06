@@ -1,7 +1,8 @@
 import type { BuildingId, Catalog, DefenseId, ResearchId, ShipId, UnitId } from '@ogame/data';
 import {
   computePlanetEconomy,
-  planetCapacity,
+  planetCapacity,
+
 } from '../economy.ts';
 import {
   buildingCost,
@@ -713,7 +714,8 @@ function maybeScout(world: World, cat: Catalog, empire: Empire): void {
     return;
   }
   const candidates = world.planets.filter(
-    (planet) => planet.ownerId !== empire.id && planet.ownerId >= 0 && !planet.isMoon,
+    (planet) =>
+      planet.ownerId !== empire.id && planet.ownerId >= 0 && !planet.isMoon && planet.ruined !== true,
   );
   if (candidates.length === 0) return;
   const pickIdx =

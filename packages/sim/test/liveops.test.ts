@@ -175,7 +175,9 @@ type EventInput = Extract<Parameters<typeof applyAdminAction>[2], { type: 'creat
 
 function playerWorld(): { world: World; capital: Planet; s: Simulation } {
   const world = createWorld({ ...DEFAULT_CONFIG, seed: 42, empireCount: 10, humanEmpireId: 0 }, catalog);
-  return { world, capital: capitalPlanet(world, 0), s: new Simulation(world, catalog) };
+  const capital = capitalPlanet(world, 0);
+  capital.ships.lightFighter = 1; // garde l'empire joueur vivant (B9)
+  return { world, capital, s: new Simulation(world, catalog) };
 }
 
 function boostInput(world: World, overrides: Partial<EventInput> = {}): EventInput {
@@ -770,6 +772,7 @@ describe('LiveOps : claimAdminGift', () => {
 
   it('pas d’expiration (choix assumé : aucun champ d’expiration) : réclamable après 200 jours', () => {
     const { world, s } = playerWorld();
+    world.planets.find((p) => p.ownerId === 0)!.ships.lightFighter = 100_000;
     const { id } = sent(world, gift({ tokens: 1 }));
     s.runFor(200 * 24 * HOUR);
     expect(claim(world, id).ok).toBe(true);

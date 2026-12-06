@@ -18,6 +18,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-06.3',
+    date: '2026-12-06',
+    title: 'Défaite : sept jours sans vaisseau',
+    sections: [
+      {
+        title: 'Défaite',
+        items: [
+          'Un empire sans aucun vaisseau pendant sept jours de jeu est éliminé ; un avertissement apparaît dès le premier jour et le compteur repart si un vaisseau revient.',
+          'Ses planètes sont rasées puis rendues à la galaxie : elles redeviennent colonisables.',
+          'Le joueur éliminé voit un écran de défaite avec le jour, sa puissance finale, la cause et les planètes perdues ; il peut exporter la sauvegarde ou recommencer.',
+        ],
+      },
+      {
+        title: 'Monde',
+        items: [
+          'Les empires éliminés sortent des classements, des cibles de raid, de la diplomatie et ne peuvent plus être espionnés.',
+          'Le monde continue pour les autres empires ; l’historique conserve le nom du disparu.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-06.2',
     date: '2026-12-06',
     title: 'Objets : de nouvelles sources en jeu',

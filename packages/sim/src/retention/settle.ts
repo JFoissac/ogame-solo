@@ -23,6 +23,7 @@ export function settleRetention(
 ): void {
   const state = ensureRetention(world);
   if (state === null) return;
+  if (world.humanEmpireId !== null && world.empires[world.humanEmpireId]?.alive === false) return;
   const day = businessDay(nowMs);
   // Chaque jour traversé est matérialisé exactement une fois : un saut de 30 j
   // produit les mêmes débris d'événement que 30 appels quotidiens.

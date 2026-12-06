@@ -116,7 +116,8 @@ export function assertCoordinate(
 
 /** Vrai si aucune planète n'occupe ces coordonnées. */
 export function isFreeCoordinate(world: World, coord: FleetTarget['coord']): boolean {
-  return findPlanetAt(world, coord) === undefined;
+  const planet = findPlanetAt(world, coord);
+  return planet === undefined || planet.ruined === true;
 }
 
 export function normalizeShips(ships: Partial<Record<ShipId, number>>): ShipCounts {

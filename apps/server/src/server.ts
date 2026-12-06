@@ -530,7 +530,7 @@ export function createGameServer(config: ServerConfig): GameServer {
           }
           const world = manager.get(slug);
           if (fresh && !world.isStarted()) {
-            world.newGame({ seed: 42, empireId: 0 }, Date.now());
+            world.newGame({ seed: 42, empireId: 0 });
           }
           res.setHeader('Set-Cookie', playerCookie(slug, config.secureCookie));
           const snapshot = world.snapshot();
@@ -761,10 +761,10 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
-          const snapshot = currentService().newGame(
-            { seed: record.seed, empireId: record.empireId },
-            Date.now(),
-          );
+          const snapshot = currentService().newGame({
+            seed: record.seed,
+            empireId: record.empireId,
+          });
           sendJson(res, 200, { ok: true, ...snapshot });
           broadcast(apiSlug, true);
           return;
@@ -808,7 +808,12 @@ export function createGameServer(config: ServerConfig): GameServer {
             typeof record.baseSeq === 'number' && Number.isInteger(record.baseSeq)
               ? record.baseSeq
               : undefined;
-          const result = currentService().command(record.commandId, command, Date.now(), baseSeq);
+          const result = currentService().command(
+            record.commandId,
+            command,
+            config.now?.() ?? Date.now(),
+            baseSeq,
+          );
           log(result.ok ? 'info' : 'warn', result.ok ? 'command.accepted' : 'command.refused', {
             type: command.type,
             seq: result.seq,

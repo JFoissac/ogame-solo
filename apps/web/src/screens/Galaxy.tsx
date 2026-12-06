@@ -1120,7 +1120,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
                                     1:{p.coord.system}:{p.coord.position} · {p.name}
                                   </button>
                                   <span className="badge" style={{ flex: 'none', whiteSpace: 'nowrap' }}>
-                                    {isMine ? 'Vous' : relationLabel(rel)}
+                                    {p.ruined === true ? 'Libre' : isMine ? 'Vous' : relationLabel(rel)}
                                   </span>
                                 </div>
                                 <p className="muted" style={{ margin: '3px 0 6px', fontSize: '0.78rem' }}>

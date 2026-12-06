@@ -25,7 +25,7 @@ export function Diplomacy({ navigate }: { navigate: (route: Route) => void }): J
   const planets = view.world.planets.filter((planet) => planet.ownerId === player.id);
   const capital = planets[0];
   const pending = pendingProposalsFor(view.world, player.id);
-  const others = view.world.empires.filter((empire) => empire.id !== player.id);
+  const others = view.world.empires.filter((empire) => empire.id !== player.id && empire.alive);
 
   const command = (
     targetEmpireId: number,

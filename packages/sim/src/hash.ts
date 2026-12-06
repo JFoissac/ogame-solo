@@ -63,8 +63,9 @@ export function hashWorld(world: World): string {
             Object.entries(world.retention).map(([key, value]) => {
               // Champs narratifs/cosmétiques, sans effet futur : la chronique,
               // les titres et les succès ne sont pas hashés (comme le journal).
-              const { chronicle, achievements, titles, ...rest } = value;
+              const { chronicle, chronicleAt, achievements, titles, ...rest } = value;
               void chronicle;
+              void chronicleAt;
               void achievements;
               void titles;
               return [key, rest];

@@ -1,6 +1,7 @@
 import {
   activeDecree,
   DECREE_LABELS,
+  FLEETLESS_GRACE_MS,
   availableFields,
   businessDay,
   maxPreorderSlots,
@@ -19,6 +20,7 @@ import { incomingRaids as listIncomingRaids } from '../alerts.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar, QueueActions } from './ui.tsx';
 import { Tutorial } from './Tutorial.tsx';
+import { DefeatScreen } from '../screens/Defeat.tsx';
 import { ChangelogGate } from './ChangelogGate.tsx';
 import { MissionRecapGate } from './MissionRecap.tsx';
 import { useToast } from './Toast.tsx';
@@ -208,6 +210,15 @@ export function Shell({
       .sort((left, right) => etaOf(left) - etaOf(right));
   }, [view]);
 
+  if (playerEmpire !== undefined && !playerEmpire.alive) {
+    return <DefeatScreen empire={playerEmpire} />;
+  }
+  const fleetlessSince = playerEmpire?.fleetlessSince ?? null;
+  const eliminationRemainingMs =
+    fleetlessSince === null
+      ? null
+      : Math.max(0, FLEETLESS_GRACE_MS - (view.world.nowMs - fleetlessSince));
+
   return (
     <div className="app">
       <AudioBridge />
@@ -271,6 +282,13 @@ export function Shell({
           navigate('settings');
         }}
       />
+      {eliminationRemainingMs === null ? null : (
+        <div className="elimination-warning" role="status">
+          <span aria-hidden="true">⚠</span> Aucun vaisseau depuis{' '}
+          {formatDuration(FLEETLESS_GRACE_MS - eliminationRemainingMs)}. Élimination dans{' '}
+          {formatDuration(eliminationRemainingMs)} si aucun vaisseau n’est construit.
+        </div>
+      )}
       {decree === null ? null : (
         <div className="decree-badge" role="status" aria-live="polite">
           <span aria-hidden="true">✦</span> Décret actif : {DECREE_LABELS[decree]}

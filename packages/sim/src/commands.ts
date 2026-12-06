@@ -56,6 +56,7 @@ export type CommandErrorCode =
   | 'RETENTION'
   | 'TOKENS'
   | 'WORLD_EVENT'
+  | 'ELIMINATED'
   | 'UNKNOWN';
 
 export type PlayerCommand =
@@ -113,6 +114,7 @@ export type CommandResult =
   | { ok: false; code: CommandErrorCode; message: string };
 
 export function mapCommandError(message: string): CommandErrorCode {
+  if (/éliminé/i.test(message)) return 'ELIMINATED';
   if (/slot/i.test(message)) return 'FLEET_SLOTS';
   if (/phalange|porte spatiale|lune/i.test(message)) return 'MOON';
   if (/diplomatie|guerre|paix|alliance|proposition/i.test(message)) return 'DIPLOMACY';
@@ -157,6 +159,10 @@ export function applyCommand(
   playerEmpireId: number,
   command: PlayerCommand,
 ): CommandResult {
+  const player = world.empires[playerEmpireId];
+  if (player !== undefined && !player.alive && command.type !== 'selectPlanet') {
+    return { ok: false, code: 'ELIMINATED', message: 'Empire éliminé : plus aucune action de jeu.' };
+  }
   try {
     switch (command.type) {
       case 'selectPlanet':

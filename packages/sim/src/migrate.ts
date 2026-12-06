@@ -3,6 +3,7 @@ import type { DiplomaticProposal, EmpireIntel, World } from './types.ts';
 import { initRetention } from './retention.ts';
 import { planetCapacity, zeroResources } from './economy.ts';
 import { clampTuning, DEFAULT_GAME_TUNING, TUNING_SPECS } from './tuning.ts';
+import { scheduleNextEliminationCheck } from './elimination.ts';
 import { scheduleNextWorldEvent } from './worldEvents.ts';
 
 export interface MigrationResult {
@@ -55,7 +56,8 @@ export function migrateWorld(raw: unknown): MigrationResult {
     version !== 15 &&
     version !== 16 &&
     version !== 17 &&
-    version !== 18
+    version !== 18 &&
+    version !== 19
   ) {
     throw new Error(`migrateWorld: version de monde incompatible (${String(version)})`);
   }
@@ -420,6 +422,15 @@ export function migrateWorld(raw: unknown): MigrationResult {
   } else {
     world.saveVersion = 18;
   }
+  if (version < 19) {
+    // v19 : B9. Les champs optionnels restent absents tant qu'aucun empire
+    // n'est sans vaisseau ; on planifie seulement le contrôle quotidien.
+    scheduleNextEliminationCheck(world, world.nowMs);
+    world.saveVersion = 19;
+    warnings.push('Sauvegarde migrée en v19 : contrôle d’élimination planifié, aucune planète modifiée.');
+  } else {
+    world.saveVersion = 19;
+  }
   // Correctif stationnement : une flotte « stationnée » sur une planète du
   // même empire est fusionnée à l'ouverture (sauvegardes antérieures au
   // correctif). Idempotent : une sauvegarde déjà propre n'est pas modifiée.
@@ -541,7 +552,7 @@ export function validateWorldV9(world: World): void {
   const fail = (message: string): never => {
     throw new Error(`validateWorldV9: ${message}`);
   };
-  if (world.saveVersion !== 18) fail(`version ${String(world.saveVersion)} ≠ 18`);
+  if (world.saveVersion !== 19) fail(`version ${String(world.saveVersion)} ≠ 19`);
   if (!isInt(world.seed)) fail('graine invalide');
   if (!isInt(world.nowMs)) fail('horloge de jeu invalide');
   if (!isInt(world.plannedEndMs ?? 0)) fail('fin planifiée invalide');

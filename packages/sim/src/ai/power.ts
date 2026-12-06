@@ -52,11 +52,11 @@ export function shipCountsEmpty(ships: ShipCounts): boolean {
 export function empirePowerMilli(
   cat: Catalog,
   empire: Empire,
-  world: { planets: { ownerId: number; ships: ShipCounts; defenses: Record<string, number> }[]; fleets: { ownerId: number; ships: ShipCounts }[] },
+  world: { planets: { ownerId: number; ships: ShipCounts; defenses: Record<string, number>; ruined?: boolean }[]; fleets: { ownerId: number; ships: ShipCounts }[] },
 ): number {
   let total = 0n;
   for (const planet of world.planets) {
-    if (planet.ownerId !== empire.id) continue;
+    if (planet.ownerId !== empire.id || planet.ruined === true) continue;
     total += BigInt(fleetPowerMilli(cat, planet.ships, empire.research));
     total += BigInt(defenseValueMilli(cat, planet.defenses, empire.research));
   }

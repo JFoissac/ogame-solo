@@ -63,7 +63,7 @@ describe('rétention — socle persistant', () => {
 
   it('monde neuf : version 7 et rétention initialisée sans cadeau', () => {
     const value = world();
-    expect(value.saveVersion).toBe(18);
+    expect(value.saveVersion).toBe(19);
     const retention = state(value);
     expect(retention.day).toBe(0);
     expect(retention.lastClaimedDay).toBeNull();
@@ -81,7 +81,7 @@ describe('rétention — socle persistant', () => {
     raw.saveVersion = 6;
     delete (raw as Partial<World>).retention;
     const migrated = migrateWorld(raw);
-    expect(migrated.world.saveVersion).toBe(18);
+    expect(migrated.world.saveVersion).toBe(19);
     expect(migrated.world.planets.map((planet) => planet.id)).toEqual(planetIds);
     expect(JSON.stringify(migrated.world.planets.map((planet) => planet.resources))).toBe(
       beforeResources,

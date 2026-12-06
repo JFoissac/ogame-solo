@@ -239,6 +239,12 @@ export interface Empire {
   lastColonyAt: GameMs | null;
   lastTransportAt: GameMs | null;
   alive: boolean;
+  /** Premier contrôle quotidien où l'empire n'avait aucun vaisseau (B9). */
+  fleetlessSince?: GameMs | null;
+  /** Instant d'élimination (B9), absent tant que l'empire vit. */
+  eliminatedAtMs?: GameMs | null;
+  /** Planètes possédées au moment de l'élimination (B9). */
+  defeatPlanets?: number;
   /** Ressource Tokens, en milli-Tokens (1 Token = 1 000). */
   tokens: number;
   /** Reste d'accumulation des Tokens, dans [0, 3 600 000). */
@@ -350,6 +356,8 @@ export interface Planet {
   colonizedAt: GameMs;
   /** Instant de disponibilité de la porte spatiale (v5). 0 = prête. */
   jumpGateReadyAt: GameMs;
+  /** Planète rasée et libérée (B9) : colonisable, aucun propriétaire actif. */
+  ruined?: boolean;
 }
 
 export type Mission =
@@ -473,7 +481,8 @@ export type SimEventKind =
   | 'aiStrategy'
   | 'aiDiplomacy'
   | 'director'
-  | 'worldEvent';
+  | 'worldEvent'
+  | 'eliminationCheck';
 
 export type SimEvent =
   | { kind: 'buildingDone'; planetId: PlanetId; orderId: number; finishAt: GameMs }
@@ -487,7 +496,8 @@ export type SimEvent =
   | { kind: 'aiStrategy'; empireId: EmpireId }
   | { kind: 'aiDiplomacy'; empireId: EmpireId }
   | { kind: 'director' }
-  | { kind: 'worldEvent' };
+  | { kind: 'worldEvent' }
+  | { kind: 'eliminationCheck' };
 
 export type QueuedEvent = SimEvent & { at: GameMs; seq: number };
 

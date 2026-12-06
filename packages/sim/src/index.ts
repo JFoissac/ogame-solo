@@ -83,6 +83,7 @@ export { runOps } from './ai/ops.ts';
 export { hashString, hashWorld } from './hash.ts';
 export { canonical } from './canonical.ts';
 export * from './events.ts';
+export * from './elimination.ts';
 export * from './journal.ts';
 export {
   accrue,

@@ -9,7 +9,7 @@ import {
   type ResearchId,
   type ShipId,
 } from '@ogame/data';
-import { schedule } from './events.ts';
+import { nextEliminationCheckAt, schedule } from './events.ts';
 import { initRetention } from './retention.ts';
 import { deriveRng, nextInt, nextRange } from './rng.ts';
 import { DEFAULT_GAME_TUNING } from './tuning.ts';
@@ -222,7 +222,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
   const world: World = {
     seed: config.seed,
     catalogVersion: cat.version,
-    saveVersion: 18,
+    saveVersion: 19,
     tuning: { ...DEFAULT_GAME_TUNING },
     adminEvents: [],
     humanEmpireId,
@@ -352,6 +352,7 @@ export function createWorld(config: SimConfig, cat: Catalog): World {
 
   world.retention = initRetention(world);
   scheduleNextWorldEvent(world);
+  schedule(world, { kind: 'eliminationCheck' }, nextEliminationCheckAt(0));
   return world;
 }
 
@@ -374,7 +375,9 @@ export function findFleet(world: World, id: number): World['fleets'][number] | u
 export function empirePlanets(world: World, empireId: number): Planet[] {
   // Les lunes ne comptent ni comme colonies, ni dans les boucles IA : elles
   // restent visibles via `world.planets` pour l'UI et les flottes.
-  return world.planets.filter((planet) => planet.ownerId === empireId && !planet.isMoon);
+  return world.planets.filter(
+    (planet) => planet.ownerId === empireId && !planet.isMoon && planet.ruined !== true,
+  );
 }
 
 export function nextId(world: World): number {

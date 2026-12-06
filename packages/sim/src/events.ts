@@ -1,5 +1,15 @@
 import type { GameMs, QueuedEvent, SimEvent, World } from './types.ts';
 
+const DAY_MS = 86_400_000;
+const DAY_START_OFFSET_MS = 4 * 3_600_000;
+
+/** Prochain contrôle d'élimination : tous les jours à 04:00, heure de jeu. */
+export function nextEliminationCheckAt(fromMs: GameMs): GameMs {
+  const day = Math.floor(fromMs / DAY_MS);
+  const today = day * DAY_MS + DAY_START_OFFSET_MS;
+  return fromMs < today ? today : (day + 1) * DAY_MS + DAY_START_OFFSET_MS;
+}
+
 function before(a: QueuedEvent, b: QueuedEvent): boolean {
   return a.at < b.at || (a.at === b.at && a.seq < b.seq);
 }

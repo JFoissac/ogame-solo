@@ -72,6 +72,8 @@ function eventForPlayer(event: QueuedEvent, world: World, playerId: number): boo
       return event.empireId === playerId;
     case 'researchRetry':
       return false; // rappel interne de la file, jamais affiché
+    case 'eliminationCheck':
+      return false; // contrôle interne quotidien
     case 'buildingPreorderCheck':
       return false; // contrôle interne de pré-commande
     case 'fleetArrive':
@@ -121,6 +123,8 @@ export function eventLabel(event: QueuedEvent, world: World): string {
       return 'Arrivée de flotte';
     case 'fleetReturn':
       return 'Retour de flotte';
+    case 'eliminationCheck':
+      return 'Contrôle d’élimination';
     default:
       return 'Événement';
   }

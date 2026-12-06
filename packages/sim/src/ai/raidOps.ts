@@ -62,7 +62,7 @@ function evaluateTargets(world: World, cat: Catalog, empire: Empire, origin: Pla
   const cargoUnits = cargoCapacity(cat, shipsForRaid(cat, origin, personalityOf(empire.personality).raidCommitment, empire.research, false, world.tuning).ships);
   for (const target of world.planets) {
     if (target.ownerId === empire.id) continue;
-    if (target.isMoon) continue;
+    if (target.isMoon || target.ruined === true) continue;
     const dist = distance(origin.coord, target.coord);
     if (dist > range) continue;
     const owner = world.empires[target.ownerId];

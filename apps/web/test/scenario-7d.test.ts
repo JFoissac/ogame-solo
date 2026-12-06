@@ -112,7 +112,7 @@ describe('scénario 7 jours', () => {
     expect(world.journal.some((entry) => entry.kind === 'combat')).toBe(true);
 
     // Hash épinglé après tuning branché (D135) + Phase 3b + Overclock.
-    expect(continuous.hash).toBe('c81de5e7d9ffbbdb');
+    expect(continuous.hash).toBe('939fe5e18211b81d');
   });
 
   it('refuse la même attaque sans vaisseaux, sans mutation de file', async () => {

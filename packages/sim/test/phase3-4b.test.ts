@@ -168,7 +168,7 @@ describe('Phase 4b : Overclock 6 % (RNG isolé) & Micro-modules 1 clic', () => {
       delete e['modules'];
     }
     const migrated = migrateWorld(raw);
-    expect(migrated.world.saveVersion).toBe(18);
+    expect(migrated.world.saveVersion).toBe(19);
     expect(migrated.world.planets[0]?.ships.miningDrone).toBe(0);
     expect(migrated.world.planets[0]?.ships.combatDrone).toBe(0);
   });
