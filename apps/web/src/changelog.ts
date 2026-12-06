@@ -18,6 +18,54 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-06',
+    date: '2026-12-06',
+    title: 'Consolidation UI, 3D actionnable, responsive 2K/mobile et admin',
+    sections: [
+      {
+        title: 'Gameplay et simulation',
+        items: [
+          'Cascade multi-exemplaires : la modernisation peut traiter tous les exemplaires d’un bâtiment d’un seul ordre.',
+          'Drones de masse (extraction et combat) et overclock déterministe à 6 % avec retour visuel et sonore.',
+          'Micro-modules instantanés en un clic depuis Bâtiments et Recherche.',
+          'Réglages admin branchés dans le simulateur et expéditions réconciliées avec le scénario 7 jours.',
+        ],
+      },
+      {
+        title: 'Interface et responsive',
+        items: [
+          'Cartes de bâtiment à quatre zones, Cœur Planétaire 3D interactif et nombres flottants sur les gains.',
+          'Animations d’entrée et de sortie symétriques, popovers ancrés et respect de « réduire les animations ».',
+          'Correctifs UI/UX : modale dans un portail, libellé mobile ACCUEIL, état « En modernisation », heure de Paris dans Réglages.',
+          'Cadrage 2K et mobile : shell centré, tableau de bord réorganisé, grilles bâtiments sur trois colonnes, zéro débordement horizontal.',
+        ],
+      },
+      {
+        title: '3D et galaxie',
+        items: [
+          'Rendu 3D v2 : étoiles rondes, planètes texturées, étiquettes sans chevauchement et repli 2D sans WebGL2.',
+          'Sélection et actions en deux clics sur Galaxie, Système et Combat (cinématique, analyse, tactique).',
+          'Envoi de flotte et suivi depuis la Galaxie 3D, radar de détection réel et diplomatie directe.',
+        ],
+      },
+      {
+        title: 'Console d’administration',
+        items: [
+          'Navigation latérale structurée entre Serveur et Monde actif.',
+          'Onglets Ops, Mondes, LLM, IA et LiveOps retravaillés, avec libellés français et icônes dédiées.',
+        ],
+      },
+      {
+        title: 'Qualité et tests',
+        items: [
+          'Mise en conformité ESLint React 19 sur les vues 3D et Galaxie.',
+          'Couverture renforcée sur l’évolution, les étiquettes 3D, la détection galactique et le branchement du tuning.',
+          'Typecheck, lint et build verts ; 727 tests Vitest au vert sur web, sim et data.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-04.6',
     date: '2026-12-04',
     title: 'Nouveautés — bâtiments multi-exemplaires',

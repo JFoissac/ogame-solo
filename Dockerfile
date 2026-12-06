@@ -38,6 +38,7 @@ COPY --from=prod-deps /app/packages/sim/node_modules ./packages/sim/node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY --from=build /app/tsconfig.json ./tsconfig.json
+COPY CHANGELOG.md ./CHANGELOG.md
 COPY --from=build /app/apps/server/package.json ./apps/server/package.json
 COPY --from=build /app/apps/server/src ./apps/server/src
 COPY --from=build /app/apps/web/package.json ./apps/web/package.json
