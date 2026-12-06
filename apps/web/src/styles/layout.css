@@ -244,7 +244,16 @@
   font-family: var(--font-num);
 }
 .event-line {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  font-family: var(--font-text);
+}
+.event-line span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.event-line small {
+  font-variant-numeric: tabular-nums;
 }
 .ticker {
   display: flex;

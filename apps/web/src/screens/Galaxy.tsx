@@ -579,12 +579,13 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
                 >
                   Système 1:{selectedSystem}
                 </button>
-                <label className="chip" style={{ cursor: 'pointer' }}>
+                <label className="chip chip--toggle">
                   <input
                     type="checkbox"
                     checked={heatmap}
                     onChange={(e) => setHeatmap(e.target.checked)}
-                  />{' '}
+                  />
+                  <span className="chip__box" aria-hidden="true" />
                   Heatmap
                 </label>
               </>
@@ -617,7 +618,8 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
                 </span>
               </span>
               <span className="sector-pill__meta">
-                1:{sec.minSystem}–{sec.maxSystem} · {unlocked ? 'Débloqué' : `Ord. ${sec.minComputer} / Astro. ${sec.minAstrophysics}`}
+                1:{sec.minSystem}–{sec.maxSystem} ·{' '}
+                {unlocked ? 'Débloqué' : `Requis : Ord. ${sec.minComputer} ou Astro. ${sec.minAstrophysics}`}
               </span>
             </button>
           );
@@ -954,7 +956,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
                   <input
                     type="search"
                     aria-label="Aller à une coordonnée ou un empire"
-                    placeholder="Coord. (1:42, 42:7) ou empire…"
+                    placeholder="1:42:7 ou empire…"
                     value={coordQuery}
                     onChange={(e) => setCoordQuery(e.target.value)}
                   />
@@ -995,7 +997,7 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
                       </div>
                     )}
 
-                    <div className="chips" style={{ marginBottom: 10 }}>
+                    <div className="map3d__actions">
                       {sceneMode === 'galaxy' ? (
                         <button
                           type="button"
@@ -1759,23 +1761,34 @@ export function Galaxy({ navigate }: { navigate: (route: Route, query?: string) 
         ) : (
           <ul className="map3d__list" data-known-sites>
             {knownDebris.map((f) => (
-              <li key={`d-${f.galaxy}:${f.system}:${f.position}`} className="chips">
-                <strong>{coordLabel(f)}</strong>
-                <span>
-                  {`Débris : ${formatResource(f.metal * 1000)} métal · ${formatResource(f.crystal * 1000)} cristal`}
+              <li key={`d-${f.galaxy}:${f.system}:${f.position}`} className="site-row">
+                <strong className="site-row__coord">{coordLabel(f)}</strong>
+                <span className="site-row__what">
+                  Débris
+                  <span className="chip chip--metal">{formatResource(f.metal * 1000)} métal</span>
+                  <span className="chip chip--crystal">{formatResource(f.crystal * 1000)} cristal</span>
                 </span>
-                <button type="button" className="btn btn--primary" onClick={() => openRecycle(f, navigate)}>
+                <button
+                  type="button"
+                  className="btn btn--primary site-row__action"
+                  onClick={() => openRecycle(f, navigate)}
+                >
                   Recycler
                 </button>
               </li>
             ))}
             {knownEvents.map((e) => (
-              <li key={e.id} className="chips">
-                <strong>{coordLabel(e.site)}</strong>
-                <span>
-                  {e.template.title} · expire dans {formatDuration(Math.max(0, e.expiresAtMs - view.world.nowMs))}
+              <li key={e.id} className="site-row">
+                <strong className="site-row__coord">{coordLabel(e.site)}</strong>
+                <span className="site-row__what">
+                  {e.template.title}
+                  <span className="chip">expire dans {formatDuration(Math.max(0, e.expiresAtMs - view.world.nowMs))}</span>
                 </span>
-                <button type="button" className="btn btn--primary" onClick={() => openRecycle(e.site, navigate)}>
+                <button
+                  type="button"
+                  className="btn btn--primary site-row__action"
+                  onClick={() => openRecycle(e.site, navigate)}
+                >
                   Recycler
                 </button>
               </li>

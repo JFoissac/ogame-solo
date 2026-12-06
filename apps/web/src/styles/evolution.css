@@ -379,7 +379,8 @@ html[data-motion='reduced'] .hs-gift-card {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  align-self: flex-end;
+  justify-self: end;
+  width: fit-content;
   margin: 6px var(--space-4) 0;
   padding: 5px 12px;
   border-radius: 999px;
@@ -487,7 +488,8 @@ html[data-motion='reduced'] .hs-gift-card {
     z-index: 35;
   }
   .decree-badge {
-    align-self: stretch;
+    justify-self: stretch;
+    width: auto;
     justify-content: center;
     margin: 4px 8px 0;
   }
@@ -1144,6 +1146,11 @@ html[data-motion='reduced'] .hs-gift-card {
 
 .hs-today-hero__side .dash-recap {
   margin-bottom: 0;
+}
+
+/* « À faire maintenant » passe sous « Pendant votre absence », dans la colonne. */
+.hs-today-hero__side [data-ritual='return'] {
+  flex: 0 0 auto;
 }
 
 .hs-today-hero__side .dash-band--todo {

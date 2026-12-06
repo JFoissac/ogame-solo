@@ -260,11 +260,6 @@ export function Shell({
       >
         Aller au contenu
       </a>
-      {decree === null ? null : (
-        <div className="decree-badge" role="status" aria-live="polite">
-          <span aria-hidden="true">✦</span> Décret actif : {DECREE_LABELS[decree]}
-        </div>
-      )}
       <ResourceBar
         navigate={navigate}
         onOpenSettings={() => {
@@ -276,6 +271,11 @@ export function Shell({
           navigate('settings');
         }}
       />
+      {decree === null ? null : (
+        <div className="decree-badge" role="status" aria-live="polite">
+          <span aria-hidden="true">✦</span> Décret actif : {DECREE_LABELS[decree]}
+        </div>
+      )}
       <div
         className={
           route === 'galaxy'

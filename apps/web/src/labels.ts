@@ -97,15 +97,25 @@ export function eventLabel(event: QueuedEvent, world: World): string {
   switch (event.kind) {
     case 'buildingDone': {
       const planet = world.planets.find((item) => item.id === event.planetId);
-      return `Construction terminée · ${planet?.name ?? 'planète'}`;
+      const order = planet?.buildingQueue.find((item) => item.id === event.orderId);
+      if (order === undefined) return `Construction terminée · ${planet?.name ?? 'planète'}`;
+      return `${buildingName(order.buildingId)} niv. ${order.targetLevel} · ${planet?.name ?? 'planète'}`;
     }
-    case 'researchDone':
-      return 'Recherche terminée';
+    case 'researchDone': {
+      const empire = world.empires[event.empireId];
+      if (empire?.researchOrder?.id === event.orderId) {
+        return `${researchName(empire.researchOrder.researchId)} niv. ${empire.researchOrder.targetLevel}`;
+      }
+      const queued = empire?.researchQueue.find((item) => item.id === event.orderId);
+      return queued === undefined ? 'Recherche terminée' : `${researchName(queued.researchId)} (file)`;
+    }
     case 'researchRetry':
       return 'File de recherche';
     case 'shipyardDone': {
       const planet = world.planets.find((item) => item.id === event.planetId);
-      return `Chantier · ${planet?.name ?? 'planète'}`;
+      const order = planet?.shipyardQueue.find((item) => item.id === event.orderId);
+      if (order === undefined) return `Chantier · ${planet?.name ?? 'planète'}`;
+      return `${unitName(order.unitId)} ×${order.count} · ${planet?.name ?? 'planète'}`;
     }
     case 'fleetArrive':
       return 'Arrivée de flotte';

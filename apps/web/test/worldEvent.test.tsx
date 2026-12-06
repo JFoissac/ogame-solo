@@ -233,8 +233,12 @@ describe('intégration écrans', () => {
     );
     const list = document.querySelector('[data-known-sites]') as HTMLElement;
     const row = within(list).getByText('1:77:9').closest('li') as HTMLElement;
+    expect(within(row).getByText('Débris')).toBeInTheDocument();
     expect(
-      within(row).getByText(`Débris : ${formatResource(4_000_000)} métal · ${formatResource(2_000_000)} cristal`),
+      within(row).getByText(`${formatResource(4_000_000)} métal`),
+    ).toBeInTheDocument();
+    expect(
+      within(row).getByText(`${formatResource(2_000_000)} cristal`),
     ).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Recycler' }));
     expect(window.location.hash).toBe('#/fleet?mission=recycle&galaxy=1&system=77&position=9');

@@ -214,17 +214,6 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
             {formatGameDate(view.world.nowMs)}
           </>
         }
-        actions={
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => {
-              session.markSeen();
-            }}
-          >
-            Marquer comme lu
-          </button>
-        }
       />
 
       <div className="hs-today-hero">
@@ -273,26 +262,29 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
             />
           </div>
 
-          <section
-            className="dash-band dash-band--todo"
-            aria-label="À faire maintenant"
-            data-tour="today-objective"
-          >
-            <h2>À faire maintenant</h2>
-            {todoRows.map((row) => (
-              <div className="dash-band__row" key={row.key}>
-                <div className="dash-band__text">
-                  <strong>{row.title}</strong>
-                  <span>{row.text}</span>
-                </div>
-                <button type="button" className="btn btn--primary small" onClick={row.onClick}>
-                  {row.action}
-                </button>
+          <Ritual parts={['return']} dense />
+
+        <section
+          className="dash-band dash-band--todo hs-today-todo"
+          aria-label="À faire maintenant"
+          data-tour="today-objective"
+        >
+          <h2>À faire maintenant</h2>
+          {todoRows.map((row) => (
+            <div className="dash-band__row" key={row.key}>
+              <div className="dash-band__text">
+                <strong>{row.title}</strong>
+                <span>{row.text}</span>
               </div>
-            ))}
-          </section>
+              <button type="button" className="btn btn--primary small" onClick={row.onClick}>
+                {row.action}
+              </button>
+            </div>
+          ))}
+        </section>
         </div>
       </div>
+
 
       <div className="hs-today-secondary">
         <div className="dash-bands">
@@ -367,7 +359,7 @@ export function Today({ navigate }: { navigate: (route: Route) => void }): JSX.E
         </div>
 
         <div className="dash-compact">
-          <Ritual parts={['return', 'decree', 'sector', 'collection']} dense />
+          <Ritual parts={['decree', 'sector', 'collection']} dense />
         </div>
       </div>
 
