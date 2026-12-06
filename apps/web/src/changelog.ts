@@ -18,6 +18,37 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-06.1',
+    date: '2026-12-06',
+    title: 'Retours prod : galaxie, tableau de bord et événements',
+    sections: [
+      {
+        title: 'Galaxie',
+        items: [
+          'Le champ de coordonnée et le bouton Aller ont la même hauteur sur mobile, avec un texte d’aide lisible.',
+          'Les sites connus affichent la coordonnée, le métal, le cristal et le bouton Recycler sur une ligne claire.',
+          'La case Heatmap est lisible : cochée en cyan, avec un focus clavier visible.',
+          'Les secteurs verrouillés indiquent le prérequis exact : Ordinateur ou Astrophysique au niveau demandé.',
+        ],
+      },
+      {
+        title: 'Tableau de bord',
+        items: [
+          'Le décret actif s’affiche sous l’en-tête, sans recouvrir le contenu.',
+          'L’ordre de lecture devient : cœur et indicateurs, pendant votre absence, à faire maintenant, en cours.',
+          'Le bouton « Marquer comme lu », sans effet visible côté serveur, est retiré.',
+        ],
+      },
+      {
+        title: 'Événements',
+        items: [
+          'Les prochains événements nomment le bâtiment, la recherche ou l’unité concernée, avec son niveau ou sa quantité.',
+          'Les durées sont alignées et la police suit celle du reste de l’interface.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-06',
     date: '2026-12-06',
     title: 'Consolidation UI, 3D actionnable, responsive 2K/mobile et admin',
