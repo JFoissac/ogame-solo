@@ -1,37 +1,51 @@
 #!/usr/bin/env bash
-# Sauvegarde SQLite à chaud (WAL) via VACUUM INTO dans le conteneur.
+# Sauvegarde à chaud de toutes les bases SQLite (monde, admin, mondes des
+# joueurs) via VACUUM INTO + integrity_check dans le conteneur. Une base en
+# échec ne bloque pas les autres : rien n'est purgé pour elle, sortie non nulle.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 BACKUP_DIR=${BACKUP_DIR:-./backups}
 RETENTION_DAYS=${RETENTION_DAYS:-30}
 STAMP=$(date +%Y%m%d-%H%M%S)
-TMP=".backup-${STAMP}.sqlite"
+TMP="/data/.backup-${STAMP}"
+STAGING="${BACKUP_DIR}/.staging-${STAMP}"
+RC=0
 mkdir -p "$BACKUP_DIR"
 
-docker compose exec -T game node --input-type=module -e "
-import { DatabaseSync } from 'node:sqlite';
-const db = new DatabaseSync('/data/world.sqlite');
-db.exec(\"VACUUM INTO '/data/${TMP}'\");
-db.close();
-const snap = new DatabaseSync('/data/${TMP}');
-const row = snap.prepare('PRAGMA integrity_check').get();
-snap.close();
-if (!row || row.integrity_check !== 'ok') { console.error('integrity_check', row); process.exit(1); }
-"
+cleanup() {
+  docker compose exec -T game rm -rf "$TMP" </dev/null || true
+  rm -rf "$STAGING"
+}
+trap cleanup EXIT
 
-docker compose cp "game:/data/${TMP}" "${BACKUP_DIR}/world-${STAMP}.sqlite"
-docker compose exec -T game rm -f "/data/${TMP}"
-chown --reference="$BACKUP_DIR" "${BACKUP_DIR}/world-${STAMP}.sqlite" 2>/dev/null || true
-chmod 640 "${BACKUP_DIR}/world-${STAMP}.sqlite"
-gzip -9 -f "${BACKUP_DIR}/world-${STAMP}.sqlite"
-chown --reference="$BACKUP_DIR" "${BACKUP_DIR}/world-${STAMP}.sqlite.gz" 2>/dev/null || true
-chmod 640 "${BACKUP_DIR}/world-${STAMP}.sqlite.gz"
+# Script envoyé sur stdin : fonctionne même si l'image en marche est antérieure.
+docker compose exec -T game node --input-type=module - \
+  --data /data --dir "$TMP" --stamp "$STAMP" <scripts/ops/backup.mjs || RC=1
+docker compose cp "game:${TMP}" "$STAGING"
 
-find "$BACKUP_DIR" -name 'world-*.sqlite.gz' -mtime +"$RETENTION_DAYS" -delete
+for file in "$STAGING"/*-"$STAMP".sqlite; do
+  if [ ! -f "$file" ]; then
+    echo "aucune base sauvegardée" >&2
+    exit 1
+  fi
+  label=$(basename "$file" "-${STAMP}.sqlite")
+  out="${BACKUP_DIR}/${label}-${STAMP}.sqlite.gz"
+  if ! gzip -9 -c "$file" >"$out"; then
+    rm -f "$out"
+    echo "compression échouée : $label" >&2
+    RC=1
+    continue
+  fi
+  chown --reference="$BACKUP_DIR" "$out" 2>/dev/null || true
+  chmod 640 "$out"
+  # Motif exact : « bob » ne doit pas purger « bob-2 ».
+  find "$BACKUP_DIR" -maxdepth 1 -regextype posix-extended \
+    -regex ".*/${label//./\\.}-[0-9]{8}-[0-9]{6}\.sqlite\.gz" -mtime +"$RETENTION_DAYS" -delete
+  if [ -n "${BACKUP_REMOTE_DEST:-}" ]; then
+    rsync -az "$out" "${BACKUP_REMOTE_DEST}/" || { echo "copie distante échouée : $out" >&2; RC=1; }
+  fi
+  echo "sauvegarde: $out"
+done
 
-if [ -n "${BACKUP_REMOTE_DEST:-}" ]; then
-  rsync -az "${BACKUP_DIR}/world-${STAMP}.sqlite.gz" "${BACKUP_REMOTE_DEST}/"
-fi
-
-echo "sauvegarde: ${BACKUP_DIR}/world-${STAMP}.sqlite.gz"
+exit "$RC"

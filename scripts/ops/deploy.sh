@@ -2,6 +2,12 @@
 # Déploiement idempotent d'« Héritage Stellaire » sur le VPS.
 #
 #   scripts/ops/deploy.sh
+#   scripts/ops/deploy.sh --check-versions   # contrôle seul : 0 conforme, 1 divergent
+#
+# AUTO_DEPLOY=1 (déclencheur push) : refuse, avant rsync, build et arrêt, si une
+# base n'a pas la saveVersion et le catalogue du source. Sinon avertit et continue.
+# --check-versions sur une cible sans docker-compose.yml (copie de test) lit les
+# bases avec le node hôte et n'appelle jamais docker.
 #
 # Étapes : rsync hors données, sauvegarde froide datée, build, up -d,
 # vérifications réelles (conteneur sain, HTTP, favicon, asset du commit, monde
@@ -19,6 +25,13 @@ IMAGE="${IMAGE:-ogame-solo-game:latest}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 LOG_DIR="$TARGET/logs"
 LOG="$LOG_DIR/deploy.log"
+AUTO_DEPLOY="${AUTO_DEPLOY:-0}"
+CHECK_ONLY=0
+case "${1:-}" in
+  "") ;;
+  --check-versions) CHECK_ONLY=1 ;;
+  *) echo "option inconnue : $1" >&2; exit 2 ;;
+esac
 mkdir -p "$LOG_DIR"
 
 rotate_log() {
@@ -42,7 +55,7 @@ fail() {
   exit 1
 }
 
-if [ ! -f "$TARGET/docker-compose.yml" ]; then
+if [ ! -f "$TARGET/docker-compose.yml" ] && [ "$CHECK_ONLY" = "0" ]; then
   fail "cible invalide : $TARGET (docker-compose.yml absent)"
 fi
 
@@ -103,6 +116,68 @@ read_world_state() {
   if ! valid_world_state "$out"; then out=""; fi
   printf '%s' "$out"
 }
+
+# Une ligne « base saveVersion catalogue seq » par base (backup.mjs --inspect).
+# $1 : suffixe éventuel, pour lire les copies froides. Le conteneur passe en
+# premier : lue par l'hôte, une base fermée recevrait des sidecars -wal/-shm
+# d'un autre propriétaire, que le serveur ne pourrait plus écrire.
+inspect_dbs() {
+  local out="" script="$SOURCE/scripts/ops/backup.mjs"
+  local args=(--inspect "--suffix=${1:-}")
+  if [ -f "$TARGET/docker-compose.yml" ]; then
+    if [ -n "$("${COMPOSE[@]}" ps -q game 2>/dev/null || true)" ]; then
+      out="$(timeout 60 "${COMPOSE[@]}" exec -T game node --input-type=module - --data /data "${args[@]}" <"$script" 2>>"$LOG" || true)"
+    fi
+    if [ -z "$out" ] && docker image inspect "$IMAGE" >/dev/null 2>&1; then
+      out="$(timeout 60 "${COMPOSE[@]}" run --rm --no-deps -T game node --input-type=module - --data /data "${args[@]}" <"$script" 2>>"$LOG" || true)"
+    fi
+  fi
+  if [ -z "$out" ]; then
+    out="$(timeout 60 node "$script" --data "$TARGET/data" "${args[@]}" 2>>"$LOG" || true)"
+  fi
+  printf '%s' "$out"
+}
+
+# Versions attendues, lues dans le source avant tout build.
+EXPECTED_SAVE="$(sed -nE 's/^[[:space:]]*saveVersion: ([0-9]+),.*/\1/p' "$SOURCE/packages/sim/src/state.ts" | head -n 1 || true)"
+EXPECTED_CATALOG="$(sed -nE "s/^export const CATALOG_VERSION = '([^']+)'.*/\1/p" "$SOURCE/packages/data/src/catalog.ts" | head -n 1 || true)"
+
+# Compare chaque base aux versions du source. Illisible = divergent.
+check_versions() {
+  local states rel save catalog seq rc=0
+  if [ -z "$EXPECTED_SAVE" ] || [ -z "$EXPECTED_CATALOG" ]; then
+    log error "versions attendues illisibles dans $SOURCE"
+    return 1
+  fi
+  states="$(inspect_dbs)"
+  if [ -z "$states" ]; then
+    if [ "$CHECK_ONLY" = "0" ] && [ ! -e "$TARGET/data/world.sqlite" ] && [ ! -e "$TARGET/data/worlds" ]; then
+      return 0 # premier déploiement
+    fi
+    log error "aucune base lisible dans $TARGET/data"
+    return 1
+  fi
+  while read -r rel save catalog seq; do
+    log info "base $rel : saveVersion=$save catalogue=$catalog seq=$seq"
+    if [ "$save" = "-" ]; then continue; fi
+    if [ "$save" != "$EXPECTED_SAVE" ] || [ "$catalog" != "$EXPECTED_CATALOG" ]; then
+      log error "version divergente : $rel a saveVersion=$save catalogue=$catalog, le source attend saveVersion=$EXPECTED_SAVE catalogue=$EXPECTED_CATALOG"
+      rc=1
+    fi
+  done <<<"$states"
+  return "$rc"
+}
+
+if check_versions; then
+  log info "versions des bases conformes au source (saveVersion=$EXPECTED_SAVE catalogue=$EXPECTED_CATALOG)"
+  if [ "$CHECK_ONLY" = "1" ]; then exit 0; fi
+elif [ "$CHECK_ONLY" = "1" ]; then
+  exit 1
+elif [ "$AUTO_DEPLOY" = "1" ]; then
+  fail "déploiement automatique refusé : versions divergentes ; aucun build, aucun arrêt, conteneur intact. Déployer à la main après vérification."
+else
+  log warn "versions divergentes : déploiement manuel, on continue"
+fi
 
 # ── 0. État du monde avant tout arrêt ──────────────────────────────────────
 WAS_RUNNING=0
@@ -199,60 +274,83 @@ restart_after_failure() {
 }
 trap restart_after_failure EXIT
 if [ "$WAS_RUNNING" = "1" ]; then
-  "${COMPOSE[@]}" stop -t 30 game >/dev/null
   STOPPED=1
+  "${COMPOSE[@]}" stop -t 30 game >/dev/null
   log info "conteneur arrêté proprement pour sauvegarde à froid"
 fi
-if [ -f "$TARGET/data/world.sqlite" ]; then
-  COLD_BACKUP="$TARGET/data/world.sqlite.bak-$STAMP"
-  # VACUUM INTO inclut le WAL déjà checkpointé par l'arrêt propre, contrairement
-  # à une copie brute du seul fichier principal. Le script tourne avec
-  # l'utilisateur du conteneur (node) pour que les sidecars SQLite restent
+COLD_SUFFIX=".bak-$STAMP"
+COLD_STATES=""
+# Base -> sa copie froide, à côté d'elle.
+cold_path() { printf '%s' "$TARGET/data/$1$COLD_SUFFIX"; }
+if [ -f "$TARGET/data/world.sqlite" ] || [ -f "$TARGET/data/admin.sqlite" ] || [ -d "$TARGET/data/worlds" ]; then
+  # VACUUM INTO inclut le WAL, contrairement à une copie brute du seul fichier
+  # principal ; backup.mjs contrôle ensuite l'intégrité de chaque copie. Lancé
+  # avec l'utilisateur du conteneur (node) pour que les sidecars SQLite restent
   # accessibles au serveur après le redémarrage.
   if docker image inspect "$IMAGE" >/dev/null 2>&1; then
-    "${COMPOSE[@]}" run --rm --no-deps -T game node -e '
-      const { DatabaseSync } = require("node:sqlite");
-      const db = new DatabaseSync(process.argv[1]);
-      db.exec("PRAGMA busy_timeout = 5000");
-      db.prepare("VACUUM INTO ?").run(process.argv[2]);
-      db.close();
-    ' /data/world.sqlite "/data/$(basename "$COLD_BACKUP")" >>"$LOG" 2>&1 || {
-      rm -f "$COLD_BACKUP"
-      fail "sauvegarde à froid impossible ; déploiement annulé, ancien conteneur relancé"
-    }
+    COLD_CMD=("${COMPOSE[@]}" run --rm --no-deps -T game node --input-type=module - --data /data)
   else
-    node -e '
-      const { DatabaseSync } = require("node:sqlite");
-      const db = new DatabaseSync(process.argv[1]);
-      db.exec("PRAGMA busy_timeout = 5000");
-      db.prepare("VACUUM INTO ?").run(process.argv[2]);
-      db.close();
-    ' "$TARGET/data/world.sqlite" "$COLD_BACKUP" >>"$LOG" 2>&1 || {
-      rm -f "$COLD_BACKUP"
-      fail "sauvegarde à froid impossible ; déploiement annulé, ancien conteneur relancé"
-    }
+    COLD_CMD=(node --input-type=module - --data "$TARGET/data")
   fi
-  if ! node "$TARGET/scripts/ops/check-db.mjs" "$COLD_BACKUP" >>"$LOG" 2>&1; then
-    rm -f "$COLD_BACKUP"
+  "${COLD_CMD[@]}" --suffix "$COLD_SUFFIX" <"$SOURCE/scripts/ops/backup.mjs" >>"$LOG" 2>&1 \
+    || fail "sauvegarde à froid impossible pour au moins une base ; déploiement annulé, ancien conteneur relancé"
+  # Référence du contrôle final : le contenu réel des copies, pas l'état d'avant build.
+  COLD_STATES="$(inspect_dbs "$COLD_SUFFIX")"
+  if [ -z "$COLD_STATES" ] || grep -q ' ERR ' <<<"$COLD_STATES"; then
     fail "sauvegarde à froid illisible ; déploiement annulé, ancien conteneur relancé"
   fi
-  if ! node -e '
-    const { DatabaseSync } = require("node:sqlite");
-    const db = new DatabaseSync(process.argv[1], { readOnly: true });
-    const w = db.prepare("SELECT seq FROM world WHERE id = 1").get();
-    const meta = db.prepare("SELECT value FROM meta WHERE key = ?").get("started");
-    db.close();
-    const seq = process.argv[2];
-    const started = process.argv[3];
-    if (started !== "" && String(w?.seq) !== seq) throw new Error(`seq sauvegarde ${w?.seq} != ${seq}`);
-    if (started !== "" && String(meta?.value === "1") !== started) throw new Error("started différent");
-  ' "$COLD_BACKUP" "$PRE_SEQ" "$PRE_STARTED" >>"$LOG" 2>&1; then
-    fail "sauvegarde à froid incohérente avec le monde avant ; déploiement annulé"
-  fi
-  log info "sauvegarde à froid vérifiée : $COLD_BACKUP"
+  while read -r rel save catalog seq; do
+    # Une action joueur pendant le build peut avoir fait avancer seq, jamais reculer.
+    if [ "$rel" = "world.sqlite" ] && [ -n "$PRE_SEQ" ] && [ "$seq" -lt "$PRE_SEQ" ]; then
+      fail "sauvegarde à froid incohérente (seq $seq < $PRE_SEQ) ; déploiement annulé, ancien conteneur relancé"
+    fi
+    log info "sauvegarde à froid vérifiée : $(cold_path "$rel") (saveVersion=$save catalogue=$catalog seq=$seq)"
+  done <<<"$COLD_STATES"
 else
   log warn "aucune base à sauvegarder (premier déploiement)"
 fi
+
+# Compare l'état courant de chaque base à sa copie froide.
+# RESTORE_DBS : bases devenues illisibles ou de schéma avancé, à restaurer en
+# cas de retour arrière. Code non nul si une base ne passe pas le contrôle.
+RESTORE_DBS=()
+compare_dbs() {
+  local states rel save catalog seq now_save now_catalog now_seq rc=0
+  RESTORE_DBS=()
+  if [ -z "$COLD_STATES" ]; then return 0; fi
+  states="$(inspect_dbs)"
+  while read -r rel save catalog seq; do
+    read -r now_save now_catalog now_seq < <(awk -v rel="$rel" '$1 == rel { print $2, $3, $4 }' <<<"$states") || true
+    log info "base $rel après : saveVersion=${now_save:-absente} catalogue=${now_catalog:-absent} seq=${now_seq:-absent}"
+    if [ -z "$now_save" ] || [ "$now_save" = "ERR" ]; then
+      log error "base $rel illisible après déploiement"
+      RESTORE_DBS+=("$rel")
+      rc=1
+      continue
+    fi
+    if [ "$save" = "-" ]; then continue; fi
+    if [ "$now_save" -gt "$save" ]; then RESTORE_DBS+=("$rel"); fi
+    # Un monde secondaire n'est migré qu'à son ouverture : ancienne ou nouvelle version.
+    if [ "$now_save" != "$save" ] && [ "$now_save" != "$EXPECTED_SAVE" ]; then
+      log error "base $rel : saveVersion $now_save inattendue (avant $save, source $EXPECTED_SAVE)"
+      rc=1
+    elif [ "$now_seq" -lt "$seq" ]; then
+      log error "base $rel : seq $now_seq < $seq"
+      rc=1
+    fi
+  done <<<"$COLD_STATES"
+  return "$rc"
+}
+
+db_kind() { if [ "$1" = "admin.sqlite" ]; then echo admin; else echo world; fi; }
+
+print_restore() {
+  local db="$TARGET/data/$1"
+  printf 'rm -f %s-wal %s-shm\n' "$db" "$db"
+  printf 'cp -f %s %s\n' "$(cold_path "$1")" "$db"
+  printf 'chown --reference=%s %s\n' "$(dirname "$db")" "$db"
+  printf 'node %s/scripts/ops/check-db.mjs %s %s\n' "$TARGET" "$db" "$(db_kind "$1")"
+}
 
 # ── 5. Démarrage et vérification ───────────────────────────────────────────
 "${COMPOSE[@]}" up -d game >/dev/null
@@ -338,15 +436,16 @@ verify() {
     [ "$POST_PLANETS" -ge "$PRE_PLANETS" ] || { log error "planètes $POST_PLANETS < $PRE_PLANETS"; return 1; }
     [ "$POST_SAVE" -ge "$PRE_SAVE" ] || { log error "saveVersion a reculé ($POST_SAVE < $PRE_SAVE)"; return 1; }
   fi
-  log info "vérifications HTTP, asset, favicon et monde : OK"
+  compare_dbs || return 1
+  log info "vérifications HTTP, asset, favicon et bases : OK"
 }
 
 # Documente ce qui a réellement été exécuté par le retour arrière.
 write_rollback_doc() {
   local doc="$TARGET/ROLLBACK-prod-$STAMP.md"
-  local db_line="base inchangée"
+  local db_line="bases inchangées" rel rest
   if [ "${RESTORED_DB:-0}" = "1" ]; then
-    db_line="base restaurée depuis $COLD_BACKUP (WAL/SHM supprimés, check-db OK)"
+    db_line="bases restaurées (WAL/SHM supprimés, check-db OK) : ${RESTORE_DBS[*]}"
   fi
   {
     printf '# Rollback — prod ogame-solo, déploiement %s\n\n' "$STAMP"
@@ -354,14 +453,19 @@ write_rollback_doc() {
     printf -- '- schéma avant/après : %s -> %s\n' "${PRE_SAVE:-?}" "${POST_SAVE:-illisible}"
     printf -- '- image précédente : %s (%s)\n' "${IMAGE%%:*}:previous" "$(docker image inspect --format '{{.Id}}' "${IMAGE%%:*}:previous" 2>/dev/null || echo inconnu)"
     printf -- '- %s\n' "$db_line"
-    printf -- '- sauvegarde à froid : %s\n\n' "${COLD_BACKUP:-aucune}"
+    printf '\n## Sauvegardes à froid et restauration par base (conteneur arrêté)\n\n'
+    if [ -z "$COLD_STATES" ]; then printf 'Aucune sauvegarde à froid.\n\n'; fi
+    while read -r rel rest; do
+      if [ -z "$rel" ]; then continue; fi
+      printf '%s <- %s\n\n```\n' "$rel" "$(cold_path "$rel")"
+      print_restore "$rel"
+      printf '```\n\n'
+    done <<<"$COLD_STATES"
     printf '## Procédure exécutée automatiquement\n\n```\n'
     printf 'docker tag %s %s\n' "${IMAGE%%:*}:previous" "$IMAGE"
     if [ "${RESTORED_DB:-0}" = "1" ]; then
       printf 'docker compose --project-directory %s stop -t 30 game\n' "$TARGET"
-      printf 'rm -f %s/data/world.sqlite-wal %s/data/world.sqlite-shm\n' "$TARGET" "$TARGET"
-      printf 'cp -f %s %s/data/world.sqlite\n' "$COLD_BACKUP" "$TARGET"
-      printf 'node %s/scripts/ops/check-db.mjs %s/data/world.sqlite\n' "$TARGET" "$TARGET"
+      for rel in "${RESTORE_DBS[@]}"; do print_restore "$rel"; done
     fi
     printf 'docker compose --project-directory %s up -d --no-build game\n' "$TARGET"
     printf '```\n\n'
@@ -385,46 +489,46 @@ if ! verify; then
       log error "monde après illisible : schéma de la base inconnu"
     fi
   fi
-  # Restaurer la base si le schéma a avancé, ou si on ne peut plus le lire alors
-  # qu'on avait une référence avant le déploiement.
-  NEED_DB_RESTORE=0
-  if [ -n "$PRE_SAVE" ]; then
-    if [ -z "$POST_SAVE" ] || [ "$POST_SAVE" -gt "$PRE_SAVE" ]; then
-      NEED_DB_RESTORE=1
-    fi
-  fi
-  if [ "$NEED_DB_RESTORE" = "1" ]; then
-    if [ -z "${COLD_BACKUP:-}" ] || [ ! -f "$COLD_BACKUP" ]; then
-      log error "schéma ${PRE_SAVE:-?} -> ${POST_SAVE:-illisible} sans sauvegarde à froid ; aucun retour arrière tenté, service en marche sur l'image déployée, base et image laissées en l'état"
-      ROLLBACK_SUMMARY="échec : sauvegarde à froid absente ; service en marche sur l'image déployée, base et image laissées en l'état"
-      write_rollback_doc
-      exit 1
-    fi
-    log warn "schéma ${PRE_SAVE:-?} -> ${POST_SAVE:-illisible} : restauration de $COLD_BACKUP"
+  # Restaurer chaque base dont le schéma a avancé, ou devenue illisible alors
+  # qu'on en a une copie froide.
+  compare_dbs || true
+  if [ "${#RESTORE_DBS[@]}" -gt 0 ]; then
+    for rel in "${RESTORE_DBS[@]}"; do
+      if [ ! -f "$(cold_path "$rel")" ]; then
+        log error "sauvegarde à froid de $rel absente ; aucun retour arrière tenté, service en marche sur l'image déployée, bases et image laissées en l'état"
+        ROLLBACK_SUMMARY="échec : sauvegarde à froid de $rel absente ; service en marche sur l'image déployée, bases et image laissées en l'état"
+        write_rollback_doc
+        exit 1
+      fi
+    done
+    log warn "restauration de : ${RESTORE_DBS[*]}"
     if ! "${COMPOSE[@]}" stop -t 30 game >/dev/null 2>&1; then
       log error "arrêt du conteneur impossible ; état du service incertain, base et image laissées en l'état"
       ROLLBACK_SUMMARY="échec : arrêt impossible, état du service incertain, base et image laissées en l'état"
       write_rollback_doc
       exit 1
     fi
-    rm -f "$TARGET/data/world.sqlite-wal" "$TARGET/data/world.sqlite-shm"
-    if ! cp -f "$COLD_BACKUP" "$TARGET/data/world.sqlite"; then
-      log error "restauration de la base impossible ; service arrêté, base et image laissées en l'état"
-      ROLLBACK_SUMMARY="échec : copie de la sauvegarde impossible, service arrêté, base et image laissées en l'état"
-      write_rollback_doc
-      exit 1
-    fi
-    # Le serveur tourne en utilisateur non privilégié : la base restaurée doit
-    # garder le propriétaire du répertoire de données pour rester inscriptible.
-    chown --reference="$TARGET/data" "$TARGET/data/world.sqlite" 2>/dev/null || true
-    if ! node "$TARGET/scripts/ops/check-db.mjs" "$TARGET/data/world.sqlite" >>"$LOG" 2>&1; then
-      log error "base restaurée illisible ; service arrêté, base et image laissées en l'état"
-      ROLLBACK_SUMMARY="échec : base restaurée illisible, service arrêté, base et image laissées en l'état"
-      write_rollback_doc
-      exit 1
-    fi
+    for rel in "${RESTORE_DBS[@]}"; do
+      DB="$TARGET/data/$rel"
+      rm -f "$DB-wal" "$DB-shm"
+      if ! cp -f "$(cold_path "$rel")" "$DB"; then
+        log error "restauration de $rel impossible ; service arrêté, image laissée en l'état"
+        ROLLBACK_SUMMARY="échec : copie de la sauvegarde de $rel impossible, service arrêté, image laissée en l'état"
+        write_rollback_doc
+        exit 1
+      fi
+      # Le serveur tourne en utilisateur non privilégié : la base restaurée doit
+      # garder le propriétaire du répertoire de données pour rester inscriptible.
+      chown --reference="$(dirname "$DB")" "$DB" 2>/dev/null || true
+      if ! node "$SOURCE/scripts/ops/check-db.mjs" "$DB" "$(db_kind "$rel")" >>"$LOG" 2>&1; then
+        log error "base $rel restaurée illisible ; service arrêté, image laissée en l'état"
+        ROLLBACK_SUMMARY="échec : base $rel restaurée illisible, service arrêté, image laissée en l'état"
+        write_rollback_doc
+        exit 1
+      fi
+      log warn "base $rel restaurée depuis $(cold_path "$rel") (WAL/SHM supprimés)"
+    done
     RESTORED_DB=1
-    log warn "base restaurée depuis $COLD_BACKUP (WAL/SHM supprimés)"
   fi
   if docker image inspect "${IMAGE%%:*}:previous" >/dev/null 2>&1; then
     docker tag "${IMAGE%%:*}:previous" "$IMAGE"
