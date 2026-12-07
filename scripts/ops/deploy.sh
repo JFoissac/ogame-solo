@@ -4,8 +4,9 @@
 #   scripts/ops/deploy.sh
 #   scripts/ops/deploy.sh --check-versions   # contrôle seul : 0 conforme, 1 divergent
 #
-# AUTO_DEPLOY=1 (déclencheur push) : refuse, avant rsync, build et arrêt, si une
-# base n'a pas la saveVersion et le catalogue du source. Sinon avertit et continue.
+# AUTO_DEPLOY=1 (déclencheur push) : refuse, avant rsync, build et arrêt, si
+# world.sqlite n'a pas la saveVersion et le catalogue du source, ou si une base est
+# illisible. En manuel, avertit et continue.
 # --check-versions sur une cible sans docker-compose.yml (copie de test) lit les
 # bases avec le node hôte et n'appelle jamais docker.
 #
@@ -142,7 +143,8 @@ inspect_dbs() {
 EXPECTED_SAVE="$(sed -nE 's/^[[:space:]]*saveVersion: ([0-9]+),.*/\1/p' "$SOURCE/packages/sim/src/state.ts" | head -n 1 || true)"
 EXPECTED_CATALOG="$(sed -nE "s/^export const CATALOG_VERSION = '([^']+)'.*/\1/p" "$SOURCE/packages/data/src/catalog.ts" | head -n 1 || true)"
 
-# Compare chaque base aux versions du source. Illisible = divergent.
+# Compare chaque base aux versions du source. Bloquent : le monde par défaut
+# divergent (migré dès le démarrage) et toute base illisible.
 check_versions() {
   local states rel save catalog seq rc=0
   if [ -z "$EXPECTED_SAVE" ] || [ -z "$EXPECTED_CATALOG" ]; then
@@ -161,6 +163,10 @@ check_versions() {
     log info "base $rel : saveVersion=$save catalogue=$catalog seq=$seq"
     if [ "$save" = "-" ]; then continue; fi
     if [ "$save" != "$EXPECTED_SAVE" ] || [ "$catalog" != "$EXPECTED_CATALOG" ]; then
+      if [[ "$rel" == worlds/* ]] && [ "$save" != "ERR" ]; then
+        log warn "avertissement : monde $(basename "$rel" .sqlite) migrera à son ouverture (saveVersion=$save catalogue=$catalog)"
+        continue
+      fi
       log error "version divergente : $rel a saveVersion=$save catalogue=$catalog, le source attend saveVersion=$EXPECTED_SAVE catalogue=$EXPECTED_CATALOG"
       rc=1
     fi
@@ -169,7 +175,7 @@ check_versions() {
 }
 
 if check_versions; then
-  log info "versions des bases conformes au source (saveVersion=$EXPECTED_SAVE catalogue=$EXPECTED_CATALOG)"
+  log info "monde par défaut conforme au source (saveVersion=$EXPECTED_SAVE catalogue=$EXPECTED_CATALOG)"
   if [ "$CHECK_ONLY" = "1" ]; then exit 0; fi
 elif [ "$CHECK_ONLY" = "1" ]; then
   exit 1

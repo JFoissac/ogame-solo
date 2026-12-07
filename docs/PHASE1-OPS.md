@@ -8,20 +8,20 @@ Le contrôle d'intégrité n'existe qu'à un endroit : `checkDatabase` dans
 
 `deploy.sh` compare, avant rsync, build et arrêt, chaque base à `saveVersion`
 (`packages/sim/src/state.ts`) et `CATALOG_VERSION` (`packages/data/src/catalog.ts`)
-du source. Une base illisible compte comme divergente.
+du source. `admin.sqlite` n'a pas de version : seule sa lisibilité compte.
 
-| Lancement | Divergence |
-| --- | --- |
-| `AUTO_DEPLOY=1` | refus, code 1, conteneur intact |
-| manuel | avertissement, on continue |
-| `--check-versions` | code 1, rien d'autre (0 si conforme) |
+| Lancement | `world.sqlite` divergent, ou une base illisible | Monde secondaire divergent |
+| --- | --- | --- |
+| `AUTO_DEPLOY=1` | refus, code 1, conteneur intact | avertissement, on continue |
+| manuel | avertissement, on continue | avertissement, on continue |
+| `--check-versions` | code 1, rien d'autre | avertissement, code 0 |
 
 Deux conséquences à connaître :
 
-- un commit qui change `saveVersion` ou le catalogue se déploie à la main ;
-- un monde secondaire n'est migré qu'à son ouverture. Après ce déploiement
-  manuel, un monde dormant garde l'ancienne version et **bloque l'automatique**
-  jusqu'à ce que son joueur revienne. `--check-versions` nomme les bases en cause.
+- un commit qui change `saveVersion` ou le catalogue se déploie à la main : le
+  monde par défaut, toujours ouvert au démarrage, serait migré aussitôt ;
+- un monde secondaire n'est migré qu'à son ouverture. Dormant, il garde l'ancienne
+  version sans rien bloquer : `--check-versions` liste les mondes qui migreront.
 
 ## 2. Patch à appliquer (à la main, root)
 
@@ -85,7 +85,7 @@ pnpm verify:restore --all backups                          # vérifie chaque fic
 
 - Noms : `world-`, `admin-`, `<slug>-` (`worlds.admin-` pour un pseudo « admin »).
 - Une base en échec n'est pas purgée, les autres sont traitées, code non nul.
-- `scripts/ops/backup.sh` (ancien timer) reste mono-base : `world.sqlite` seul.
+- `scripts/ops/backup.sh` (ancien timer) délègue à `backup-sqlite.sh`.
 - `verify:restore --all` démarre le vrai serveur (port éphémère, séquentiel) sur
   chaque monde : principal et secondaires. Il compare `/api/health` et
   `/api/world` (seq, hash, gameMs, saveVersion, started) à la sauvegarde. Admin :

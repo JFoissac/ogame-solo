@@ -5,6 +5,7 @@ Wants=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/apps/ogame-solo/scripts/ops/backup.sh
+Environment=BACKUP_DIR=/opt/apps/ogame-solo/backups
+ExecStart=/opt/apps/ogame-solo/scripts/backup-sqlite.sh
 Nice=10
 IOSchedulingClass=idle

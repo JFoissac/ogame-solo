@@ -3,11 +3,15 @@
  *
  *   1. copie (ou décompresse) la sauvegarde dans un répertoire temporaire
  *      (jamais la prod, jamais `world.sqlite` du serveur en cours) ;
- *   2. contrôle intégrité et schéma (backup.mjs) et relève seq/hash/gameMs ;
+ *   2. contrôle intégrité et schéma (checkDatabase de backup.mjs), puis relève
+ *      les invariants du monde (readWorld, ici : backup.mjs tourne en prod et
+ *      n'a pas besoin de ces champs) ;
  *   3. monde (principal ou secondaire) : démarre le vrai serveur sur cette
- *      copie, comme monde par défaut (port éphémère), horloge figée à
- *      l'instant de sauvegarde, et compare /api/health et /api/world
- *      (seq, hash, gameMs, saveVersion, started) à la sauvegarde ;
+ *      copie, comme monde par défaut (port éphémère), horloge figée, et compare
+ *      /api/health et /api/world à la sauvegarde : seq, gameMs, started, seed,
+ *      humanEmpireId, nombres d'empires, de planètes et de commandes égaux,
+ *      saveVersion jamais inférieure. Le hash peut changer, mais seulement pour
+ *      une raison connue : « migration » ou « llm-flag » (LLM éteint ici) ;
  *   4. admin : intégrité et tables attendues (admin_session, admin_audit,
  *      admin_flags) ;
  *   5. ferme le serveur et détruit la copie.
@@ -25,7 +29,10 @@
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
+import type { World } from '@ogame/sim';
+import type { StateSnapshot } from '../../apps/server/src/game.ts';
 import { createGameServer } from '../../apps/server/src/server.ts';
 // @ts-expect-error module JS sans types, autonome pour tourner dans le conteneur
 import { checkDatabase as checkDatabaseJs } from './backup.mjs';
@@ -37,6 +44,7 @@ interface DatabaseSummary {
   gameMs: number;
   saveVersion: number;
   updatedAtWallMs: number;
+  commandRows: number;
   started: boolean;
 }
 const checkDatabase = checkDatabaseJs as (path: string, kind: 'world' | 'admin') => DatabaseSummary;
@@ -85,8 +93,44 @@ function report(level: 'info' | 'error', event: string, fields: Record<string, u
   stream.write(`${JSON.stringify({ level, event, ...fields })}\n`);
 }
 
-/** Démarre le vrai serveur sur la copie et compare sa vue à la sauvegarde. */
-async function checkServer(dbPath: string, dataDir: string, slug: string, expected: DatabaseSummary): Promise<void> {
+function invariants(world: World): Record<string, unknown> {
+  return {
+    seed: world.seed,
+    humanEmpireId: world.humanEmpireId,
+    empires: world.empires.length,
+    planets: world.planets.length,
+  };
+}
+
+function directiveCount(world: World): number {
+  return world.empires.filter((empire) => empire.llmDirective !== undefined).length;
+}
+
+/** Monde sauvegardé et date de sa plus ancienne commande, avant tout démarrage du serveur. */
+function readWorld(dbPath: string): { saved: World; oldestCommandMs: number | null } {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const row = db
+      .prepare('SELECT state_json, (SELECT MIN(applied_at) FROM command) AS oldest FROM world WHERE id = 1')
+      .get() as { state_json: string; oldest: number | null };
+    return { saved: JSON.parse(row.state_json) as World, oldestCommandMs: row.oldest };
+  } finally {
+    db.close();
+  }
+}
+
+/** Démarre le vrai serveur sur la copie, compare sa vue à la sauvegarde et rend les champs du rapport. */
+async function checkServer(
+  dbPath: string,
+  dataDir: string,
+  slug: string,
+  expected: DatabaseSummary,
+): Promise<Record<string, unknown>> {
+  const { saved, oldestCommandMs } = readWorld(dbPath);
+  // Le serveur purge au démarrage les commandes de plus de 7 jours : figer l'horloge à la
+  // plus ancienne n'en retire aucune. Une horloge en retard ne fait pas avancer le jeu.
+  const frozenMs = Math.min(expected.updatedAtWallMs, oldestCommandMs ?? expected.updatedAtWallMs);
+  let fields: Record<string, unknown>;
   const server = createGameServer({
     port: 0,
     host: '127.0.0.1',
@@ -98,7 +142,7 @@ async function checkServer(dbPath: string, dataDir: string, slug: string, expect
     timeScale: 1,
     allowedOrigins: ['http://127.0.0.1'],
     secureCookie: false,
-    now: () => expected.updatedAtWallMs,
+    now: () => frozenMs,
   });
   try {
     const base = `http://127.0.0.1:${await server.listen()}`;
@@ -110,31 +154,63 @@ async function checkServer(dbPath: string, dataDir: string, slug: string, expect
       body: JSON.stringify({ pseudo: slug }),
     });
     const cookie = entered.headers.get('set-cookie')?.split(';')[0] ?? '';
-    const world = (await (await fetch(`${base}/api/world`, { headers: { Cookie: cookie } })).json()) as Record<
-      string,
-      unknown
-    >;
-    const served = health['worlds'] as { defaultPseudo?: string } | undefined;
+    const response = await fetch(`${base}/api/world`, { headers: { Cookie: cookie } });
+    if (!response.ok) throw new Error(`/api/world : HTTP ${response.status}`);
+    const view = (await response.json()) as StateSnapshot;
+    const { started, seq, hash, gameMs, saveVersion } = view;
+    const worlds = health['worlds'] as { defaultPseudo?: string } | undefined;
+    const before = invariants(saved);
+    const after = invariants(view.world);
     const matches =
       health['ok'] === true &&
-      served?.defaultPseudo === slug &&
-      [health, world].every(
-        (view) =>
-          view['seq'] === expected.seq &&
-          view['hash'] === expected.hash &&
-          view['gameMs'] === expected.gameMs,
-      ) &&
-      world['started'] === expected.started &&
-      world['saveVersion'] === expected.saveVersion;
+      worlds?.defaultPseudo === slug &&
+      [health['seq'], seq].every((value) => value === expected.seq) &&
+      [health['gameMs'], gameMs].every((value) => value === expected.gameMs) &&
+      health['hash'] === hash &&
+      started === expected.started &&
+      saveVersion >= expected.saveVersion &&
+      Object.keys(before).every((key) => before[key] === after[key]);
     if (!matches) {
-      const { started, seq, hash, gameMs, saveVersion } = world;
       throw new Error(
-        `Monde restauré incohérent : ${JSON.stringify({ started, seq, hash, gameMs, saveVersion, health, expected })}`,
+        `Monde restauré incohérent : ${JSON.stringify({ started, seq, hash, gameMs, saveVersion, ...after, health, expected: { ...expected, ...before } })}`,
       );
     }
+    const migrated = saveVersion !== expected.saveVersion;
+    const llmBefore = saved.ai?.llm;
+    const llmAfter = view.world.ai.llm;
+    const llmChanged =
+      llmBefore !== undefined && (llmAfter !== llmBefore || directiveCount(view.world) < directiveCount(saved));
+    const hashReason: string[] = [];
+    if (hash !== expected.hash) {
+      if (migrated) hashReason.push('migration');
+      if (llmChanged) hashReason.push('llm-flag');
+      if (hashReason.length === 0) {
+        throw new Error(`hash modifié sans raison connue : ${expected.hash} → ${hash}`);
+      }
+    }
+    fields = {
+      seq,
+      gameMs,
+      started,
+      ...after,
+      commandRows: expected.commandRows,
+      saveVersionBackup: expected.saveVersion,
+      saveVersionServed: saveVersion,
+      migrated,
+      hashBefore: expected.hash,
+      hashAfter: hash,
+      hashReason,
+      llmBefore: llmBefore ?? null,
+      llmAfter: llmAfter ?? null,
+    };
   } finally {
     await server.close().catch(() => undefined);
   }
+  const { commandRows } = checkDatabase(dbPath, 'world');
+  if (commandRows !== expected.commandRows) {
+    throw new Error(`nombre de commandes modifié : ${expected.commandRows} → ${commandRows}`);
+  }
+  return fields;
 }
 
 async function verifyBackup(backup: string): Promise<void> {
@@ -156,14 +232,17 @@ async function verifyBackup(backup: string): Promise<void> {
       }
     }
     const summary = checkDatabase(restored, kind);
-    if (kind === 'world') await checkServer(restored, workDir, slug, summary);
+    const fields =
+      kind === 'world'
+        ? await checkServer(restored, workDir, slug, summary)
+        : { tables: ADMIN_TABLES };
     report('info', 'restore.ok', {
       backup,
       slug: kind === 'world' ? slug : undefined,
       integrity: 'ok',
       serverBoot: kind === 'world',
-      tables: kind === 'admin' ? ADMIN_TABLES : undefined,
-      ...summary,
+      sizeBytes: summary.sizeBytes,
+      ...fields,
     });
   } finally {
     rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
