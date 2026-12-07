@@ -1364,3 +1364,12 @@ Applique le plan de patch pré-playtest (branche `patch-pre-playtest`) :
 - **Aide** : onglet « Données et confidentialité » détaillant cookies, données, finalité, conservation jusqu'à suppression, export, suppression, absence de traceur et contact (administrateur du serveur). Aucune durée légale, DPO ou hébergeur inventés.
 - **Persistance** : inchangée, `saveVersion` 19 ; aucun cookie ni table nouvelle. Aucun analytics.
 - **Preuves** : `apps/server/test/account.test.ts` (export, confirmation obligatoire, suppression du monde A, monde B intact et encore jouable, ré-entrée neuve, refus sans cookie) ; `apps/web/test/privacy.test.tsx` (bandeau une fois, lien aide).
+
+### D138 — Flotte : modèles rapides, brouillon et suivi groupé
+
+- **Modèles rapides** : cinq compositions (sonde, raid léger, transport max, expédition standard, recyclage) appliquées en un clic ; la cible se choisit ensuite.
+- **Emplacements sauvegardés** : trois modèles locaux (`localStorage`, par graine et empire) reprenant mission, vaisseaux, vitesse et cargaison ; aucune règle de jeu, aucune cible.
+- **Brouillon de composition** : `sessionStorage` conserve mission, cible, vaisseaux, vitesse et cargaison quand on passe par la Galaxie ; une cible `?target=` reste prioritaire. Le brouillon est effacé après un envoi réussi.
+- **Suivi** : les flottes sont groupées Sortantes / Entrantes-Raids / Retours / Stationnées, avec progression, ETA et Rappeler.
+- Aucun changement de simulation, serveur ou schéma de sauvegarde.
+

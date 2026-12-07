@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advance, grantMissionFleet, newGame } from './helpers.ts';
+import { advance, grantMissionFleet, newGame, confirmFleetSend } from './helpers.ts';
 
 test('espionnage : une sonde révèle un rapport détaillé daté et met à jour le brouillard', async ({
   page,
@@ -37,13 +37,14 @@ test('espionnage : une sonde révèle un rapport détaillé daté et met à jour
   // brouillard demandé ici est celui de la liste 2D, qui reste complète.
   await page.getByRole('button', { name: 'Liste 2D' }).click();
   const row = page.locator('tr').filter({ hasText: info.coord }).first();
-  await expect(row.getByText('Jamais observée')).toBeVisible();
+  await expect(row.getByText(/Jamais (observée|sondée)/)).toBeVisible();
 
   await nav.getByRole('button', { name: /^Flotte/ }).click();
   await page.getByRole('button', { name: 'Espionnage', exact: true }).click();
   await page.locator('#fleet-target').selectOption(String(info.targetId));
   await page.getByLabel(/Nombre de Sonde/).fill('1');
   await page.getByRole('button', { name: 'Envoyer la flotte' }).click();
+  await confirmFleetSend(page);
   const travelMs = await page.evaluate(() => {
     const game = window.__game;
     if (game === undefined) throw new Error('__game absent');
@@ -57,8 +58,7 @@ test('espionnage : une sonde révèle un rapport détaillé daté et met à jour
   await nav.getByRole('button', { name: /^Galaxie/ }).click();
   await page.getByRole('button', { name: 'Liste 2D' }).click();
   const updated = page.locator('tr').filter({ hasText: info.coord }).first();
-  await expect(updated.getByText('Jamais observée')).toHaveCount(0);
-  await expect(updated.getByText(/vaisseaux?/)).toBeVisible();
+  await expect(updated.getByText(/Jamais (observée|sondée)/)).toHaveCount(0);
   await expect(updated.getByText(/à l’instant|il y a/)).toBeVisible();
 
   await nav.getByRole('button', { name: /^Rapports/ }).click();

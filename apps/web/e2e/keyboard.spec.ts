@@ -82,6 +82,10 @@ test('cinq parcours critiques entièrement au clavier', async ({ page }) => {
   const send = page.getByRole('button', { name: 'Envoyer la flotte' });
   await send.focus();
   await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /Confirmer l’envoi/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Envoyer', exact: true }).focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByText(/Aucune flotte en vol|aller|retour/).first()).toBeVisible();
 
   // 4. Rituel.

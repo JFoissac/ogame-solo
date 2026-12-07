@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { grantResourcesAndInfrastructure, newGame } from './helpers.ts';
+import { confirmFleetSend, grantResourcesAndInfrastructure, newGame } from './helpers.ts';
 
 test('tutoriel étape 9 : Transport présélectionné, cible + vaisseau activent Envoyer', async ({
   page,
@@ -48,5 +48,6 @@ test('tutoriel étape 9 : Transport présélectionné, cible + vaisseau activent
   const send = page.getByRole('button', { name: 'Envoyer la flotte' });
   await expect(send).toBeEnabled();
   await send.click();
+  await confirmFleetSend(page);
   await expect(page.getByText('Lisez le rapport de mission')).toBeVisible();
 });

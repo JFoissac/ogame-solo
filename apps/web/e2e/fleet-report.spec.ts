@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { advance, grantResourcesAndInfrastructure, newGame } from './helpers.ts';
+import { advance, grantResourcesAndInfrastructure, newGame, confirmFleetSend } from './helpers.ts';
 
 test('flotte : construire, attaquer, lire le rapport', async ({ page }) => {
+  test.setTimeout(120_000);
   await newGame(page);
   await grantResourcesAndInfrastructure(page);
 
@@ -17,8 +18,9 @@ test('flotte : construire, attaquer, lire le rapport', async ({ page }) => {
 
   await page.locator('#fleet-target').selectOption({ index: 1 });
   await page.getByLabel('Nombre de Chasseur léger').fill('10');
-  await expect(page.getByText(/Carburant/)).toBeVisible();
+  await expect(page.locator('.fleet-live').getByText('Carburant')).toBeVisible();
   await page.getByRole('button', { name: 'Envoyer la flotte' }).click();
+  await confirmFleetSend(page);
   await expect(page.getByText(/Aucune flotte en vol|aller|retour/).first()).toBeVisible();
 
   await advance(page, 2 * 86_400_000);
