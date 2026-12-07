@@ -17,6 +17,10 @@ import { WorldManager } from './worlds.ts';
 
 const MAX_BODY_BYTES = 32 * 1024;
 const BROADCAST_COALESCE_MS = 250;
+// shortcut: après purge, une commande de plus de 7 jours n'a plus de résultat rejouable (idempotence
+// perdue), à allonger si un client réessaie au-delà ; le retry réseau réel dure quelques secondes.
+const COMMAND_RETENTION_MS = 7 * 24 * 3600 * 1000;
+const COMMAND_PRUNE_INTERVAL_MS = 24 * 3600 * 1000;
 const API_RATE_WINDOW_MS = 60_000;
 const API_RATE_MAX = 300;
 /** Entrées de pseudo : 6/min et 40/h par IP, en plus du plafond global. */
@@ -332,6 +336,17 @@ export function createGameServer(config: ServerConfig): GameServer {
     }
   };
 
+  const wallNow = (): number => config.now?.() ?? Date.now();
+  const pruneCommands = (world: GameService): void => {
+    try {
+      const rows = world.store.pruneCommands(wallNow() - COMMAND_RETENTION_MS);
+      if (rows > 0) log('info', 'command.pruned', { rows });
+    } catch (error) {
+      world.recordError('command.prune_failed', error);
+    }
+  };
+  let lastPruneMs = wallNow();
+
   const manager = new WorldManager(
     {
       dataDir: config.dataDir,
@@ -343,6 +358,8 @@ export function createGameServer(config: ServerConfig): GameServer {
       ...(config.now === undefined ? {} : { now: config.now }),
     },
     (slug, world) => {
+      // Démarrage (monde par défaut) et mondes ouverts à la demande.
+      pruneCommands(world);
       world.subscribe((immediate) => broadcast(slug, immediate));
     },
   );
@@ -1086,6 +1103,10 @@ export function createGameServer(config: ServerConfig): GameServer {
       ticker = setInterval(() => {
         manager.tickAll();
         heartbeat();
+        if (wallNow() - lastPruneMs >= COMMAND_PRUNE_INTERVAL_MS) {
+          lastPruneMs = wallNow();
+          for (const slug of manager.openSlugs()) pruneCommands(manager.get(slug));
+        }
       }, 1_000);
       const address = httpServer.address();
       const port = typeof address === 'object' && address !== null ? address.port : config.port;
