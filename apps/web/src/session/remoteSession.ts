@@ -492,6 +492,29 @@ export class RemoteGameSession implements ClientSession {
     return response.text();
   }
 
+  async exportAccount(): Promise<string> {
+    const response = await fetch('/api/account/export', { credentials: 'same-origin' });
+    if (!response.ok) {
+      throw new Error(`Export du compte impossible (${response.status}).`);
+    }
+    return response.text();
+  }
+
+  async deleteAccount(): Promise<void> {
+    const response = await fetch('/api/account/delete', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: 'SUPPRIMER' }),
+    });
+    const parsed = (await response.json().catch(() => ({}))) as { message?: unknown };
+    if (!response.ok) {
+      throw new Error(
+        typeof parsed.message === 'string' ? parsed.message : `Suppression impossible (${response.status}).`,
+      );
+    }
+  }
+
   importSave(): Promise<void> {
     return Promise.reject(new Error('Import local indisponible en mode serveur.'));
   }

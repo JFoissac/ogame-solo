@@ -1313,3 +1313,43 @@ html[data-motion='reduced'] .hs-gift-card {
     padding: var(--space-4) var(--space-3);
   }
 }
+
+/* ---------- RGPD : bandeau d'information ---------- */
+.privacy-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(980px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: rgba(7, 13, 24, 0.96);
+  color: var(--text-secondary);
+  font-size: 13px;
+  transform: translateX(-50%);
+  box-shadow: 0 18px 50px -24px #000;
+  backdrop-filter: blur(12px);
+}
+
+.privacy-banner p {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.privacy-banner .chips {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .privacy-banner {
+    bottom: 84px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+}

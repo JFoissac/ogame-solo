@@ -640,6 +640,100 @@ export function createGameServer(config: ServerConfig): GameServer {
         if (activeService === null) throw new Error('Service joueur indisponible hors API.');
         return activeService;
       };
+      if (url.pathname === '/api/account/export') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
+          return;
+        }
+        if (cookiePlayer === null) {
+          sendJson(res, 401, {
+            ok: false,
+            code: 'PLAYER_REQUIRED',
+            message: 'Choisissez un pseudo pour exporter vos données.',
+          });
+          return;
+        }
+        const wallNow = config.now?.() ?? Date.now();
+        const data = currentService().accountExport();
+        const world = data.world;
+        const humanEmpireId = world.humanEmpireId ?? 0;
+        const selectedPlanetId =
+          world.planets.find((planet) => planet.ownerId === humanEmpireId)?.id ?? 0;
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="heritage-stellaire-${cookiePlayer}-donnees.json"`,
+        );
+        sendJson(res, 200, {
+          schemaVersion: 1,
+          exportedAtWallMs: wallNow,
+          player: { pseudo: cookiePlayer },
+          save: {
+            schemaVersion: 1,
+            savedAtWallMs: wallNow,
+            gameEpochWallMs: wallNow - world.nowMs,
+            world,
+            humanEmpireId,
+            lastSeenAtGameMs: 0,
+            selectedPlanetId,
+            timeScale: 1,
+            commandLog: [],
+          },
+          commands: data.commands,
+          llm: { messages: data.llmMessages, usage: data.llmUsage },
+        });
+        return;
+      }
+      if (url.pathname === '/api/account/delete') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
+          return;
+        }
+        if (cookiePlayer === null) {
+          sendJson(res, 401, {
+            ok: false,
+            code: 'PLAYER_REQUIRED',
+            message: 'Choisissez un pseudo pour supprimer votre compte.',
+          });
+          return;
+        }
+        if (!allowCommand(ip)) {
+          sendJson(res, 429, { ok: false, code: 'RATE_LIMIT', message: 'Trop de requêtes.' });
+          return;
+        }
+        try {
+          const body = await readJson(req);
+          const confirm =
+            typeof body === 'object' && body !== null && 'confirm' in body
+              ? (body as { confirm?: unknown }).confirm
+              : undefined;
+          if (confirm !== 'SUPPRIMER') {
+            sendJson(res, 400, {
+              ok: false,
+              code: 'CONFIRM_REQUIRED',
+              message: 'Tapez SUPPRIMER pour confirmer la suppression définitive.',
+            });
+            return;
+          }
+          for (const [socket, slug] of socketWorlds) {
+            if (slug === cookiePlayer) socket.close();
+          }
+          manager.removeAccount(cookiePlayer);
+          res.setHeader('Set-Cookie', clearPlayerCookie(config.secureCookie));
+          log('info', 'player.account_deleted', { pseudo: cookiePlayer });
+          sendJson(res, 200, { ok: true });
+          return;
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'UNKNOWN';
+          const status = code === 'BODY_TOO_LARGE' || code === 'JSON_INVALID' ? 400 : 500;
+          sendJson(res, status, {
+            ok: false,
+            code: status === 400 ? 'BAD_BODY' : 'DELETE_FAILED',
+            message: 'Suppression impossible ; réessayez.',
+          });
+          return;
+        }
+      }
       if (url.pathname === '/api/world') {
         sendJson(res, 200, currentService().snapshot());
         return;

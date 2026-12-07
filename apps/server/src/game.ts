@@ -216,6 +216,22 @@ export class GameService {
     return this.started;
   }
 
+  /** Export RGPD : monde, commandes et échanges LLM de ce joueur. */
+  accountExport(): {
+    world: World;
+    commands: ReturnType<WorldStore['commandList']>;
+    llmMessages: ReturnType<WorldStore['llmListMessages']>;
+    llmUsage: ReturnType<WorldStore['llmUsageSummary']>;
+  } {
+    this.tick();
+    return {
+      world: this.world,
+      commands: this.store.commandList(100_000).reverse(),
+      llmMessages: this.store.llmListMessages(1_000_000),
+      llmUsage: this.store.llmUsageSummary(0),
+    };
+  }
+
   snapshot(): StateSnapshot {
     // Horloge autoritaire : toute lecture rattrape d'abord le temps écoulé.
     // Un client qui interroge /api/world voit donc avancer ressources et files

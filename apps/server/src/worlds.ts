@@ -299,6 +299,19 @@ export class WorldManager {
     return true;
   }
 
+  /** Supprime la base d'un joueur, y compris le pseudo par défaut (RGPD). */
+  removeAccount(slug: string): { removed: boolean } {
+    const normalized = normalizePseudo(slug);
+    if (normalized === null) throw new Error('Pseudo invalide.');
+    this.close(normalized);
+    const path = this.pathFor(normalized);
+    const removed = existsSync(path);
+    for (const file of [path, `${path}-wal`, `${path}-shm`]) rmSync(file, { force: true });
+    this.worldCountCache = null;
+    log('info', 'player.account_removed', { pseudo: normalized, removed });
+    return { removed };
+  }
+
   /** Supprime la base d'un joueur : refuse le pseudo par défaut. */
   remove(slug: string): { removed: boolean } {
     const normalized = normalizePseudo(slug);

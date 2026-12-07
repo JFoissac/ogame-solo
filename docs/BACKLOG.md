@@ -29,6 +29,8 @@
 
 ## 4. Fermé récemment
 
+- **RGPD — bandeau, export et suppression de compte** (D137) : information à la première visite, export complet JSON, suppression réelle du monde/commandes/LLM/cookie, page de confidentialité. Aucun traceur.
+
 - **B9 — élimination et défaite** (D136, sauvegarde v19) : 7 jours sans vaisseau, avertissement, planètes rasées et libérées, écran de défaite. Écarté : toute capture ou cession de planète (D13).
 
 - **Go prod v3** (`6be0f9b`, schéma 8) : sauvegarde froide dans `backups/prod-data-20261201-172538`, migration v8, `seq` 48 conservé, 10 empires / 10 planètes, 0 combat et 0 rapport, intégrité SQLite `ok`, health et assets 200, image précédente `ogame-solo-game:previous` pour le retour arrière.

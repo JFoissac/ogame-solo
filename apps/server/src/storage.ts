@@ -288,7 +288,7 @@ export class WorldStore {
     payload: unknown;
     result: unknown;
   }[] {
-    const bounded = Math.min(200, Math.max(1, Math.floor(Number.isFinite(limit) ? limit : 50)));
+    const bounded = Math.min(100_000, Math.max(1, Math.floor(Number.isFinite(limit) ? limit : 50)));
     const rows = this.db
       .prepare(
         'SELECT id, seq, applied_at, game_ms, payload_json, result_json FROM command ORDER BY seq DESC LIMIT ?',

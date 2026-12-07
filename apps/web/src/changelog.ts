@@ -18,6 +18,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026-12-07.1',
+    date: '2026-12-07',
+    title: 'Vos données : export et suppression',
+    sections: [
+      {
+        title: 'Confidentialité',
+        items: [
+          'Un bandeau explique à la première visite les cookies strictement nécessaires ; aucun traceur publicitaire ou analytique.',
+          'La page « Données et confidentialité » de l’aide détaille ce qui est stocké, pourquoi et comment l’effacer.',
+        ],
+      },
+      {
+        title: 'Compte',
+        items: [
+          '« Exporter toutes mes données (JSON) » réunit le monde, les commandes et les messages LLM du compte.',
+          '« Supprimer mon compte » efface définitivement le monde, les commandes, les messages, le cookie et le stockage local, sans toucher aux autres joueurs.',
+        ],
+      },
+    ],
+  },
+  {
     version: '2026-12-06.3',
     date: '2026-12-06',
     title: 'Défaite : sept jours sans vaisseau',

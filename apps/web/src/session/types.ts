@@ -126,6 +126,10 @@ export interface ClientSession extends GameSession {
   setReadOnly(value: boolean): void;
   listEmpires(seed: number): { id: number; name: string; personality: string }[];
   exportSave(): Promise<string>;
+  /** Export RGPD de toutes les données du compte (serveur uniquement). */
+  exportAccount?(): Promise<string>;
+  /** Suppression définitive du compte serveur et de son monde. */
+  deleteAccount?(): Promise<void>;
   importSave(json: string): Promise<void>;
   reset(): Promise<void>;
   getLastSeenAtGameMs(): number;

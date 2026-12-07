@@ -71,6 +71,9 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
   const [compact, setCompact] = useState(() => localStorage.getItem('hs-compact') === '1');
   const [soundMuted, setSoundMuted] = useState(() => audio.isMuted());
   const [soundVolume, setSoundVolume] = useState(() => audio.getVolume());
+  const [accountDeleteOpen, setAccountDeleteOpen] = useState(false);
+  const [accountConfirm, setAccountConfirm] = useState('');
+  const [accountBusy, setAccountBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const player = view.world.empires[view.playerEmpireId];
   const playerPseudo = session.getPlayerPseudo?.() ?? null;
@@ -85,6 +88,46 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
     link.click();
     URL.revokeObjectURL(url);
     notify('Sauvegarde exportée.', 'success');
+  };
+
+  const downloadJson = (json: string, filename: string): void => {
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportAccount = async (): Promise<void> => {
+    if (session.exportAccount === undefined) {
+      notify('Export du compte indisponible en mode local.', 'error');
+      return;
+    }
+    try {
+      const json = await session.exportAccount();
+      downloadJson(json, `heritage-stellaire-${playerPseudo ?? 'compte'}-donnees.json`);
+      notify('Toutes vos données ont été exportées.', 'success');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'error');
+    }
+  };
+
+  const deleteAccount = async (): Promise<void> => {
+    if (accountConfirm !== 'SUPPRIMER' || session.deleteAccount === undefined) return;
+    setAccountBusy(true);
+    try {
+      await session.deleteAccount();
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('hs-')) localStorage.removeItem(key);
+      }
+      window.location.href = '/';
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'error');
+    } finally {
+      setAccountBusy(false);
+    }
   };
 
   const importFile = async (file: File): Promise<void> => {
@@ -293,7 +336,7 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
                 Sauvegarder maintenant
               </button>
               <button type="button" className="btn" onClick={() => void exportSave()}>
-                Exporter le JSON
+                Exporter la sauvegarde (JSON)
               </button>
               <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
                 Importer un JSON
@@ -352,6 +395,43 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
       )}
 
       <Panel
+        className="settings-bento__privacy settings-bento__danger"
+        title="Données et confidentialité"
+        subtitle="Ce qui appartient à votre compte, et comment le récupérer ou l’effacer."
+      >
+        <p className="muted">
+          Le jeu stocke votre monde, vos commandes et, si le serveur active le LLM, ses messages.
+          Aucun traceur publicitaire ou analytique n’est utilisé. La page « Données et
+          confidentialité » de l’aide détaille les cookies et la conservation.
+        </p>
+        <div className="chips">
+          <button
+            type="button"
+            className="btn"
+            disabled={session.mode !== 'server' || session.exportAccount === undefined}
+            onClick={() => void exportAccount()}
+          >
+            Exporter toutes mes données (JSON)
+          </button>
+          <button
+            type="button"
+            className="btn btn--danger"
+            disabled={session.mode !== 'server' || session.deleteAccount === undefined}
+            onClick={() => {
+              setAccountConfirm('');
+              setAccountDeleteOpen(true);
+            }}
+          >
+            Supprimer mon compte
+          </button>
+        </div>
+        <p className="muted small">
+          L’export de compte est distinct de l’export de sauvegarde : il contient aussi vos
+          commandes et les messages LLM liés. La suppression est définitive.
+        </p>
+      </Panel>
+
+      <Panel
         className="settings-bento__danger"
         title="Zone dangereuse"
         subtitle={
@@ -373,6 +453,64 @@ export function Settings({ navigate }: { navigate: (route: Route) => void }): JS
         </div>
       </Panel>
       </div>
+
+      <Modal
+        open={accountDeleteOpen}
+        title="Supprimer définitivement mon compte ?"
+        onClose={() => {
+          setAccountDeleteOpen(false);
+          setAccountConfirm('');
+        }}
+      >
+        <p>
+          Cette action est irréversible. Elle supprime votre monde, vos commandes, vos messages LLM
+          et votre identification. Les autres joueurs et les sessions d’administration ne sont pas
+          touchés.
+        </p>
+        <ul>
+          <li>monde sauvegardé et état de la partie ;</li>
+          <li>historique des commandes et échanges LLM liés ;</li>
+          <li>cookie de joueur et stockage local du jeu.</li>
+        </ul>
+        <p className="muted small">
+          Les sauvegardes d’exploitation du serveur ne sont pas supprimées par ce bouton.
+        </p>
+        <div className="chips">
+          <button type="button" className="btn" onClick={() => void exportAccount()}>
+            Exporter d’abord
+          </button>
+        </div>
+        <div className="form-row">
+          <label htmlFor="account-delete-confirm">Tapez SUPPRIMER pour confirmer</label>
+          <input
+            id="account-delete-confirm"
+            type="text"
+            autoComplete="off"
+            value={accountConfirm}
+            onChange={(event) => setAccountConfirm(event.target.value)}
+          />
+        </div>
+        <div className="chips">
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setAccountDeleteOpen(false);
+              setAccountConfirm('');
+            }}
+          >
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="btn btn--danger"
+            disabled={accountConfirm !== 'SUPPRIMER' || accountBusy}
+            onClick={() => void deleteAccount()}
+          >
+            {accountBusy ? 'Suppression…' : 'Supprimer définitivement'}
+          </button>
+        </div>
+      </Modal>
 
       <Modal open={resetOpen} title="Réinitialiser la partie ?" onClose={() => setResetOpen(false)}>
         <p>

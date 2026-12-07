@@ -9,13 +9,14 @@ import { routeLabel, routeLock, UNLOCK_GUIDE } from '../unlocks.ts';
 import { formatGameDate } from '../format.ts';
 import { CHANGELOG } from '../changelog.ts';
 
-type HelpTab = 'tree' | 'guide' | 'glossary' | 'news';
+type HelpTab = 'tree' | 'guide' | 'glossary' | 'news' | 'privacy';
 
 const TABS: { id: HelpTab; label: string; hint: string }[] = [
   { id: 'tree', label: 'Arbre technologique', hint: 'Les 66 entités et leurs dépendances' },
   { id: 'guide', label: 'Guide & Raccourcis', hint: 'Progression, tutoriel et clavier' },
   { id: 'glossary', label: 'Glossaire', hint: 'Les mots du jeu, en une phrase' },
   { id: 'news', label: 'Nouveautés', hint: 'Le journal des mises à jour' },
+  { id: 'privacy', label: 'Données et confidentialité', hint: 'Cookies, export, suppression' },
 ];
 
 function currentParams(): { tab: HelpTab; node: string | null } {
@@ -24,7 +25,9 @@ function currentParams(): { tab: HelpTab; node: string | null } {
   const params = new URLSearchParams(query);
   const tabRaw = params.get('tab');
   const tab: HelpTab =
-    tabRaw === 'guide' || tabRaw === 'glossary' || tabRaw === 'news' ? tabRaw : 'tree';
+    tabRaw === 'guide' || tabRaw === 'glossary' || tabRaw === 'news' || tabRaw === 'privacy'
+      ? tabRaw
+      : 'tree';
   const node = params.get('node');
   return { tab, node: node !== null && node.length > 0 ? node : null };
 }
@@ -279,6 +282,70 @@ export function Help({ navigate }: { navigate: (route: Route) => void }): JSX.El
                 </article>
               ))}
             </div>
+          </Panel>
+        </section>
+      ) : null}
+
+      {tab === 'privacy' ? (
+        <section
+          id="help-panel-privacy"
+          role="tabpanel"
+          aria-labelledby="help-tab-privacy"
+          className="help-panel"
+        >
+          <Panel
+            title="Données et confidentialité"
+            subtitle="Ce que le serveur stocke réellement pour votre partie."
+          >
+            <h3>Cookies</h3>
+            <ul>
+              <li>
+                <code>ogame_player</code> : votre pseudo, pour retrouver votre monde. Cookie
+                strictement nécessaire, HttpOnly, SameSite=Lax, 30 jours.
+              </li>
+              <li>
+                <code>ogame_session</code> : uniquement la console d’administration, séparée du jeu.
+              </li>
+              <li>
+                Le bandeau de confidentialité retient votre acquittement dans le stockage local du
+                navigateur, pas dans un cookie.
+              </li>
+            </ul>
+            <h3>Données conservées</h3>
+            <ul>
+              <li>le monde sauvegardé : planètes, flottes, ressources, files, rapports et journal ;</li>
+              <li>les commandes appliquées, avec leur horodatage et leur résultat ;</li>
+              <li>les messages LLM liés à votre partie, si le serveur active le LLM ;</li>
+              <li>vos préférences locales : tutoriel, densité, son, objectif épinglé.</li>
+            </ul>
+            <h3>Pourquoi et combien de temps</h3>
+            <p className="muted">
+              Ces données servent uniquement à faire tourner et reprendre votre partie solo. Elles
+              restent sur le serveur jusqu’à la suppression de votre compte. Les sauvegardes
+              d’exploitation du serveur, utilisées pour restaurer le service, suivent leur propre
+              rotation et ne sont pas supprimées par le bouton de compte.
+            </p>
+            <h3>Exporter ou supprimer</h3>
+            <p className="muted">
+              Dans <strong>Réglages → Données et confidentialité</strong>, « Exporter toutes mes
+              données (JSON) » produit un fichier avec votre monde, vos commandes et vos messages
+              LLM. « Supprimer mon compte » efface le monde, les commandes, les messages, le cookie
+              de joueur et le stockage local du jeu ; l’opération est définitive.
+            </p>
+            <div className="chips">
+              <button type="button" className="btn btn--primary" onClick={() => navigate('settings')}>
+                Ouvrir les Réglages
+              </button>
+            </div>
+            <h3>Aucun traceur</h3>
+            <p className="muted">
+              Aucun outil publicitaire ou analytique, aucune ressource tierce, aucun profilage.
+            </p>
+            <h3>Contact</h3>
+            <p className="muted">
+              Pour toute question sur ces données, contactez l’administrateur du serveur qui héberge
+              votre partie.
+            </p>
           </Panel>
         </section>
       ) : null}

@@ -20,6 +20,7 @@ import { incomingRaids as listIncomingRaids } from '../alerts.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { ProgressBar, QueueActions } from './ui.tsx';
 import { Tutorial } from './Tutorial.tsx';
+import { PrivacyBanner } from './PrivacyBanner.tsx';
 import { DefeatScreen } from '../screens/Defeat.tsx';
 import { ChangelogGate } from './ChangelogGate.tsx';
 import { MissionRecapGate } from './MissionRecap.tsx';
@@ -859,6 +860,7 @@ export function Shell({
         </div>
       </footer>
       <Tutorial route={route} navigate={navigate} />
+      <PrivacyBanner />
       <ChangelogGate />
       <MissionRecapGate navigate={navigate} />
       <FloatingNumbers />
