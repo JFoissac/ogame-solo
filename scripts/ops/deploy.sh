@@ -520,13 +520,20 @@ if ! verify; then
       # Le serveur tourne en utilisateur non privilégié : la base restaurée doit
       # garder le propriétaire du répertoire de données pour rester inscriptible.
       chown --reference="$(dirname "$DB")" "$DB" 2>/dev/null || true
+      # Chaque base revient de son propre fichier : contenu identique octet pour octet.
+      if ! cmp -s "$(cold_path "$rel")" "$DB"; then
+        log error "base $rel restaurée différente de sa sauvegarde à froid ; service arrêté, image laissée en l'état"
+        ROLLBACK_SUMMARY="échec : base $rel différente de sa sauvegarde, service arrêté, image laissée en l'état"
+        write_rollback_doc
+        exit 1
+      fi
       if ! node "$SOURCE/scripts/ops/check-db.mjs" "$DB" "$(db_kind "$rel")" >>"$LOG" 2>&1; then
         log error "base $rel restaurée illisible ; service arrêté, image laissée en l'état"
         ROLLBACK_SUMMARY="échec : base $rel restaurée illisible, service arrêté, image laissée en l'état"
         write_rollback_doc
         exit 1
       fi
-      log warn "base $rel restaurée depuis $(cold_path "$rel") (WAL/SHM supprimés)"
+      log warn "base $rel restaurée depuis $(cold_path "$rel") (WAL/SHM supprimés, identique octet pour octet)"
     done
     RESTORED_DB=1
   fi

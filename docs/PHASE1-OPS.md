@@ -86,15 +86,22 @@ pnpm verify:restore --all backups                          # vérifie chaque fic
 - Noms : `world-`, `admin-`, `<slug>-` (`worlds.admin-` pour un pseudo « admin »).
 - Une base en échec n'est pas purgée, les autres sont traitées, code non nul.
 - `scripts/ops/backup.sh` (ancien timer) reste mono-base : `world.sqlite` seul.
-- `verify:restore --all` démarre un vrai serveur (port éphémère) pour chaque
-  sauvegarde du monde par défaut ; admin et mondes secondaires : intégrité et schéma.
+- `verify:restore --all` démarre le vrai serveur (port éphémère, séquentiel) sur
+  chaque monde : principal et secondaires. Il compare `/api/health` et
+  `/api/world` (seq, hash, gameMs, saveVersion, started) à la sauvegarde. Admin :
+  intégrité et tables `admin_session`, `admin_audit`, `admin_flags`. Une seule
+  incohérence fait échouer tout le lot (code non nul, bilan `restore.summary`).
+- `backup-sqlite.sh` : un fichier par base dans le même passage. Si une base
+  échoue, aucune ancienne sauvegarde n'est purgée, ni pour elle ni pour les autres.
 - Copies froides d'un déploiement : `<base>.sqlite.bak-STAMP` à côté de chaque
   base. Aucune purge automatique : surveiller l'espace disque.
 
 ## 4. Restaurer une base
 
-Après un échec, `deploy.sh` restaure seul les bases illisibles ou au schéma avancé
-et écrit `ROLLBACK-prod-STAMP.md` avec la commande de chaque base. À la main :
+Après un échec, `deploy.sh` restaure seul les bases illisibles ou au schéma avancé,
+chacune depuis sa propre copie froide. Il vérifie ensuite que le fichier restauré
+est identique octet pour octet à cette copie (`cmp`), puis lance `check-db.mjs`.
+Il écrit `ROLLBACK-prod-STAMP.md` avec la commande de chaque base. À la main :
 
 ```bash
 cd /opt/apps/ogame-solo
@@ -121,4 +128,36 @@ Bases créées par le code du dépôt (pas de données de prod).
 - `backup-sqlite.sh` sain et avec une base corrompue (rétention de celle-ci intacte).
 - `verify-restore --all` : archives gzip, copies à chaud, copies froides, fichier corrompu.
 
-Non vérifié : vrai docker, vraies bases de prod, droits `deploy`/`node` réels.
+- `verify:restore -- --all` sur 5 mondes (principal + 4 secondaires) et admin,
+  copies temporaires, mondes à des états distincts : 6/6 ok ; une seule altération
+  de hash : 5 ok, 1 échec, code 1. Sortie et couples seq/hash : `/tmp/phase1-test/restore/`.
+  Limite : tous les mondes sont à seq 0 (le temps avance sans événement sémantique),
+  donc seq ne distingue pas encore les mondes ; hash, gameMs et saveVersion le font.
+- Harnais de déploiement et de sauvegarde (`/tmp/phase1-test/run.ts`) : TOUT OK.
+
+## 6. Contrôle hebdomadaire proposé (à installer à la main, root)
+
+Chaque dimanche 04:30, relit la dernière sauvegarde de chaque base et la démarre.
+Aucune écriture sur la prod. Log dans le dossier des sauvegardes (pas pris en
+compte par la rétention).
+
+```bash
+cat > /etc/cron.d/ogame-verify-restore <<'EOF'
+PATH=/usr/local/bin:/usr/bin:/bin
+# Phase 1 : contrôle hebdomadaire des dernières sauvegardes (ogame-solo)
+30 4 * * 0 deploy cd /opt/dev/ogame-solo-master && pnpm verify:restore -- --all /opt/apps/ogame-solo/backups --latest >> /opt/apps/ogame-solo/backups/verify-restore-weekly.log 2>&1
+EOF
+chmod 644 /etc/cron.d/ogame-verify-restore
+```
+
+Contrôle : `pnpm verify:restore -- --all /opt/apps/ogame-solo/backups --latest`
+(code 0, dernière ligne `restore.summary` avec `failed: 0`).
+
+Retour arrière : `rm /etc/cron.d/ogame-verify-restore`.
+
+Prérequis non vérifié sur l'hôte : Node 22 avec `node:sqlite`, `pnpm` et les
+dépendances installées dans `/opt/dev/ogame-solo-master`.
+
+Non vérifié : vrai docker, vraies bases de prod, droits `deploy`/`node` réels,
+cron sur l'hôte, `backup-sqlite.sh` avec un vrai conteneur (nouvel ordre de purge
+seulement testé avec un faux docker).
