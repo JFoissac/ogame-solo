@@ -1,6 +1,19 @@
 import type { BuildingId, ResearchId, ShipId, UnitId } from '@ogame/data';
 import { isMicroModuleId, type PlayerCommand, type ResourcesMilli } from '@ogame/sim';
 
+/**
+ * Trame WebSocket `tick` : au plus une par seconde et par socket. Elle recale
+ * l'horloge d'affichage et n'est JAMAIS appliquée comme état (elle ne porte pas
+ * de monde) ; seules les trames `state` et `/api/world` font autorité.
+ */
+export interface TickFrame {
+  type: 'tick';
+  /** Horloge de jeu du serveur (ms), destinée à `view.world.nowMs`. */
+  gameMs: number;
+  /** Séquence de commandes du monde : le client ignore un tick d'une autre séquence. */
+  seq: number;
+}
+
 const COMMAND_TYPES = new Set([
   'selectPlanet',
   'enqueueBuilding',

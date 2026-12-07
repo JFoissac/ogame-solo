@@ -8,6 +8,7 @@ import {
   isValidEmpireId,
   isValidSeed,
   migrateWorld,
+  peekEvent,
   Simulation,
   type PlayerCommand,
   type World,
@@ -21,7 +22,8 @@ import type { DrainSummary, LlmWorkerClock } from './llm/worker.ts';
 import type { LlmProvider } from './llm/providers.ts';
 
 const DAY_MS = 86_400_000;
-const SAVE_INTERVAL_MS = 15_000;
+/** Sans changement sémantique, le rattrapage déterministe suffit : écriture rare. */
+const IDLE_SAVE_INTERVAL_MS = 5 * 60_000;
 const MAX_CATCHUP_MS = 3_650 * DAY_MS;
 
 /** Horodatage lisible et unique pour `world.sqlite.bak-<horodatage>`. */
@@ -117,7 +119,11 @@ export class GameService {
   private lastWallMs: number;
   private lastSaveWallMs: number;
   private lastHash: string;
-  private readonly listeners = new Set<() => void>();
+  /** Changements sémantiques (événement, commande, message LLM, admin), jamais l'horloge seule. */
+  private semanticSeq = 0;
+  /** Dernier `semanticSeq` déjà notifié aux abonnés. */
+  private notifiedSemanticSeq = 0;
+  private readonly listeners = new Set<(immediate: boolean) => void>();
   private readonly llm: LlmService | null;
   private readonly startedAtWallMs = Date.now();
   private tickCount = 0;
@@ -141,7 +147,7 @@ export class GameService {
             fetchImpl: config.llmFetch,
             provider: config.llmProvider,
             clock: config.llmClock,
-            onActivity: () => this.notify(),
+            onActivity: () => this.publishChange(),
             log: config.llmLog,
           })
         : null;
@@ -149,10 +155,7 @@ export class GameService {
     if (loaded === null) {
       const seed = config.seed ?? 42;
       const humanEmpireId = config.humanEmpireId ?? 0;
-      this.world = createWorld(
-        { ...DEFAULT_CONFIG, seed, humanEmpireId },
-        catalog,
-      );
+      this.world = createWorld({ ...DEFAULT_CONFIG, seed, humanEmpireId }, catalog);
       this.world.plannedEndMs = 0;
       this.syncLlmFlag();
       this.seq = 0;
@@ -175,7 +178,7 @@ export class GameService {
       }
       this.seq = loaded.seq;
       this.lastWallMs = this.now();
-      this.lastSaveWallMs = loaded.updatedAtWallMs;
+      this.lastSaveWallMs = this.lastWallMs;
       this.lastHash = loaded.hash;
       // Une base antérieure à D57 n'a pas la clé : elle était jouée, donc started.
       this.started = this.store.getMeta('started') !== '0';
@@ -334,7 +337,8 @@ export class GameService {
     });
   }
 
-  subscribe(listener: () => void): () => void {
+  /** `immediate` : commande, message LLM ou admin ; false : événement de file (coalesçable). */
+  subscribe(listener: (immediate: boolean) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -349,7 +353,7 @@ export class GameService {
     this.store.saveWorld(this.world, this.seq, wallNow);
     this.lastSaveWallMs = wallNow;
     this.lastWallMs = wallNow;
-    this.notify();
+    this.publishChange();
     return { gameMs: this.world.nowMs, hash: this.lastHash, seq: this.seq };
   }
 
@@ -374,17 +378,15 @@ export class GameService {
       // Les décisions déjà terminées entrent dans le monde avant le tick ; le
       // worker réseau, lui, vit dans son propre timer et n'est jamais attendu.
       this.llm?.beforeTick(this.world);
-      this.sim.advanceTo(this.world.nowMs + gameDelta);
+      const target = this.world.nowMs + gameDelta;
+      const nextEvent = peekEvent(this.world);
+      if (nextEvent !== undefined && nextEvent.at <= target) this.semanticSeq += 1;
+      this.sim.advanceTo(target);
       this.llm?.afterTick(this.world);
-      const hash = hashWorld(this.world);
-      if (hash !== this.lastHash) {
-        this.lastHash = hash;
-        this.notify();
-      }
-      if (wallNow - this.lastSaveWallMs >= SAVE_INTERVAL_MS) {
-        this.store.saveWorld(this.world, this.seq, wallNow);
-        this.lastSaveWallMs = wallNow;
-      }
+      this.lastHash = hashWorld(this.world);
+      const changed = this.semanticSeq !== this.notifiedSemanticSeq;
+      if (changed || wallNow - this.lastSaveWallMs >= IDLE_SAVE_INTERVAL_MS) this.saveNow(wallNow);
+      if (changed) this.notify(false);
     } finally {
       const elapsed = performance.now() - startedHr;
       this.tickCount += 1;
@@ -419,7 +421,12 @@ export class GameService {
     }
     if (command.type === 'selectPlanet') {
       this.commandRefused += 1;
-      return { ok: false, seq: this.seq, code: 'TARGET', message: 'selectPlanet reste local au client.' };
+      return {
+        ok: false,
+        seq: this.seq,
+        code: 'TARGET',
+        message: 'selectPlanet reste local au client.',
+      };
     }
     if (baseSeq !== undefined && baseSeq !== this.seq) {
       this.commandRefused += 1;
@@ -469,13 +476,20 @@ export class GameService {
     this.lastSaveWallMs = wallNow;
     this.lastHash = hashWorld(this.world);
     this.commandAccepted += 1;
-    this.notify();
+    this.publishChange();
     return { ok: true, seq: this.seq };
   }
 
   saveNow(wallNow = this.now()): void {
     this.store.saveWorld(this.world, this.seq, wallNow);
     this.lastSaveWallMs = wallNow;
+  }
+
+  /** Persiste et publie une mutation faite directement sur le monde par une route admin. */
+  commitAdminChange(wallNow = this.now()): void {
+    this.lastHash = hashWorld(this.world);
+    this.saveNow(wallNow);
+    this.publishChange();
   }
 
   /**
@@ -509,7 +523,7 @@ export class GameService {
     this.lastWallMs = wallNow;
     this.lastSaveWallMs = wallNow;
     this.lastHash = hashWorld(world);
-    this.notify();
+    this.publishChange();
     return this.snapshot();
   }
 
@@ -518,9 +532,7 @@ export class GameService {
    * à un monde d'attente, comme au premier lancement. La séquence continue de
    * croître pour que les clients ignorent les snapshots de l'ancienne partie.
    */
-  resetToWaiting(
-    wallNow = this.now(),
-  ): { snapshot: StateSnapshot; backup: string } {
+  resetToWaiting(wallNow = this.now()): { snapshot: StateSnapshot; backup: string } {
     const stamp = backupTimestamp(wallNow);
     const backup = this.store.backup(stamp);
     const world = createWorld(
@@ -538,7 +550,7 @@ export class GameService {
     this.lastWallMs = wallNow;
     this.lastSaveWallMs = wallNow;
     this.lastHash = hashWorld(world);
-    this.notify();
+    this.publishChange();
     return { snapshot: this.snapshot(), backup };
   }
 
@@ -573,7 +585,13 @@ export class GameService {
     this.applyLlmFlag(this.world);
   }
 
-  private notify(): void {
-    for (const listener of this.listeners) listener();
+  private publishChange(): void {
+    this.semanticSeq += 1;
+    this.notify(true);
+  }
+
+  private notify(immediate: boolean): void {
+    this.notifiedSemanticSeq = this.semanticSeq;
+    for (const listener of this.listeners) listener(immediate);
   }
 }

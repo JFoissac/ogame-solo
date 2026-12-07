@@ -11,16 +11,12 @@ import { Auth, parseCookies, SESSION_COOKIE } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import type { GameService } from './game.ts';
 import { clientFingerprint, log } from './log.ts';
-import { validCommandId, validatePlayerCommand } from './protocol.ts';
-import {
-  clearPlayerCookie,
-  normalizePseudo,
-  PLAYER_COOKIE,
-  playerCookie,
-} from './players.ts';
+import { type TickFrame, validCommandId, validatePlayerCommand } from './protocol.ts';
+import { clearPlayerCookie, normalizePseudo, PLAYER_COOKIE, playerCookie } from './players.ts';
 import { WorldManager } from './worlds.ts';
 
 const MAX_BODY_BYTES = 32 * 1024;
+const BROADCAST_COALESCE_MS = 250;
 const API_RATE_WINDOW_MS = 60_000;
 const API_RATE_MAX = 300;
 /** Entrées de pseudo : 6/min et 40/h par IP, en plus du plafond global. */
@@ -126,7 +122,7 @@ function clientIp(req: IncomingMessage): string {
   if (!isTrustedProxy(remote)) return remote ?? 'unknown';
   const forwarded = req.headers['x-forwarded-for'];
   const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
-  return first !== undefined && first.length > 0 ? first : remote ?? 'unknown';
+  return first !== undefined && first.length > 0 ? first : (remote ?? 'unknown');
 }
 
 function safeEqual(left: string, right: string): boolean {
@@ -158,7 +154,11 @@ function originOf(value: string | undefined): string | undefined {
  * qui lisent un corps bloque donc aussi ce vecteur. `Sec-Fetch-Site` couvre les
  * navigateurs récents même sans `Origin`.
  */
-function unsafeRequestError(req: IncomingMessage, config: ServerConfig, bodyRoute: boolean): string | null {
+function unsafeRequestError(
+  req: IncomingMessage,
+  config: ServerConfig,
+  bodyRoute: boolean,
+): string | null {
   const method = req.method ?? 'GET';
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return null;
   const origin = req.headers.origin;
@@ -191,13 +191,12 @@ export function createGameServer(config: ServerConfig): GameServer {
   const distDir =
     configuredDist !== undefined && configuredDist.length > 0
       ? configuredDist
-      : [join(process.cwd(), 'apps/web/dist'), join(process.cwd(), '../../apps/web/dist')].find(
+      : ([join(process.cwd(), 'apps/web/dist'), join(process.cwd(), '../../apps/web/dist')].find(
           (candidate) => existsSync(join(candidate, 'index.html')),
-        ) ?? join(process.cwd(), 'apps/web/dist');
+        ) ?? join(process.cwd(), 'apps/web/dist'));
   const wss = new WebSocketServer({ noServer: true });
   let ticker: ReturnType<typeof setInterval> | null = null;
-  const lastPushHash = new Map<string, string>();
-  const lastPushAt = new Map<string, number>();
+  const pendingPushes = new Map<string, ReturnType<typeof setTimeout>>();
   let broadcasting = false;
   const socketWorlds = new Map<WebSocket, string>();
   const activeWorldSlugs = (): Set<string> => new Set(socketWorlds.values());
@@ -279,31 +278,57 @@ export function createGameServer(config: ServerConfig): GameServer {
     socket.send(JSON.stringify({ type: 'state', ...snapshot }));
   };
 
+  /** Pousse l'état complet : tout de suite si `force`, sinon coalescé. */
   const broadcast = (slug: string, force = false): void => {
-    // `snapshot()` peut notifier un changement d'horloge ; sans ce garde, le
-    // listener ci-dessous rappellerait `broadcast` récursivement.
+    // `snapshot()` peut notifier un événement consommé, déjà inclus dans l'état
+    // en cours d'envoi ; sans ce garde, le listener rappellerait `broadcast`.
     if (broadcasting) return;
+    const pending = pendingPushes.get(slug);
+    if (!force) {
+      if (pending !== undefined) return;
+      const timer = setTimeout(() => {
+        try {
+          broadcast(slug, true);
+        } catch (error) {
+          log('error', 'ws.broadcast_failed', {
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }, BROADCAST_COALESCE_MS);
+      pendingPushes.set(slug, timer);
+      return;
+    }
+    clearTimeout(pending);
+    pendingPushes.delete(slug);
     const targets = [...socketWorlds.entries()].filter(
       ([socket, clientSlug]) => clientSlug === slug && socket.readyState === 1,
     );
     if (targets.length === 0) return;
     broadcasting = true;
     try {
-      const now = Date.now();
-      // Les commandes/événements (`force = true`) sont poussés immédiatement ;
-      // le simple accrual passif de ressources est synchronisé toutes les 5 s
-      // (le client interpole déjà en local via liveResources.ts).
-      if (!force && now - (lastPushAt.get(slug) ?? 0) < 5_000) return;
       const snapshot = manager.get(slug).snapshot();
-      if (!force && snapshot.hash === lastPushHash.get(slug)) return;
-      lastPushHash.set(slug, snapshot.hash);
-      lastPushAt.set(slug, now);
       const payload = JSON.stringify({ type: 'state', ...snapshot });
       for (const [client] of targets) {
         if (client.readyState === 1) client.send(payload);
       }
     } finally {
       broadcasting = false;
+    }
+  };
+
+  /** Horloge légère : une trame `tick` par socket, sans état du monde. */
+  const heartbeat = (): void => {
+    for (const [socket, slug] of socketWorlds) {
+      if (socket.readyState !== 1) continue;
+      try {
+        const { gameMs, seq } = manager.get(slug).health();
+        const frame: TickFrame = { type: 'tick', gameMs, seq };
+        socket.send(JSON.stringify(frame));
+      } catch (error) {
+        log('error', 'ws.heartbeat_failed', {
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   };
 
@@ -318,8 +343,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       ...(config.now === undefined ? {} : { now: config.now }),
     },
     (slug, world) => {
-      // Un message LLM n'a pas besoin de changer le hash pour être poussé.
-      world.subscribe(() => broadcast(slug, true));
+      world.subscribe((immediate) => broadcast(slug, immediate));
     },
   );
   const auth = new Auth(config.password, config.secureCookie, {
@@ -1023,7 +1047,11 @@ export function createGameServer(config: ServerConfig): GameServer {
     }
     const world = manager.get(slug);
     socket.send(
-      JSON.stringify({ type: 'hello', seq: world.getSeq(), saveVersion: world.getWorld().saveVersion }),
+      JSON.stringify({
+        type: 'hello',
+        seq: world.getSeq(),
+        saveVersion: world.getWorld().saveVersion,
+      }),
     );
     pushState(socket, slug);
     socket.on('message', (raw: Buffer) => {
@@ -1057,6 +1085,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       });
       ticker = setInterval(() => {
         manager.tickAll();
+        heartbeat();
       }, 1_000);
       const address = httpServer.address();
       const port = typeof address === 'object' && address !== null ? address.port : config.port;
@@ -1071,6 +1100,17 @@ export function createGameServer(config: ServerConfig): GameServer {
     },
     async close(): Promise<void> {
       if (ticker !== null) clearInterval(ticker);
+      for (const timer of pendingPushes.values()) clearTimeout(timer);
+      // Avant l'attente réseau : un client lent ne doit pas retarder la
+      // sauvegarde au-delà du délai d'arrêt du conteneur.
+      for (const slug of manager.openSlugs()) {
+        const world = manager.get(slug);
+        try {
+          world.saveNow();
+        } catch (error) {
+          world.recordError('save.failed', error);
+        }
+      }
       for (const client of wss.clients) client.close();
       wss.close();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));

@@ -498,7 +498,7 @@ async function route(
         service.tick();
         const result = applyAdminAction(world, catalog, { type: 'setWorldLlm', enabled });
         if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
-        service.saveNow(now());
+        service.commitAdminChange(now());
         return finish('ok', 200, { ok: true, enabled });
       }
       return send(200, {
@@ -544,7 +544,7 @@ async function route(
       if (cycle === 'director') runDirector(world);
       else if (cycle === 'strategy') runStrategy(world, catalog, empire);
       else runOps(world, catalog, empire);
-      service.saveNow(now());
+      service.commitAdminChange(now());
       return finish('ok', 200, { ok: true, cycle, empireId });
     }
     case 'summary':
@@ -572,7 +572,7 @@ async function route(
         patch: patch,
       });
       if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
-      service.saveNow(now());
+      service.commitAdminChange(now());
       return result.type === 'updateTuning'
         ? finish('ok', 200, { ok: true, before: result.before, after: result.after })
         : finish('error', 500, { ok: false, code: 'INTERNAL', message: 'Erreur interne du serveur.' });
@@ -608,7 +608,7 @@ async function route(
         event: event as unknown as Omit<AdminEvent, 'id' | 'spawned'>,
       });
       if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
-      service.saveNow(now());
+      service.commitAdminChange(now());
       return result.type === 'createEvent'
         ? finish('ok', 200, { ok: true, event: result.event })
         : finish('error', 500, { ok: false, code: 'INTERNAL', message: 'Erreur interne du serveur.' });
@@ -619,7 +619,7 @@ async function route(
       service.tick();
       const result = applyAdminAction(world, catalog, { type: 'cancelEvent', eventId: id });
       if (!result.ok) return finish('refused', 404, NOT_FOUND);
-      service.saveNow(now());
+      service.commitAdminChange(now());
       return result.type === 'cancelEvent'
         ? finish('ok', 200, { ok: true, eventId: result.eventId, wasActive: result.wasActive })
         : finish('error', 500, { ok: false, code: 'INTERNAL', message: 'Erreur interne du serveur.' });
@@ -644,7 +644,7 @@ async function route(
         gift: gift as unknown as Omit<AdminGift, 'id' | 'createdAtMs' | 'claimedAtMs'>,
       });
       if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
-      service.saveNow(now());
+      service.commitAdminChange(now());
       return result.type === 'sendGift'
         ? finish('ok', 200, { ok: true, gift: result.gift })
         : finish('error', 500, { ok: false, code: 'INTERNAL', message: 'Erreur interne du serveur.' });
@@ -669,7 +669,7 @@ async function route(
       service.tick(); // tick → applyAdminAction → saveNow (D128).
       const result = applyAdminAction(world, catalog, action);
       if (!result.ok) return finish('refused', 400, { ok: false, code: 'BAD_REQUEST', message: result.reason });
-      service.saveNow(now());
+      service.commitAdminChange(now());
       const credited = result.type === 'grant' ? result.credited : null;
       setPayload({ request: body, credited });
       return finish('ok', 200, { ok: true, credited });

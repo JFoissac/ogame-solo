@@ -1,7 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { catalog } from '@ogame/data';
+import { hashWorld, schedule, Simulation } from '@ogame/sim';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameService } from '../src/game.ts';
 
 const dirs: string[] = [];
@@ -32,11 +34,7 @@ describe('GameService', () => {
     expect(first.ok).toBe(true);
     expect(first.seq).toBe(1);
     const worldAfterFirst = JSON.stringify(service.getWorld());
-    const duplicate = service.command(
-      '11111111-1111-4111-8111-111111111111',
-      command,
-      now,
-    );
+    const duplicate = service.command('11111111-1111-4111-8111-111111111111', command, now);
     expect(duplicate.ok).toBe(true);
     expect(duplicate.seq).toBe(1);
     expect(service.store.countCommands()).toBe(1);
@@ -74,14 +72,17 @@ describe('GameService', () => {
     service.close();
 
     const reopened = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
-    expect(reopened.getWorld().retention['0']?.lastClaimedDay).toBe(
-      retention?.lastClaimedDay,
-    );
+    expect(reopened.getWorld().retention['0']?.lastClaimedDay).toBe(retention?.lastClaimedDay);
     reopened.close();
   });
 
   it('refuse selectPlanet côté serveur sans consommer de séquence', () => {
-    const service = new GameService({ dbPath: tempDb(), seed: 42, humanEmpireId: 0, now: () => 1_000 });
+    const service = new GameService({
+      dbPath: tempDb(),
+      seed: 42,
+      humanEmpireId: 0,
+      now: () => 1_000,
+    });
     const result = service.command(
       '22222222-2222-4222-8222-222222222222',
       { type: 'selectPlanet', planetId: 1 },
@@ -156,7 +157,12 @@ describe('GameService', () => {
   });
 
   it('refuse une graine ou un empire hors bornes sans toucher au monde', () => {
-    const service = new GameService({ dbPath: tempDb(), seed: 42, humanEmpireId: 0, now: () => 1_000 });
+    const service = new GameService({
+      dbPath: tempDb(),
+      seed: 42,
+      humanEmpireId: 0,
+      now: () => 1_000,
+    });
     expect(() => service.newGame({ seed: -1, empireId: 0 })).toThrow();
     expect(() => service.newGame({ seed: 42, empireId: 99 })).toThrow();
     expect(() => service.newGame({ seed: 1.5, empireId: 0 })).toThrow();
@@ -185,6 +191,93 @@ describe('GameService', () => {
     expect(planet.resources.metal).toBeGreaterThan(metalBefore);
     service.close();
   });
+
+  it('un tick sans événement ne notifie pas et n’écrit pas ; un événement fait les deux', () => {
+    let now = 1_000_000;
+    const service = new GameService({
+      dbPath: tempDb(),
+      seed: 42,
+      humanEmpireId: 0,
+      now: () => now,
+    });
+    const notified = vi.fn();
+    service.subscribe(notified);
+    const save = vi.spyOn(service.store, 'saveWorld');
+    // Seul le prochain événement reste, à 1 h : la file du monde est contrôlée.
+    const world = service.getWorld();
+    world.queue = [];
+    schedule(world, { kind: 'buildingPreorderCheck', planetId: -1 }, world.nowMs + 3_600_000);
+
+    for (let i = 0; i < 60; i += 1) service.tick((now += 1_000));
+    expect(world.nowMs).toBe(60_000);
+    expect(notified).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+
+    // Inactif : une seule écriture à 5 min, toujours aucune notification.
+    for (let i = 0; i < 300; i += 1) service.tick((now += 1_000));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(notified).not.toHaveBeenCalled();
+
+    service.tick((now += 3_600_000));
+    expect(notified).toHaveBeenCalledExactlyOnceWith(false);
+    expect(save).toHaveBeenCalledTimes(2);
+    service.close();
+  });
+
+  it('une commande ou une action admin notifie immédiatement, une seule fois', () => {
+    let now = 1_000_000;
+    const service = new GameService({
+      dbPath: tempDb(),
+      seed: 42,
+      humanEmpireId: 0,
+      now: () => now,
+    });
+    service.getWorld().queue = [];
+    const notified = vi.fn();
+    service.subscribe(notified);
+    const result = service.command(
+      '99999999-9999-4999-8999-999999999999',
+      { type: 'enqueueBuilding', planetId: 1, buildingId: 'metalMine' },
+      now,
+    );
+    expect(result.ok).toBe(true);
+    expect(notified).toHaveBeenCalledExactlyOnceWith(true);
+    service.commitAdminChange(now);
+    expect(notified).toHaveBeenCalledTimes(2);
+    service.tick((now += 1));
+    expect(notified).toHaveBeenCalledTimes(2);
+    service.close();
+  });
+
+  it.each([false, true])(
+    '10 min d’inactivité sans dérive des ressources (redémarrage : %s)',
+    (restart) => {
+      const start = 1_000_000;
+      const end = start + 600_000;
+      let now = start;
+      const dbPath = tempDb();
+      let service = new GameService({ dbPath, seed: 42, humanEmpireId: 0, now: () => now });
+      const reference = structuredClone(service.getWorld());
+      new Simulation(reference, catalog).advanceTo(600_000);
+
+      while (now < start + 420_000) service.tick((now += 1_000));
+      if (restart) {
+        // Coupure brutale : la base est fermée sans la sauvegarde d'arrêt.
+        service.store.close();
+        now = end;
+        service = new GameService({ dbPath, now: () => now });
+      } else {
+        while (now < end) service.tick((now += 1_000));
+      }
+      const snapshot = service.snapshot();
+      expect(snapshot.gameMs).toBe(600_000);
+      expect(snapshot.world.planets.map((planet) => planet.resources)).toEqual(
+        reference.planets.map((planet) => planet.resources),
+      );
+      expect(snapshot.hash).toBe(hashWorld(reference));
+      service.close();
+    },
+  );
 
   it('rattrape 30 jours sans tick par seconde (seuil de temps mesuré par pnpm bench)', () => {
     // Warm-up séparé (JIT, caches de formules) : même principe que `pnpm bench`.
