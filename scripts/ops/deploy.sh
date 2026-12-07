@@ -178,7 +178,17 @@ else
   log warn "aucune image précédente ; le retour arrière automatique sera indisponible"
 fi
 
-# ── 3. Sauvegarde à froid ──────────────────────────────────────────────────
+# ── 3. Build de la nouvelle image, conteneur en marche ─────────────────────
+# Le conteneur sert depuis l'image, pas depuis les fichiers hôte : rsync et
+# build peuvent tourner pendant que le jeu répond. Un build raté laisse donc
+# l'ancien conteneur en place, sans aucune coupure.
+if ! "${COMPOSE[@]}" build game; then
+  log error "build échoué ; conteneur laissé en marche sur l'image précédente"
+  fail "build échoué"
+fi
+log info "nouvelle image construite, conteneur toujours en marche"
+
+# ── 4. Sauvegarde à froid ──────────────────────────────────────────────────
 STOPPED=0
 restart_after_failure() {
   if [ "$STOPPED" = "1" ]; then
@@ -244,15 +254,7 @@ else
   log warn "aucune base à sauvegarder (premier déploiement)"
 fi
 
-# ── 4. Build puis démarrage ────────────────────────────────────────────────
-if ! "${COMPOSE[@]}" build game; then
-  log error "build échoué ; redémarrage de l'image précédente"
-  if docker image inspect "${IMAGE%%:*}:previous" >/dev/null 2>&1; then
-    docker tag "${IMAGE%%:*}:previous" "$IMAGE"
-  fi
-  "${COMPOSE[@]}" up -d --no-build game >/dev/null 2>&1 || true
-  fail "build échoué"
-fi
+# ── 5. Démarrage et vérification ───────────────────────────────────────────
 "${COMPOSE[@]}" up -d game >/dev/null
 STOPPED=0
 log info "conteneur redémarré"
