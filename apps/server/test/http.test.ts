@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
 import { createGameServer, type GameServer } from '../src/server.ts';
 
 const dirs: string[] = [];
@@ -102,18 +103,55 @@ describe('protocole HTTP', () => {
     expect((await malformed.json()) as { code: string }).toMatchObject({ code: 'JSON_INVALID' });
   });
 
+  it('une commande pousse un state WebSocket ; l’horloge seule ne pousse que des tick', async () => {
+    const { server, base, cookie } = await start();
+    server.service.getWorld().queue = [];
+    const frames: { type: string; seq: number; gameMs?: number; world?: unknown }[] = [];
+    const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`, {
+      headers: { Cookie: cookie, Origin: 'http://127.0.0.1:5173' },
+    });
+    socket.on('message', (raw: Buffer) => {
+      frames.push(JSON.parse(raw.toString('utf8')) as (typeof frames)[number]);
+    });
+    const count = (type: string): number => frames.filter((frame) => frame.type === type).length;
+    await vi.waitFor(() => expect(count('tick')).toBeGreaterThanOrEqual(2), { timeout: 10_000 });
+    expect(count('state')).toBe(1);
+    const tick = frames.find((frame) => frame.type === 'tick');
+    expect(Object.keys(tick ?? {}).sort()).toEqual(['gameMs', 'seq', 'type']);
+
+    const result = await postCommand(base, cookie, {
+      type: 'enqueueBuilding',
+      planetId: 1,
+      buildingId: 'metalMine',
+    });
+    await vi.waitFor(
+      () =>
+        expect(frames.some((frame) => frame.type === 'state' && frame.seq === result.seq)).toBe(
+          true,
+        ),
+      { timeout: 5_000 },
+    );
+    socket.terminate();
+  }, 20_000);
+
   it('refuse une commande trop grosse et une commande inconnue', async () => {
     const { base, cookie } = await start();
     const tooLarge = await fetch(`${base}/api/command`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ commandId: '44444444-4444-4444-8444-444444444444', command: { type: 'x'.repeat(40_000) } }),
+      body: JSON.stringify({
+        commandId: '44444444-4444-4444-8444-444444444444',
+        command: { type: 'x'.repeat(40_000) },
+      }),
     });
     expect(tooLarge.status).toBe(413);
     const unknown = await fetch(`${base}/api/command`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
-      body: JSON.stringify({ commandId: '55555555-5555-4555-8555-555555555555', command: { type: 'nope' } }),
+      body: JSON.stringify({
+        commandId: '55555555-5555-4555-8555-555555555555',
+        command: { type: 'nope' },
+      }),
     });
     expect(unknown.status).toBe(400);
     expect((await unknown.json()) as { code: string }).toMatchObject({ code: 'BAD_COMMAND' });
@@ -146,7 +184,9 @@ describe('protocole HTTP', () => {
       }),
     });
     expect(expedition.status).toBe(400);
-    expect((await expedition.json()) as { code: string }).not.toMatchObject({ code: 'BAD_COMMAND' });
+    expect((await expedition.json()) as { code: string }).not.toMatchObject({
+      code: 'BAD_COMMAND',
+    });
   });
 
   it('fonde une nouvelle partie explicite et refuse les entrées invalides', async () => {
@@ -336,7 +376,10 @@ describe('protocole HTTP', () => {
     expect((await bad.json()) as { message: string }).toMatchObject({
       message: 'Identifiants invalides.',
     });
-    const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { Cookie: cookie } });
+    const logout = await fetch(`${base}/api/logout`, {
+      method: 'POST',
+      headers: { Cookie: cookie },
+    });
     expect(logout.status).toBe(200);
     expect((await fetch(`${base}/api/world`, { headers: { Cookie: cookie } })).status).toBe(401);
   });
@@ -417,7 +460,11 @@ describe('protocole HTTP', () => {
     const empire = world.empires[empireId];
     if (empire === undefined) throw new Error('empire absent');
     for (const planet of world.planets.filter((item) => item.ownerId === empireId)) {
-      planet.resources = { metal: 1_000_000_000_000, crystal: 1_000_000_000_000, deuterium: 1_000_000_000_000 };
+      planet.resources = {
+        metal: 1_000_000_000_000,
+        crystal: 1_000_000_000_000,
+        deuterium: 1_000_000_000_000,
+      };
       planet.buildings.researchLab = 3;
       planet.buildings.metalStorage = 20;
       planet.buildings.crystalStorage = 20;
@@ -485,7 +532,11 @@ describe('protocole HTTP', () => {
     const empire = world.empires[empireId];
     if (empire === undefined) throw new Error('empire absent');
     for (const planet of world.planets.filter((item) => item.ownerId === empireId)) {
-      planet.resources = { metal: 1_000_000_000_000, crystal: 1_000_000_000_000, deuterium: 1_000_000_000_000 };
+      planet.resources = {
+        metal: 1_000_000_000_000,
+        crystal: 1_000_000_000_000,
+        deuterium: 1_000_000_000_000,
+      };
       planet.buildings.researchLab = 3;
       planet.buildings.metalStorage = 20;
       planet.buildings.crystalStorage = 20;
@@ -522,7 +573,11 @@ describe('protocole HTTP', () => {
     const empire = world.empires[empireId];
     if (empire === undefined) throw new Error('empire absent');
     for (const planet of world.planets.filter((item) => item.ownerId === empireId)) {
-      planet.resources = { metal: 1_000_000_000_000, crystal: 1_000_000_000_000, deuterium: 1_000_000_000_000 };
+      planet.resources = {
+        metal: 1_000_000_000_000,
+        crystal: 1_000_000_000_000,
+        deuterium: 1_000_000_000_000,
+      };
       planet.buildings.researchLab = 3;
       planet.buildings.metalStorage = 20;
       planet.buildings.crystalStorage = 20;
@@ -536,7 +591,12 @@ describe('protocole HTTP', () => {
       (await postCommand(base, cookie, { type: 'queueResearch', researchId: 'computerTechnology' })).ok,
     ).toBe(true);
     expect(
-      (await postCommand(base, cookie, { type: 'queueResearch', researchId: 'espionageTechnology' })).ok,
+      (
+        await postCommand(base, cookie, {
+          type: 'queueResearch',
+          researchId: 'espionageTechnology',
+        })
+      ).ok,
     ).toBe(true);
     expect(empire.researchQueue).toHaveLength(2);
 
@@ -572,7 +632,11 @@ describe('protocole HTTP', () => {
     expect(world.queue.some((event) => event.kind === 'researchRetry')).toBe(true);
 
     for (const planet of planets) {
-      planet.resources = { metal: 1_000_000_000_000, crystal: 1_000_000_000_000, deuterium: 1_000_000_000_000 };
+      planet.resources = {
+        metal: 1_000_000_000_000,
+        crystal: 1_000_000_000_000,
+        deuterium: 1_000_000_000_000,
+      };
     }
     server.service.tick(Date.now() + 61_000);
     expect(empire.researchOrder?.researchId).toBe('energyTechnology');

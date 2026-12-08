@@ -545,6 +545,19 @@ export class RemoteGameSession implements ClientSession {
     for (const listener of this.listeners) listener();
   }
 
+  /** Horloge d'affichage seule : ni état, ni connexion, ni recul du temps. */
+  private applyTick(seq: number | undefined, gameMs: number | undefined): void {
+    if (this.world === null || !Number.isInteger(seq) || !Number.isInteger(gameMs)) return;
+    if (seq === undefined || gameMs === undefined) return;
+    if (seq > this.seq + 1) {
+      void this.refresh();
+      return;
+    }
+    if (seq !== this.seq || gameMs <= this.world.nowMs) return;
+    this.world = { ...this.world, nowMs: gameMs };
+    this.notify();
+  }
+
   private async handleUnauthorized(response: Response): Promise<void> {
     const body = (await response.json().catch(() => ({}))) as { code?: string };
     this.playerRequired = body.code === 'PLAYER_REQUIRED';
@@ -562,14 +575,24 @@ export class RemoteGameSession implements ClientSession {
       try {
         const message: unknown = JSON.parse(String(event.data));
         if (typeof message !== 'object' || message === null) return;
-        const record = message as Partial<WsState> & { type?: string };
+        const record = message as Partial<Omit<WsState, 'type'>> & { type?: string };
+        if (record.type === 'tick') {
+          this.applyTick(record.seq, record.gameMs);
+          return;
+        }
         if (record.type === 'state' && record.world !== undefined) {
           const snapshot = record as WsState;
           if (snapshot.seq > this.seq + 1) {
             void this.refresh();
             return;
           }
-          if (snapshot.seq > this.seq) {
+          // Un événement de file (fin de construction, message LLM) pousse un
+          // `state` sans changer `seq` : même seq accepté si l'horloge n'a pas reculé.
+          const sameSeqNewer =
+            snapshot.seq === this.seq &&
+            this.world !== null &&
+            snapshot.world.nowMs >= this.world.nowMs;
+          if (snapshot.seq > this.seq || sameSeqNewer) {
             this.applyState({
               saveVersion: snapshot.saveVersion,
               seq: snapshot.seq,

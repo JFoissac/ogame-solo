@@ -11,7 +11,7 @@ install -m 0644 "$ROOT/scripts/ops/systemd/ogame-backup.service" /etc/systemd/sy
 install -m 0644 "$ROOT/scripts/ops/systemd/ogame-backup.timer" /etc/systemd/system/
 install -m 0644 "$ROOT/scripts/ops/systemd/ogame-watchdog.service" /etc/systemd/system/
 install -m 0644 "$ROOT/scripts/ops/systemd/ogame-watchdog.timer" /etc/systemd/system/
-chmod 0755 "$ROOT/scripts/ops/backup.sh" "$ROOT/scripts/ops/watchdog.sh" \
+chmod 0755 "$ROOT/scripts/backup-sqlite.sh" "$ROOT/scripts/ops/watchdog.sh" \
   "$ROOT/scripts/ops/deploy.sh" "$ROOT/scripts/ops/rollback.sh"
 systemctl daemon-reload
 systemctl enable --now ogame-backup.timer ogame-watchdog.timer

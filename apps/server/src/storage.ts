@@ -100,6 +100,7 @@ export class WorldStore {
         result_json TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS command_seq ON command(seq);
+      CREATE INDEX IF NOT EXISTS command_applied_at ON command(applied_at);
       CREATE TABLE IF NOT EXISTS meta (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -340,6 +341,13 @@ export class WorldStore {
       | { count: number }
       | undefined;
     return row?.count ?? 0;
+  }
+
+  /** Supprime les commandes appliquées avant ce temps mur ; retourne le nombre de lignes. */
+  pruneCommands(beforeWallMs: number): number {
+    return Number(
+      this.db.prepare('DELETE FROM command WHERE applied_at < ?').run(beforeWallMs).changes,
+    );
   }
 
   getMeta(key: string): string | null {

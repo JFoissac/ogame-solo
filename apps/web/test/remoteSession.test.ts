@@ -37,7 +37,9 @@ afterEach(() => {
 describe('RemoteGameSession', () => {
   it('charge un snapshot serveur et garde selectPlanet local', async () => {
     vi.stubGlobal('WebSocket', FakeSocket);
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify(state()), { status: 200 })));
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(state()), { status: 200 })),
+    );
     vi.stubGlobal('fetch', fetchMock);
     const session = new RemoteGameSession();
     const result = await session.load();
@@ -51,7 +53,9 @@ describe('RemoteGameSession', () => {
 
   it('applique les snapshots WebSocket sans sauter les séquences', async () => {
     vi.stubGlobal('WebSocket', FakeSocket);
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify(state(3)), { status: 200 })));
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(state(3)), { status: 200 })),
+    );
     vi.stubGlobal('fetch', fetchMock);
     const session = new RemoteGameSession();
     await session.load();
@@ -64,9 +68,60 @@ describe('RemoteGameSession', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('une trame tick avance l’horloge sans remplacer l’état', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(state(3)), { status: 200 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const session = new RemoteGameSession();
+    await session.load();
+    const before = session.getView().world;
+    const tick = (seq: number, gameMs: number): void =>
+      FakeSocket.instances[0]?.emit('message', {
+        data: JSON.stringify({ type: 'tick', seq, gameMs }),
+      });
+    tick(3, 20_000);
+    expect(session.getView().world.nowMs).toBe(20_000);
+    expect(session.getView().world.planets).toBe(before.planets);
+    tick(3, 15_000);
+    tick(2, 30_000);
+    tick(4, 30_000);
+    expect(session.getView().world.nowMs).toBe(20_000);
+    const calls = fetchMock.mock.calls.length;
+    tick(5, 30_000);
+    expect(session.getView().world.nowMs).toBe(20_000);
+    expect(fetchMock).toHaveBeenCalledTimes(calls + 1);
+  });
+
+  it('un état de même seq est accepté quand l’horloge avance (fin d’événement), jamais quand elle recule', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(state(3)), { status: 200 }))),
+    );
+    const session = new RemoteGameSession();
+    await session.load();
+    const socket = FakeSocket.instances[0];
+    if (socket === undefined) throw new Error('socket absent');
+    const push = (snapshot: ReturnType<typeof state>): void =>
+      socket.emit('message', { data: JSON.stringify({ type: 'state', ...snapshot }) });
+    const later = state(3);
+    later.world = { ...later.world, nowMs: 50_000 };
+    push(later);
+    expect(session.getView().world.nowMs).toBe(50_000);
+    const earlier = state(3);
+    earlier.world = { ...earlier.world, nowMs: 10_000 };
+    push(earlier);
+    expect(session.getView().world.nowMs).toBe(50_000);
+  });
+
   it('demande une connexion quand le serveur répond 401', async () => {
     vi.stubGlobal('WebSocket', FakeSocket);
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 401 }))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{}', { status: 401 }))),
+    );
     const session = new RemoteGameSession();
     const result = await session.load();
     expect(result.status).toBe('error');
@@ -193,7 +248,10 @@ describe('RemoteGameSession', () => {
         return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
       }
       return Promise.resolve(
-        new Response(JSON.stringify(state()), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+        new Response(JSON.stringify(state()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
       );
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -221,7 +279,11 @@ describe('RemoteGameSession', () => {
         expect(JSON.parse(init?.body as string)).toEqual({ confirm: 'replace' });
         return Promise.resolve(
           new Response(
-            JSON.stringify({ ok: true, backup: 'world.sqlite.bak-20261129-220000-000', ...state(4, false) }),
+            JSON.stringify({
+              ok: true,
+              backup: 'world.sqlite.bak-20261129-220000-000',
+              ...state(4, false),
+            }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           ),
         );
