@@ -267,6 +267,7 @@ if ! "${COMPOSE[@]}" build game; then
   log error "build échoué ; conteneur laissé en marche sur l'image précédente"
   fail "build échoué"
 fi
+NEW_IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null || true)"
 log info "nouvelle image construite, conteneur toujours en marche"
 
 # ── 4. Sauvegarde à froid ──────────────────────────────────────────────────
@@ -359,7 +360,9 @@ print_restore() {
 }
 
 # ── 5. Démarrage et vérification ───────────────────────────────────────────
-"${COMPOSE[@]}" up -d game >/dev/null
+# --force-recreate : même tag, image reconstruite. Sans lui, compose peut
+# relancer l'ancien conteneur et le déploiement ne servirait pas le nouveau code.
+"${COMPOSE[@]}" up -d --no-build --force-recreate game >/dev/null
 STOPPED=0
 log info "conteneur redémarré"
 
@@ -383,6 +386,14 @@ http_status() {
 verify() {
   wait_healthy || return 1
   local health index favicon
+  # Le conteneur doit tourner sur l'image construite, pas sur l'ancienne.
+  local cid running_image
+  cid="$("${COMPOSE[@]}" ps -q game 2>/dev/null || true)"
+  running_image="$(docker inspect --format '{{.Image}}' "$cid" 2>/dev/null || true)"
+  if [ -n "$NEW_IMAGE_ID" ] && [ "$running_image" != "$NEW_IMAGE_ID" ]; then
+    log error "conteneur sur l'image ${running_image:-inconnue}, attendu $NEW_IMAGE_ID"
+    return 1
+  fi
   health="$(http_status "$BASE_URL/api/health")"
   index="$(http_status "$BASE_URL/")"
   favicon="$(http_status "$BASE_URL/favicon.ico")"
