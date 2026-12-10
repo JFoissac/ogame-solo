@@ -301,6 +301,22 @@ describe('protocole HTTP', () => {
     expect(existsSync(cold)).toBe(true);
   });
 
+  it('ne consomme pas la minute de replace quand le remplacement échoue', async () => {
+    const { base, cookie, server } = await start();
+    vi.spyOn(server.service, 'resetToWaiting').mockImplementationOnce(() => {
+      throw new Error('disque plein');
+    });
+    const replace = (): Promise<Response> =>
+      fetch(`${base}/api/replace`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ confirm: 'replace' }),
+      });
+    expect((await replace()).status).toBe(500);
+    expect((await replace()).status).toBe(200);
+    expect((await replace()).status).toBe(429);
+  });
+
   it('exporte le monde puis le remplace avec une sauvegarde datée (B7)', async () => {
     const { base, cookie, server } = await start();
     const created = await fetch(`${base}/api/newgame`, {

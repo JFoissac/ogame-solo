@@ -888,8 +888,8 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
-          lastReplaceMs.set(apiSlug, wallNow());
           const result = currentService().resetToWaiting(Date.now());
+          lastReplaceMs.set(apiSlug, wallNow());
           sendJson(res, 200, {
             ok: true,
             backup: basename(result.backup),
