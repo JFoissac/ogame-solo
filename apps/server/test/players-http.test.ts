@@ -62,6 +62,20 @@ async function enter(
 }
 
 describe('HTTP multi-pseudos', () => {
+  it('ne publie aucun pseudo sur /api/health', async () => {
+    const { config } = setup();
+    const { base } = await start(config);
+    await enter(base, 'alice');
+    const response = await fetch(`${base}/api/health`);
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(text).not.toContain('alice');
+    expect(text).not.toContain('jeff');
+    const body = JSON.parse(text) as { ok: boolean; worlds: Record<string, unknown> };
+    expect(body.ok).toBe(true);
+    expect(Object.keys(body.worlds).sort()).toEqual(['maxOpen', 'open', 'timeScale']);
+  });
+
   it('isole la progression de deux pseudos et exige un pseudo', async () => {
     const { config } = setup();
     const { base } = await start(config);

@@ -430,11 +430,13 @@ export function createGameServer(config: ServerConfig): GameServer {
       }
       if (url.pathname === '/api/health') {
         const health = service().health();
+        // Route publique : aucun pseudo (ils suffisent à ouvrir une partie).
+        const { open, maxOpen, timeScale } = manager.stats();
         sendJson(res, 200, {
           ...health,
           version: '0.1.0',
           uptimeMs: process.uptime() * 1000,
-          worlds: manager.stats(),
+          worlds: { open, maxOpen, timeScale },
         });
         return;
       }

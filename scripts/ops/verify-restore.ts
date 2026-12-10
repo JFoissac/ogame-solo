@@ -158,12 +158,10 @@ async function checkServer(
     if (!response.ok) throw new Error(`/api/world : HTTP ${response.status}`);
     const view = (await response.json()) as StateSnapshot;
     const { started, seq, hash, gameMs, saveVersion } = view;
-    const worlds = health['worlds'] as { defaultPseudo?: string } | undefined;
     const before = invariants(saved);
     const after = invariants(view.world);
     const matches =
       health['ok'] === true &&
-      worlds?.defaultPseudo === slug &&
       [health['seq'], seq].every((value) => value === expected.seq) &&
       [health['gameMs'], gameMs].every((value) => value === expected.gameMs) &&
       health['hash'] === hash &&
