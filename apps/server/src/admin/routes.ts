@@ -429,7 +429,10 @@ async function route(
     }
     if (sub === 'reset') {
       // resetToWaiting fait un VACUUM INTO avant de recréer le monde.
-      const { backup } = manager.get(slug).resetToWaiting(now());
+      // Supprimé pendant la lecture du corps : ne pas le recréer (404, un 401 déconnecterait l'admin).
+      const target = manager.getExisting(slug);
+      if (target === null) return finish('refused', 404, WORLD_NOT_FOUND);
+      const { backup } = target.resetToWaiting(now());
       setPayload({ confirm: slug, backup: basename(backup) });
       return finish('ok', 200, { ok: true, backup: basename(backup) });
     }

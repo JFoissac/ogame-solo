@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -58,6 +59,22 @@ function config(adminOverrides: Partial<AdminConfig> | null = {}): ServerConfig 
           },
         }),
   };
+}
+
+/** Retient le corps jusqu'à la fin de `during` : `100 Continue` prouve que la route l'attend. */
+function postPaused(url: string, cookie: string, body: unknown, during: () => Promise<void>): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      url,
+      { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, Expect: '100-continue' } },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.on('error', reject);
+    req.on('continue', () => void during().then(() => req.end(JSON.stringify(body)), reject));
+  });
 }
 
 afterEach(async () => {
@@ -689,6 +706,22 @@ describe('API admin HTTP — écritures (phase 5)', () => {
     expect(entries.some((entry) => entry.action === 'aiTrigger' && entry.result === 'ok')).toBe(true);
     expect(resultOf('resetWorld')).toBe('ok');
     expect(resultOf('deleteWorld')).toBe('ok');
+  });
+
+  it('supprimer un monde pendant son reset ne recrée aucun fichier', async () => {
+    const { base, dataDir } = await start();
+    const cookie = await adminCookie(base);
+    await call(base, '/api/player/enter', { method: 'POST', body: { pseudo: 'bob' } });
+    const status = await postPaused(`${base}/api/admin/worlds/bob/reset`, cookie, { confirm: 'bob' }, async () => {
+      const deleted = await call(base, '/api/admin/worlds/bob/delete', {
+        method: 'DELETE',
+        auth: { Cookie: cookie },
+        body: { confirm: 'bob' },
+      });
+      expect(deleted.status).toBe(200);
+    });
+    expect(status).toBe(404);
+    expect(readdirSync(join(dataDir, 'worlds')).filter((name) => name.startsWith('bob'))).toEqual([]);
   });
 
   it('bloque reset, delete et ai/trigger en production', async () => {

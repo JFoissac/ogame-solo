@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -75,12 +76,44 @@ async function exportAccount(
   };
 }
 
+/** Retient le corps jusqu'à la fin de `during` : `100 Continue` prouve que la route l'attend. */
+function postPaused(url: string, cookie: string, body: unknown, during: () => Promise<void>): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      url,
+      { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, Expect: '100-continue' } },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.on('error', reject);
+    req.on('continue', () => void during().then(() => req.end(JSON.stringify(body)), reject));
+  });
+}
+
 afterEach(async () => {
   for (const server of servers.splice(0)) await server.close().catch(() => undefined);
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe('compte RGPD', () => {
+  it('supprimer le compte pendant changelog/seen ne recrée aucun fichier', async () => {
+    const { dir, baseConfig } = setup();
+    const base = await start(baseConfig);
+    const { cookie } = await enter(base, 'bob');
+    const status = await postPaused(`${base}/api/changelog/seen`, cookie, { version: '2026-12-10' }, async () => {
+      const deleted = await fetch(`${base}/api/account/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ confirm: 'SUPPRIMER' }),
+      });
+      expect(deleted.status).toBe(200);
+    });
+    expect(status).toBe(401);
+    expect(readdirSync(join(dir, 'worlds')).filter((name) => name.startsWith('bob'))).toEqual([]);
+  });
+
   it('exporte toutes les données du joueur et supprime son compte sans toucher aux autres', async () => {
     const { dir, baseConfig } = setup();
     const base = await start(baseConfig);

@@ -656,7 +656,17 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
-          manager.get(cookiePlayer).store.setMeta('changelog_seen', version);
+          // Le monde a pu être supprimé pendant la lecture du corps : ne pas le recréer.
+          const world = manager.getExisting(cookiePlayer);
+          if (world === null) {
+            sendJson(res, 401, {
+              ok: false,
+              code: 'PLAYER_REQUIRED',
+              message: 'Choisissez un pseudo pour continuer.',
+            });
+            return;
+          }
+          world.store.setMeta('changelog_seen', version);
           log('info', 'player.changelog_seen', { pseudo: cookiePlayer, version });
           sendJson(res, 200, { ok: true });
           return;
