@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { catalog } from '@ogame/data';
 import { hashWorld, migrateWorld, type World } from '@ogame/sim';
@@ -11,8 +11,11 @@ import type {
   LlmProviderName,
   LlmUsageSummary,
 } from './llm/types.ts';
+import { log } from './log.ts';
 
 const DAY_MS = 86_400_000;
+/** Copies `.bak-*` gardées par monde (remplacements et sauvegardes admin). */
+const BACKUPS_KEPT = 3;
 
 /**
  * Rétention des tables LLM : sans purge, `llm_job`, `llm_usage`, `llm_cache`
@@ -276,7 +279,34 @@ export class WorldStore {
       target = `${base}-${suffix}`;
     }
     this.db.prepare('VACUUM INTO ?').run(target);
+    this.pruneBackups(target);
     return target;
+  }
+
+  /**
+   * Garde `target` et les copies les plus récentes. Seuls les noms produits par
+   * `backup` (horodatage à la milliseconde) sont visés : les copies froides de
+   * `deploy.sh` (`.bak-AAAAMMJJ-HHMMSS`) et les fichiers posés à la main restent.
+   */
+  private pruneBackups(target: string): void {
+    const dir = dirname(this.path);
+    const prefix = `${basename(this.path)}.bak-`;
+    try {
+      const older = readdirSync(dir)
+        .filter(
+          (name) =>
+            name !== basename(target) &&
+            name.startsWith(prefix) &&
+            /^\d{8}-\d{6}-\d{3}(-\d+)?$/.test(name.slice(prefix.length)),
+        )
+        .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+      for (const name of older.slice(BACKUPS_KEPT - 1)) rmSync(join(dir, name), { force: true });
+    } catch (error) {
+      // La copie demandée existe : une purge ratée ne doit pas annuler l'opération.
+      log('warn', 'backup.prune_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   /** Dernières commandes, plus récentes d'abord (lecture admin, jamais d'exception de parse). */

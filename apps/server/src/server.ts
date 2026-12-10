@@ -26,6 +26,7 @@ const API_RATE_MAX = 300;
 /** Entrées de pseudo : 6/min et 40/h par IP, en plus du plafond global. */
 const ENTER_RATE_MINUTE = 6;
 const ENTER_RATE_HOUR = 40;
+const REPLACE_INTERVAL_MS = 60_000;
 const WS_MAX_PAYLOAD_BYTES = 4096;
 const WS_MAX_PER_IP = 4;
 const WS_MAX_TOTAL = 200;
@@ -268,6 +269,8 @@ export function createGameServer(config: ServerConfig): GameServer {
       hour.count += 1;
     }
   };
+  /** Dernier remplacement par monde : chacun écrit une copie complète de la base. */
+  const lastReplaceMs = new Map<string, number>();
   const commandAttempts = new Map<string, { windowStart: number; count: number }>();
   const allowCommand = (ip: string): boolean => {
     const now = Date.now();
@@ -865,6 +868,17 @@ export function createGameServer(config: ServerConfig): GameServer {
             });
             return;
           }
+          const waitMs = REPLACE_INTERVAL_MS - (wallNow() - (lastReplaceMs.get(apiSlug) ?? -Infinity));
+          if (waitMs > 0) {
+            res.setHeader('Retry-After', String(Math.ceil(waitMs / 1000)));
+            sendJson(res, 429, {
+              ok: false,
+              code: 'RATE_LIMIT',
+              message: 'Un seul remplacement par minute ; réessayez dans un instant.',
+            });
+            return;
+          }
+          lastReplaceMs.set(apiSlug, wallNow());
           const result = currentService().resetToWaiting(Date.now());
           sendJson(res, 200, {
             ok: true,

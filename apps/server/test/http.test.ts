@@ -1,6 +1,6 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServer } from '../src/server.ts';
@@ -32,8 +32,10 @@ afterEach(async () => {
   }
 });
 
-async function start(): Promise<{ server: GameServer; base: string; cookie: string }> {
-  const server = createGameServer(config());
+async function start(
+  overrides: Partial<Parameters<typeof createGameServer>[0]> = {},
+): Promise<{ server: GameServer; base: string; cookie: string }> {
+  const server = createGameServer({ ...config(), ...overrides });
   servers.push(server);
   const port = await server.listen();
   const base = `http://127.0.0.1:${port}`;
@@ -255,6 +257,48 @@ describe('protocole HTTP', () => {
     ).json()) as { started: boolean; seq: number; world: { seed: number } };
     expect(unchanged.world.seed).toBe(7);
     expect(unchanged.seq).toBe(body.seq);
+  });
+
+  it('limite replace à un par minute et par monde, et ne garde que 3 copies', async () => {
+    let clock = 1_700_000_000_000;
+    const { base, cookie, server } = await start({ now: () => clock });
+    const replace = (as: string): Promise<Response> =>
+      fetch(`${base}/api/replace`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: as },
+        body: JSON.stringify({ confirm: 'replace' }),
+      });
+    const dbPath = server.service.store.path;
+    // Copie froide au format de deploy.sh : la purge ne doit pas la toucher.
+    const cold = `${dbPath}.bak-20200101-120000`;
+    writeFileSync(cold, 'copie froide');
+
+    expect((await replace(cookie)).status).toBe(200);
+    clock += 59_000;
+    const limited = await replace(cookie);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe('1');
+
+    const entered = await fetch(`${base}/api/player/enter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pseudo: 'alice' }),
+    });
+    expect((await replace(entered.headers.get('set-cookie')?.split(';')[0] ?? '')).status).toBe(200);
+
+    let last = '';
+    for (let index = 0; index < 4; index += 1) {
+      clock += 61_000;
+      const response = await replace(cookie);
+      expect(response.status).toBe(200);
+      last = ((await response.json()) as { backup: string }).backup;
+    }
+    const copies = readdirSync(dirname(dbPath)).filter(
+      (name) => name.startsWith(`${basename(dbPath)}.bak-`) && name !== basename(cold),
+    );
+    expect(copies).toHaveLength(3);
+    expect(copies).toContain(last);
+    expect(existsSync(cold)).toBe(true);
   });
 
   it('exporte le monde puis le remplace avec une sauvegarde datée (B7)', async () => {
