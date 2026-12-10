@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { GameService } from '../src/game.ts';
 import { createGameServer, type GameServer } from '../src/server.ts';
 
 const WALL = 1_700_000_000_000;
@@ -22,7 +23,7 @@ function setup(): { dir: string; baseConfig: Parameters<typeof createGameServer>
       timeScale: 1,
       allowedOrigins: ['http://127.0.0.1:5173'],
       secureCookie: false,
-      defaultPlayerPseudo: 'alice',
+      defaultPlayerPseudo: 'jeff',
       maxOpenWorlds: 12,
       now: () => WALL,
     },
@@ -122,6 +123,26 @@ describe('compte RGPD', () => {
     expect(fresh.body['existing']).toBe(false);
     const freshExport = await exportAccount(base, fresh.cookie);
     expect(freshExport.commands).toHaveLength(0);
+  });
+
+  it('refuse de supprimer le monde par défaut et garde world.sqlite', async () => {
+    const { dir, baseConfig } = setup();
+    // La base historique existe avant le démarrage, comme en production.
+    new GameService({ dbPath: baseConfig.dbPath, now: () => WALL }).close();
+    const base = await start(baseConfig);
+    const jeff = await enter(base, 'jeff');
+    await command(base, jeff.cookie);
+
+    const refused = await fetch(`${base}/api/account/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: jeff.cookie },
+      body: JSON.stringify({ confirm: 'SUPPRIMER' }),
+    });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: 'DEFAULT_WORLD' });
+    expect(refused.headers.get('set-cookie')).toBeNull();
+    expect(existsSync(join(dir, 'world.sqlite'))).toBe(true);
+    expect((await exportAccount(base, jeff.cookie)).commands).toHaveLength(1);
   });
 
   it('refuse l’export et la suppression sans cookie joueur', async () => {

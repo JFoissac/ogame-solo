@@ -738,6 +738,16 @@ export function createGameServer(config: ServerConfig): GameServer {
           });
           return;
         }
+        // Le cookie n'est pas une preuve d'identité : le monde historique ne se supprime que côté exploitation.
+        if (cookiePlayer === defaultSlug) {
+          log('warn', 'player.account_delete_refused', { pseudo: cookiePlayer });
+          sendJson(res, 403, {
+            ok: false,
+            code: 'DEFAULT_WORLD',
+            message: 'Le monde principal ne peut pas être supprimé ici ; contactez l’administrateur.',
+          });
+          return;
+        }
         if (!allowCommand(ip)) {
           sendJson(res, 429, { ok: false, code: 'RATE_LIMIT', message: 'Trop de requêtes.' });
           return;
@@ -759,7 +769,7 @@ export function createGameServer(config: ServerConfig): GameServer {
           for (const [socket, slug] of socketWorlds) {
             if (slug === cookiePlayer) socket.close();
           }
-          manager.removeAccount(cookiePlayer);
+          manager.remove(cookiePlayer);
           res.setHeader('Set-Cookie', clearPlayerCookie(config.secureCookie));
           log('info', 'player.account_deleted', { pseudo: cookiePlayer });
           sendJson(res, 200, { ok: true });
