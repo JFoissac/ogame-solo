@@ -26,6 +26,10 @@ const API_RATE_MAX = 300;
 /** Entrées de pseudo : 6/min et 40/h par IP, en plus du plafond global. */
 const ENTER_RATE_MINUTE = 6;
 const ENTER_RATE_HOUR = 40;
+const WS_MAX_PAYLOAD_BYTES = 4096;
+const WS_MAX_PER_IP = 4;
+const WS_MAX_TOTAL = 200;
+const WS_RESYNC_INTERVAL_MS = 1_000;
 const STATIC_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -198,11 +202,12 @@ export function createGameServer(config: ServerConfig): GameServer {
       : ([join(process.cwd(), 'apps/web/dist'), join(process.cwd(), '../../apps/web/dist')].find(
           (candidate) => existsSync(join(candidate, 'index.html')),
         ) ?? join(process.cwd(), 'apps/web/dist'));
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
   let ticker: ReturnType<typeof setInterval> | null = null;
   const pendingPushes = new Map<string, ReturnType<typeof setTimeout>>();
   let broadcasting = false;
   const socketWorlds = new Map<WebSocket, string>();
+  const socketIps = new Map<WebSocket, string>();
   const activeWorldSlugs = (): Set<string> => new Set(socketWorlds.values());
   const apiAttempts = new Map<string, { windowStart: number; count: number }>();
   const pruneAttempts = (
@@ -1075,13 +1080,29 @@ export function createGameServer(config: ServerConfig): GameServer {
       socket.destroy();
       return;
     }
+    const ip = clientIp(req);
+    const fromIp = [...socketIps.values()].filter((value) => value === ip).length;
+    if (fromIp >= WS_MAX_PER_IP || socketIps.size >= WS_MAX_TOTAL) {
+      log('warn', 'ws.limited', { ip: clientFingerprint(ip), fromIp, total: socketIps.size });
+      socket.on('error', () => undefined);
+      socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => {
       socketWorlds.set(ws, wsSlug);
+      socketIps.set(ws, ip);
       wss.emit('connection', ws, req);
     });
   });
 
   wss.on('connection', (socket) => {
+    // Posés avant tout : sans écouteur `error`, un message trop gros (1009) tue le process.
+    socket.on('error', (error) => log('warn', 'ws.socket_error', { message: error.message }));
+    socket.on('close', () => {
+      socketWorlds.delete(socket);
+      socketIps.delete(socket);
+    });
     const slug = socketWorlds.get(socket);
     if (slug === undefined) {
       socket.close();
@@ -1100,6 +1121,7 @@ export function createGameServer(config: ServerConfig): GameServer {
       }),
     );
     pushState(socket, slug);
+    let lastResyncMs = 0;
     socket.on('message', (raw: Buffer) => {
       try {
         const message: unknown = JSON.parse(raw.toString('utf8'));
@@ -1107,16 +1129,15 @@ export function createGameServer(config: ServerConfig): GameServer {
           typeof message === 'object' &&
           message !== null &&
           'type' in message &&
-          message.type === 'resync'
+          message.type === 'resync' &&
+          Date.now() - lastResyncMs >= WS_RESYNC_INTERVAL_MS
         ) {
+          lastResyncMs = Date.now();
           pushState(socket, slug);
         }
       } catch {
         // message invalide ignoré
       }
-    });
-    socket.on('close', () => {
-      socketWorlds.delete(socket);
     });
   });
 
