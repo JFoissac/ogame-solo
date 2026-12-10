@@ -177,6 +177,11 @@ export class WorldManager {
     return service;
   }
 
+  /** `get` crée la base absente ; hors `/api/player/enter`, passer par ici. */
+  getExisting(slug: string): GameService | null {
+    return this.has(slug) ? this.get(slug) : null;
+  }
+
   getDefault(): GameService {
     return this.get(this.defaultSlug);
   }

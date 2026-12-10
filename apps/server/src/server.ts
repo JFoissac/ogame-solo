@@ -278,8 +278,12 @@ export function createGameServer(config: ServerConfig): GameServer {
   };
 
   const pushState = (socket: WebSocket, slug: string): void => {
-    const snapshot = manager.get(slug).snapshot();
-    socket.send(JSON.stringify({ type: 'state', ...snapshot }));
+    const world = manager.getExisting(slug);
+    if (world === null) {
+      socket.close();
+      return;
+    }
+    socket.send(JSON.stringify({ type: 'state', ...world.snapshot() }));
   };
 
   /** Pousse l'état complet : tout de suite si `force`, sinon coalescé. */
@@ -308,9 +312,11 @@ export function createGameServer(config: ServerConfig): GameServer {
       ([socket, clientSlug]) => clientSlug === slug && socket.readyState === 1,
     );
     if (targets.length === 0) return;
+    const world = manager.getExisting(slug);
+    if (world === null) return;
     broadcasting = true;
     try {
-      const snapshot = manager.get(slug).snapshot();
+      const snapshot = world.snapshot();
       const payload = JSON.stringify({ type: 'state', ...snapshot });
       for (const [client] of targets) {
         if (client.readyState === 1) client.send(payload);
@@ -325,7 +331,13 @@ export function createGameServer(config: ServerConfig): GameServer {
     for (const [socket, slug] of socketWorlds) {
       if (socket.readyState !== 1) continue;
       try {
-        const { gameMs, seq } = manager.get(slug).health();
+        // Monde supprimé (admin) pendant que la socket vit : ne pas le recréer.
+        const world = manager.getExisting(slug);
+        if (world === null) {
+          socket.close();
+          continue;
+        }
+        const { gameMs, seq } = world.health();
         const frame: TickFrame = { type: 'tick', gameMs, seq };
         socket.send(JSON.stringify(frame));
       } catch (error) {
@@ -610,7 +622,7 @@ export function createGameServer(config: ServerConfig): GameServer {
           sendJson(res, 405, { ok: false, code: 'METHOD', message: 'Méthode non autorisée.' });
           return;
         }
-        if (cookiePlayer === null) {
+        if (cookiePlayer === null || !manager.has(cookiePlayer)) {
           sendJson(res, 401, {
             ok: false,
             code: 'PLAYER_REQUIRED',
@@ -666,7 +678,8 @@ export function createGameServer(config: ServerConfig): GameServer {
       }
       const sessionPlayer = auth.authenticate(req) ? defaultSlug : null;
       const playerSlug = cookiePlayer ?? sessionPlayer;
-      if (url.pathname.startsWith('/api/') && playerSlug === null) {
+      // Seul /api/player/enter crée un monde : un cookie sans base n'ouvre rien.
+      if (url.pathname.startsWith('/api/') && (playerSlug === null || !manager.has(playerSlug))) {
         sendJson(res, 401, {
           ok: false,
           code: 'PLAYER_REQUIRED',
@@ -1057,7 +1070,7 @@ export function createGameServer(config: ServerConfig): GameServer {
     const cookiePlayer = normalizePseudo(parseCookies(req.headers.cookie)[PLAYER_COOKIE]);
     const sessionPlayer = auth.authenticate(req) ? defaultSlug : null;
     const wsSlug = cookiePlayer ?? sessionPlayer;
-    if (!isAllowedOrigin(origin, config) || wsSlug === null) {
+    if (!isAllowedOrigin(origin, config) || wsSlug === null || !manager.has(wsSlug)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
@@ -1074,7 +1087,11 @@ export function createGameServer(config: ServerConfig): GameServer {
       socket.close();
       return;
     }
-    const world = manager.get(slug);
+    const world = manager.getExisting(slug);
+    if (world === null) {
+      socket.close();
+      return;
+    }
     socket.send(
       JSON.stringify({
         type: 'hello',
