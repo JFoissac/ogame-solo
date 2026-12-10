@@ -1117,42 +1117,51 @@ export function createGameServer(config: ServerConfig): GameServer {
       socketWorlds.delete(socket);
       socketIps.delete(socket);
     });
-    const slug = socketWorlds.get(socket);
-    if (slug === undefined) {
-      socket.close();
-      return;
-    }
-    const world = manager.getExisting(slug);
-    if (world === null) {
-      socket.close();
-      return;
-    }
-    socket.send(
-      JSON.stringify({
-        type: 'hello',
-        seq: world.getSeq(),
-        saveVersion: world.getWorld().saveVersion,
-      }),
-    );
-    pushState(socket, slug);
-    let lastResyncMs = 0;
-    socket.on('message', (raw: Buffer) => {
-      try {
-        const message: unknown = JSON.parse(raw.toString('utf8'));
-        if (
-          typeof message === 'object' &&
-          message !== null &&
-          'type' in message &&
-          message.type === 'resync' &&
-          Date.now() - lastResyncMs >= WS_RESYNC_INTERVAL_MS
-        ) {
-          lastResyncMs = Date.now();
-          pushState(socket, slug);
-        }
-      } catch {
-        // message invalide ignoré
+    // Une exception ici (base illisible, catalogue ou version incompatible) arrêtait tout le process.
+    try {
+      const slug = socketWorlds.get(socket);
+      if (slug === undefined) {
+        socket.close();
+        return;
       }
-    });
+      const world = manager.getExisting(slug);
+      if (world === null) {
+        socket.close();
+        return;
+      }
+      socket.send(
+        JSON.stringify({
+          type: 'hello',
+          seq: world.getSeq(),
+          saveVersion: world.getWorld().saveVersion,
+        }),
+      );
+      pushState(socket, slug);
+      let lastResyncMs = 0;
+      socket.on('message', (raw: Buffer) => {
+        try {
+          const message: unknown = JSON.parse(raw.toString('utf8'));
+          if (
+            typeof message === 'object' &&
+            message !== null &&
+            'type' in message &&
+            message.type === 'resync' &&
+            Date.now() - lastResyncMs >= WS_RESYNC_INTERVAL_MS
+          ) {
+            lastResyncMs = Date.now();
+            pushState(socket, slug);
+          }
+        } catch {
+          // message invalide ignoré
+        }
+      });
+    } catch (error) {
+      log('error', 'ws.connection_failed', {
+        pseudo: socketWorlds.get(socket),
+        message: error instanceof Error ? error.message : String(error),
+      });
+      socket.close(1011);
+    }
   });
 
   return {

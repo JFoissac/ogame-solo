@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -16,7 +16,7 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
-async function start(): Promise<{ base: string; cookie: string }> {
+async function start(): Promise<{ base: string; cookie: string; dir: string }> {
   const dir = mkdtempSync(join(tmpdir(), 'ogame-ws-test-'));
   dirs.push(dir);
   const server = createGameServer({
@@ -37,7 +37,7 @@ async function start(): Promise<{ base: string; cookie: string }> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pseudo: 'alice' }),
   });
-  return { base, cookie: entered.headers.get('set-cookie')?.split(';')[0] ?? '' };
+  return { base, dir, cookie: entered.headers.get('set-cookie')?.split(';')[0] ?? '' };
 }
 
 /** Ouvre une socket vue comme venant de `ip` ; rend le code HTTP si l'upgrade est refusé. */
@@ -98,6 +98,16 @@ describe('bornes WebSocket', () => {
     }
     expect(await open(base, cookie, '203.0.113.9')).toBe(429);
   }, 60_000);
+
+  it('ferme en 1011 un monde qui lève à l’ouverture, sans arrêter le serveur', async () => {
+    const { base, cookie, dir } = await start();
+    mkdirSync(join(dir, 'worlds'), { recursive: true });
+    writeFileSync(join(dir, 'worlds', 'casse.sqlite'), 'pas une base SQLite '.repeat(100));
+    const socket = (await open(base, 'ogame_player=casse', '203.0.113.1')) as WebSocket;
+    expect(await closeCode(socket)).toBe(1011);
+    expect((await fetch(`${base}/api/health`)).status).toBe(200);
+    expect(await open(base, cookie, '203.0.113.1')).toBeInstanceOf(WebSocket);
+  });
 
   it('limite resync à un par seconde et par socket', async () => {
     const { base, cookie } = await start();
