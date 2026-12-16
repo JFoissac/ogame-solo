@@ -15,6 +15,13 @@ function formatModuleCost(mod: ModulePreview): string {
   return parts.join(' · ');
 }
 
+function formatModuleReason(reason: string | null): string {
+  if (reason === null) return 'Indisponible';
+  const trimmed = reason.trim();
+  if (trimmed.length === 0) return 'Indisponible';
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
 /**
  * Rangée compacte de micro-modules instantanés en 1 clic (sans file d'attente).
  */
@@ -31,6 +38,30 @@ export function MicroModulesBar({
 
   const items = (previews.modules ?? []).filter((mod) => mod.screen === screen);
   if (items.length === 0) return null;
+
+  const allMaxed = items.every((mod) => mod.level >= mod.maxLevel);
+  if (allMaxed) {
+    return (
+      <section
+        className="hs-modules-bar is-all-maxed"
+        role="status"
+        aria-label="Micro-optimisations au maximum"
+      >
+        <p className="hs-modules-bar__status">
+          <span className="hs-modules-bar__status-check">✓</span>{' '}
+          <span>
+            Micro-optimisations au maximum :{' '}
+            {items.map((mod, index) => (
+              <span key={mod.id}>
+                {index > 0 ? ' · ' : ''}
+                {mod.name} ({mod.level}/{mod.maxLevel} · {mod.bonusLabel})
+              </span>
+            ))}
+          </span>
+        </p>
+      </section>
+    );
+  }
 
   const activate = (mod: ModulePreview, event: MouseEvent<HTMLButtonElement>): void => {
     if (pendingId !== null || !mod.affordable) return;
@@ -66,36 +97,49 @@ export function MicroModulesBar({
       <div className="hs-modules-bar__list">
         {items.map((mod) => {
           const maxed = mod.level >= mod.maxLevel;
+          if (maxed) {
+            return (
+              <div key={mod.id} className="hs-module-chip is-maxed" role="status">
+                <span className="hs-module-chip__title">
+                  <strong>{mod.name}</strong>
+                  <span className="hs-module-chip__lvl">
+                    ✓ Max ({mod.level}/{mod.maxLevel})
+                  </span>
+                </span>
+                <span className="hs-module-chip__meta">
+                  <span>{mod.bonusLabel}</span>
+                </span>
+              </div>
+            );
+          }
+          const reason = mod.affordable ? null : formatModuleReason(mod.reason);
           return (
             <button
               key={mod.id}
               type="button"
-              className={`hs-module-chip ${maxed ? 'is-maxed' : mod.affordable ? 'is-ready' : ''}`}
-              disabled={maxed || !mod.affordable || pendingId !== null}
+              className={`hs-module-chip ${mod.affordable ? 'is-ready' : 'is-unaffordable'}`}
+              disabled={!mod.affordable || pendingId !== null}
               aria-busy={pendingId === mod.id}
               title={
-                maxed
-                  ? `${mod.name} : niveau maximal`
-                  : mod.reason !== null
-                    ? `${mod.name} (${mod.bonusLabel}) — ${mod.reason}`
-                    : `Installer ${mod.name} (${mod.bonusLabel})`
+                mod.reason !== null
+                  ? `${mod.name} (${mod.bonusLabel}) — ${mod.reason}`
+                  : `Installer ${mod.name} (${mod.bonusLabel})`
               }
               onClick={(event) => activate(mod, event)}
             >
               <span className="hs-module-chip__title">
                 <strong>{mod.name}</strong>
                 <span className="hs-module-chip__lvl">
-                  {mod.level}/{mod.maxLevel}
+                  Palier {mod.level}/{mod.maxLevel}
                 </span>
               </span>
               <span className="hs-module-chip__meta">
                 <span>{mod.bonusLabel}</span>
-                {maxed ? (
-                  <span className="hs-module-chip__max">MAX</span>
-                ) : (
-                  <span className="hs-module-chip__cost">{formatModuleCost(mod)}</span>
-                )}
+                <span className="hs-module-chip__cost">{formatModuleCost(mod)}</span>
               </span>
+              {reason === null ? null : (
+                <span className="hs-module-chip__reason">{reason}</span>
+              )}
             </button>
           );
         })}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type JSX, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react';
 import { formatDuration, formatDurationPrecise, formatExactResource, formatResource } from '../format.ts';
 import { buildingIllustration } from '../illustration.ts';
 import { soundEngine } from '../audio/SoundEngine.ts';
@@ -82,6 +82,10 @@ function nonRequirementBlockers(blockers: readonly string[]): string[] {
   );
 }
 
+function missingRequirements(items: readonly RequirementStatus[]): RequirementStatus[] {
+  return items.filter((item) => !item.met);
+}
+
 function CardCosts({
   cost,
   available,
@@ -125,67 +129,17 @@ function CardCosts({
   );
 }
 
-function CardRequirements({
-  items,
-  onNavigate,
-}: {
-  items: readonly RequirementStatus[];
-  onNavigate?: (route: RequirementRoute) => void;
-}): JSX.Element | null {
-  const summaryId = useId();
-  if (items.length === 0) return null;
-  if (items.length <= 6) {
-    return (
-      <div className="reqs" aria-label="Prérequis">
-        {items.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={`req ${item.met ? 'req--met' : 'req--missing'}`}
-            onClick={() => onNavigate?.(item.route)}
-            title={
-              item.met
-                ? `${item.label} : acquis`
-                : `${item.label} : manquant — aller à l’écran concerné`
-            }
-          >
-            {item.met ? '✓' : '✕'} {item.label}
-          </button>
-        ))}
-      </div>
-    );
-  }
-  const met = items.filter((item) => item.met).length;
-  const missing = items.length - met;
+function CardRequirements({ items }: { items: readonly RequirementStatus[] }): JSX.Element | null {
+  const missing = missingRequirements(items);
+  if (missing.length === 0) return null;
   return (
-    <details
-      id={summaryId}
-      className={`reqs-details ${missing === 0 ? 'reqs-details--met' : 'reqs-details--missing'}`}
-    >
-      <summary>
-        <span>
-          Prérequis · {met}/{items.length}
-          {missing > 0 ? ` · ${missing} manquant${missing > 1 ? 's' : ''}` : ''}
+    <div className="reqs" aria-label="Prérequis manquants">
+      {missing.map((item) => (
+        <span key={item.key} className="req req--missing" title={`${item.label} : manquant`}>
+          ✕ {item.label}
         </span>
-        <span className="reqs-details__chevron" aria-hidden="true">
-          ▾
-        </span>
-      </summary>
-      <div className="reqs-details__body">
-        <div className="reqs">
-          {items.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`req ${item.met ? 'req--met' : 'req--missing'}`}
-              onClick={() => onNavigate?.(item.route)}
-            >
-              {item.met ? '✓' : '✕'} {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </details>
+      ))}
+    </div>
   );
 }
 
@@ -195,20 +149,15 @@ export function BuildingCard({
   onProgram,
   onCopy,
   onModernize,
-  onModernizeWave,
   actionLabel = 'Améliorer',
   tour,
   queue,
-  onNavigate,
   available,
   energyDeficit,
-  satellitesNeeded,
-  onSatellites,
 }: BuildingCardProps): JSX.Element {
   const [pending, setPending] = useState(false);
-  const [wavePending, setWavePending] = useState(false);
   const [programPending, setProgramPending] = useState(false);
-  const [copyPending, setCopyPending] = useState<number | null>(null);
+  const [copyPending, setCopyPending] = useState(false);
   const [flashing, setFlashing] = useState(false);
   const flashTimerRef = useRef<number | null>(null);
 
@@ -233,25 +182,25 @@ export function BuildingCard({
   const state = locked ? 'locked' : option.affordable && option.blockers.length === 0 ? 'available' : 'waiting';
   const otherBlockers = nonRequirementBlockers(option.blockers);
   const energyWarning = state === 'available' && energyDeficit !== undefined && energyDeficit > 0;
-  const primaryLabel = isMulti ? 'Moderniser' : actionLabel;
+  const primaryLabel = isMulti ? 'Améliorer' : actionLabel;
   const modernizeBlocked = isMulti && multi.modernize !== null && !multi.modernize.affordable;
   const modernizing = queue?.mode === 'modernize';
   const buttonLabel = pending
     ? 'Envoi…'
     : modernizing
-      ? 'En modernisation'
+      ? 'En cours'
       : state === 'available' && !modernizeBlocked
         ? primaryLabel
         : modernizeBlocked
           ? (multi.modernize?.reason ?? 'Indisponible')
           : waitingLabel(option.blockers, option.readyInMs, option.waitingFor);
   const actionName = isMulti
-    ? `Moderniser ${option.name}, exemplaire ${(multi.modernize?.exemplar ?? 0) + 1}, niveau ${multi.modernize?.targetLevel ?? option.targetLevel}`
-    : `${actionLabel} ${option.name}, niveau ${option.targetLevel}`;
+    ? `Améliorer ${option.name}, exemplaire ${(multi.modernize?.exemplar ?? 0) + 1}, niveau ${multi.modernize?.targetLevel ?? option.targetLevel}`
+    : `${primaryLabel} ${option.name}, niveau ${option.targetLevel}`;
   const primary = isMulti && onModernize !== undefined ? onModernize : onBuild;
 
   const run = (event: MouseEvent<HTMLButtonElement>): void => {
-    if (pending || state !== 'available') return;
+    if (pending || state !== 'available' || modernizeBlocked) return;
     setPending(true);
     const point = captureEventPoint(event);
     const popLabel = isMulti
@@ -270,46 +219,32 @@ export function BuildingCard({
       });
   };
 
-  const copy = (count: number, event: MouseEvent<HTMLButtonElement>): void => {
-    if (copyPending !== null || onCopy === undefined) return;
-    setCopyPending(count);
-    const point = captureEventPoint(event);
-    void Promise.resolve(onCopy(count))
-      .then((ok) => {
-        if (ok !== false) {
-          triggerFlash();
-          soundEngine().playComboPurchase(false);
-          emitFloatingPop({ ...point, text: `+${count} ex.`, tone: 'amber' });
-        }
-      })
-      .finally(() => setCopyPending(null));
-  };
-
-  const runWave = (event: MouseEvent<HTMLButtonElement>): void => {
-    if (wavePending || onModernizeWave === undefined || multi?.wave === null || multi?.wave === undefined) {
+  const copyOne = (event: MouseEvent<HTMLButtonElement>): void => {
+    if (
+      copyPending ||
+      onCopy === undefined ||
+      state === 'locked' ||
+      multi === undefined ||
+      multi.copyMax < 1
+    ) {
       return;
     }
-    const wave = multi.wave;
-    if (!wave.affordable) return;
-    setWavePending(true);
+    setCopyPending(true);
     const point = captureEventPoint(event);
-    void Promise.resolve(onModernizeWave())
+    void Promise.resolve(onCopy(1))
       .then((ok) => {
         if (ok !== false) {
           triggerFlash();
           soundEngine().playComboPurchase(false);
-          emitFloatingPop({
-            ...point,
-            text: `Vague ×${wave.count} → Niv. ${wave.targetLevel}`,
-            tone: 'amber',
-          });
+          emitFloatingPop({ ...point, text: '+1 ex.', tone: 'amber' });
         }
       })
-      .finally(() => setWavePending(false));
+      .finally(() => setCopyPending(false));
   };
 
   const program = option.preorder;
-  const canProgram = program !== null && state !== 'available' && onProgram !== undefined;
+  const canProgram = program !== null && state === 'waiting' && onProgram !== undefined;
+  const programNow = canProgram && program !== null && program.available;
   const runProgram = (): void => {
     if (programPending || program === null || !program.available || onProgram === undefined) return;
     setProgramPending(true);
@@ -323,27 +258,57 @@ export function BuildingCard({
       ? `Niv. ${option.level} → ${option.targetLevel}`
       : `Niv. ${
           multi.minLevel === multi.maxLevel ? multi.minLevel : `${multi.minLevel}–${multi.maxLevel}`
-        }`;
+        } · ×${multi.count}`;
 
   const queueLabel =
     queue === undefined
       ? ''
       : queue.mode === 'copy'
         ? 'Construction en cours'
-        : queue.mode === 'modernize'
-          ? 'Modernisation en cours'
-          : 'Amélioration en cours';
+        : 'Amélioration en cours';
 
   const queuePct = queue === undefined ? 0 : Math.min(100, Math.max(0, queue.value * 100));
   const energyDelta = option.gain?.energyDelta;
   const prod = option.gain?.production;
+  const missingReqs = missingRequirements(option.requirements);
+
+  let conditionalNote: JSX.Element | null = null;
+  if (queue === undefined) {
+    if (missingReqs.length > 0) {
+      conditionalNote = <CardRequirements items={missingReqs} />;
+    } else if (energyWarning && energyDeficit !== undefined) {
+      conditionalNote = (
+        <p className="hs-bcard__note" role="status">
+          ⚠ Déficit −{energyDeficit} ⚡
+        </p>
+      );
+    } else if (multi?.stopped !== null && multi?.stopped !== undefined) {
+      conditionalNote = (
+        <p className="hs-bcard__stopped" role="status">
+          Exemplaire {multi.stopped + 1} à l’arrêt (amélioration) : production et consommation à 0.
+        </p>
+      );
+    } else if (otherBlockers.length > 0 && state !== 'available') {
+      conditionalNote = <p className="hs-bcard__note">{otherBlockers.join(' · ')}</p>;
+    }
+  }
+
+  const copyCost = multi === undefined
+    ? 0
+    : multi.copyCost.metal + multi.copyCost.crystal + multi.copyCost.deuterium;
+  const copyTitle =
+    multi === undefined
+      ? ''
+      : multi.copyReason !== null
+        ? `${multi.copyReason} · Coût : ${formatResource(copyCost)}`
+        : `Construire 1 exemplaire de plus · Coût : ${formatResource(copyCost)}`;
 
   return (
     <article
       className={`hs-bcard card--${state}${queue === undefined ? '' : ' is-busy'}${flashing ? ' is-flash' : ''}`}
       data-tour={tour}
     >
-      {/* ZONE 1 : VISUEL + BOUTON INFO UNIQUE + BADGE + TITRE + PROGRESSION EN BAS DE L'IMAGE */}
+      {/* ZONE 1 : VISUEL + BOUTON INFO (BÂTIMENT UNIQUE) + BADGE UNIQUE + TITRE */}
       <div className="hs-bcard__media">
         <Illustration
           src={buildingIllustration(option.id)}
@@ -353,25 +318,19 @@ export function BuildingCard({
         />
         <div className="hs-bcard__scrim" />
 
-        <EntityInfoButton
-          kind="building"
-          id={option.id}
-          label="i"
-          ariaLabel={`Formule de ${option.name}`}
-          title="Détails et formules"
-          className="hs-bcard__info"
-        />
+        {isMulti ? null : (
+          <EntityInfoButton
+            kind="building"
+            id={option.id}
+            label="i"
+            ariaLabel={`Formule de ${option.name}`}
+            title="Détails et formules"
+            className="hs-bcard__info"
+          />
+        )}
 
         <div className="hs-bcard__badges">
           <span className="hs-bcard__badge">{levelBadgeText}</span>
-          {multi === undefined ? null : (
-            <span
-              className="hs-bcard__badge hs-bcard__badge--copies"
-              title={`${multi.count} exemplaires sur ${multi.max}`}
-            >
-              ×{multi.count}
-            </span>
-          )}
         </div>
 
         <h3 className="hs-bcard__title">{option.name}</h3>
@@ -439,185 +398,69 @@ export function BuildingCard({
         ) : null}
       </div>
 
-      {/* ZONE 3 : BARRE DE SLOTS CASCADE (MULTI-EXEMPLAIRES) */}
-      {multi === undefined ? null : (
-        <>
-          <div
-            className="hs-bcard__slots"
-            aria-label={`${multi.count} sur ${multi.max} exemplaires`}
-          >
-            {Array.from({ length: multi.max }, (_, idx) => {
-              let slotClass = 'is-empty';
-              if (idx === multi.stopped) {
-                slotClass = 'is-refitting';
-              } else if (idx < multi.count) {
-                const level = multi.levels?.[idx];
-                const queuedForRefit = multi.queuedModernize?.includes(idx) ?? false;
-                if (level !== undefined) {
-                  slotClass =
-                    queuedForRefit || (multi.minLevel < multi.maxLevel && level < multi.maxLevel)
-                      ? 'is-base'
-                      : 'is-upgraded';
-                } else {
-                  const isLowest =
-                    multi.minLevel < multi.maxLevel && idx === multi.modernize?.exemplar;
-                  slotClass = isLowest ? 'is-base' : 'is-upgraded';
-                }
-              } else if (idx < multi.count + multi.pending) {
-                slotClass = 'is-pending';
-              }
-              return <span key={idx} className={`hs-bcard__slot ${slotClass}`} />;
-            })}
-          </div>
-          {multi.stopped === null ? null : (
-            <p className="hs-bcard__stopped" role="status">
-              Exemplaire {multi.stopped + 1} à l’arrêt (modernisation) : production et
-              consommation à 0.
-            </p>
-          )}
-        </>
-      )}
-
-      {/* ZONE 4 : COÛTS COMPACTS (> 0 UNIQUEMENT) & ACTIONS */}
+      {/* ZONE 3 : COÛTS COMPACTS (> 0 UNIQUEMENT), NOTE CONDITIONNELLE & ACTIONS */}
       <div className="hs-bcard__footer">
         <div className="hs-bcard__cost-row">
           <CardCosts cost={option.cost} available={available} />
           <span className="hs-bcard__time">⏱ {formatDuration(option.durationMs)}</span>
         </div>
 
-        <CardRequirements items={option.requirements} onNavigate={onNavigate} />
+        {conditionalNote}
 
-        {otherBlockers.length > 0 && queue === undefined ? (
-          <p className="hs-bcard__note">{otherBlockers.join(' · ')}</p>
-        ) : null}
-
-        {energyWarning ? (
-          <p className="hs-bcard__note" role="status">
-            ⚠ Déficit d’énergie après amélioration : −{energyDeficit} ⚡ ·{' '}
-            {satellitesNeeded ?? 1} satellite{(satellitesNeeded ?? 1) > 1 ? 's' : ''} solaire
-            {(satellitesNeeded ?? 1) > 1 ? 's' : ''} requis.
+        {canProgram && program !== null && !program.available ? (
+          <p
+            className="card__preorder-note"
+            title={program.reason ?? 'Pré-commande indisponible'}
+          >
+            <Icon name="tokens" />
+            <span>Pré-commande : {program.reason ?? 'indisponible'}</span>
           </p>
         ) : null}
 
-        {canProgram && program !== null && program.available ? (
-          <button
-            type="button"
-            className="btn btn--preorder"
-            onClick={runProgram}
-            disabled={programPending}
-            aria-busy={programPending}
-            title={`Réserve la construction avec ${program.tokensCost} Tokens ; les ressources seront débitées au démarrage réel.`}
-          >
-            {`Programmer (${program.tokensCost} Tokens)`}
-          </button>
-        ) : state === 'locked' ? null : (
-          <>
-            {canProgram && program !== null ? (
-              <p
-                className="card__preorder-note"
-                title={program.reason ?? 'Pré-commande indisponible'}
+        <div className="hs-bcard__actions">
+          {state !== 'locked' ? (
+            programNow && program !== null ? (
+              <button
+                type="button"
+                className="btn btn--preorder"
+                onClick={runProgram}
+                disabled={programPending}
+                aria-busy={programPending}
+                title={`Réserve la construction avec ${program.tokensCost} Tokens ; les ressources seront débitées au démarrage réel.`}
               >
-                <Icon name="tokens" />
-                <span>Pré-commande : {program.reason ?? 'indisponible'}</span>
-              </p>
-            ) : null}
+                {`Programmer (${program.tokensCost} Tokens)`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`btn ${state === 'available' && !energyWarning && !modernizing && !modernizeBlocked ? 'btn--primary' : ''}`}
+                onClick={run}
+                disabled={state !== 'available' || pending || modernizing || modernizeBlocked}
+                aria-busy={pending}
+                data-tour={tour === undefined ? undefined : `${tour}-btn`}
+                aria-label={
+                  buttonLabel === primaryLabel ? actionName : `${buttonLabel} — ${actionName}`
+                }
+              >
+                {buttonLabel}
+              </button>
+            )
+          ) : null}
+
+          {isMulti && multi !== undefined ? (
             <button
               type="button"
-              className={`btn ${state === 'available' && !energyWarning && !modernizing ? 'btn--primary' : ''}`}
-              onClick={run}
-              disabled={state !== 'available' || pending || modernizing}
-              aria-busy={pending}
-              data-tour={tour === undefined ? undefined : `${tour}-btn`}
-              aria-label={
-                buttonLabel === actionLabel ? actionName : `${buttonLabel} — ${actionName}`
-              }
+              className="btn btn--ghost small hs-bcard__copy-btn"
+              disabled={state === 'locked' || multi.copyMax < 1 || copyPending}
+              aria-busy={copyPending}
+              title={copyTitle}
+              aria-label="Construire 1 exemplaire de plus"
+              onClick={copyOne}
             >
-              {buttonLabel}
+              +1 exemplaire
             </button>
-            {isMulti &&
-            multi !== undefined &&
-            multi.wave !== undefined &&
-            multi.wave !== null &&
-            multi.wave.count > 1 &&
-            onModernizeWave !== undefined ? (
-              <button
-                type="button"
-                className="btn hs-btn--amber"
-                disabled={!multi.wave.affordable || wavePending}
-                aria-busy={wavePending}
-                title={
-                  multi.wave.reason !== null
-                    ? `Vague en cascade (${multi.wave.count} ex. → niv. ${multi.wave.targetLevel}) : ${multi.wave.reason}`
-                    : `Moderniser ${multi.wave.count} exemplaires en cascade → niv. ${multi.wave.targetLevel} (${formatDuration(multi.wave.durationMs)})`
-                }
-                onClick={runWave}
-              >
-                {wavePending
-                  ? 'Vague…'
-                  : `Vague ×${multi.wave.count} (→ Niv. ${multi.wave.targetLevel})`}
-              </button>
-            ) : null}
-          </>
-        )}
-
-        {isMulti && multi !== undefined ? (
-          <div className="hs-bcard__copies">
-            <span className="hs-bcard__copies-label">
-              +Ex. (niv. 1) ·{' '}
-              {formatResource(
-                multi.copyCost.metal + multi.copyCost.crystal + multi.copyCost.deuterium,
-              )}
-            </span>
-            <div className="chips">
-              {[1, 5].map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  className="btn btn--ghost small"
-                  disabled={state === 'locked' || multi.copyMax < count || copyPending !== null}
-                  aria-busy={copyPending === count}
-                  title={
-                    multi.copyReason !== null
-                      ? multi.copyReason
-                      : `Construire ${count} exemplaire${count > 1 ? 's' : ''} de plus`
-                  }
-                  aria-label={`Construire ${count} exemplaire${count > 1 ? 's' : ''} de plus`}
-                  onClick={(event) => copy(count, event)}
-                >
-                  +{count} ex.
-                </button>
-              ))}
-              <button
-                type="button"
-                className="btn btn--ghost small"
-                disabled={state === 'locked' || multi.copyMax < 1 || copyPending !== null}
-                aria-busy={copyPending === -1}
-                title={multi.copyReason ?? 'Construire le maximum possible'}
-                aria-label="Construire le maximum d'exemplaires"
-                onClick={(event) => copy(Math.max(1, multi.copyMax), event)}
-              >
-                MAX
-              </button>
-            </div>
-            {multi.copyReason === null ? null : (
-              <p className="small muted" style={{ width: '100%', margin: 0 }}>
-                {multi.copyReason}
-              </p>
-            )}
-          </div>
-        ) : null}
-
-        {energyWarning && onSatellites !== undefined ? (
-          <button
-            type="button"
-            className="btn btn--ghost small"
-            title={`Construire ${satellitesNeeded ?? 1} satellites solaires pour couvrir le déficit d'énergie`}
-            onClick={() => void onSatellites()}
-          >
-            Couvrir le déficit : {satellitesNeeded ?? 1} satellite
-            {(satellitesNeeded ?? 1) > 1 ? 's solaires' : ' solaire'}
-          </button>
-        ) : null}
+          ) : null}
+        </div>
       </div>
     </article>
   );

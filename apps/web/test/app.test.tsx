@@ -51,13 +51,13 @@ describe('application', () => {
     await screen.findByText('Mine de métal', {}, { timeout: 20_000 });
     const improve = await screen.findByRole(
       'button',
-      { name: /Moderniser Mine de métal/ },
+      { name: /Améliorer Mine de métal/ },
       { timeout: 20_000 },
     );
     await user.click(improve);
-    expect(await screen.findByText('Modernisation en cours', {}, { timeout: 20_000 })).toBeInTheDocument();
+    expect(await screen.findByText('Amélioration en cours', {}, { timeout: 20_000 })).toBeInTheDocument();
     expect(
-      screen.getByRole('progressbar', { name: 'Modernisation en cours' }),
+      screen.getByRole('progressbar', { name: 'Amélioration en cours' }),
     ).toBeInTheDocument();
   }, 30_000);
 
@@ -84,7 +84,7 @@ describe('application', () => {
     ).toBeInTheDocument();
     const card = screen.getByRole('heading', { name: 'Mine de métal' }).closest('article');
     expect(card).not.toBeNull();
-    expect(within(card as HTMLElement).getByText('×1')).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText(/×1/)).toBeInTheDocument();
     const oneMore = within(card as HTMLElement).getByRole('button', { name: 'Construire 1 exemplaire de plus' });
     expect(oneMore).toBeEnabled();
     await user.click(oneMore);

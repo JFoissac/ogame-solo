@@ -53,7 +53,7 @@ describe('BuildingCard 4 zones', () => {
     expect(screen.queryByRole('button', { name: /Détails sur/ })).not.toBeInTheDocument();
   });
 
-  it('affiche la barre de slots cascade pour un bâtiment multi-exemplaires', () => {
+  it('compacte un bâtiment multi-exemplaires en un badge unique et deux actions', () => {
     const { container } = render(
       <BuildingCard
         option={sampleOption({
@@ -86,13 +86,21 @@ describe('BuildingCard 4 zones', () => {
         onModernize={() => undefined}
       />,
     );
-    expect(container.querySelectorAll('.hs-bcard__slot')).toHaveLength(15);
-    expect(container.querySelectorAll('.hs-bcard__slot.is-refitting')).toHaveLength(1);
-    expect(container.querySelectorAll('.hs-bcard__slot.is-pending')).toHaveLength(1);
-    expect(screen.getByText('×3')).toBeInTheDocument();
+    expect(container.querySelector('.hs-bcard__slots')).toBeNull();
+    expect(container.querySelector('.hs-bcard__copies')).toBeNull();
+    expect(screen.getByText('Niv. 2–4 · ×3')).toBeInTheDocument();
+    expect(container.querySelectorAll('button')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /Améliorer Mine de métal/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Construire 1 exemplaire de plus' })).toHaveTextContent(
+      '+1 exemplaire',
+    );
+    expect(screen.queryByRole('button', { name: /Vague/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Formule de/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Exemplaire 2 à l’arrêt/)).toBeInTheDocument();
   });
 
-  it('distingue is-upgraded, is-refitting et is-base via levels et déclenche la vague', () => {
+  it('améliore un multi-exemplaire sans bouton vague ni barre de slots', () => {
+    const onModernize = vi.fn();
     const onWave = vi.fn();
     const { container } = render(
       <BuildingCard
@@ -133,16 +141,17 @@ describe('BuildingCard 4 zones', () => {
         })}
         onBuild={() => undefined}
         onCopy={() => undefined}
-        onModernize={() => undefined}
+        onModernize={onModernize}
         onModernizeWave={onWave}
       />,
     );
-    expect(container.querySelectorAll('.hs-bcard__slot.is-upgraded')).toHaveLength(1);
-    expect(container.querySelectorAll('.hs-bcard__slot.is-refitting')).toHaveLength(1);
-    expect(container.querySelectorAll('.hs-bcard__slot.is-base')).toHaveLength(2);
-    const waveBtn = screen.getByRole('button', { name: /Vague ×2/ });
-    fireEvent.click(waveBtn);
-    expect(onWave).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.hs-bcard__slots')).toBeNull();
+    expect(container.querySelectorAll('button')).toHaveLength(2);
+    expect(screen.getByText('Niv. 3–4 · ×4')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Vague/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Améliorer Mine de métal/ }));
+    expect(onModernize).toHaveBeenCalledTimes(1);
+    expect(onWave).not.toHaveBeenCalled();
   });
 });
 
@@ -237,11 +246,91 @@ describe('MicroModulesBar', () => {
     );
 
     const drillBtn = screen.getByRole('button', { name: /Foreuses calibrées/ });
-    expect(drillBtn).toHaveTextContent('0/5');
+    expect(drillBtn).toHaveTextContent('Palier 0/5');
     await act(async () => {
       fireEvent.click(drillBtn);
       await Promise.resolve();
     });
-    expect(screen.getByRole('button', { name: /Foreuses calibrées/ })).toHaveTextContent('1/5');
+    expect(screen.getByRole('button', { name: /Foreuses calibrées/ })).toHaveTextContent('Palier 1/5');
+  });
+
+  it('affiche une ligne de statut sans bouton quand tous les modules sont au maximum', async () => {
+    const session = new LocalGameSession({
+      store: new MemorySaveStore(),
+      now: () => WALL,
+      autosave: false,
+    });
+    await session.newGame({ seed: 1201, empireId: 0 });
+    const planet = session.getView().world.planets.find((item) => item.id === session.getView().selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.resources = { metal: 1_000_000_000, crystal: 1_000_000_000, deuterium: 1_000_000_000 };
+    for (const moduleId of ['calibratedDrills', 'crystalLens'] as const) {
+      for (let i = 0; i < 5; i += 1) {
+        await session.command({ type: 'buyModule', moduleId, planetId: planet.id });
+      }
+    }
+    const { container } = render(
+      <SessionContext.Provider value={session}>
+        <MicroModulesBar screen="buildings" planetId={planet.id} />
+      </SessionContext.Provider>,
+    );
+    const bar = container.querySelector('.hs-modules-bar');
+    expect(bar).toHaveClass('is-all-maxed');
+    expect(bar).toHaveAttribute('role', 'status');
+    expect(bar?.querySelectorAll('button')).toHaveLength(0);
+    expect(bar).toHaveTextContent(/Micro-optimisations au maximum/);
+    expect(bar).toHaveTextContent(/Foreuses calibrées \(5\/5 · \+2 % Métal \/ palier\)/);
+    expect(bar).toHaveTextContent(/Optiques de raffinage \(5\/5 · \+2 % Cristal \/ palier\)/);
+  });
+
+  it('rend un module au maximum comme un statut non cliquable et signale le manque de ressources', async () => {
+    const session = new LocalGameSession({
+      store: new MemorySaveStore(),
+      now: () => WALL,
+      autosave: false,
+    });
+    await session.newGame({ seed: 1201, empireId: 0 });
+    const planet = session.getView().world.planets.find((item) => item.id === session.getView().selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.resources = { metal: 1_000_000_000, crystal: 1_000_000_000, deuterium: 1_000_000_000 };
+    for (let i = 0; i < 5; i += 1) {
+      await session.command({ type: 'buyModule', moduleId: 'calibratedDrills', planetId: planet.id });
+    }
+    const { container } = render(
+      <SessionContext.Provider value={session}>
+        <MicroModulesBar screen="buildings" planetId={planet.id} />
+      </SessionContext.Provider>,
+    );
+    const maxed = container.querySelector('.hs-module-chip.is-maxed');
+    expect(maxed).not.toBeNull();
+    expect(maxed?.tagName).toBe('DIV');
+    expect(maxed).toHaveAttribute('role', 'status');
+    expect(maxed).toHaveTextContent('✓ Max (5/5)');
+    expect(maxed?.closest('button')).toBeNull();
+
+    const lens = screen.getByRole('button', { name: /Optiques de raffinage/ });
+    expect(lens).toHaveTextContent('Palier 0/5');
+    expect(lens).toBeEnabled();
+  });
+
+  it('affiche la raison courte quand un module n’est pas finançable', async () => {
+    const session = new LocalGameSession({
+      store: new MemorySaveStore(),
+      now: () => WALL,
+      autosave: false,
+    });
+    await session.newGame({ seed: 1201, empireId: 0 });
+    const planet = session.getView().world.planets.find((item) => item.id === session.getView().selectedPlanetId);
+    if (planet === undefined) throw new Error('planète absente');
+    planet.resources = { metal: 0, crystal: 0, deuterium: 0 };
+    await session.command({ type: 'selectPlanet', planetId: planet.id });
+    render(
+      <SessionContext.Provider value={session}>
+        <MicroModulesBar screen="buildings" planetId={planet.id} />
+      </SessionContext.Provider>,
+    );
+    const lens = screen.getByRole('button', { name: /Optiques de raffinage/ });
+    expect(lens).toBeDisabled();
+    expect(lens).toHaveTextContent('Ressources insuffisantes');
   });
 });

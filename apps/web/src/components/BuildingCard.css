@@ -121,11 +121,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hs-bcard__badge--copies {
-  border-color: rgba(255, 181, 71, 0.5);
-  color: #fde68a;
-}
-
 .hs-bcard__title {
   position: absolute;
   left: 12px;
@@ -208,58 +203,14 @@
   font-weight: 700;
 }
 
-/* ZONE 3 : BARRE DE SLOTS CASCADE */
-.hs-bcard__slots {
-  display: flex;
-  gap: 3px;
-  padding: 2px 12px 6px;
-}
-
-.hs-bcard__slot {
-  flex: 1;
-  height: 5px;
-  border-radius: 2px;
-  background: rgba(142, 166, 200, 0.16);
-  transition: background-color 220ms ease;
-}
-
-.hs-bcard__slot.is-base {
-  background: rgba(148, 163, 184, 0.48);
-}
-
-.hs-bcard__slot.is-upgraded {
-  background: var(--cyan);
-  box-shadow: 0 0 6px rgba(79, 216, 255, 0.55);
-}
-
-.hs-bcard__slot.is-refitting {
-  background: var(--amber);
-  animation: hs-slot-pulse 900ms ease-in-out infinite;
-}
-
-.hs-bcard__slot.is-pending {
-  background: rgba(79, 216, 255, 0.32);
-}
-
-@keyframes hs-slot-pulse {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 1;
-    box-shadow: 0 0 8px rgba(255, 181, 71, 0.85);
-  }
-}
-
 .hs-bcard__stopped {
   margin: 0;
-  padding: 0 12px 4px;
+  padding: 0;
   font-size: 12px;
   color: #fdba74;
 }
 
-/* ZONE 4 : COÛTS COMPACTS (> 0 UNIQUEMENT) & ACTIONS */
+/* ZONE 3 : COÛTS COMPACTS (> 0 UNIQUEMENT), NOTE & ACTIONS */
 .hs-bcard__footer {
   padding: 6px 12px 12px;
   display: flex;
@@ -288,39 +239,25 @@
   color: #fda4af;
 }
 
-.hs-bcard__copies {
+.hs-bcard__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(120, 170, 255, 0.1);
+  gap: 8px;
 }
 
-.hs-bcard__copies-label {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
+.hs-bcard__actions > .btn:first-child {
+  flex: 1 1 auto;
 }
 
-.hs-btn--amber {
-  background: rgba(255, 181, 71, 0.14);
-  border: 1px solid rgba(255, 181, 71, 0.48);
-  color: #fde68a;
-}
-
-.hs-btn--amber:hover:not(:disabled) {
-  background: rgba(255, 181, 71, 0.26);
-  border-color: rgba(255, 181, 71, 0.78);
-  color: #ffffff;
+.hs-bcard__copy-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hs-bcard,
   .hs-bcard__img,
-  .hs-bcard__slot,
   .hs-bcard__progress-fill {
     animation: none !important;
     transition: none !important;

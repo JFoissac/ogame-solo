@@ -117,11 +117,7 @@
   background: transparent;
   padding: 1px 8px;
   font-size: 11px;
-  cursor: pointer;
-}
-.req:hover {
-  border-color: var(--cyan);
-  color: var(--cyan);
+  cursor: default;
 }
 .req--met {
   color: var(--green);
@@ -446,6 +442,26 @@ a:focus-visible {
   width: 72px;
   text-align: right;
   font-family: var(--font-num);
+}
+.card__stats-line {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-num);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+.card__actions .btn:first-child {
+  flex: 1 1 auto;
+}
+.card__body > .card__queue ~ .card__actions {
+  margin-top: 0;
 }
 .qty--quick {
   gap: var(--space-2);

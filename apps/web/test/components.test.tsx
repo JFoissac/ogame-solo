@@ -147,8 +147,8 @@ describe('cartes de construction', () => {
     expect(missing[0]).toHaveTextContent('202');
   });
 
-  it('rend la mine neutre et propose la centrale solaire quand le déficit augmente', () => {
-    render(
+  it('rend la mine neutre et signale le déficit d’énergie en note courte', () => {
+    const { container } = render(
       <BuildCard
         option={buildOption({
           gain: { headline: '+42 métal/h', tone: 'good', energyDelta: 36 },
@@ -162,10 +162,9 @@ describe('cartes de construction', () => {
     const mine = screen.getByRole('button', { name: /Améliorer Mine de métal/ });
     expect(mine).not.toHaveClass('btn--primary');
     expect(mine).not.toHaveClass('btn--amber');
-    const cta = screen.getByRole('button', { name: 'Couvrir le déficit : 2 satellites solaires' });
-    expect(cta).toHaveClass('btn--ghost');
-    expect(cta).not.toHaveClass('btn--primary');
-    expect(screen.getByText(/Déficit d’énergie après amélioration/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Couvrir le déficit|satellite/i })).not.toBeInTheDocument();
+    expect(screen.getByText('⚠ Déficit −36 ⚡')).toBeInTheDocument();
+    expect(container.querySelectorAll('button')).toHaveLength(2);
   });
 
   it('désactive une carte bloquée et expose le motif', () => {
@@ -207,7 +206,8 @@ describe('cartes de construction', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: /Améliorer/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Chantier 2/ })).toBeInTheDocument();
+    expect(screen.getByText(/Chantier 2/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chantier 2/ })).not.toBeInTheDocument();
   });
 
   it('affiche le délai d’attente quand les ressources manquent', () => {
@@ -260,16 +260,21 @@ describe('cartes de construction', () => {
     expect(screen.getByText(/Labo 1/)).toBeInTheDocument();
   });
 
-  it('n’affiche « Ajouter à la file » que pendant une recherche active', () => {
+  it('remplace « Rechercher » par « Ajouter à la file » pendant une recherche active', () => {
     const onQueue = (): void => undefined;
+    const available = techOption({ blockers: [] });
     const { rerender } = render(
-      <TechCard option={techOption()} onResearch={() => undefined} onQueue={onQueue} canQueue={false} />,
+      <TechCard option={available} onResearch={() => undefined} onQueue={onQueue} canQueue={false} />,
     );
     expect(screen.queryByRole('button', { name: 'Ajouter à la file' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rechercher Technologie Énergie' })).toBeInTheDocument();
     rerender(
-      <TechCard option={techOption()} onResearch={() => undefined} onQueue={onQueue} canQueue />,
+      <TechCard option={available} onResearch={() => undefined} onQueue={onQueue} canQueue />,
     );
     expect(screen.getByRole('button', { name: 'Ajouter à la file' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Rechercher Technologie Énergie/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('n’anime que le bouton cliqué, sans état partagé entre les cartes', async () => {
@@ -362,25 +367,33 @@ describe('cartes de chantier', () => {
     expect(screen.queryByLabelText('Quantité de Chasseur léger')).not.toBeInTheDocument();
     expect(screen.queryByText('Structure')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Construire' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Combustion 2/ })).toBeInTheDocument();
+    expect(screen.getByText(/Combustion 2/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Combustion 2/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fiche de Chasseur léger' })).toBeInTheDocument();
   });
 
-  it('applique +10, +100 et Max au compteur de lot', () => {
+  it('garde la saisie libre et se limite à Construire et Max', () => {
     const onCount = vi.fn();
-    render(
+    const onBuild = vi.fn();
+    const { container } = render(
       <UnitCard
         option={unitOption({ maxCount: 42 })}
         count={1}
         onCount={onCount}
-        onBuild={() => undefined}
+        onBuild={onBuild}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '+10' }));
-    expect(onCount).toHaveBeenLastCalledWith(11);
-    fireEvent.click(screen.getByRole('button', { name: '+100' }));
-    expect(onCount).toHaveBeenLastCalledWith(101);
+    expect(container.querySelectorAll('button')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: '−' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+10' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+100' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Quantité de Chasseur léger'), { target: { value: '7' } });
+    expect(onCount).toHaveBeenLastCalledWith(7);
     fireEvent.click(screen.getByRole('button', { name: 'Max' }));
     expect(onCount).toHaveBeenLastCalledWith(42);
+    fireEvent.click(screen.getByRole('button', { name: 'Construire Chasseur léger' }));
+    expect(onBuild).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -528,42 +541,33 @@ describe('avertissements et filtres', () => {
     return element;
   };
 
-  it("ne propose les satellites que sur les cartes qui augmentent la consommation", async () => {
+  it("signale le déficit énergétique en note texte sur les seules cartes qui consomment davantage", async () => {
     await mountDeficit();
     const storage = within(card('metalStorage'));
     expect(storage.queryByRole('button', { name: /satellite/i })).toBeNull();
-    expect(storage.queryByText(/Déficit d’énergie après amélioration/)).toBeNull();
+    expect(storage.queryByText(/Déficit/)).toBeNull();
     const mine = within(card('metalMine'));
-    expect(mine.getByText(/Déficit d’énergie après amélioration/)).toBeInTheDocument();
-    expect(mine.getByRole('button', { name: /satellite/i })).toBeInTheDocument();
+    expect(mine.getByText(/⚠ Déficit −\d+ ⚡/)).toBeInTheDocument();
+    expect(mine.queryByRole('button', { name: /satellite|Couvrir le déficit/i })).toBeNull();
   });
 
-  it('rend le CTA satellites secondaire et explicite', async () => {
-    await mountDeficit();
-    const cta = within(card('metalMine')).getByRole('button', { name: /Couvrir le déficit.*satellite/ });
-    expect(cta).toHaveClass('btn--ghost');
-    expect(cta).not.toHaveClass('btn--primary');
-  });
-
-  it('nomme les puces d’exemplaires et émet copyBuilding', async () => {
+  it('garde une seule puce « +1 exemplaire » par carte multi et émet copyBuilding', async () => {
     const session = await mountDeficit();
     const spy = vi.spyOn(session, 'command');
     const mine = within(card('metalMine'));
     const one = mine.getByRole('button', { name: 'Construire 1 exemplaire de plus' });
-    expect(one).toHaveTextContent('+1 ex.');
-    expect(mine.getByRole('button', { name: 'Construire 5 exemplaires de plus' })).toHaveTextContent(
-      '+5 ex.',
-    );
-    expect(mine.getByRole('button', { name: "Construire le maximum d'exemplaires" })).toHaveTextContent(
-      'MAX',
-    );
+    expect(one).toHaveTextContent('+1 exemplaire');
+    expect(mine.queryByRole('button', { name: 'Construire 5 exemplaires de plus' })).toBeNull();
+    expect(mine.queryByRole('button', { name: "Construire le maximum d'exemplaires" })).toBeNull();
+    expect(mine.queryByRole('button', { name: /Vague|Couvrir le déficit|Formule de/ })).toBeNull();
+    expect(card('metalMine').querySelectorAll('button').length).toBeLessThanOrEqual(2);
     fireEvent.click(one);
     await waitFor(() => {
       expect(spy.mock.calls.some(([command]) => command.type === 'copyBuilding')).toBe(true);
     });
   });
 
-  it('aucun CTA satellites sur une carte sans hausse de consommation (fusion, centrale)', async () => {
+  it('aucune note ni CTA satellites sur une carte sans hausse de consommation (fusion, centrale)', async () => {
     await mountDeficit();
     for (const id of ['solarPlant', 'fusionReactor']) {
       const element = document.querySelector<HTMLElement>(`article[data-tour="build-${id}"]`);
@@ -578,7 +582,7 @@ describe('avertissements et filtres', () => {
         satellitesNeeded={0}
       />,
     );
-    expect(within(container).queryByText(/Déficit d’énergie après amélioration/)).toBeNull();
+    expect(within(container).queryByText(/Déficit/)).toBeNull();
     expect(within(container).queryByRole('button', { name: /satellite/i })).toBeNull();
   });
 

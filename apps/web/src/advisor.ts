@@ -68,7 +68,7 @@ export function recommendedAction(view: GameView, previews: Previews): Advice {
       title: 'Produire plus de métal',
       text: 'La mine de métal est la base de tout : bâtiments, vaisseaux et défenses.',
       route: 'buildings',
-      action: 'Moderniser la mine',
+      action: 'Améliorer la mine',
       tone: 'normal',
       command: { type: 'enqueueBuilding', planetId: planet.id, buildingId: 'metalMine' },
     };
